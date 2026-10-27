@@ -16,6 +16,8 @@ const profile = (overrides: Partial<UserProfile> = {}): UserProfile => ({
   fullName: 'Ada Lovelace',
   phoneNumber: '+251911000000',
   branchCode: 'HQ',
+  loanProviderId: null,
+  merchantId: null,
   roles: ['SUPER_ADMIN', 'auditor'],
   permissions: ['*'],
   status: 'ACTIVE',

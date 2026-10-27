@@ -9,6 +9,7 @@ import { usePasswordPolicy } from '@/features/auth/hooks/use-auth';
 import { Alert } from '@/shared/ui/feedback';
 import { Button } from '@/shared/ui/button';
 import { Form, FormRootError, SubmitButton, TextField } from '@/shared/ui/form';
+import { SwitchField } from '@/shared/ui/form-fields';
 import { Dialog, DialogContent } from '@/shared/ui/overlay';
 import { PasswordChecklist, usePasswordIssueTranslator } from '@/shared/ui/password-checklist';
 import { toast } from '@/shared/ui/toaster';
@@ -26,7 +27,11 @@ function generatePassword(minLength = 10): string {
   return chars.toSorted(() => crypto.getRandomValues(new Uint8Array(1))[0]! - 128).join('');
 }
 
-/** Admin: set a temporary password for another user (ends their sessions). */
+/**
+ * Admin: reset another user's password (ends their sessions). As Gebeya's Access
+ * Control did, the new password goes to the user's phone by SMS; by default the
+ * backend generates it, so nobody else sees it. An administrator may type one instead.
+ */
 export function ResetPasswordDialog({
   user,
   onOpenChange,
@@ -39,13 +44,16 @@ export function ResetPasswordDialog({
   const reset = useResetUserPassword();
   const policy = usePasswordPolicy();
   const translateIssue = usePasswordIssueTranslator();
-  const schema = z.object({ newPassword: passwordPolicy(t, policy.data) });
+  const schema = z.discriminatedUnion('generate', [
+    z.object({ generate: z.literal(true), newPassword: z.string().optional() }),
+    z.object({ generate: z.literal(false), newPassword: passwordPolicy(t, policy.data) }),
+  ]);
   type Values = z.infer<typeof schema>;
   const form = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: { newPassword: '' },
+    defaultValues: { generate: true, newPassword: '' },
   });
-  const value = useWatch({ control: form.control, name: 'newPassword' }) ?? '';
+  const [generate, value] = useWatch({ control: form.control, name: ['generate', 'newPassword'] });
 
   return (
     <Dialog
@@ -58,49 +66,62 @@ export function ResetPasswordDialog({
       <DialogContent
         size="sm"
         title={t('reset.title')}
-        description={user ? `${user.fullName} · @${user.username}` : undefined}
+        description={user ? `${user.fullName} · ${user.phoneNumber ?? user.username}` : undefined}
       >
         {user ? (
           <Form
             form={form}
             translateIssue={translateIssue}
             onSubmit={async (values) => {
-              await reset.mutateAsync({ id: user.id, newPassword: values.newPassword });
-              toast.success(t('reset.done', { name: user.fullName }));
+              const result = await reset.mutateAsync({
+                id: user.id,
+                newPassword: values.generate ? null : values.newPassword,
+              });
+              if (result.smsSent) toast.success(t('reset.done', { name: user.fullName }));
+              else toast.warning(t('reset.smsFailed', { name: user.fullName }));
               form.reset();
               onOpenChange(false);
             }}
           >
             <Alert tone="warning" title={t('reset.warning')} />
-            <TextField<Values>
-              name="newPassword"
-              label={t('reset.newPassword')}
-              required
-              autoComplete="off"
-              className="[&_input]:font-mono"
-              startAdornment={<KeyRound />}
-              endAdornment={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t('reset.generate')}
-                  title={t('reset.generate')}
-                  onClick={() =>
-                    form.setValue('newPassword', generatePassword(policy.data?.minLength), {
-                      shouldValidate: true,
-                    })
+            <SwitchField<Values>
+              name="generate"
+              label={t('reset.generateAndSend')}
+              description={t('reset.smsTo', { phone: user.phoneNumber ?? '—' })}
+            />
+            {generate ? null : (
+              <>
+                <TextField<Values>
+                  name="newPassword"
+                  label={t('reset.newPassword')}
+                  required
+                  autoComplete="off"
+                  className="[&_input]:font-mono"
+                  startAdornment={<KeyRound />}
+                  endAdornment={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t('reset.generate')}
+                      title={t('reset.generate')}
+                      onClick={() =>
+                        form.setValue('newPassword', generatePassword(policy.data?.minLength), {
+                          shouldValidate: true,
+                        })
+                      }
+                    >
+                      <RefreshCw />
+                    </Button>
                   }
-                >
-                  <RefreshCw />
-                </Button>
-              }
-            />
-            <PasswordChecklist
-              value={value}
-              rules={policy.data}
-              personal={[user.username, user.fullName, user.email]}
-            />
+                />
+                <PasswordChecklist
+                  value={value ?? ''}
+                  rules={policy.data}
+                  personal={[user.username, user.fullName, user.email]}
+                />
+              </>
+            )}
             <FormRootError referenceLabel={tc('reference')} />
             <div className="flex justify-end gap-2 border-t border-border pt-4">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

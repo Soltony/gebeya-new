@@ -4,6 +4,7 @@ import {
   parseStoredPermissions,
   roleCodeOf,
   storedToCodes,
+  withAccessControlGrants,
 } from '#modules/roles/domain/role-permissions.js';
 import { User, type MfaMethod, type UserStatus } from '../domain/user.entity.js';
 
@@ -50,7 +51,12 @@ export class UserPersistenceMapper extends PersistenceMapper<User, UserRecord, U
             {
               code: roleCodeOf(r.role),
               name: r.role.name,
-              permissions: storedToCodes(parseStoredPermissions(r.role.permissions), r.role.name),
+              // The account's effective codes (token): Access Control flags open
+              // user and role administration, scoped to the user's provider.
+              permissions: withAccessControlGrants(
+                storedToCodes(parseStoredPermissions(r.role.permissions), r.role.name),
+                r.loanProviderId,
+              ),
             },
           ]
         : [];

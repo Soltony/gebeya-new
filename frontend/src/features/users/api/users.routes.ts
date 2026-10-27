@@ -47,7 +47,8 @@ export const restoreUser = apiRoute<unknown, { id: string }>(
 
 // ── Admin actions ────────────────────────────────────────────────────────────
 
-const resetBody = z.object({ newPassword: passwordPolicy() });
+/** No password: the backend generates one. Either way it goes to the user's phone by SMS. */
+const resetBody = z.object({ newPassword: passwordPolicy().nullish() });
 
 export const unlockUser = apiRoute<unknown, { id: string }>(
   { requires: { permission: 'users:update' } },
@@ -68,6 +69,18 @@ export const resetUserPassword = apiRoute<unknown, { id: string }>(
   },
 );
 
+/** Gebeya "Resend SMS": the sign-in link and e-mail again (never the password). */
+export const resendUserCredentials = apiRoute<unknown, { id: string }>(
+  { requires: { permission: 'users:update' } },
+  async ({ api, params }) => {
+    const res = await api.post<{ sent: boolean }>(userPath(params.id, 'resend-credentials'));
+    return {
+      data: res.data,
+      message: res.data.sent ? 'SMS sent successfully' : 'The SMS could not be sent.',
+    };
+  },
+);
+
 export const terminateUserSessions = apiRoute<unknown, { id: string }>(
   { requires: { permission: 'users:update' } },
   async ({ api, params }) => ({
@@ -84,9 +97,8 @@ export const exportUsers = resourceExportRoute<User>(usersResource, {
   fileName: 'users',
   columns: [
     { id: 'fullName', header: 'users.columns.name', value: (u) => u.fullName },
-    { id: 'username', header: 'users.fields.username', value: (u) => u.username },
-    { id: 'email', header: 'users.columns.email', value: (u) => u.email },
     { id: 'phoneNumber', header: 'users.fields.phone', value: (u) => u.phoneNumber },
+    { id: 'email', header: 'users.columns.email', value: (u) => u.email },
     { id: 'branchCode', header: 'users.columns.branch', value: (u) => u.branchCode },
     { id: 'roles', header: 'users.columns.roles', value: (u) => u.roles.join('; ') },
     {
@@ -111,7 +123,12 @@ export const importUsers = resourceImportRoute<User, ImportUserValues, CreateUse
   {
     access: 'users:create',
     rowSchema: importUserSchema(),
-    toBody: (row) => ({ ...row, password: temporaryPassword() }),
+    toBody: ({ role, ...row }) => ({
+      ...row,
+      username: row.phoneNumber,
+      roles: [role],
+      password: temporaryPassword(),
+    }),
     maxRows: 500,
   },
 );

@@ -7,7 +7,8 @@ import {
   type OptionSourceRegistry,
   type OptionsRequest,
 } from '#core/application/ports/option-source.port.js';
-import { mapPage, type Page } from '#core/domain/pagination.js';
+import { createPage, mapPage, type Page } from '#core/domain/pagination.js';
+import type { Role } from '../domain/role.entity.js';
 import { ROLE_REPOSITORY, type RoleRepository } from '../domain/role.repository.js';
 
 /**
@@ -34,16 +35,28 @@ export class RoleOptionSource implements OptionSource, OnModuleInit {
   }
 
   async find(_principal: unknown, request: OptionsRequest): Promise<Page<OptionItem>> {
-    const values = request.values?.map((v) => v.toUpperCase());
+    const toOption = (r: Role) =>
+      option(r.code, r.name, { hint: r.code, description: r.description });
+    if (request.values) {
+      // Roles created by the original application store no code (it is derived
+      // from the name), so selected values resolve in memory, not by a column filter.
+      const wanted = new Set(request.values.map((v) => v.toUpperCase()));
+      const all = await this.roles.findPage({
+        page: 1,
+        pageSize: 1_000,
+        sort: [{ field: 'name', direction: 'asc' }],
+        filters: [],
+      });
+      const items = all.items.filter((r) => wanted.has(r.code)).map(toOption);
+      return createPage(items, items.length, { page: 1, pageSize: Math.max(1, items.length) });
+    }
     const page = await this.roles.findPage({
-      page: values ? 1 : request.page,
-      pageSize: values ? Math.max(1, values.length) : request.pageSize,
+      page: request.page,
+      pageSize: request.pageSize,
       sort: [{ field: 'name', direction: 'asc' }],
-      search: values ? undefined : request.search,
-      filters: values ? [{ field: 'code', operator: 'in', value: values }] : [],
+      search: request.search,
+      filters: [],
     });
-    return mapPage(page, (r) =>
-      option(r.code, r.name, { hint: r.code, description: r.description }),
-    );
+    return mapPage(page, toOption);
   }
 }

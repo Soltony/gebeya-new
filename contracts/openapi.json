@@ -1572,6 +1572,103 @@
         ],
         "type": "object"
       },
+      "PasswordReset": {
+        "additionalProperties": false,
+        "properties": {
+          "branchCode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "deletedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastLoginAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "loanProviderId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "merchantId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "mfaEnabled": {
+            "type": "boolean"
+          },
+          "phoneNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "smsSent": {
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "LOCKED",
+              "DISABLED",
+              "PENDING_ACTIVATION"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "version": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "email",
+          "fullName",
+          "phoneNumber",
+          "status",
+          "branchCode",
+          "loanProviderId",
+          "merchantId",
+          "mfaEnabled",
+          "roles",
+          "lastLoginAt",
+          "createdAt",
+          "updatedAt",
+          "version",
+          "deletedAt",
+          "smsSent"
+        ],
+        "type": "object"
+      },
       "PermissionDefinition": {
         "additionalProperties": false,
         "properties": {
@@ -2489,6 +2586,18 @@
         ],
         "type": "object"
       },
+      "SmsResult": {
+        "additionalProperties": false,
+        "properties": {
+          "sent": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sent"
+        ],
+        "type": "object"
+      },
       "User": {
         "additionalProperties": false,
         "properties": {
@@ -2516,6 +2625,14 @@
           },
           "lastLoginAt": {
             "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "loanProviderId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "merchantId": {
             "nullable": true,
             "type": "string"
           },
@@ -2562,6 +2679,8 @@
           "phoneNumber",
           "status",
           "branchCode",
+          "loanProviderId",
+          "merchantId",
           "mfaEnabled",
           "roles",
           "lastLoginAt",
@@ -2599,6 +2718,14 @@
           },
           "lastLoginAt": {
             "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "loanProviderId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "merchantId": {
             "nullable": true,
             "type": "string"
           },
@@ -2668,6 +2795,8 @@
           "phoneNumber",
           "status",
           "branchCode",
+          "loanProviderId",
+          "merchantId",
           "mfaEnabled",
           "roles",
           "lastLoginAt",
@@ -4527,266 +4656,6 @@
       }
     },
     "/api/v1/access-control/roles": {
-      "delete": {
-        "operationId": "AccessControlController_deleteRole_v1",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "correlationId": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "type": "object"
-                    },
-                    "message": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "meta": {
-                      "type": "object"
-                    },
-                    "success": {
-                      "example": true,
-                      "type": "boolean"
-                    },
-                    "timestamp": {
-                      "format": "date-time",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "success",
-                    "data",
-                    "message",
-                    "correlationId",
-                    "timestamp"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Result"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "correlationId": {
-                      "type": "string"
-                    },
-                    "error": {
-                      "properties": {
-                        "code": {
-                          "example": "VALIDATION_FAILED",
-                          "type": "string"
-                        },
-                        "details": {
-                          "type": "object"
-                        },
-                        "message": {
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "path": {
-                      "type": "string"
-                    },
-                    "success": {
-                      "example": false,
-                      "type": "boolean"
-                    },
-                    "timestamp": {
-                      "format": "date-time",
-                      "type": "string"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Validation failed"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "correlationId": {
-                      "type": "string"
-                    },
-                    "error": {
-                      "properties": {
-                        "code": {
-                          "example": "VALIDATION_FAILED",
-                          "type": "string"
-                        },
-                        "details": {
-                          "type": "object"
-                        },
-                        "message": {
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "path": {
-                      "type": "string"
-                    },
-                    "success": {
-                      "example": false,
-                      "type": "boolean"
-                    },
-                    "timestamp": {
-                      "format": "date-time",
-                      "type": "string"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Unauthenticated / service auth failed"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "correlationId": {
-                      "type": "string"
-                    },
-                    "error": {
-                      "properties": {
-                        "code": {
-                          "example": "VALIDATION_FAILED",
-                          "type": "string"
-                        },
-                        "details": {
-                          "type": "object"
-                        },
-                        "message": {
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "path": {
-                      "type": "string"
-                    },
-                    "success": {
-                      "example": false,
-                      "type": "boolean"
-                    },
-                    "timestamp": {
-                      "format": "date-time",
-                      "type": "string"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "correlationId": {
-                      "type": "string"
-                    },
-                    "error": {
-                      "properties": {
-                        "code": {
-                          "example": "VALIDATION_FAILED",
-                          "type": "string"
-                        },
-                        "details": {
-                          "type": "object"
-                        },
-                        "message": {
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "path": {
-                      "type": "string"
-                    },
-                    "success": {
-                      "example": false,
-                      "type": "boolean"
-                    },
-                    "timestamp": {
-                      "format": "date-time",
-                      "type": "string"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Rate limited"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "correlationId": {
-                      "type": "string"
-                    },
-                    "error": {
-                      "properties": {
-                        "code": {
-                          "example": "VALIDATION_FAILED",
-                          "type": "string"
-                        },
-                        "details": {
-                          "type": "object"
-                        },
-                        "message": {
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "path": {
-                      "type": "string"
-                    },
-                    "success": {
-                      "example": false,
-                      "type": "boolean"
-                    },
-                    "timestamp": {
-                      "format": "date-time",
-                      "type": "string"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Internal error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Delete a role (?id=)",
-        "tags": [
-          "Access control"
-        ]
-      },
       "get": {
         "operationId": "AccessControlController_listRoles_v1",
         "parameters": [],
@@ -5043,526 +4912,6 @@
           }
         ],
         "summary": "Roles with their module flags",
-        "tags": [
-          "Access control"
-        ]
-      },
-      "post": {
-        "operationId": "AccessControlController_createRole_v1",
-        "parameters": [],
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "correlationId": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "type": "object"
-                    },
-                    "message": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "meta": {
-                      "type": "object"
-                    },
-                    "success": {
-                      "example": true,
-                      "type": "boolean"
-                    },
-                    "timestamp": {
-                      "format": "date-time",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "success",
-                    "data",
-                    "message",
-                    "correlationId",
-                    "timestamp"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "The role"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "correlationId": {
-                      "type": "string"
-                    },
-                    "error": {
-                      "properties": {
-                        "code": {
-                          "example": "VALIDATION_FAILED",
-                          "type": "string"
-                        },
-                        "details": {
-                          "type": "object"
-                        },
-                        "message": {
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "path": {
-                      "type": "string"
-                    },
-                    "success": {
-                      "example": false,
-                      "type": "boolean"
-                    },
-                    "timestamp": {
-                      "format": "date-time",
-                      "type": "string"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Validation failed"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "correlationId": {
-                      "type": "string"
-                    },
-                    "error": {
-                      "properties": {
-                        "code": {
-                          "example": "VALIDATION_FAILED",
-                          "type": "string"
-                        },
-                        "details": {
-                          "type": "object"
-                        },
-                        "message": {
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "path": {
-                      "type": "string"
-                    },
-                    "success": {
-                      "example": false,
-                      "type": "boolean"
-                    },
-                    "timestamp": {
-                      "format": "date-time",
-                      "type": "string"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Unauthenticated / service auth failed"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "correlationId": {
-                      "type": "string"
-                    },
-                    "error": {
-                      "properties": {
-                        "code": {
-                          "example": "VALIDATION_FAILED",
-                          "type": "string"
-                        },
-                        "details": {
-                          "type": "object"
-                        },
-                        "message": {
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "path": {
-                      "type": "string"
-                    },
-                    "success": {
-                      "example": false,
-                      "type": "boolean"
-                    },
-                    "timestamp": {
-                      "format": "date-time",
-                      "type": "string"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "correlationId": {
-                      "type": "string"
-                    },
-                    "error": {
-                      "properties": {
-                        "code": {
-                          "example": "VALIDATION_FAILED",
-                          "type": "string"
-                        },
-                        "details": {
-                          "type": "object"
-                        },
-                        "message": {
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "path": {
-                      "type": "string"
-                    },
-                    "success": {
-                      "example": false,
-                      "type": "boolean"
-                    },
-                    "timestamp": {
-                      "format": "date-time",
-                      "type": "string"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Rate limited"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "correlationId": {
-                      "type": "string"
-                    },
-                    "error": {
-                      "properties": {
-                        "code": {
-                          "example": "VALIDATION_FAILED",
-                          "type": "string"
-                        },
-                        "details": {
-                          "type": "object"
-                        },
-                        "message": {
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "path": {
-                      "type": "string"
-                    },
-                    "success": {
-                      "example": false,
-                      "type": "boolean"
-                    },
-                    "timestamp": {
-                      "format": "date-time",
-                      "type": "string"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Internal error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Create a role (no flags beyond one’s own)",
-        "tags": [
-          "Access control"
-        ]
-      },
-      "put": {
-        "operationId": "AccessControlController_updateRole_v1",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "correlationId": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "type": "object"
-                    },
-                    "message": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "meta": {
-                      "type": "object"
-                    },
-                    "success": {
-                      "example": true,
-                      "type": "boolean"
-                    },
-                    "timestamp": {
-                      "format": "date-time",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "success",
-                    "data",
-                    "message",
-                    "correlationId",
-                    "timestamp"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "The role"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "correlationId": {
-                      "type": "string"
-                    },
-                    "error": {
-                      "properties": {
-                        "code": {
-                          "example": "VALIDATION_FAILED",
-                          "type": "string"
-                        },
-                        "details": {
-                          "type": "object"
-                        },
-                        "message": {
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "path": {
-                      "type": "string"
-                    },
-                    "success": {
-                      "example": false,
-                      "type": "boolean"
-                    },
-                    "timestamp": {
-                      "format": "date-time",
-                      "type": "string"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Validation failed"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "correlationId": {
-                      "type": "string"
-                    },
-                    "error": {
-                      "properties": {
-                        "code": {
-                          "example": "VALIDATION_FAILED",
-                          "type": "string"
-                        },
-                        "details": {
-                          "type": "object"
-                        },
-                        "message": {
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "path": {
-                      "type": "string"
-                    },
-                    "success": {
-                      "example": false,
-                      "type": "boolean"
-                    },
-                    "timestamp": {
-                      "format": "date-time",
-                      "type": "string"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Unauthenticated / service auth failed"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "correlationId": {
-                      "type": "string"
-                    },
-                    "error": {
-                      "properties": {
-                        "code": {
-                          "example": "VALIDATION_FAILED",
-                          "type": "string"
-                        },
-                        "details": {
-                          "type": "object"
-                        },
-                        "message": {
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "path": {
-                      "type": "string"
-                    },
-                    "success": {
-                      "example": false,
-                      "type": "boolean"
-                    },
-                    "timestamp": {
-                      "format": "date-time",
-                      "type": "string"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "correlationId": {
-                      "type": "string"
-                    },
-                    "error": {
-                      "properties": {
-                        "code": {
-                          "example": "VALIDATION_FAILED",
-                          "type": "string"
-                        },
-                        "details": {
-                          "type": "object"
-                        },
-                        "message": {
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "path": {
-                      "type": "string"
-                    },
-                    "success": {
-                      "example": false,
-                      "type": "boolean"
-                    },
-                    "timestamp": {
-                      "format": "date-time",
-                      "type": "string"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Rate limited"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "correlationId": {
-                      "type": "string"
-                    },
-                    "error": {
-                      "properties": {
-                        "code": {
-                          "example": "VALIDATION_FAILED",
-                          "type": "string"
-                        },
-                        "details": {
-                          "type": "object"
-                        },
-                        "message": {
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "path": {
-                      "type": "string"
-                    },
-                    "success": {
-                      "example": false,
-                      "type": "boolean"
-                    },
-                    "timestamp": {
-                      "format": "date-time",
-                      "type": "string"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Internal error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Update a role (its members are signed out)",
         "tags": [
           "Access control"
         ]
@@ -75792,6 +75141,15 @@
           {
             "description": "Value or \"<op>:<value>\" where op ∈ eq|ne|in|gt|gte|lt|lte|contains",
             "in": "query",
+            "name": "filter[loanProviderId]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Value or \"<op>:<value>\" where op ∈ eq|ne|in|gt|gte|lt|lte|contains",
+            "in": "query",
             "name": "filter[mfaEnabled]",
             "required": false,
             "schema": {
@@ -76125,9 +75483,10 @@
                 "additionalProperties": false,
                 "properties": {
                   "branchCode": {
-                    "maxLength": 16,
+                    "maxLength": 64,
                     "minLength": 1,
                     "nullable": true,
+                    "pattern": "^[A-Za-z0-9_-]+$",
                     "type": "string"
                   },
                   "email": {
@@ -76141,6 +75500,20 @@
                     "minLength": 2,
                     "type": "string"
                   },
+                  "loanProviderId": {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "nullable": true,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "type": "string"
+                  },
+                  "merchantId": {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "nullable": true,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "type": "string"
+                  },
                   "password": {
                     "maxLength": 256,
                     "minLength": 1,
@@ -76148,7 +75521,7 @@
                   },
                   "phoneNumber": {
                     "nullable": true,
-                    "pattern": "^\\+?\\d{7,15}$",
+                    "pattern": "^(09\\d{8}|9\\d{8})$",
                     "type": "string"
                   },
                   "roles": {
@@ -76162,7 +75535,7 @@
                     "type": "array"
                   },
                   "username": {
-                    "pattern": "^[a-z0-9][a-z0-9._-]{2,63}$",
+                    "pattern": "^(09\\d{8}|9\\d{8})$",
                     "type": "string"
                   }
                 },
@@ -77013,9 +76386,10 @@
                 "additionalProperties": false,
                 "properties": {
                   "branchCode": {
-                    "maxLength": 16,
+                    "maxLength": 64,
                     "minLength": 1,
                     "nullable": true,
+                    "pattern": "^[A-Za-z0-9_-]+$",
                     "type": "string"
                   },
                   "email": {
@@ -77029,9 +76403,23 @@
                     "minLength": 2,
                     "type": "string"
                   },
+                  "loanProviderId": {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "nullable": true,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "type": "string"
+                  },
+                  "merchantId": {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "nullable": true,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "type": "string"
+                  },
                   "phoneNumber": {
                     "nullable": true,
-                    "pattern": "^\\+?\\d{7,15}$",
+                    "pattern": "^(09\\d{8}|9\\d{8})$",
                     "type": "string"
                   },
                   "roles": {
@@ -77325,6 +76713,277 @@
         ]
       }
     },
+    "/api/v1/users/{id}/resend-credentials": {
+      "post": {
+        "operationId": "UsersController_resendCredentials_v1",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "correlationId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SmsResult"
+                    },
+                    "message": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "meta": {
+                      "type": "object"
+                    },
+                    "success": {
+                      "example": true,
+                      "type": "boolean"
+                    },
+                    "timestamp": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "message",
+                    "correlationId",
+                    "timestamp"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "SMS"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "correlationId": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "example": "VALIDATION_FAILED",
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "example": false,
+                      "type": "boolean"
+                    },
+                    "timestamp": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "correlationId": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "example": "VALIDATION_FAILED",
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "example": false,
+                      "type": "boolean"
+                    },
+                    "timestamp": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Unauthenticated / service auth failed"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "correlationId": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "example": "VALIDATION_FAILED",
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "example": false,
+                      "type": "boolean"
+                    },
+                    "timestamp": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "correlationId": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "example": "VALIDATION_FAILED",
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "example": false,
+                      "type": "boolean"
+                    },
+                    "timestamp": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Rate limited"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "correlationId": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "example": "VALIDATION_FAILED",
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "example": false,
+                      "type": "boolean"
+                    },
+                    "timestamp": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Send the sign-in link and e-mail to the user by SMS again (no password)",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
     "/api/v1/users/{id}/reset-password": {
       "post": {
         "operationId": "UsersController_resetPassword_v1",
@@ -77347,12 +77006,10 @@
                   "newPassword": {
                     "maxLength": 256,
                     "minLength": 1,
+                    "nullable": true,
                     "type": "string"
                   }
                 },
-                "required": [
-                  "newPassword"
-                ],
                 "type": "object"
               }
             }
@@ -77369,7 +77026,7 @@
                       "type": "string"
                     },
                     "data": {
-                      "$ref": "#/components/schemas/User"
+                      "$ref": "#/components/schemas/PasswordReset"
                     },
                     "message": {
                       "nullable": true,
@@ -77611,7 +77268,7 @@
             "bearer": []
           }
         ],
-        "summary": "Set a temporary password and end the user's sessions",
+        "summary": "Set a temporary password (generated when none is given), send it to the user's phone by SMS and end their sessions",
         "tags": [
           "Users"
         ]
@@ -78707,7 +78364,7 @@
                   },
                   "phoneNumber": {
                     "nullable": true,
-                    "pattern": "^\\+?\\d{7,15}$",
+                    "pattern": "^(09\\d{8}|9\\d{8})$",
                     "type": "string"
                   },
                   "version": {

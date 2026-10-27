@@ -17,6 +17,9 @@ const userShape = {
   phoneNumber: z.string().nullable(),
   status: z.enum(['ACTIVE', 'LOCKED', 'DISABLED', 'PENDING_ACTIVATION']),
   branchCode: z.string().nullable(),
+  /** Gebeya: the loan provider / merchant the account belongs to. */
+  loanProviderId: z.string().nullable(),
+  merchantId: z.string().nullable(),
   mfaEnabled: z.boolean(),
   roles: z.array(z.string()),
   lastLoginAt: nullableIsoDateTime(),
@@ -29,6 +32,15 @@ const userShape = {
 /** Public representation of a user. Never includes password hashes or MFA secrets. */
 export const UserDtoSchema = apiSchema('User', z.object(userShape));
 export type UserDto = ApiDto<typeof UserDtoSchema>;
+
+/** An administrator's password reset: the account, and whether the SMS with the password went out. */
+export const PasswordResetDtoSchema = apiSchema(
+  'PasswordReset',
+  z.object({ ...userShape, smsSent: z.boolean() }),
+);
+export type PasswordResetDto = ApiDto<typeof PasswordResetDtoSchema>;
+
+export const SmsResultDtoSchema = apiSchema('SmsResult', z.object({ sent: z.boolean() }));
 
 /** The signed-in user: effective permissions plus account-security status. */
 export const UserProfileDtoSchema = apiSchema(
@@ -56,6 +68,8 @@ export class UserResponseMapper extends ResponseMapper<User, UserDto> {
       phoneNumber: u.phoneNumber,
       status: u.status,
       branchCode: u.branchCode,
+      loanProviderId: u.loanProviderId,
+      merchantId: u.merchantId,
       mfaEnabled: u.mfaEnabled,
       roles: [...u.roleCodes],
       lastLoginAt: u.lastLoginAt?.toISOString() ?? null,

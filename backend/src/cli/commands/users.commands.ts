@@ -264,7 +264,7 @@ const usersResetPassword: CliCommand = {
     const user = await findUser(ctx, ctx.args.username!);
     ctx.auditTarget(user.id, { username: user.username });
     const { password, generated } = await obtainPassword(ctx);
-    const saved = await ctx
+    const { user: saved } = await ctx
       .get<ResetUserPasswordUseCase>(ResetUserPasswordUseCase)
       .execute(ctx.principal, user.id, password);
     ctx.out.emit(

@@ -53,14 +53,18 @@ import { UpdateMyProfileUseCase } from '../application/update-my-profile.use-cas
 import { UpdateUserUseCase } from '../application/update-user.use-case.js';
 import {
   EndUserSessionsUseCase,
+  ResendCredentialsUseCase,
   ResetUserPasswordUseCase,
   UnlockUserUseCase,
 } from '../application/user-admin.use-cases.js';
 import type { SecurityPolicy } from '../domain/password-policy.js';
 import {
+  PasswordResetDtoSchema,
+  SmsResultDtoSchema,
   userResponseMapper,
   UserDtoSchema,
   UserProfileDtoSchema,
+  type PasswordResetDto,
   type UserDto,
   type UserProfileDto,
 } from './user.response-mapper.js';
@@ -78,7 +82,7 @@ import {
 
 export const USER_LIST_SPEC: ListQuerySpec = {
   sortable: ['username', 'fullName', 'email', 'status', 'createdAt', 'lastLoginAt'],
-  filterable: ['id', 'status', 'branchCode', 'mfaEnabled', 'createdAt'],
+  filterable: ['id', 'status', 'branchCode', 'loanProviderId', 'mfaEnabled', 'createdAt'],
   searchable: true,
 };
 
@@ -98,6 +102,7 @@ export class UsersController extends BaseController {
     private readonly unlockUser: UnlockUserUseCase,
     private readonly resetUserPassword: ResetUserPasswordUseCase,
     private readonly endUserSessions: EndUserSessionsUseCase,
+    private readonly resendUserCredentials: ResendCredentialsUseCase,
     @Inject(APPROVAL_GATE) private readonly approvals: ApprovalGate,
     @Inject(SECURITY_POLICY) private readonly policy: SecurityPolicy,
     private readonly updateMyProfile: UpdateMyProfileUseCase,
@@ -266,16 +271,35 @@ export class UsersController extends BaseController {
   @HttpCode(200)
   @RequirePermissions('users:reset-password')
   @Audit({ action: 'USER_PASSWORD_RESET', category: 'SECURITY', resourceType: 'User' })
-  @ApiOperation({ summary: "Set a temporary password and end the user's sessions" })
+  @ApiOperation({
+    summary:
+      "Set a temporary password (generated when none is given), send it to the user's phone by SMS and end their sessions",
+  })
   @ApiZodBody(ResetPasswordSchema)
-  @ApiEnvelope(200, 'Password reset', UserDtoSchema)
+  @ApiEnvelope(200, 'Password reset', PasswordResetDtoSchema)
   async resetPassword(
     @CurrentPrincipal() principal: Principal,
     @Param('id', zod(UserIdParamSchema)) id: string,
-    @Body(zod(ResetPasswordSchema)) body: { newPassword: string },
-  ): Promise<ApiResult<UserDto>> {
-    const user = await this.resetUserPassword.execute(principal, id, body.newPassword);
-    return this.ok(userResponseMapper.toDto(user), 'Password reset.');
+    @Body(zod(ResetPasswordSchema)) body: { newPassword?: string | null },
+  ): Promise<ApiResult<PasswordResetDto>> {
+    const { user, smsSent } = await this.resetUserPassword.execute(principal, id, body.newPassword);
+    return this.ok({ ...userResponseMapper.toDto(user), smsSent }, 'Password reset.');
+  }
+
+  @Post(':id/resend-credentials')
+  @HttpCode(200)
+  @RequirePermissions('users:update')
+  @Audit({ action: 'USER_SMS_RESENT', category: 'SECURITY', resourceType: 'User' })
+  @ApiOperation({
+    summary: 'Send the sign-in link and e-mail to the user by SMS again (no password)',
+  })
+  @ApiEnvelope(200, 'SMS', SmsResultDtoSchema)
+  async resendCredentials(
+    @CurrentPrincipal() principal: Principal,
+    @Param('id', zod(UserIdParamSchema)) id: string,
+  ): Promise<ApiResult<{ sent: boolean }>> {
+    const result = await this.resendUserCredentials.execute(principal, id);
+    return this.ok(result, result.sent ? 'SMS sent successfully' : 'The SMS could not be sent.');
   }
 
   @Post(':id/sessions/terminate')

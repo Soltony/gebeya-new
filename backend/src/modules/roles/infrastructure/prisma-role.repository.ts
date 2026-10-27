@@ -17,10 +17,10 @@ import { Role } from '../domain/role.entity.js';
 import type { PermissionDefinition, RoleRepository } from '../domain/role.repository.js';
 import {
   codesToStored,
+  CORE_ROLE_NAMES,
   parseStoredPermissions,
   roleCodeOf,
   storedToCodes,
-  SUPER_ADMIN_ROLE_NAME,
 } from '../domain/role-permissions.js';
 
 /** Users counted for "role in use": soft-deleted accounts no longer hold it. */
@@ -54,7 +54,9 @@ class RolePersistenceMapper extends PersistenceMapper<Role, RoleRecord, RoleWrit
         code: roleCodeOf(r),
         name: r.name,
         description: r.description,
-        isSystem: r.isSystem || r.name.trim() === SUPER_ADMIN_ROLE_NAME,
+        // The roles the original application relies on by name are system roles too
+        // (never deleted or renamed), as its Access Control protected them.
+        isSystem: r.isSystem || CORE_ROLE_NAMES.includes(r.name.trim()),
         permissionCodes: storedToCodes(parseStoredPermissions(r.permissions), r.name),
         userCount: r._count.users,
       },
@@ -115,6 +117,14 @@ export class PrismaRoleRepository
     const rows = await this.db.role.findMany({ where: { deletedAt: null }, include: roleInclude });
     const row = rows.find((r) => roleCodeOf(r) === wanted);
     return row ? this.toDomain(row) : null;
+  }
+
+  async memberIds(roleId: string): Promise<string[]> {
+    const rows = await this.db.user.findMany({
+      where: { roleId, deletedAt: null },
+      select: { id: true },
+    });
+    return rows.map((r) => r.id);
   }
 
   listPermissions(): Promise<PermissionDefinition[]> {

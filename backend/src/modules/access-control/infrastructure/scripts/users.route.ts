@@ -1,4 +1,8 @@
-/* Moved from gebeya/src/app/api/users/route.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
+/* Moved from gebeya/src/app/api/users/route.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts),
+   except that deleting an account marks it deleted (as the Users page, which replaced
+   the Access Control screen, does) and deleted accounts and roles are left out. The
+   Branch page manages its merchant users through this route; changes made with the branch
+   permission alone apply to those accounts only (the original accepted any account id). */
 import { type NextRequest, NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
 import bcrypt from 'bcryptjs';
 import { z, ZodError } from 'zod';
@@ -44,6 +48,40 @@ export function usersRoute(deps: ScriptDeps) {
     getUserFromSession,
     revokeAllUserSessions,
   } = deps;
+
+  /**
+   * Who may change an account here (the original checked the provider only): a Super
+   * Admin's account only a Super Admin; staff acting through their branch permission
+   * (no Access Control flag) only the merchant users of their branch, the accounts the
+   * Branch page lists.
+   */
+  async function manageDenied(
+    user: { role?: string | null; branchId?: string | null; permissions?: any },
+    target: { merchantId: string | null; role: { name: string } | null },
+    action: 'update' | 'delete',
+  ) {
+    if (target.role?.name === 'Super Admin' && user.role !== 'Super Admin') {
+      return NextResponse.json(
+        { error: 'Only a Super Admin can manage a Super Admin account.' },
+        { status: 403 },
+      );
+    }
+    if (user.permissions?.['access-control']?.[action]) return null;
+    const ownBranchMerchant =
+      user.branchId && target.merchantId
+        ? await prisma.merchant.findFirst({
+            where: { id: target.merchantId, branchId: user.branchId },
+            select: { id: true },
+          })
+        : null;
+    return ownBranchMerchant
+      ? null
+      : NextResponse.json(
+          { error: 'You do not have permission to manage this user.' },
+          { status: 403 },
+        );
+  }
+
   async function GET() {
     const user = await getUserFromSession();
     const hasAccessControl = !!user?.permissions?.['access-control']?.read;
@@ -54,7 +92,7 @@ export function usersRoute(deps: ScriptDeps) {
 
     try {
       // Horizontal access control: non-super-admins can only see users of their own provider or unassigned users
-      const whereClause: any = {};
+      const whereClause: any = { deletedAt: null };
       if (user.branchId && !hasAccessControl) {
         // Branch users can only see merchant-role users tied to merchants of their branch
         const branchMerchants = await prisma.merchant.findMany({
@@ -181,7 +219,7 @@ export function usersRoute(deps: ScriptDeps) {
         throw new Error('Password is required for new users.');
       }
 
-      const role = await prisma.role.findUnique({ where: { name: roleName } });
+      const role = await prisma.role.findFirst({ where: { name: roleName, deletedAt: null } });
       if (!role) {
         throw new Error('Invalid role selected.');
       }
@@ -366,11 +404,19 @@ export function usersRoute(deps: ScriptDeps) {
 
       const existingUser = await prisma.user.findUnique({
         where: { id },
-        select: { roleId: true, status: true },
+        select: {
+          roleId: true,
+          status: true,
+          deletedAt: true,
+          merchantId: true,
+          role: { select: { name: true } },
+        },
       });
-      if (!existingUser) {
+      if (!existingUser || existingUser.deletedAt) {
         return NextResponse.json({ error: 'User not found.' }, { status: 404 });
       }
+      const editDenied = await manageDenied(user, existingUser, 'update');
+      if (editDenied) return editDenied;
 
       // Horizontal access control: non-super-admins can only edit users in their own provider or unassigned users
       if (user.role !== 'Super Admin' && user.loanProviderId) {
@@ -406,7 +452,7 @@ export function usersRoute(deps: ScriptDeps) {
         typeof userData?.status === 'string' && userData.status !== existingUser.status;
 
       if (roleName) {
-        const role = await prisma.role.findUnique({ where: { name: roleName } });
+        const role = await prisma.role.findFirst({ where: { name: roleName, deletedAt: null } });
         if (!role) {
           throw new Error('Invalid role selected.');
         }
@@ -560,9 +606,11 @@ export function usersRoute(deps: ScriptDeps) {
         where: { id },
         include: { role: true },
       });
-      if (!targetUser) {
+      if (!targetUser || targetUser.deletedAt) {
         return NextResponse.json({ error: 'User not found' }, { status: 404 });
       }
+      const manageRefused = await manageDenied(user, targetUser, 'update');
+      if (manageRefused) return manageRefused;
 
       // Horizontal access control
       if (user.role !== 'Super Admin' && user.loanProviderId) {
@@ -660,7 +708,10 @@ export function usersRoute(deps: ScriptDeps) {
       if (!id) return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
 
       const existingUser = await prisma.user.findUnique({ where: { id }, include: { role: true } });
-      if (!existingUser) return NextResponse.json({ error: 'User not found' }, { status: 404 });
+      if (!existingUser || existingUser.deletedAt)
+        return NextResponse.json({ error: 'User not found' }, { status: 404 });
+      const deleteDenied = await manageDenied(user, existingUser, 'delete');
+      if (deleteDenied) return deleteDenied;
 
       // Prevent deleting Super Admin users by non-super-admins
       if (existingUser.role.name === 'Super Admin' && user.role !== 'Super Admin') {
@@ -687,7 +738,11 @@ export function usersRoute(deps: ScriptDeps) {
         /* ignore */
       }
 
-      await prisma.user.delete({ where: { id } });
+      // Marked deleted (restorable on the Users page), not removed.
+      await prisma.user.update({
+        where: { id },
+        data: { deletedAt: new Date(), deletedBy: user.id, version: { increment: 1 } },
+      });
 
       await createAuditLog({
         actorId: user.id,

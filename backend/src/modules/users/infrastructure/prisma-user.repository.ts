@@ -190,6 +190,18 @@ export class PrismaUserRepository
     return rows.map((r) => ({ id: r.id, passwordChangedAt: r.passwordChangedAt! }));
   }
 
+  async loanProviderExists(id: string): Promise<boolean> {
+    return (await this.db.loanProvider.count({ where: { id } })) > 0;
+  }
+
+  async branchExists(id: string): Promise<boolean> {
+    return (await this.db.branch.count({ where: { id } })) > 0;
+  }
+
+  findMerchant(id: string): Promise<{ id: string; branchId: string | null } | null> {
+    return this.db.merchant.findUnique({ where: { id }, select: { id: true, branchId: true } });
+  }
+
   /** The role assignment is audited; sign-in bookkeeping is not a data change. */
   protected override readonly auditDiff = {
     ignore: ['lastLoginAt', 'failedLoginAttempts'],

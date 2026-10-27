@@ -22,14 +22,23 @@ export const usersExportPath = users.exportPath;
 
 export const useRestoreUser = users.action((id: string) => ({ path: [id, 'restore'] }));
 export const useUnlockUser = users.action((id: string) => ({ path: [id, 'unlock'] }));
-export const useResetUserPassword = users.action(
-  ({ id, newPassword }: { id: string; newPassword: string }) => ({
+/** Without a password the backend generates one; it is sent to the user's phone by SMS. */
+export const useResetUserPassword = users.action<
+  { id: string; newPassword?: string | null },
+  { smsSent: boolean }
+>(
+  ({ id, newPassword }) => ({
     path: [id, 'reset-password'],
     body: { newPassword },
   }),
   {
     invalidates: false,
   },
+);
+/** Gebeya "Resend SMS": the sign-in link and e-mail again. */
+export const useResendUserCredentials = users.action<string, { sent: boolean }>(
+  (id) => ({ path: [id, 'resend-credentials'] }),
+  { invalidates: false },
 );
 export const useTerminateUserSessions = users.action<string, { terminated: number }>(
   (id) => ({ path: [id, 'sessions'], method: 'DELETE' }),

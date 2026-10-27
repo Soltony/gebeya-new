@@ -240,10 +240,11 @@ describe('export and import', () => {
       ++n === 2 ? bff.error(409, 'CONFLICT') : { data: { id: `new-${n}` }, status: 201 },
     );
     const batchId = crypto.randomUUID();
+    // Gebeya rows: the phone number signs in, one role code.
     const rows = [
-      { username: 'abebe.k', fullName: 'Abebe K', email: 'abebe@nib.et', roles: 'USER' },
-      { username: 'selam.t', fullName: 'Selam T', email: 'selam@nib.et', roles: 'USER;AUDITOR' },
-      { username: 'X', fullName: '', email: 'bad', roles: '' },
+      { phoneNumber: '0911000001', fullName: 'Abebe K', email: 'abebe@nib.et', role: 'merchant' },
+      { phoneNumber: '0911000002', fullName: 'Selam T', email: 'selam@nib.et', role: 'USER' },
+      { phoneNumber: 'X', fullName: '', email: 'bad', role: '' },
     ];
     const res = await invoke(importUsers, { method: 'POST', body: { batchId, rows } });
     expect(res.status).toBe(200);
@@ -252,6 +253,11 @@ describe('export and import', () => {
     expect(bff.calls.filter((c) => c.method === 'POST').map((c) => c.idempotencyKey)).toEqual(
       expect.arrayContaining([`${batchId}:0`, `${batchId}:1`]),
     );
+    expect(bff.calls.find((c) => c.method === 'POST')!.body).toMatchObject({
+      username: '0911000001',
+      phoneNumber: '0911000001',
+      roles: ['MERCHANT'],
+    });
     expect(
       (await invoke(importUsers, { method: 'POST', body: { batchId: 'nope', rows: [] } })).status,
     ).toBe(400);

@@ -223,7 +223,8 @@
       "NO_PERSONAL_INFO": "Must not contain your name or username",
       "NOT_COMMON": "This password is too common — choose something less predictable",
       "NOT_REUSED": "You used this password recently — choose a new one",
-      "MIN_AGE": "You changed your password recently. Try again later."
+      "MIN_AGE": "You changed your password recently. Try again later.",
+      "BREACHED": "This password was found in a data breach — choose another one"
     }
   },
   "approval": {

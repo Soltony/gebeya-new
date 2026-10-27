@@ -16,7 +16,8 @@ export async function isPwnedPassword(password: string): Promise<boolean> {
     const sha1 = await import('crypto').then(c => c.createHash('sha1').update(password).digest('hex').toUpperCase());
     const prefix = sha1.slice(0, 5);
     const suffix = sha1.slice(5);
-    const res = await fetch(`https://api.pwnedpasswords.com/range/${prefix}`);
+    // A slow lookup must not hold the request: it gives up after 5 s (fails open, as below).
+    const res = await fetch(`https://api.pwnedpasswords.com/range/${prefix}`, { signal: AbortSignal.timeout(5_000) });
     if (!res.ok) return false; // If API fails, do not block
     const text = await res.text();
     return text.split('\n').some(line => line.startsWith(suffix));

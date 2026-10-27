@@ -48,6 +48,14 @@ const nextConfig: NextConfig = {
       { source: '/admin/login', destination: '/login', permanent: false },
       { source: '/admin/forbidden', destination: '/forbidden', permanent: false },
       { source: '/admin/change-password', destination: '/profile', permanent: false },
+      // Access Control was merged into Administration › Users and Roles & permissions.
+      {
+        source: '/admin/access-control',
+        has: [{ type: 'query', key: 'tab', value: 'roles' }],
+        destination: '/roles',
+        permanent: false,
+      },
+      { source: '/admin/access-control', destination: '/users', permanent: false },
     ];
   },
 };

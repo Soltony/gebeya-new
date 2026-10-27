@@ -5,16 +5,19 @@ import { CreateUserUseCase } from './application/create-user.use-case.js';
 import { DeleteUserUseCase } from './application/delete-user.use-case.js';
 import { GetCurrentUserUseCase } from './application/get-current-user.use-case.js';
 import { GetUserUseCase } from './application/get-user.use-case.js';
+import { PASSWORD_BREACH_CHECK } from './application/password-breach.port.js';
 import { PasswordExpiryReminder } from './application/password-expiry.reminder.js';
 import { PasswordPolicyService, SECURITY_POLICY } from './application/password-policy.service.js';
 import { ListUsersUseCase } from './application/list-users.use-case.js';
 import { RestoreUserUseCase } from './application/restore-user.use-case.js';
+import { StaffCredentialsNotifier } from './application/staff-credentials.notifier.js';
 import { UpdateMyProfileUseCase } from './application/update-my-profile.use-case.js';
 import { UpdateUserUseCase } from './application/update-user.use-case.js';
 import { UserApprovalHandlers } from './application/user-approval.handlers.js';
 import { UserOptionSource } from './application/user-option.source.js';
 import {
   EndUserSessionsUseCase,
+  ResendCredentialsUseCase,
   ResetUserPasswordUseCase,
   UnlockUserUseCase,
 } from './application/user-admin.use-cases.js';
@@ -24,6 +27,7 @@ import {
   PrismaPasswordHistoryRepository,
   PrismaUserRepository,
 } from './infrastructure/prisma-user.repository.js';
+import { PwnedPasswordCheck } from './infrastructure/pwned-password.check.js';
 import { UsersController } from './presentation/users.controller.js';
 
 @Module({
@@ -36,7 +40,9 @@ import { UsersController } from './presentation/users.controller.js';
       inject: [APP_CONFIG],
       useFactory: (c: AppConfig): SecurityPolicy => c.securityPolicy,
     },
+    { provide: PASSWORD_BREACH_CHECK, useClass: PwnedPasswordCheck },
     PasswordPolicyService,
+    StaffCredentialsNotifier,
     PasswordExpiryReminder,
     GetCurrentUserUseCase,
     GetUserUseCase,
@@ -49,6 +55,7 @@ import { UsersController } from './presentation/users.controller.js';
     UnlockUserUseCase,
     ResetUserPasswordUseCase,
     EndUserSessionsUseCase,
+    ResendCredentialsUseCase,
     UserApprovalHandlers,
     UserOptionSource,
   ],

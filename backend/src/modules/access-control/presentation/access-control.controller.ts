@@ -94,36 +94,14 @@ export class AccessControlController extends BaseController {
   }
 
   // ── roles ──────────────────────────────────────────────────────────────────
+  // Read-only: roles are edited on Roles & permissions (AppCore roles module),
+  // which replaced the Access Control screen.
   @Get('roles')
   @RequireAnyPermission('access-control:read')
   @ApiOperation({ summary: 'Roles with their module flags' })
   @ApiEnvelope(200, 'Roles')
   listRoles(@Req() req: Request): R {
     return runMethod(this.h.roles, 'GET', req, {});
-  }
-
-  @Post('roles')
-  @RequireAnyPermission('access-control:create')
-  @ApiOperation({ summary: 'Create a role (no flags beyond one’s own)' })
-  @ApiEnvelope(201, 'The role')
-  createRole(@Req() req: Request): R {
-    return runMethod(this.h.roles, 'POST', req, {});
-  }
-
-  @Put('roles')
-  @RequireAnyPermission('access-control:update')
-  @ApiOperation({ summary: 'Update a role (its members are signed out)' })
-  @ApiEnvelope(200, 'The role')
-  updateRole(@Req() req: Request): R {
-    return runMethod(this.h.roles, 'PUT', req, {});
-  }
-
-  @Delete('roles')
-  @RequireAnyPermission('access-control:delete')
-  @ApiOperation({ summary: 'Delete a role (?id=)' })
-  @ApiEnvelope(200, 'Result')
-  deleteRole(@Req() req: Request): R {
-    return runMethod(this.h.roles, 'DELETE', req, {});
   }
 
   // ── branch users ───────────────────────────────────────────────────────────

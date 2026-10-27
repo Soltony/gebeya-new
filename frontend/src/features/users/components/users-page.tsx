@@ -4,6 +4,7 @@ import {
   KeyRound,
   LockOpen,
   LogOut,
+  MessageSquare,
   Pencil,
   Plus,
   RotateCcw,
@@ -16,7 +17,11 @@ import { useState } from 'react';
 import { ApprovalNotice } from '@/features/approvals/components/approval-notice';
 import { PendingApprovalBadge } from '@/features/approvals/components/approval-status';
 import { usePendingApprovals } from '@/features/approvals/hooks/use-approvals';
-import { useLookup } from '@/features/reference-data/hooks/use-reference-data';
+import {
+  useOptionPages,
+  useResolvedOptions,
+  type PickerOption,
+} from '@/shared/data/record-options';
 import { useEditor } from '@/shared/hooks/use-editor';
 import { useSaveFeedback } from '@/shared/hooks/use-save-feedback';
 import { useCurrentUser, usePermissions } from '@/features/auth/components/permissions-provider';
@@ -44,6 +49,7 @@ import { toast } from '@/shared/ui/toaster';
 import {
   useDeleteUser,
   useImportUsers,
+  useResendUserCredentials,
   usersExportPath,
   useRestoreUser,
   useTerminateUserSessions,
@@ -64,11 +70,18 @@ import { UserStatusBadge } from './user-status-badge';
 
 type Translate = ((key: string) => string) & { has: (key: string) => boolean };
 
+/** Display names of the ids on the page (roles, loan providers, merchants, Gebeya branches). */
+type Names = Record<'roles' | 'providers' | 'merchants' | 'branches', Map<string, PickerOption>>;
+
+const named = (names: Map<string, PickerOption>, id: string | null) =>
+  id ? (names.get(id)?.label ?? id) : null;
+
 function userColumns(
   t: Translate,
   locale: string,
   /** User id → pending approval id. */
   pending: Record<string, string>,
+  names: Names,
 ): DataTableColumn<User>[] {
   return [
     {
@@ -89,7 +102,9 @@ function userColumns(
               {u.fullName}
               {pending[u.id] ? <PendingApprovalBadge approvalId={pending[u.id]!} /> : null}
             </p>
-            <p className="truncate text-xs text-muted-foreground">@{u.username}</p>
+            <p className="tabular truncate text-xs text-muted-foreground">
+              {u.phoneNumber ?? u.username}
+            </p>
           </div>
         </div>
       ),
@@ -102,22 +117,34 @@ function userColumns(
       cell: (u) => <span className="text-muted-foreground">{u.email}</span>,
     },
     {
-      id: 'branchCode',
-      header: t('columns.branch'),
-      hideOnMobile: true,
-      cell: (u) => (u.branchCode ? <Tag>{u.branchCode}</Tag> : '—'),
-    },
-    {
       id: 'roles',
-      header: t('columns.roles'),
+      header: t('columns.role'),
       hideOnMobile: true,
       cell: (u) => (
         <div className="flex flex-wrap gap-1">
           {u.roles.map((r) => (
-            <Tag key={r}>{t.has(`roles.${r}`) ? t(`roles.${r}`) : r}</Tag>
+            <Tag key={r}>{named(names.roles, r)}</Tag>
           ))}
         </div>
       ),
+    },
+    {
+      id: 'loanProviderId',
+      header: t('columns.provider'),
+      hideOnMobile: true,
+      cell: (u) => named(names.providers, u.loanProviderId) ?? '—',
+    },
+    {
+      id: 'merchantId',
+      header: t('columns.merchant'),
+      hideOnMobile: true,
+      cell: (u) => named(names.merchants, u.merchantId) ?? '—',
+    },
+    {
+      id: 'branchCode',
+      header: t('columns.branch'),
+      hideOnMobile: true,
+      cell: (u) => (u.branchCode ? <Tag>{named(names.branches, u.branchCode)}</Tag> : '—'),
     },
     {
       id: 'status',
@@ -155,6 +182,7 @@ export function UsersPage() {
   const restore = useRestoreUser(notifyErrors);
   const unlock = useUnlockUser(notifyErrors);
   const endSessions = useTerminateUserSessions(notifyErrors);
+  const resendSms = useResendUserCredentials(notifyErrors);
   const [resetting, setResetting] = useState<User | null>(null);
   const [endingSessions, setEndingSessions] = useState<User | null>(null);
 
@@ -173,7 +201,29 @@ export function UsersPage() {
   const importUsers = useImportUsers();
   const tools = useTableToolLabels();
 
-  const branches = useLookup('branches', { includeInactive: true });
+  const rows = data?.items ?? [];
+  const ids = (pick: (u: User) => readonly (string | null)[]) =>
+    rows.flatMap(pick).filter((v): v is string => !!v);
+  const names: Names = {
+    roles: useResolvedOptions(
+      'roles',
+      ids((u) => u.roles),
+    ).byValue,
+    providers: useResolvedOptions(
+      'loan-providers',
+      ids((u) => [u.loanProviderId]),
+    ).byValue,
+    merchants: useResolvedOptions(
+      'merchants',
+      ids((u) => [u.merchantId]),
+    ).byValue,
+    branches: useResolvedOptions(
+      'branches',
+      ids((u) => [u.branchCode]),
+    ).byValue,
+  };
+  const branchOptions = useOptionPages('branches', { pageSize: 100 }).options;
+  const providerOptions = useOptionPages('loan-providers', { pageSize: 100 }).options;
   /** Declarative filters → `filter[field]=…` in the URL and the backend query. */
   const filterDefs: FilterDef[] = [
     {
@@ -190,14 +240,17 @@ export function UsersPage() {
       falseLabel: t('filters.mfaOff'),
     },
     {
+      id: 'loanProviderId',
+      label: t('filters.provider'),
+      type: 'multiselect',
+      options: providerOptions.map((p) => ({ value: p.value, label: p.label })),
+    },
+    {
       id: 'branchCode',
       label: t('filters.branch'),
       type: 'multiselect',
-      // Options come from the "branches" reference list (translated, effective only).
-      options: (branches.data ?? []).map((b) => ({
-        value: b.code,
-        label: `${b.label} · ${b.code}`,
-      })),
+      // Gebeya branches (the account's branch).
+      options: branchOptions.map((b) => ({ value: b.value, label: b.label })),
     },
     { id: 'createdAt', label: t('filters.created'), type: 'dateRange' },
   ];
@@ -226,9 +279,8 @@ export function UsersPage() {
       tableId="users"
       columnIds={[
         'fullName',
-        'username',
-        'email',
         'phoneNumber',
+        'email',
         'branchCode',
         'roles',
         'status',
@@ -242,7 +294,7 @@ export function UsersPage() {
     />
   );
 
-  const columns = userColumns(t, locale, pending);
+  const columns = userColumns(t, locale, pending, names);
 
   const rowActions = (u: User) => {
     const self = u.id === currentUserId;
@@ -288,6 +340,20 @@ export function UsersPage() {
             onSelect: () => setResetting(u),
           },
           {
+            id: 'resend',
+            label: t('actions.resendSms'),
+            description: t('actions.resendSmsHint'),
+            icon: <MessageSquare />,
+            hidden: !can('users:update') || !u.phoneNumber,
+            onSelect: () =>
+              resendSms.mutate(u.id, {
+                onSuccess: (r) =>
+                  r.sent
+                    ? toast.success(t('toast.smsSent', { name: u.fullName }))
+                    : toast.error(t('toast.smsFailed')),
+              }),
+          },
+          {
             id: 'sessions',
             label: t('actions.endSessions'),
             description: t('actions.endSessionsHint'),
@@ -317,7 +383,7 @@ export function UsersPage() {
       <DataTable
         caption={t('title')}
         columns={columns}
-        data={data?.items ?? []}
+        data={rows}
         getRowId={(u) => u.id}
         labels={labels}
         loading={isPending}
@@ -424,7 +490,6 @@ export function UsersPage() {
         fileName="users"
         schema={importUserSchema(t)}
         columns={[
-          { key: 'username', label: t('fields.username'), required: true, example: 'abebe.kebede' },
           {
             key: 'fullName',
             label: t('fields.fullName'),
@@ -441,11 +506,11 @@ export function UsersPage() {
           {
             key: 'phoneNumber',
             label: t('fields.phone'),
-            example: '+251911000000',
-            aliases: ['phone'],
+            required: true,
+            example: '0911000000',
+            aliases: ['phone', 'username'],
           },
-          { key: 'branchCode', label: t('fields.branch'), example: 'ADD01', aliases: ['branch'] },
-          { key: 'roles', label: t('fields.roles'), required: true, example: 'USER' },
+          { key: 'role', label: t('fields.role'), required: true, example: 'MERCHANT' },
         ]}
         onImport={(rows, batchId) => importUsers.mutateAsync({ rows, batchId })}
         labels={tools.import}

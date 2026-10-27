@@ -38,6 +38,8 @@ export type PasswordRuleId =
   | 'SYMBOL'
   | 'NO_PERSONAL_INFO'
   | 'NOT_COMMON'
+  /** Found in a known data breach (an external lookup; see PasswordBreachCheck). */
+  | 'BREACHED'
   | 'NOT_REUSED'
   | 'MIN_AGE';
 

@@ -19,6 +19,12 @@ import { AuthorizationService } from '#modules/authorization/application/authori
 import { grantsUnscoped } from '#modules/authorization/domain/permission.js';
 import type { User, UserStatus } from '../domain/user.entity.js';
 import { USER_REPOSITORY, type UserRepository } from '../domain/user.repository.js';
+import {
+  assertAffiliations,
+  assertAssignableRoles,
+  assertManageable,
+  assertProviderAssignable,
+} from './staff-account.rules.js';
 import { UserPermissions, userResource } from './user-resource.js';
 
 export interface UpdateUserInput {
@@ -30,6 +36,9 @@ export interface UpdateUserInput {
   email?: string;
   phoneNumber?: string | null;
   branchCode?: string | null;
+  /** Gebeya: the loan provider / merchant the account belongs to (null clears it). */
+  loanProviderId?: string | null;
+  merchantId?: string | null;
   status?: UserStatus;
   roles?: string[];
 }
@@ -45,9 +54,11 @@ export class UpdateUserUseCase implements UseCase<UpdateUserInput, User> {
 
   async execute(input: UpdateUserInput): Promise<User> {
     const { principal } = input;
-    const updated = await this.tx.run(async () => {
+    const { updated, signOut } = await this.tx.run(async () => {
+      let signOut: string | null = null;
       const user = await this.users.getById(input.id);
       this.authz.assert(principal, UserPermissions.update, userResource(user));
+      assertManageable(principal, user);
       if (!user.assertVersion(input.version))
         throw new ConcurrencyError('User', user.id, input.version);
 
@@ -57,12 +68,25 @@ export class UpdateUserUseCase implements UseCase<UpdateUserInput, User> {
           throw new ConflictError('The email is already registered.', { field: 'email' });
       }
 
+      // Only what changes is checked: an account keeps the affiliations it has.
+      const changed = <K extends 'loanProviderId' | 'merchantId' | 'branchCode'>(key: K) =>
+        input[key] !== undefined && input[key] !== user[key] ? input[key] : undefined;
+      if (input.loanProviderId !== undefined && input.loanProviderId !== user.loanProviderId)
+        assertProviderAssignable(principal, input.loanProviderId, 'assign');
+      await assertAffiliations(this.users, principal, {
+        loanProviderId: changed('loanProviderId'),
+        merchantId: changed('merchantId'),
+        branchCode: changed('branchCode'),
+      });
+
       user.updateProfile(
         {
           fullName: input.fullName,
           email: input.email,
           phoneNumber: input.phoneNumber,
           branchCode: input.branchCode,
+          loanProviderId: input.loanProviderId,
+          merchantId: input.merchantId,
         },
         principal.userId,
       );
@@ -74,6 +98,11 @@ export class UpdateUserUseCase implements UseCase<UpdateUserInput, User> {
           throw new ValidationError([
             { field: 'roles', message: `Unknown roles: ${missing.join(', ')}` },
           ]);
+        const before = [...user.roleCodes].sort().join(',');
+        if ([...input.roles].sort().join(',') !== before) {
+          assertAssignableRoles(principal, roles, 'assign');
+          signOut = 'role_changed';
+        }
         const escalation = roles
           .flatMap((r) => r.permissions)
           .some(
@@ -85,17 +114,18 @@ export class UpdateUserUseCase implements UseCase<UpdateUserInput, User> {
         user.assignRoles(input.roles, principal.userId);
       }
 
-      if (input.status && input.status !== user.status)
+      if (input.status && input.status !== user.status) {
         user.changeStatus(input.status, principal.userId);
+        signOut = `status:${input.status}`;
+      }
 
-      // Re-check scope after the change (e.g. moving a user out of your branch).
+      // Re-check scope after the change (e.g. moving a user out of your branch or provider).
       this.authz.assert(principal, UserPermissions.update, userResource(user));
-      return this.users.update(user);
+      return { updated: await this.users.update(user), signOut };
     });
 
-    if (input.status && input.status !== 'ACTIVE') {
-      await this.sessions.terminateAllForUser(updated.id, `status:${input.status}`);
-    }
+    // As the original: a new role or status takes effect at once (the user signs in again).
+    if (signOut) await this.sessions.terminateAllForUser(updated.id, signOut);
     return updated;
   }
 }

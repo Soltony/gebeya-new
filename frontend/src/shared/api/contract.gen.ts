@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = '0eb79735904176cd';
+export const CONTRACT_HASH = '76253fbb89847f88';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -322,6 +322,26 @@ export interface PasswordPolicy {
   requireUppercase: boolean;
 }
 
+export interface PasswordReset {
+  branchCode: string | null;
+  createdAt: string;
+  deletedAt: string | null;
+  email: string;
+  fullName: string;
+  id: string;
+  lastLoginAt: string | null;
+  loanProviderId: string | null;
+  merchantId: string | null;
+  mfaEnabled: boolean;
+  phoneNumber: string | null;
+  roles: string[];
+  smsSent: boolean;
+  status: "ACTIVE" | "LOCKED" | "DISABLED" | "PENDING_ACTIVATION";
+  updatedAt: string;
+  username: string;
+  version: number;
+}
+
 export interface PermissionDefinition {
   code: string;
   description: string | null;
@@ -494,6 +514,10 @@ export interface Settings {
   values: Record<string, string | number | boolean | null | null>;
 }
 
+export interface SmsResult {
+  sent: boolean;
+}
+
 export interface User {
   branchCode: string | null;
   createdAt: string;
@@ -502,6 +526,8 @@ export interface User {
   fullName: string;
   id: string;
   lastLoginAt: string | null;
+  loanProviderId: string | null;
+  merchantId: string | null;
   mfaEnabled: boolean;
   phoneNumber: string | null;
   roles: string[];
@@ -519,6 +545,8 @@ export interface UserProfile {
   fullName: string;
   id: string;
   lastLoginAt: string | null;
+  loanProviderId: string | null;
+  merchantId: string | null;
   mfaEnabled: boolean;
   mfaMethod: string | null;
   mfaRequired: boolean;
@@ -555,6 +583,7 @@ export interface ApiSchemas {
   NotificationSummary: NotificationSummary;
   OptionSourceInfo: OptionSourceInfo;
   PasswordPolicy: PasswordPolicy;
+  PasswordReset: PasswordReset;
   PermissionDefinition: PermissionDefinition;
   PersonalActivityEntry: PersonalActivityEntry;
   PersonalActivityPage: PersonalActivityPage;
@@ -568,6 +597,7 @@ export interface ApiSchemas {
   SentDocument: SentDocument;
   SettingDefinition: SettingDefinition;
   Settings: Settings;
+  SmsResult: SmsResult;
   User: User;
   UserProfile: UserProfile;
 }
@@ -632,30 +662,6 @@ export interface ApiOperations {
   };
   "GET /access-control/roles": {
     /** Roles with their module flags */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "POST /access-control/roles": {
-    /** Create a role (no flags beyond one’s own) */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "PUT /access-control/roles": {
-    /** Update a role (its members are signed out) */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "DELETE /access-control/roles": {
-    /** Delete a role (?id=) */
     params: never;
     query: never;
     body: never;
@@ -2978,7 +2984,7 @@ export interface ApiOperations {
   "GET /users": {
     /** List users (scoped by the caller’s grant: all / branch / own) */
     params: never;
-    query: { page?: string; pageSize?: string; sort?: string; search?: string; "filter[id]"?: string; "filter[status]"?: string; "filter[branchCode]"?: string; "filter[mfaEnabled]"?: string; "filter[createdAt]"?: string };
+    query: { page?: string; pageSize?: string; sort?: string; search?: string; "filter[id]"?: string; "filter[status]"?: string; "filter[branchCode]"?: string; "filter[loanProviderId]"?: string; "filter[mfaEnabled]"?: string; "filter[createdAt]"?: string };
     body: never;
     data: User[];
     paginated: true;
@@ -2991,6 +2997,8 @@ export interface ApiOperations {
       branchCode?: string | null;
       email: string;
       fullName: string;
+      loanProviderId?: string | null;
+      merchantId?: string | null;
       password: string;
       phoneNumber?: string | null;
       roles: string[];
@@ -3015,6 +3023,8 @@ export interface ApiOperations {
       branchCode?: string | null;
       email?: string;
       fullName?: string;
+      loanProviderId?: string | null;
+      merchantId?: string | null;
       phoneNumber?: string | null;
       roles?: string[];
       status?: "ACTIVE" | "LOCKED" | "DISABLED";
@@ -3031,14 +3041,22 @@ export interface ApiOperations {
     data: User;
     paginated: false;
   };
+  "POST /users/{id}/resend-credentials": {
+    /** Send the sign-in link and e-mail to the user by SMS again (no password) */
+    params: { id: string };
+    query: never;
+    body: never;
+    data: SmsResult;
+    paginated: false;
+  };
   "POST /users/{id}/reset-password": {
-    /** Set a temporary password and end the user's sessions */
+    /** Set a temporary password (generated when none is given), send it to the user's phone by SMS and end their sessions */
     params: { id: string };
     query: never;
     body: {
-      newPassword: string;
+      newPassword?: string | null;
     };
-    data: User;
+    data: PasswordReset;
     paginated: false;
   };
   "POST /users/{id}/restore": {

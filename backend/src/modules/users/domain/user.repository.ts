@@ -48,6 +48,10 @@ export interface UserRepository extends Repository<User> {
     to: Date,
     limit: number,
   ): Promise<Array<{ id: string; passwordChangedAt: Date }>>;
+  /** Gebeya affiliations of an account (loan provider, merchant, branch). */
+  loanProviderExists(id: string): Promise<boolean>;
+  branchExists(id: string): Promise<boolean>;
+  findMerchant(id: string): Promise<{ id: string; branchId: string | null } | null>;
 }
 
 /** Previous password hashes for reuse prevention. */

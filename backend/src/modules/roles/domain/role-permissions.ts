@@ -89,6 +89,57 @@ export function codesToStored(
   return stored;
 }
 
+/** Roles the original application depends on by name: never deleted or renamed. */
+export const CORE_ROLE_NAMES: readonly string[] = [SUPER_ADMIN_ROLE_NAME, 'Admin', 'Loan Provider'];
+
+/** Only a Super Admin assigns these roles (original /api/users). */
+export const PRIVILEGED_ROLE_NAMES: readonly string[] = [SUPER_ADMIN_ROLE_NAME, 'Admin'];
+
+const ACCESS_CONTROL = 'access-control';
+
+/** User administration codes each Access Control flag opens. */
+const ACCESS_CONTROL_USER_ACTIONS: Record<string, readonly string[]> = {
+  create: ['create'],
+  read: ['read'],
+  update: ['update', 'reset-password'],
+  delete: ['delete', 'restore'],
+};
+
+/**
+ * Gebeya's Access Control screen was merged into AppCore's Users and Roles &
+ * permissions pages. A role's `access-control` flags open them, so existing
+ * roles keep their meaning without a data change:
+ *
+ *   access-control:<action>  ⇒  roles:<action>  and  users:<action>
+ *   access-control:update    ⇒  users:reset-password
+ *   access-control:delete    ⇒  users:restore
+ *
+ * As in the original /api/users, staff tied to a loan provider manage only
+ * their provider's accounts and unassigned ones: their user codes carry the
+ * `provider` and `unassigned` scopes. Derived codes are never stored.
+ */
+export function withAccessControlGrants(
+  codes: readonly string[],
+  loanProviderId: string | null,
+): string[] {
+  if (codes.includes('*')) return [...codes];
+  const out = new Set(codes);
+  for (const [flag, userActions] of Object.entries(ACCESS_CONTROL_USER_ACTIONS)) {
+    if (!codes.includes(`${ACCESS_CONTROL}:${flag}`) && !codes.includes(`${ACCESS_CONTROL}:*`))
+      continue;
+    out.add(`roles:${flag}`);
+    for (const action of userActions) {
+      if (loanProviderId) {
+        out.add(`users:${action}:provider`);
+        out.add(`users:${action}:unassigned`);
+      } else {
+        out.add(`users:${action}`);
+      }
+    }
+  }
+  return [...out].sort(compareCodeUnits);
+}
+
 /**
  * Stable role code from a role name ("Loan Provider" → LOAN_PROVIDER), used for
  * roles that have no stored code (created by the original application).

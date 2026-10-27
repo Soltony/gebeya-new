@@ -8,7 +8,6 @@ import { useForm, useWatch, type FieldPath, type FieldValues } from 'react-hook-
 import { ApprovalNotice } from '@/features/approvals/components/approval-notice';
 import { useSaveFeedback } from '@/shared/hooks/use-save-feedback';
 import { usePasswordPolicy } from '@/features/auth/hooks/use-auth';
-import { ReferenceSelectField } from '@/features/reference-data/components/reference-select';
 import { SelectField } from '@/shared/ui/form-fields';
 import {
   Form,
@@ -27,17 +26,19 @@ import { toast } from '@/shared/ui/toaster';
 import { useCreateUser, useUpdateUser } from '../hooks/use-users';
 import {
   createUserFormSchema,
-  updateUserSchema,
+  updateUserFormSchema,
   type CreateUserFormInput,
   type CreateUserFormValues,
-  type UpdateUserInput,
-  type UpdateUserValues,
+  type UpdateUserFormInput,
+  type UpdateUserFormValues,
 } from '../schemas';
 import type { User } from '../types';
 
 /**
  * Create / edit a user — a modal or side panel per `ui.forms` (form id "users").
  * Server errors (duplicates, stale version, validation) map onto the form automatically.
+ * Gebeya: the phone number is the sign-in name, each account holds one role and
+ * may belong to a loan provider, a merchant and a branch (as on Access Control).
  */
 export function UserFormDialog({
   open,
@@ -71,19 +72,44 @@ export function UserFormDialog({
   );
 }
 
-/** Roles as a searchable multi-select (value = role codes). */
-function RolesField<T extends FieldValues>({ label }: Readonly<{ label: string }>) {
-  const t = useTranslations('users.form');
+/** The role (one per account), the loan provider, merchant and branch pickers. */
+function AffiliationFields<T extends FieldValues>() {
+  const t = useTranslations('users');
+  const field = (name: string) => name as FieldPath<T>;
   return (
-    <RecordPickerField<T>
-      name={'roles' as FieldPath<T>}
-      label={label}
-      required
-      multiple
-      source="roles"
-      placeholder={t('rolesPlaceholder')}
-      searchPlaceholder={t('rolesSearch')}
-    />
+    <>
+      <RecordPickerField<T>
+        name={field('role')}
+        label={t('fields.role')}
+        required
+        source="roles"
+        placeholder={t('form.rolePlaceholder')}
+        searchPlaceholder={t('form.rolesSearch')}
+      />
+      <RecordPickerField<T>
+        name={field('loanProviderId')}
+        label={t('fields.provider')}
+        description={t('form.providerHint')}
+        source="loan-providers"
+        clearable
+        placeholder={t('form.none')}
+      />
+      <RecordPickerField<T>
+        name={field('merchantId')}
+        label={t('fields.merchant')}
+        description={t('form.merchantHint')}
+        source="merchants"
+        clearable
+        placeholder={t('form.none')}
+      />
+      <RecordPickerField<T>
+        name={field('branchCode')}
+        label={t('fields.branch')}
+        source="branches"
+        clearable
+        placeholder={t('form.none')}
+      />
+    </>
   );
 }
 
@@ -99,20 +125,21 @@ function CreateForm({
   const form = useForm<CreateUserFormInput, unknown, CreateUserFormValues>({
     resolver: zodResolver(createUserFormSchema(t, policy.data)),
     defaultValues: {
-      username: '',
-      email: '',
       fullName: '',
       phoneNumber: '',
+      email: '',
       password: '',
       confirmPassword: '',
+      role: '',
+      loanProviderId: '',
+      merchantId: '',
       branchCode: '',
-      roles: ['USER'],
     },
   });
 
-  const [username, fullName, email, password, confirmPassword] = useWatch({
+  const [phoneNumber, fullName, email, password, confirmPassword] = useWatch({
     control: form.control,
-    name: ['username', 'fullName', 'email', 'password', 'confirmPassword'],
+    name: ['phoneNumber', 'fullName', 'email', 'password', 'confirmPassword'],
   });
   const passwordsMatch = !!password && password === confirmPassword;
 
@@ -120,8 +147,8 @@ function CreateForm({
     <Form
       form={form}
       translateIssue={translateIssue}
-      onSubmit={async ({ confirmPassword: _confirmation, ...values }) => {
-        // The confirmation is checked here only; it is never sent.
+      onSubmit={async (values) => {
+        // The confirmation is checked by the form schema only; it is never sent.
         await create.mutateAsync({ ...values, idempotencyKey: idempotencyKey.current });
         toast.success(t('toast.created', { name: values.fullName }));
         onDone();
@@ -135,10 +162,12 @@ function CreateForm({
           autoFocus
         />
         <TextField<CreateUserFormInput>
-          name="username"
-          label={t('fields.username')}
+          name="phoneNumber"
+          label={t('fields.phone')}
+          description={t('form.phoneHint')}
           required
           autoComplete="off"
+          placeholder="0912345678"
         />
         <TextField<CreateUserFormInput>
           name="email"
@@ -146,25 +175,14 @@ function CreateForm({
           type="email"
           required
         />
-        <TextField<CreateUserFormInput>
-          name="phoneNumber"
-          label={t('fields.phone')}
-          placeholder="+2519…"
-        />
-        <ReferenceSelectField<CreateUserFormInput>
-          name="branchCode"
-          label={t('fields.branch')}
-          type="branches"
-          allowEmpty
-        />
-        <RolesField<CreateUserFormInput> label={t('fields.roles')} />
+        <AffiliationFields<CreateUserFormInput> />
         <PasswordField<CreateUserFormInput>
           name="password"
           label={t('fields.password')}
           required
           purpose="new"
           rules={policy.data}
-          personal={[username, fullName, email]}
+          personal={[phoneNumber, fullName, email]}
         />
         <PasswordField<CreateUserFormInput>
           name="confirmPassword"
@@ -204,16 +222,18 @@ function EditForm({
   const update = useUpdateUser();
   const feedback = useSaveFeedback();
   const [reason, setReason] = useState('');
-  const form = useForm<UpdateUserInput, unknown, UpdateUserValues>({
-    resolver: zodResolver(updateUserSchema(t)),
+  const form = useForm<UpdateUserFormInput, unknown, UpdateUserFormValues>({
+    resolver: zodResolver(updateUserFormSchema(t)),
     defaultValues: {
       version: user.version,
       fullName: user.fullName,
       email: user.email,
-      phoneNumber: user.phoneNumber ?? '',
+      phoneNumber: user.phoneNumber ?? user.username,
       branchCode: user.branchCode ?? '',
+      loanProviderId: user.loanProviderId ?? '',
+      merchantId: user.merchantId ?? '',
       status: user.status === 'PENDING_ACTIVATION' ? 'ACTIVE' : user.status,
-      roles: user.roles,
+      role: user.roles[0] ?? '',
     },
   });
   useEffect(() => form.setValue('version', user.version), [user.version, form]);
@@ -228,16 +248,20 @@ function EditForm({
       }}
     >
       <FormGrid columns={2}>
-        <TextField<UpdateUserInput> name="fullName" label={t('fields.fullName')} required />
-        <TextField<UpdateUserInput> name="email" label={t('fields.email')} type="email" required />
-        <TextField<UpdateUserInput> name="phoneNumber" label={t('fields.phone')} />
-        <ReferenceSelectField<UpdateUserInput>
-          name="branchCode"
-          label={t('fields.branch')}
-          type="branches"
-          allowEmpty
+        <TextField<UpdateUserFormInput> name="fullName" label={t('fields.fullName')} required />
+        <TextField<UpdateUserFormInput>
+          name="phoneNumber"
+          label={t('fields.phone')}
+          description={t('form.phoneHint')}
+          required
         />
-        <SelectField<UpdateUserInput>
+        <TextField<UpdateUserFormInput>
+          name="email"
+          label={t('fields.email')}
+          type="email"
+          required
+        />
+        <SelectField<UpdateUserFormInput>
           name="status"
           label={t('fields.status')}
           required
@@ -246,8 +270,8 @@ function EditForm({
             label: t(`status.${s}`),
           }))}
         />
+        <AffiliationFields<UpdateUserFormInput> />
       </FormGrid>
-      <RolesField<UpdateUserInput> label={t('fields.roles')} />
       <ApprovalNotice action="users.update" reason={reason} onReasonChange={setReason} />
       <FormRootError />
       <FormActions>

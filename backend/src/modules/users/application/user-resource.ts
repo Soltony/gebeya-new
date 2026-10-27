@@ -7,7 +7,8 @@ export function userResource(user: User): ResourceContext {
     type: 'User',
     id: user.id,
     ownerId: user.id,
-    attributes: { branchCode: user.branchCode },
+    // loanProviderId: the provider / unassigned scopes (access-control module).
+    attributes: { branchCode: user.branchCode, loanProviderId: user.loanProviderId },
   };
 }
 
@@ -17,4 +18,5 @@ export const UserPermissions = {
   update: 'users:update',
   delete: 'users:delete',
   restore: 'users:restore',
+  resetPassword: 'users:reset-password',
 } as const;

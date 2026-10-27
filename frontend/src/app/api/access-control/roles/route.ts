@@ -1,6 +1,2 @@
-export {
-  roles as GET,
-  roles as POST,
-  roles as PUT,
-  roles as DELETE,
-} from '@/features/access-control/api/access-control.routes';
+// Read-only: roles are edited on Roles & permissions (/api/roles).
+export { roles as GET } from '@/features/access-control/api/access-control.routes';

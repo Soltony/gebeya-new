@@ -336,15 +336,9 @@ export const appConfig = defineAppConfig({
       id: 'gebeya-configuration',
       labelKey: 'gebeya.nav.sections.configuration',
       icon: 'Settings',
+      // Access Control moved into Administration › Users and Roles & permissions
+      // (opened by the role's access-control flags; /admin/access-control redirects).
       items: [
-        {
-          id: 'gebeya-accessControl',
-          labelKey: 'gebeya.nav.accessControl',
-          descriptionKey: 'gebeya.nav.descriptions.accessControl',
-          href: '/admin/access-control',
-          icon: 'ShieldCheck',
-          permissions: ['access-control:read'],
-        },
         {
           id: 'gebeya-scoringEngine',
           labelKey: 'gebeya.nav.scoringEngine',

@@ -10,6 +10,8 @@ export interface RoleRepository extends Repository<Role> {
   findByCode(code: string): Promise<Role | null>;
   /** The permission catalogue (all assignable permission codes). */
   listPermissions(): Promise<PermissionDefinition[]>;
+  /** Accounts holding the role (signed out when its permissions change). */
+  memberIds(roleId: string): Promise<string[]>;
 }
 
 export const ROLE_REPOSITORY = Symbol('RoleRepository');
