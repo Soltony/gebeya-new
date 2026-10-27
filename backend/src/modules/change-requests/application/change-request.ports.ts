@@ -1,0 +1,93 @@
+import type { SubmittedChange } from '#modules/gebeya-core/application/change-request.port.js';
+
+/** A PendingChange row. */
+export type PendingChangeRecord = SubmittedChange & {
+  approvedById: string | null;
+  approvedAt: Date | null;
+  rejectionReason: string | null;
+};
+
+export interface ChangeActorContext {
+  actorId: string;
+  ipAddress: string;
+  userAgent: string;
+}
+
+/**
+ * What a business module does with changes to its entity types. Modules
+ * register handlers at start-up (AppCore handler-registry pattern); the
+ * change-requests module calls them when a change is submitted, approved or
+ * rejected.
+ */
+export interface ChangeHandler {
+  readonly entityTypes: readonly string[];
+  /**
+   * Generic submissions (POST /change-requests) only: validate the payload and
+   * put the entity in its pending state (e.g. a provider becomes PENDING_APPROVAL).
+   * Throw an AppError to refuse the submission.
+   */
+  onSubmit?(change: {
+    entityType: string;
+    entityId?: string | null;
+    changeType: string;
+    payload: string;
+  }): Promise<void>;
+  /** Applies an approved change. */
+  apply(change: PendingChangeRecord, ctx: ChangeActorContext): Promise<void>;
+  /** Restores the entity after a rejection (e.g. its original status). */
+  onReject?(change: PendingChangeRecord, ctx: ChangeActorContext): Promise<void>;
+}
+
+export interface ChangeHandlerRegistry {
+  register(handler: ChangeHandler): void;
+  handlerFor(entityType: string): ChangeHandler | undefined;
+}
+export const CHANGE_HANDLERS = Symbol('ChangeHandlerRegistry');
+
+export interface ChangeCreator {
+  id: string;
+  fullName: string;
+  email: string;
+  phoneNumber: string;
+  roleId: string;
+  loanProviderId: string | null;
+  status: string;
+  passwordChangeRequired: boolean;
+  createdAt: Date;
+}
+
+export type PendingChangeWithCreator = PendingChangeRecord & { createdBy: ChangeCreator };
+
+export interface ChangeRequestStore {
+  create(data: {
+    entityType: string;
+    entityId?: string | null;
+    changeType: string;
+    payload: string;
+    createdById: string;
+  }): Promise<SubmittedChange>;
+  find(id: string): Promise<PendingChangeRecord | null>;
+  findWithCreator(id: string): Promise<PendingChangeWithCreator | null>;
+  findWithUsers(id: string): Promise<unknown>;
+  listPending(filter: {
+    entityTypes?: readonly string[];
+    excludeEntityTypes?: readonly string[];
+    skip?: number;
+    take?: number;
+  }): Promise<PendingChangeWithCreator[]>;
+  countPending(entityTypes: readonly string[]): Promise<number>;
+  /** The submitter's own merchant-portal changes (PENDING or REJECTED). */
+  listMineForMerchantPortal(userId: string): Promise<unknown[]>;
+  hasPending(entityType: string, entityId: string): Promise<boolean>;
+  /**
+   * Claims a PENDING change for one decision: true for exactly one caller even
+   * when two checkers decide at the same moment (status stays PENDING until the
+   * decision is recorded).
+   */
+  claim(change: PendingChangeRecord): Promise<boolean>;
+  markApproved(id: string, approvedById: string): Promise<void>;
+  markRejected(id: string, approvedById: string, reason: string): Promise<void>;
+  providerNames(ids: readonly string[]): Promise<Map<string, string>>;
+  providerIdOfConfig(configId: string): Promise<string | null>;
+}
+export const CHANGE_REQUEST_STORE = Symbol('ChangeRequestStore');

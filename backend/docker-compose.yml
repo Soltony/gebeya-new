@@ -1,0 +1,51 @@
+# Local development infrastructure for Gebeya on AppCore (SQL Server + Redis).
+# Usage (from backend/):  docker compose up -d
+# Then: npm run db:setup (creates the database, applies the migrations) and,
+# for an empty database, npm run db:seed. To work on real data, restore a COPY
+# of the Gebeya database into this server instead (never use BNPLDB itself).
+name: gebeya
+
+services:
+  sqlserver:
+    # Developer edition: free for development and testing, not for production.
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: gebeya-sqlserver
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: 'Y'
+      MSSQL_PID: Developer
+      # Matches DATABASE_URL in .env.example (SQL Server requires a complex password).
+      MSSQL_SA_PASSWORD: User@123456
+    ports:
+      - '1433:1433'
+    volumes:
+      - gebeya-sqlserver-data:/var/opt/mssql
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          '/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -C -Q "SELECT 1" -b -o /dev/null',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  redis:
+    image: redis:8-alpine
+    container_name: gebeya-redis
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - '6379:6379'
+    volumes:
+      - gebeya-redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  gebeya-sqlserver-data:
+  gebeya-redis-data:

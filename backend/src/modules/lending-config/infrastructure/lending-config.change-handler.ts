@@ -1,0 +1,597 @@
+/* Payloads are free-form JSON (ported as-is). */
+import { Injectable, Logger } from '@nestjs/common';
+import type { Prisma } from '#generated/prisma/client.js';
+import { PrismaService } from '#core/infrastructure/prisma/prisma.service.js';
+import type {
+  ChangeActorContext,
+  ChangeHandler,
+  PendingChangeRecord,
+} from '#modules/change-requests/application/change-request.ports.js';
+import { originalStatusOf } from '#modules/change-requests/domain/change-payload.js';
+import { DEFAULT_LEDGER_ACCOUNTS } from '../domain/provider-defaults.js';
+
+/**
+ * Maker–checker for lending configuration: providers (with their ledger and the
+ * ExternalCustomerInfo data type), products (terms frozen while loans are
+ * unpaid), loan cycles, terms and conditions, tax and delivery agreements.
+ */
+
+@Injectable()
+export class LendingConfigChangeHandler implements ChangeHandler {
+  readonly entityTypes = ['LoanProvider','LoanProduct','LoanCycleConfig','TermsAndConditions','Tax','DeliveryAgreementTemplate'] as const;
+
+  private readonly logger = new Logger('LendingConfigChanges');
+
+  constructor(private readonly db: PrismaService) {}
+
+  /** Update/delete requests put the entity in its pending state while the change waits. */
+  async onSubmit(change: { entityType: string; entityId?: string | null; changeType: string }): Promise<void> {
+    const { entityType, entityId, changeType } = change;
+    if (!entityId || (changeType !== 'UPDATE' && changeType !== 'DELETE')) return;
+    const db = this.db.db;
+    if (entityType === 'LoanProvider') {
+      await db.loanProvider.update({ where: { id: entityId }, data: { status: 'PENDING_APPROVAL' } });
+    } else if (entityType === 'LoanProduct') {
+      await db.loanProduct.update({ where: { id: entityId }, data: { status: 'Disabled' } });
+    } else if (entityType === 'Tax') {
+      await db.tax.update({ where: { id: entityId }, data: { status: 'PENDING_APPROVAL' } });
+    }
+  }
+
+  /** A rejected update/delete restores the entity's original status. */
+  async onReject(change: PendingChangeRecord): Promise<void> {
+    const entityId = change.entityId;
+    if (!entityId) return;
+    const originalStatus = originalStatusOf(change.payload);
+    const db = this.db.db;
+    if (change.entityType === 'LoanProvider') {
+      await db.loanProvider.update({ where: { id: entityId }, data: { status: originalStatus || 'Active' } });
+    } else if (change.entityType === 'LoanProduct') {
+      await db.loanProduct.update({ where: { id: entityId }, data: { status: originalStatus || 'Active' } });
+    } else if (change.entityType === 'Tax') {
+      await db.tax.update({ where: { id: entityId }, data: { status: originalStatus || 'ACTIVE' } });
+    }
+  }
+
+  /** Applies an approved change (bodies moved unchanged from gebeya/src/app/api/approvals). */
+  async apply(change: PendingChangeRecord, context: ChangeActorContext): Promise<void> {
+    const prisma = this.db.client;
+    const { changeType, payload } = change;
+    const entityId = change.entityId as string;
+    const data = JSON.parse(payload);
+    const defaultLedgerAccounts = DEFAULT_LEDGER_ACCOUNTS;
+    const console = { warn: (message: string) => this.logger.warn(message) };
+    void context;
+    switch (change.entityType) {
+      case 'LoanProvider': {
+        if (changeType === "UPDATE") {
+          const {
+            id,
+            products,
+            dataProvisioningConfigs,
+            termsAndConditions,
+            ledgerAccounts,
+            ...providerData
+          } = data.updated;
+
+          // Remove nested relation arrays or other non-scalar fields before updating
+          const updateData: any = { ...providerData, status: "Active" };
+          for (const k of Object.keys(updateData)) {
+            if (Array.isArray(updateData[k])) {
+              delete updateData[k];
+            }
+          }
+
+          await prisma.loanProvider.update({
+            where: { id: entityId },
+            data: updateData,
+          });
+        } else if (changeType === "CREATE") {
+          await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+            const providerToCreate = {
+              ...data.created,
+              initialBalance: data.created.startingCapital,
+              status: "Active",
+            };
+            const newProvider = await tx.loanProvider.create({
+              data: providerToCreate,
+            });
+
+            const accountsToCreate = defaultLedgerAccounts.map((acc) => ({
+              ...acc,
+              providerId: newProvider.id,
+            }));
+
+            await tx.ledgerAccount.createMany({
+              data: accountsToCreate,
+            });
+
+            const desiredColumns = [
+              {
+                id: "col-ext-0",
+                name: "AccountNumber",
+                type: "string",
+                isIdentifier: true,
+                options: [],
+              },
+              {
+                id: "col-ext-1",
+                name: "AccountOpeningDate",
+                type: "string",
+                isIdentifier: false,
+                options: [],
+              },
+              {
+                id: "col-ext-2",
+                name: "CustomerName",
+                type: "string",
+                isIdentifier: false,
+                options: [],
+              },
+              {
+                id: "col-ext-3",
+                name: "Country",
+                type: "string",
+                isIdentifier: false,
+                options: [],
+              },
+              {
+                id: "col-ext-4",
+                name: "Street",
+                type: "string",
+                isIdentifier: false,
+                options: [],
+              },
+              {
+                id: "col-ext-5",
+                name: "City",
+                type: "string",
+                isIdentifier: false,
+                options: [],
+              },
+              {
+                id: "col-ext-6",
+                name: "Nationality",
+                type: "string",
+                isIdentifier: false,
+                options: [],
+              },
+              {
+                id: "col-ext-7",
+                name: "Residence",
+                type: "string",
+                isIdentifier: false,
+                options: [],
+              },
+              {
+                id: "col-ext-8",
+                name: "NationalId",
+                type: "string",
+                isIdentifier: false,
+                options: [],
+              },
+              {
+                id: "col-ext-9",
+                name: "ResidenceRegion",
+                type: "string",
+                isIdentifier: false,
+                options: [],
+              },
+              {
+                id: "col-ext-10",
+                name: "Gender",
+                type: "string",
+                isIdentifier: false,
+                options: [],
+              },
+              {
+                id: "col-ext-11",
+                name: "DateOfBirth",
+                type: "string",
+                isIdentifier: false,
+                options: [],
+              },
+              {
+                id: "col-ext-12",
+                name: "MaritalStatus",
+                type: "string",
+                isIdentifier: false,
+                options: [],
+              },
+              {
+                id: "col-ext-13",
+                name: "Occupation",
+                type: "string",
+                isIdentifier: false,
+                options: [],
+              },
+              {
+                id: "col-ext-14",
+                name: "EmployersName",
+                type: "string",
+                isIdentifier: false,
+                options: [],
+              },
+              {
+                id: "col-ext-15",
+                name: "NetMonthlyIncome",
+                type: "number",
+                isIdentifier: false,
+                options: [],
+              },
+              {
+                id: "col-ext-16",
+                name: "Woreda",
+                type: "string",
+                isIdentifier: false,
+                options: [],
+              },
+              {
+                id: "col-ext-17",
+                name: "MotherName",
+                type: "string",
+                isIdentifier: false,
+                options: [],
+              },
+              {
+                id: "col-ext-18",
+                name: "SubCity",
+                type: "string",
+                isIdentifier: false,
+                options: [],
+              },
+            ];
+
+            try {
+              await tx.dataProvisioningConfig.create({
+                data: {
+                  providerId: newProvider.id,
+                  name: "ExternalCustomerInfo",
+                  columns: JSON.stringify(desiredColumns),
+                },
+              });
+            } catch (e) {
+              // ignore create conflicts
+            }
+
+            return newProvider;
+          });
+        } else if (changeType === "DELETE") {
+          const productCount = await prisma.loanProduct.count({
+            where: { providerId: entityId },
+          });
+          if (productCount > 0) {
+            throw new Error(
+              "Cannot delete provider with associated products. Remove or reassign products before approving deletion."
+            );
+          }
+
+          // Remove any DataProvisioningConfig and its dependent rows for this provider
+          await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+            const configs = await tx.dataProvisioningConfig.findMany({
+              where: { providerId: entityId },
+              select: { id: true },
+            });
+            const configIds = configs.map((c) => c.id);
+
+            if (configIds.length > 0) {
+              await tx.loanProduct.updateMany({
+                where: { dataProvisioningConfigId: { in: configIds } },
+                data: {
+                  dataProvisioningConfigId: null,
+                  eligibilityUploadId: null,
+                  eligibilityFilter: null,
+                },
+              });
+
+              await tx.provisionedData.deleteMany({
+                where: { configId: { in: configIds } },
+              });
+              await tx.dataProvisioningUpload.deleteMany({
+                where: { configId: { in: configIds } },
+              });
+              await tx.dataProvisioningConfig.deleteMany({
+                where: { id: { in: configIds } },
+              });
+            }
+
+            await tx.loanProvider.delete({ where: { id: entityId } });
+          });
+        }
+        return;
+      }
+      case 'LoanProduct': {
+        if (changeType === "UPDATE") {
+          const activeLoanCount = await prisma.loan.count({
+            where: {
+              productId: entityId,
+              repaymentStatus: "Unpaid",
+            },
+          });
+
+          // Fields that are safe to update even with active loans.
+          // These don't change the terms of existing loan contracts.
+          const safeFieldsWithActiveLoans = new Set([
+            "salaryAdvanceMappings", // Just controls who can apply for NEW loans
+            "status",                // Enable/disable product for new applications
+            "eligibilityFilter",     // Controls eligibility for NEW loans
+            "eligibilityUploadId",   // Related to eligibility for NEW loans
+            "dataProvisioningEnabled", // Data provisioning settings
+            "dataProvisioningConfigId",
+          ]);
+
+          const { loanAmountTiers, eligibilityUpload, ...restOfUpdateData } =
+            data.updated;
+          const originalData = data.original || {};
+
+          // Determine which fields actually changed by comparing original vs updated
+          const actuallyChangedFields: string[] = [];
+          for (const key of Object.keys(restOfUpdateData)) {
+            if (key === 'id') continue;
+            const oldVal = JSON.stringify(originalData[key] ?? null);
+            const newVal = JSON.stringify(restOfUpdateData[key] ?? null);
+            if (oldVal !== newVal) {
+              actuallyChangedFields.push(key);
+            }
+          }
+
+          const hasUnsafeChanges = actuallyChangedFields.some(field => !safeFieldsWithActiveLoans.has(field));
+
+          if (activeLoanCount > 0 && hasUnsafeChanges) {
+            const unsafeFields = actuallyChangedFields.filter(f => !safeFieldsWithActiveLoans.has(f));
+            throw new Error(
+              `Cannot approve edits to this loan product because it has active loans (${activeLoanCount}). ` +
+                `The following fields cannot be changed: ${unsafeFields.join(', ')}. ` +
+                "Create a new product/version for new terms to preserve contract integrity. " +
+                "Note: You can still update salary mappings, eligibility filters, and product status."
+            );
+          }
+
+          // Keep product disabled even after an approved update per requested policy
+          const updateData = { ...restOfUpdateData, status: "Disabled" };
+
+          if (
+            updateData.serviceFee &&
+            typeof updateData.serviceFee === "object"
+          ) {
+            updateData.serviceFee = JSON.stringify(updateData.serviceFee);
+          }
+          if (updateData.dailyFee && typeof updateData.dailyFee === "object") {
+            updateData.dailyFee = JSON.stringify(updateData.dailyFee);
+          }
+          if (updateData.penaltyRules && Array.isArray(updateData.penaltyRules)) {
+            updateData.penaltyRules = JSON.stringify(updateData.penaltyRules);
+          }
+
+          // Convert any relation-id scalars (fields ending with 'Id') into
+          // nested relation updates that Prisma expects (connect/disconnect).
+          for (const key of Object.keys(updateData)) {
+            if (key === "id") continue;
+            if (key.endsWith("Id")) {
+              const relName = key.substring(0, key.length - 2);
+              const relVal = updateData[key];
+              if (relVal === null || relVal === undefined) {
+                updateData[relName] = { disconnect: true };
+              } else {
+                updateData[relName] = { connect: { id: relVal } };
+              }
+              delete updateData[key];
+            }
+          }
+
+          // Sanitize update data: only include allowed scalar fields and known
+          // nested relation keys for LoanProduct. This prevents accidental
+          // unknown-argument errors when the change payload contains newer
+          // fields that aren't present in the current Prisma model (e.g.
+          // `penaltyPerInstallment`).
+          const allowedScalars = new Set([
+            "name",
+            "description",
+            "icon",
+            "minLoan",
+            "maxLoan",
+            "isSalaryAdvance",
+            "advancePercent",
+            "salaryAdvanceMappings",
+            "duration",
+            "installments",
+            "repaymentIntervalDays",
+            "status",
+            "allowConcurrentLoans",
+            "serviceFee",
+            "serviceFeeEnabled",
+            "dailyFee",
+            "dailyFeeEnabled",
+            "penaltyRules",
+            "penaltyRulesEnabled",
+            "dataProvisioningEnabled",
+            "eligibilityFilter",
+            "penaltyPerInstallment",
+          ]);
+
+          const allowedRelations = new Set([
+            "provider",
+            "dataProvisioningConfig",
+            "loanCycleConfig",
+            "eligibilityUpload",
+            "loans",
+            "loanAmountTiers",
+            "scoringConfiguration",
+            "loanApplications",
+            "requiredDocuments",
+          ]);
+
+          const sanitizedData: any = {};
+          for (const [k, v] of Object.entries(updateData)) {
+            if (allowedScalars.has(k) || allowedRelations.has(k)) {
+              sanitizedData[k] = v;
+            } else {
+              // Skip unknown fields (they may belong to a newer schema).
+              // Keep a lightweight server-side log for debugging.
+              console.warn(
+                `[approvals] skipping unknown field on LoanProduct.update: ${k}`
+              );
+            }
+          }
+
+          // Replace updateData with the sanitized object used for Prisma update.
+          const finalUpdateData = sanitizedData;
+
+          await prisma.$transaction(async (tx) => {
+            await tx.loanProduct.update({
+              where: { id: entityId },
+              data: finalUpdateData,
+            });
+
+            await tx.loanAmountTier.deleteMany({
+              where: { productId: entityId },
+            });
+            if (
+              loanAmountTiers &&
+              Array.isArray(loanAmountTiers) &&
+              loanAmountTiers.length > 0
+            ) {
+              await tx.loanAmountTier.createMany({
+                data: loanAmountTiers.map((tier: any) => ({
+                  productId: entityId,
+                  fromScore: parseInt(String(tier.fromScore), 10),
+                  toScore: parseInt(String(tier.toScore), 10),
+                  loanAmount: parseInt(String(tier.loanAmount), 10),
+                })),
+              });
+            }
+          });
+        } else if (changeType === "CREATE") {
+          const productToCreate = {
+            ...data.created,
+            status: "Disabled",
+            serviceFee: JSON.stringify(
+              data.created.serviceFee || { type: "percentage", value: 0 }
+            ),
+            dailyFee: JSON.stringify(
+              data.created.dailyFee || {
+                type: "percentage",
+                value: 0,
+                calculationBase: "principal",
+              }
+            ),
+            penaltyRules: JSON.stringify(data.created.penaltyRules || []),
+          };
+          await prisma.loanProduct.create({
+            data: productToCreate,
+          });
+        } else if (changeType === "DELETE") {
+          await prisma.loanProduct.delete({ where: { id: entityId } });
+        }
+        return;
+      }
+      case 'LoanCycleConfig': {
+        if (changeType === "UPDATE") {
+          const prodId = entityId;
+          const updated = data.updated || {};
+          await prisma.loanCycleConfig.updateMany({
+            where: { productId: prodId },
+            data: {
+              metric: updated.metric,
+              enabled:
+                typeof updated.enabled === "boolean" ? updated.enabled : true,
+              cycleRanges: updated.cycleRanges
+                ? JSON.stringify(updated.cycleRanges)
+                : undefined,
+              grades: updated.grades ? JSON.stringify(updated.grades) : undefined,
+            },
+          });
+        } else if (changeType === "CREATE") {
+          const prodId = entityId;
+          const created = data.created || {};
+          await prisma.loanCycleConfig.create({
+            data: {
+              productId: prodId as string,
+              metric: created.metric,
+              enabled:
+                typeof created.enabled === "boolean" ? created.enabled : true,
+              cycleRanges: created.cycleRanges
+                ? JSON.stringify(created.cycleRanges)
+                : JSON.stringify([]),
+              grades: created.grades
+                ? JSON.stringify(created.grades)
+                : JSON.stringify([]),
+            },
+          });
+        } else if (changeType === "DELETE") {
+          await prisma.loanCycleConfig.deleteMany({
+            where: { productId: entityId },
+          });
+        }
+        return;
+      }
+      case 'TermsAndConditions': {
+        await prisma.$transaction(async (tx) => {
+          const { providerId, content } = data.updated;
+          await tx.termsAndConditions.updateMany({
+            where: { providerId },
+            data: { isActive: false },
+          });
+
+          const latestVersion = await tx.termsAndConditions.findFirst({
+            where: { providerId },
+            orderBy: { version: "desc" },
+          });
+          const newVersionNumber = (latestVersion?.version || 0) + 1;
+
+          await tx.termsAndConditions.create({
+            data: {
+              providerId,
+              content,
+              version: newVersionNumber,
+              isActive: true,
+              publishedAt: new Date(),
+            },
+          });
+        });
+        return;
+      }
+      case 'Tax': {
+        if (changeType === "UPDATE") {
+          await prisma.tax.update({
+            where: { id: entityId },
+            data: { ...data.updated, status: "ACTIVE" },
+          });
+        } else if (changeType === "CREATE") {
+          const { id, ...creationData } = data.created;
+          await prisma.tax.create({
+            data: { ...creationData, status: "ACTIVE" },
+          });
+        } else if (changeType === "DELETE") {
+          await prisma.tax.delete({ where: { id: entityId } });
+        }
+        return;
+      }
+      case 'DeliveryAgreementTemplate': {
+        if (changeType === "CREATE") {
+          const { providerId, content, version } = data.created;
+          await prisma.$transaction(async (tx) => {
+            // Deactivate all previous versions
+            await tx.deliveryAgreementTemplate.updateMany({
+              where: { providerId },
+              data: { isActive: false },
+            });
+            // Create the new version as active
+            await tx.deliveryAgreementTemplate.create({
+              data: {
+                providerId,
+                content,
+                version,
+                isActive: true,
+                publishedAt: new Date(),
+              },
+            });
+          });
+        }
+        return;
+      }
+      default:
+        throw new Error(`Unsupported entity type: ${change.entityType}`);
+    }
+  }
+}

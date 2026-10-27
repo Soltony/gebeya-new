@@ -1,0 +1,31 @@
+import type {
+  RouteHandler,
+  RouteMethods,
+} from '#modules/gebeya-core/application/handler-response.js';
+
+type IdParams = { id: string };
+
+/**
+ * The marketplace API of the original application, moved unchanged
+ * (infrastructure/scripts): merchants and their catalogue (merchant scoped for
+ * merchant users), orders and the merchant dashboard; for borrowers the shop,
+ * BNPL / direct orders and delivery confirmation; item photos.
+ */
+export interface MarketplaceHandlers {
+  merchants: RouteMethods;
+  categories: RouteMethods;
+  items: RouteMethods;
+  variants: RouteMethods;
+  discountRules: RouteMethods;
+  orders: RouteMethods;
+  pendingChanges: RouteMethods;
+  dashboard: RouteMethods;
+  inventory: RouteMethods;
+  shop: RouteMethods;
+  shopItem: RouteHandler<IdParams>;
+  bnplOrders: RouteMethods;
+  deliveryAgreement: RouteMethods;
+  deliveryOtp: RouteMethods;
+  itemImage: RouteHandler<{ id: string; index: string }>;
+}
+export const MARKETPLACE_HANDLERS = Symbol('MarketplaceHandlers');

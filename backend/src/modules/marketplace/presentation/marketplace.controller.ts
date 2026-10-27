@@ -1,0 +1,370 @@
+import {
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  Post,
+  Put,
+  Req,
+  Res,
+} from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { Request, Response } from 'express';
+import { BaseController } from '#core/presentation/base.controller.js';
+import {
+  ApiAuth,
+  ApiEnvelope,
+  ApiStandardErrors,
+} from '#core/presentation/decorators/api-docs.decorators.js';
+import { Public, RawResponse } from '#core/presentation/decorators/metadata.decorators.js';
+import type { ApiResult } from '#core/presentation/http/api-response.js';
+import { EntityIdSchema } from '#core/presentation/http/entity-id.js';
+import { zod } from '#core/presentation/pipes/zod-validation.pipe.js';
+import {
+  AuthenticatedOnly,
+  BorrowerAccess,
+  RequireAnyPermission,
+} from '#modules/authorization/presentation/authorization.decorators.js';
+import {
+  runHandler,
+  runMethod,
+  runRawHandler,
+} from '#modules/gebeya-core/presentation/route-script.adapter.js';
+import {
+  MARKETPLACE_HANDLERS,
+  type MarketplaceHandlers,
+} from '../application/marketplace-handlers.port.js';
+
+type R = Promise<ApiResult<unknown>>;
+
+/**
+ * Staff and merchant users: merchants, categories, catalogue, discounts,
+ * stock, orders and the merchant dashboard. Reads need any staff session (the
+ * handlers scope merchant users to their merchant and branch users to their
+ * branch); writes need the module flags the original checked.
+ */
+@ApiTags('Marketplace (staff)')
+@ApiAuth()
+@ApiStandardErrors()
+@Controller({ version: '1' })
+export class MarketplaceAdminController extends BaseController {
+  constructor(@Inject(MARKETPLACE_HANDLERS) private readonly h: MarketplaceHandlers) {
+    super();
+  }
+
+  // ── merchants ──────────────────────────────────────────────────────────────
+  @Get('merchants')
+  @AuthenticatedOnly()
+  @ApiOperation({ summary: 'Merchants (branch users: their branch)' })
+  @ApiEnvelope(200, 'Merchants')
+  listMerchants(@Req() req: Request): R {
+    return runMethod(this.h.merchants, 'GET', req, {});
+  }
+
+  @Post('merchants')
+  @RequireAnyPermission('merchants:create', 'branch:create')
+  @ApiOperation({ summary: 'Create a merchant' })
+  @ApiEnvelope(201, 'The merchant or the submitted change')
+  createMerchant(@Req() req: Request): R {
+    return runMethod(this.h.merchants, 'POST', req, {});
+  }
+
+  @Put('merchants')
+  @RequireAnyPermission('merchants:update', 'branch:update')
+  @ApiOperation({ summary: 'Update a merchant' })
+  @ApiEnvelope(200, 'The merchant or the submitted change')
+  updateMerchant(@Req() req: Request): R {
+    return runMethod(this.h.merchants, 'PUT', req, {});
+  }
+
+  @Delete('merchants')
+  @RequireAnyPermission('merchants:delete', 'branch:delete')
+  @ApiOperation({ summary: 'Delete a merchant (?id=)' })
+  @ApiEnvelope(200, 'Result')
+  deleteMerchant(@Req() req: Request): R {
+    return runMethod(this.h.merchants, 'DELETE', req, {});
+  }
+
+  // ── categories ─────────────────────────────────────────────────────────────
+  @Get('merchants/categories')
+  @AuthenticatedOnly()
+  @ApiOperation({ summary: 'Product categories' })
+  @ApiEnvelope(200, 'Categories')
+  listCategories(@Req() req: Request): R {
+    return runMethod(this.h.categories, 'GET', req, {});
+  }
+
+  @Post('merchants/categories')
+  @RequireAnyPermission('branch:create')
+  @ApiOperation({ summary: 'Create a category' })
+  @ApiEnvelope(201, 'The category')
+  createCategory(@Req() req: Request): R {
+    return runMethod(this.h.categories, 'POST', req, {});
+  }
+
+  @Put('merchants/categories')
+  @RequireAnyPermission('branch:update')
+  @ApiOperation({ summary: 'Update a category' })
+  @ApiEnvelope(200, 'The category')
+  updateCategory(@Req() req: Request): R {
+    return runMethod(this.h.categories, 'PUT', req, {});
+  }
+
+  @Delete('merchants/categories')
+  @RequireAnyPermission('branch:delete')
+  @ApiOperation({ summary: 'Delete a category (?id=)' })
+  @ApiEnvelope(200, 'Result')
+  deleteCategory(@Req() req: Request): R {
+    return runMethod(this.h.categories, 'DELETE', req, {});
+  }
+
+  // ── items and variants ─────────────────────────────────────────────────────
+  @Get('merchants/items')
+  @AuthenticatedOnly()
+  @ApiOperation({ summary: 'Catalogue items (merchant users: their merchant)' })
+  @ApiEnvelope(200, 'Items')
+  listItems(@Req() req: Request): R {
+    return runMethod(this.h.items, 'GET', req, {});
+  }
+
+  @Post('merchants/items')
+  @RequireAnyPermission('merchants:create')
+  @ApiOperation({ summary: 'Create an item (submitted for approval)' })
+  @ApiEnvelope(201, 'The submitted change')
+  createItem(@Req() req: Request): R {
+    return runMethod(this.h.items, 'POST', req, {});
+  }
+
+  @Put('merchants/items')
+  @RequireAnyPermission('merchants:update')
+  @ApiOperation({ summary: 'Update an item (submitted for approval)' })
+  @ApiEnvelope(200, 'The submitted change')
+  updateItem(@Req() req: Request): R {
+    return runMethod(this.h.items, 'PUT', req, {});
+  }
+
+  @Delete('merchants/items')
+  @RequireAnyPermission('merchants:delete')
+  @ApiOperation({ summary: 'Delete an item (?id=; submitted for approval)' })
+  @ApiEnvelope(200, 'The submitted change')
+  deleteItem(@Req() req: Request): R {
+    return runMethod(this.h.items, 'DELETE', req, {});
+  }
+
+  @Get('merchants/items/:id/catalog')
+  @AuthenticatedOnly()
+  @ApiOperation({ summary: 'An item as the shop shows it (admin item page)' })
+  @ApiEnvelope(200, 'Catalogue item')
+  catalogItem(@Req() req: Request, @Param('id', zod(EntityIdSchema)) id: string): R {
+    return runHandler(this.h.shopItem, req, { id });
+  }
+
+  @Get('merchants/variants')
+  @AuthenticatedOnly()
+  @ApiOperation({ summary: 'Variants of an item (?itemId=)' })
+  @ApiEnvelope(200, 'Variants')
+  listVariants(@Req() req: Request): R {
+    return runMethod(this.h.variants, 'GET', req, {});
+  }
+
+  @Post('merchants/variants')
+  @RequireAnyPermission('merchants:create')
+  @ApiOperation({ summary: 'Create a variant' })
+  @ApiEnvelope(201, 'The variant')
+  createVariant(@Req() req: Request): R {
+    return runMethod(this.h.variants, 'POST', req, {});
+  }
+
+  @Put('merchants/variants')
+  @RequireAnyPermission('merchants:update')
+  @ApiOperation({ summary: 'Update a variant' })
+  @ApiEnvelope(200, 'The variant')
+  updateVariant(@Req() req: Request): R {
+    return runMethod(this.h.variants, 'PUT', req, {});
+  }
+
+  @Delete('merchants/variants')
+  @RequireAnyPermission('merchants:delete')
+  @ApiOperation({ summary: 'Delete a variant (?id=)' })
+  @ApiEnvelope(200, 'Result')
+  deleteVariant(@Req() req: Request): R {
+    return runMethod(this.h.variants, 'DELETE', req, {});
+  }
+
+  // ── discount rules ─────────────────────────────────────────────────────────
+  @Get('merchants/discount-rules')
+  @AuthenticatedOnly()
+  @ApiOperation({ summary: 'Discount rules (merchant users: their merchant)' })
+  @ApiEnvelope(200, 'Discount rules')
+  listDiscountRules(@Req() req: Request): R {
+    return runMethod(this.h.discountRules, 'GET', req, {});
+  }
+
+  @Post('merchants/discount-rules')
+  @RequireAnyPermission('merchants:create')
+  @ApiOperation({ summary: 'Create a discount rule (submitted for approval)' })
+  @ApiEnvelope(201, 'The submitted change')
+  createDiscountRule(@Req() req: Request): R {
+    return runMethod(this.h.discountRules, 'POST', req, {});
+  }
+
+  @Put('merchants/discount-rules')
+  @RequireAnyPermission('merchants:update')
+  @ApiOperation({ summary: 'Update a discount rule (submitted for approval)' })
+  @ApiEnvelope(200, 'The submitted change')
+  updateDiscountRule(@Req() req: Request): R {
+    return runMethod(this.h.discountRules, 'PUT', req, {});
+  }
+
+  @Delete('merchants/discount-rules')
+  @RequireAnyPermission('merchants:delete')
+  @ApiOperation({ summary: 'Delete a discount rule (?id=; submitted for approval)' })
+  @ApiEnvelope(200, 'The submitted change')
+  deleteDiscountRule(@Req() req: Request): R {
+    return runMethod(this.h.discountRules, 'DELETE', req, {});
+  }
+
+  // ── orders, stock, dashboard ───────────────────────────────────────────────
+  @Get('merchants/orders')
+  @AuthenticatedOnly()
+  @ApiOperation({ summary: 'Orders (merchant users: their merchant), filters and paging' })
+  @ApiEnvelope(200, 'Orders with paging')
+  listOrders(@Req() req: Request): R {
+    return runMethod(this.h.orders, 'GET', req, {});
+  }
+
+  @Put('merchants/orders')
+  @RequireAnyPermission('orders:update', 'merchants:update')
+  @ApiOperation({ summary: 'Change an order’s status (confirm, ship, cancel)' })
+  @ApiEnvelope(200, 'The order')
+  updateOrder(@Req() req: Request): R {
+    return runMethod(this.h.orders, 'PUT', req, {});
+  }
+
+  @Get('merchants/pending-changes')
+  @AuthenticatedOnly()
+  @ApiOperation({ summary: 'Catalogue changes awaiting approval or rejected (merchant portal)' })
+  @ApiEnvelope(200, 'Pending and rejected changes')
+  pendingChanges(@Req() req: Request): R {
+    return runMethod(this.h.pendingChanges, 'GET', req, {});
+  }
+
+  @Get('merchants/dashboard')
+  @AuthenticatedOnly()
+  @ApiOperation({ summary: 'The merchant user’s sales dashboard' })
+  @ApiEnvelope(200, 'Dashboard figures')
+  dashboard(@Req() req: Request): R {
+    return runMethod(this.h.dashboard, 'GET', req, {});
+  }
+
+  @Get('inventory')
+  @AuthenticatedOnly()
+  @ApiOperation({ summary: 'Stock levels (?itemId=)' })
+  @ApiEnvelope(200, 'Inventory levels')
+  inventory(@Req() req: Request): R {
+    return runMethod(this.h.inventory, 'GET', req, {});
+  }
+
+  @Post('inventory')
+  @RequireAnyPermission('merchants:create', 'branch:create')
+  @ApiOperation({ summary: 'Set stock at a location' })
+  @ApiEnvelope(200, 'The inventory level')
+  setInventory(@Req() req: Request): R {
+    return runMethod(this.h.inventory, 'POST', req, {});
+  }
+}
+
+/** The signed-in borrower: shop, BNPL / direct orders, delivery confirmation. */
+@ApiTags('Shop (mini app)')
+@ApiAuth()
+@ApiStandardErrors()
+@BorrowerAccess()
+@Controller({ version: '1' })
+export class ShopController extends BaseController {
+  constructor(@Inject(MARKETPLACE_HANDLERS) private readonly h: MarketplaceHandlers) {
+    super();
+  }
+
+  @Get('shop')
+  @ApiOperation({ summary: 'Catalogue (search, category, merchant) with categories and merchants' })
+  @ApiEnvelope(200, '{ items, categories, merchants }')
+  shop(@Req() req: Request): R {
+    return runMethod(this.h.shop, 'GET', req, {});
+  }
+
+  @Get('shop/:id')
+  @ApiOperation({ summary: 'One catalogue item' })
+  @ApiEnvelope(200, 'Item')
+  item(@Req() req: Request, @Param('id', zod(EntityIdSchema)) id: string): R {
+    return runHandler(this.h.shopItem, req, { id });
+  }
+
+  @Get('bnpl/orders')
+  @ApiOperation({ summary: 'The borrower’s orders (?borrowerId= of the session)' })
+  @ApiEnvelope(200, 'Orders')
+  orders(@Req() req: Request): R {
+    return runMethod(this.h.bnplOrders, 'GET', req, {});
+  }
+
+  @Post('bnpl/orders')
+  @ApiOperation({ summary: 'Place a BNPL or direct order' })
+  @ApiEnvelope(201, 'The order')
+  placeOrder(@Req() req: Request): R {
+    return runMethod(this.h.bnplOrders, 'POST', req, {});
+  }
+
+  @Put('bnpl/orders')
+  @ApiOperation({ summary: 'Confirm delivery or cancel an order' })
+  @ApiEnvelope(200, 'The order')
+  updateOrder(@Req() req: Request): R {
+    return runMethod(this.h.bnplOrders, 'PUT', req, {});
+  }
+
+  @Get('bnpl/delivery-agreement')
+  @ApiOperation({ summary: 'The provider’s active delivery agreement (?providerId=)' })
+  @ApiEnvelope(200, '{ content, version }')
+  deliveryAgreement(@Req() req: Request): R {
+    return runMethod(this.h.deliveryAgreement, 'GET', req, {});
+  }
+
+  @Post('delivery-otp')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Send the delivery confirmation code by SMS' })
+  @ApiEnvelope(200, '{ success, message }')
+  sendDeliveryOtp(@Req() req: Request): R {
+    return runMethod(this.h.deliveryOtp, 'POST', req, {});
+  }
+
+  @Put('delivery-otp')
+  @ApiOperation({ summary: 'Verify the delivery confirmation code' })
+  @ApiEnvelope(200, '{ success, verified }')
+  verifyDeliveryOtp(@Req() req: Request): R {
+    return runMethod(this.h.deliveryOtp, 'PUT', req, {});
+  }
+}
+
+/**
+ * Item photos, public as before (shop pages and the Telegram Mini App load them
+ * as images); the bytes and cache headers are answered unwrapped.
+ */
+@ApiTags('Shop (mini app)')
+@ApiStandardErrors()
+@Public()
+@RawResponse()
+@Controller({ version: '1' })
+export class ItemImagesController {
+  constructor(@Inject(MARKETPLACE_HANDLERS) private readonly h: MarketplaceHandlers) {}
+
+  @Get('marketplace/items/:id/images/:index')
+  @ApiOperation({ summary: 'An item photo (?w=200|400|960, cacheable)' })
+  image(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Param('id') id: string,
+    @Param('index') index: string,
+  ): Promise<unknown> {
+    return runRawHandler(this.h.itemImage, req, res, { id, index });
+  }
+}

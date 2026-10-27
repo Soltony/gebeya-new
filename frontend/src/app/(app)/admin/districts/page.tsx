@@ -1,0 +1,13 @@
+import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
+import { requireUser } from '@/features/auth/api/session';
+import DistrictsPage from '@/features/organization/components/districts-page';
+
+export const metadata: Metadata = { title: 'Districts' };
+
+export default async function Page() {
+  const user = await requireUser({ permission: 'branch:read' });
+  // Branch-scoped users manage their branch only (original middleware rule).
+  if (user.branchCode) redirect('/admin/branch');
+  return <DistrictsPage />;
+}

@@ -1,0 +1,1677 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Nibtera Gebeya database schema (AppCore framework, SQL Server)
+//
+// Two families of tables live in one database:
+//
+//   • Gebeya business tables (PascalCase names: Loan, Payment, Order, …).
+//     They are the production tables of the original Gebeya application and
+//     keep their names, columns and relations EXACTLY, so this backend runs on
+//     the existing BNPLDB data with no data migration.
+//
+//   • AppCore framework tables (snake_case names: audit_logs, approval_requests,
+//     notifications, settings, …), added by the additive migration
+//     20261027000000_appcore_framework.
+//
+// Identity is shared: AppCore's users and roles modules are persisted in the
+// Gebeya `User` and `Role` tables. The framework only ADDS nullable / defaulted
+// columns to them, so the original application keeps working on the same data.
+//
+// SQL Server specifics (compared with the PostgreSQL AppCore reference schema):
+//   • no enums → status-like columns are strings (values documented inline)
+//   • no Json / scalar lists → JSON is stored as NVARCHAR(MAX) text; mappers
+//     parse and serialise it, so nothing outside the infrastructure layer sees it
+//   • unique indexes treat NULL as a value → no unique constraint on nullable
+//     columns (uniqueness is enforced by the repositories instead)
+//
+// Prisma models are PERSISTENCE models only: they are mapped to and from domain
+// entities / DTOs and never leave the infrastructure layer.
+// ─────────────────────────────────────────────────────────────────────────────
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+  runtime             = "nodejs"
+}
+
+datasource db {
+  provider = "sqlserver"
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// IDENTITY (shared by AppCore auth/users/roles and the Gebeya business tables)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Staff account. Gebeya columns first, then the AppCore identity columns.
+/// `phoneNumber` is the sign-in name (AppCore "username"); `password` holds the
+/// password hash (bcrypt for accounts created by the original app, which this
+/// backend still verifies); `status` is Active | Inactive | Locked | Pending.
+model User {
+  id                          String                @id @default(cuid())
+  fullName                    String
+  email                       String                @unique
+  phoneNumber                 String                @unique
+  password                    String
+  passwordChangeRequired      Boolean               @default(true)
+  status                      String
+  roleId                      String
+  role                        Role                  @relation(fields: [roleId], references: [id])
+  sessions                    Session[]
+  loanProviderId              String?
+  loanProvider                LoanProvider?         @relation(fields: [loanProviderId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  branchId                    String?
+  branch                      Branch?               @relation(fields: [branchId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  merchantId                  String?
+  merchant                    Merchant?             @relation(fields: [merchantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  createdChanges              PendingChange[]       @relation("CreatedBy")
+  approvedChanges             PendingChange[]       @relation("ApprovedBy")
+  updatedDisbursementControls DisbursementControl[] @relation("DisbursementControlUpdatedBy")
+  manualRepaymentsEntered     ManualRepayment[]     @relation("ManualRepaymentMaker")
+  manualRepaymentsChecked     ManualRepayment[]     @relation("ManualRepaymentChecker")
+  createdAt                   DateTime              @default(now())
+  updatedAt                   DateTime              @updatedAt
+
+  // ── AppCore identity columns ──────────────────────────────────────────────
+  createdBy           String?   @db.NVarChar(64)
+  updatedBy           String?   @db.NVarChar(64)
+  /// Optimistic concurrency (incremented by the repository on every update).
+  version             Int       @default(1)
+  deletedAt           DateTime?
+  deletedBy           String?   @db.NVarChar(64)
+  /// Subject identifier at an external identity provider (OIDC `sub`).
+  externalSubject     String?   @db.NVarChar(255)
+  externalProvider    String?   @db.NVarChar(64)
+  mfaEnabled          Boolean   @default(false)
+  /// TOTP | SMS
+  mfaMethod           String?   @db.NVarChar(16)
+  /// Encrypted (AES-256-GCM) TOTP shared secret.
+  mfaSecret           String?   @db.NVarChar(512)
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+  lastLoginAt         DateTime?
+  passwordChangedAt   DateTime?
+
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
+  passwordHistory         PasswordHistory[]
+
+  @@index([deletedAt])
+}
+
+/// Role (RBAC). `permissions` keeps the Gebeya JSON format
+/// `{ "<module>": { "read": true, "create": false, … } }`; AppCore permission
+/// codes map onto it one to one (`<module>:<action>` ⇄ module.action = true).
+model Role {
+  id          String @id @default(cuid())
+  name        String @unique
+  permissions String @db.NVarChar(Max) // JSON string for permissions
+  users       User[]
+
+  // ── AppCore role columns ──────────────────────────────────────────────────
+  /// Stable code (e.g. SUPER_ADMIN). Derived from the name when null (roles
+  /// created by the original application).
+  code        String?   @db.NVarChar(64)
+  description String?   @db.NVarChar(500)
+  /// Shipped with the product: cannot be renamed or deleted.
+  isSystem    Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+  createdBy   String?   @db.NVarChar(64)
+  updatedBy   String?   @db.NVarChar(64)
+  version     Int       @default(1)
+  deletedAt   DateTime?
+  deletedBy   String?   @db.NVarChar(64)
+}
+
+/// Previous password hashes (reuse prevention). Pruned to the policy's history size.
+model PasswordHistory {
+  id           String   @id @default(uuid(7)) @db.NVarChar(36)
+  userId       String
+  passwordHash String   @db.NVarChar(255)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("password_history")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AppCore: tamper-evident audit trail
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Append-only, tamper-evident audit trail. Rows form an HMAC hash chain
+/// (hash = HMAC(key, prev_hash | canonical row)); a trigger rejects UPDATE and
+/// DELETE except sealing and retention purges, and a foreign key from
+/// audit_logs_truncate_guard blocks TRUNCATE. `seq` comes from the SEQUENCE
+/// audit_logs_seq so the chain position is known before the row is hashed.
+model AuditLog {
+  id            String    @id @default(uuid(7)) @db.NVarChar(36)
+  /// Chain position (order of sealing).
+  seq           BigInt    @unique @default(dbgenerated("NEXT VALUE FOR [dbo].[audit_logs_seq]"))
+  prevHash      String?   @map("prev_hash") @db.Char(64)
+  hash          String?   @db.Char(64)
+  occurredAt    DateTime  @default(now()) @map("occurred_at")
+  actorId       String?   @map("actor_id") @db.NVarChar(64)
+  actorUsername String?   @map("actor_username") @db.NVarChar(64)
+  action        String    @db.NVarChar(96)
+  category      String    @db.NVarChar(32)
+  resourceType  String?   @map("resource_type") @db.NVarChar(64)
+  resourceId    String?   @map("resource_id") @db.NVarChar(128)
+  /// SUCCESS | FAILURE | DENIED
+  outcome       String    @db.NVarChar(16)
+  errorCode     String?   @map("error_code") @db.NVarChar(64)
+  ipAddress     String?   @map("ip_address") @db.NVarChar(64)
+  userAgent     String?   @map("user_agent") @db.NVarChar(512)
+  correlationId String?   @map("correlation_id") @db.NVarChar(64)
+  /// JSON object
+  metadata      String?   @db.NVarChar(Max)
+
+  truncateGuard AuditTruncateGuard[]
+
+  @@index([occurredAt])
+  @@index([actorId, occurredAt])
+  @@index([resourceType, resourceId])
+  @@index([action, occurredAt])
+  @@index([correlationId])
+  @@map("audit_logs")
+}
+
+/// Always empty. Its foreign key makes SQL Server refuse TRUNCATE TABLE
+/// audit_logs (SQL Server fires no trigger on TRUNCATE).
+model AuditTruncateGuard {
+  id         Int      @id
+  auditLogId String   @map("audit_log_id") @db.NVarChar(36)
+  auditLog   AuditLog @relation(fields: [auditLogId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("audit_logs_truncate_guard")
+}
+
+model AuditCheckpoint {
+  id          String   @id @default(uuid(7)) @db.NVarChar(36)
+  createdAt   DateTime @default(now()) @map("created_at")
+  /// ANCHOR (periodic chain head) | PURGE (written before a retention purge)
+  kind        String   @db.NVarChar(16)
+  /// Last chain position covered by this checkpoint.
+  seq         BigInt
+  hash        String   @db.Char(64)
+  /// First position covered (PURGE: first purged record).
+  fromSeq     BigInt?  @map("from_seq")
+  recordCount Int      @map("record_count")
+  /// Where purged records were archived (PURGE only).
+  archiveRef  String?  @map("archive_ref") @db.NVarChar(512)
+  createdBy   String?  @map("created_by") @db.NVarChar(64)
+
+  @@index([kind, seq])
+  @@map("audit_checkpoints")
+}
+
+model RetentionRun {
+  id          String    @id @default(uuid(7)) @db.NVarChar(36)
+  startedAt   DateTime  @default(now()) @map("started_at")
+  finishedAt  DateTime? @map("finished_at")
+  trigger     String    @db.NVarChar(16)
+  dryRun      Boolean   @map("dry_run")
+  /// RUNNING | SUCCEEDED | FAILED
+  status      String    @default("RUNNING") @db.NVarChar(16)
+  triggeredBy String?   @map("triggered_by") @db.NVarChar(64)
+  /// JSON: [{ policy, cutoff, matched, purged, archived, archiveRef }]
+  results     String?   @db.NVarChar(Max)
+  error       String?   @db.NVarChar(1000)
+
+  @@index([startedAt])
+  @@map("retention_runs")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AppCore: maker–checker approvals
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// A change recorded by one user (maker) that takes effect only after another
+/// entitled user (checker) approves it (four-eyes principle).
+model ApprovalRequest {
+  id        String   @id @default(uuid(7)) @db.NVarChar(36)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  version   Int      @default(1)
+
+  action             String    @db.NVarChar(96)
+  resourceType       String    @map("resource_type") @db.NVarChar(64)
+  resourceId         String?   @map("resource_id") @db.NVarChar(128)
+  summary            String    @db.NVarChar(300)
+  /// JSON: validated command replayed on approval. Never contains secrets.
+  payload            String    @db.NVarChar(Max)
+  /// JSON: record before / after the change (the reviewer's diff).
+  before             String?   @db.NVarChar(Max)
+  after              String?   @db.NVarChar(Max)
+  /// PENDING | APPROVED | REJECTED | CANCELLED | EXPIRED | FAILED
+  status             String    @default("PENDING") @db.NVarChar(16)
+  makerId            String    @map("maker_id") @db.NVarChar(64)
+  makerName          String    @map("maker_name") @db.NVarChar(160)
+  makerComment       String?   @map("maker_comment") @db.NVarChar(1000)
+  checkerId          String?   @map("checker_id") @db.NVarChar(64)
+  checkerName        String?   @map("checker_name") @db.NVarChar(160)
+  checkerComment     String?   @map("checker_comment") @db.NVarChar(1000)
+  /// JSON array: permissions a checker must hold (in addition to approvals:approve).
+  checkerPermissions String    @default("[]") @map("checker_permissions") @db.NVarChar(Max)
+  decidedAt          DateTime? @map("decided_at")
+  expiresAt          DateTime  @map("expires_at")
+  /// JSON: result of applying the change (DTO), or the error that prevented it.
+  result             String?   @db.NVarChar(Max)
+  errorCode          String?   @map("error_code") @db.NVarChar(64)
+  correlationId      String?   @map("correlation_id") @db.NVarChar(64)
+
+  @@index([status, createdAt])
+  @@index([makerId, createdAt])
+  @@index([resourceType, resourceId, status])
+  @@index([expiresAt])
+  @@map("approval_requests")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AppCore: notifications (in-app inbox + channel preferences)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Notification {
+  id          String    @id @default(uuid(7)) @db.NVarChar(36)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  recipientId String    @map("recipient_id")
+  category    String    @db.NVarChar(32)
+  /// INFO | SUCCESS | WARNING | CRITICAL
+  severity    String    @default("INFO") @db.NVarChar(16)
+  /// Message template (the UI translates it; title/body are the rendered fallback).
+  template    String    @db.NVarChar(96)
+  /// JSON object
+  params      String?   @db.NVarChar(Max)
+  title       String    @db.NVarChar(200)
+  body        String    @db.NVarChar(2000)
+  link        String?   @db.NVarChar(512)
+  senderName  String?   @map("sender_name") @db.NVarChar(160)
+  /// Groups related messages (e.g. everything about one approval request).
+  threadKey   String?   @map("thread_key") @db.NVarChar(128)
+  readAt      DateTime? @map("read_at")
+  starredAt   DateTime? @map("starred_at")
+  archivedAt  DateTime? @map("archived_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  recipient User @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, deletedAt, archivedAt, createdAt(sort: Desc)])
+  @@index([recipientId, readAt])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+/// Per-user channel choices per category (absent row = category defaults).
+model NotificationPreference {
+  userId    String   @map("user_id")
+  category  String   @db.NVarChar(32)
+  inApp     Boolean  @default(true) @map("in_app")
+  email     Boolean  @default(false)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, category])
+  @@map("notification_preferences")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AppCore: reference data (lookups: currencies, countries, document types, …)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model ReferenceDataType {
+  id        String    @id @default(uuid(7)) @db.NVarChar(36)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  createdBy String?   @map("created_by") @db.NVarChar(64)
+  updatedBy String?   @map("updated_by") @db.NVarChar(64)
+  version   Int       @default(1)
+  deletedAt DateTime? @map("deleted_at")
+  deletedBy String?   @map("deleted_by") @db.NVarChar(64)
+
+  /// Stable key used by code and the lookup API, e.g. "currencies".
+  code           String  @unique @db.NVarChar(64)
+  name           String  @db.NVarChar(120)
+  description    String? @db.NVarChar(500)
+  /// Shipped with the product: cannot be deleted and its code cannot change.
+  isSystem       Boolean @default(false) @map("is_system")
+  /// JSON: extra fields items of this type carry: [{ key, label, type, required, options? }].
+  attributes     String  @default("[]") @db.NVarChar(Max)
+  /// Items may point to an item of this type (e.g. city → region).
+  parentTypeCode String? @map("parent_type_code") @db.NVarChar(64)
+
+  items ReferenceDataItem[]
+
+  @@map("reference_data_types")
+}
+
+model ReferenceDataItem {
+  id        String    @id @default(uuid(7)) @db.NVarChar(36)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  createdBy String?   @map("created_by") @db.NVarChar(64)
+  updatedBy String?   @map("updated_by") @db.NVarChar(64)
+  version   Int       @default(1)
+  deletedAt DateTime? @map("deleted_at")
+  deletedBy String?   @map("deleted_by") @db.NVarChar(64)
+
+  typeId      String    @map("type_id") @db.NVarChar(36)
+  code        String    @db.NVarChar(64)
+  label       String    @db.NVarChar(160)
+  /// JSON: translated labels, e.g. { "am": "ብር" }.
+  labels      String    @default("{}") @db.NVarChar(Max)
+  description String?   @db.NVarChar(500)
+  sortOrder   Int       @default(0) @map("sort_order")
+  active      Boolean   @default(true)
+  validFrom   DateTime? @map("valid_from")
+  validTo     DateTime? @map("valid_to")
+  parentCode  String?   @map("parent_code") @db.NVarChar(64)
+  /// JSON object
+  attributes  String    @default("{}") @db.NVarChar(Max)
+
+  type ReferenceDataType @relation(fields: [typeId], references: [id], onDelete: Cascade)
+
+  @@unique([typeId, code])
+  @@index([typeId, active, sortOrder])
+  @@map("reference_data_items")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AppCore: runtime settings (company details, formats, mail and document texts)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// One row per setting whose value differs from its default (defaults and
+/// validation live in code: see modules/settings/application/setting-definitions.ts).
+model Setting {
+  /// "<group>.<name>", e.g. "company.name".
+  key       String   @id @db.NVarChar(100)
+  /// JSON value
+  value     String   @db.NVarChar(Max)
+  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedBy String?  @map("updated_by") @db.NVarChar(64)
+
+  @@map("settings")
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// GEBEYA BUSINESS TABLES (unchanged from the original application's schema)
+// ═════════════════════════════════════════════════════════════════════════════
+
+// Sessions for refresh-token management and revocation support
+model Session {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshToken String   @unique
+  // JTI (JWT ID) of the currently issued access token bound to this DB session.
+  // Used to revoke access tokens by invalidating the stored JTI on logout/rotation.
+  jti          String?
+  revoked      Boolean  @default(false)
+  expiresAt    DateTime // refresh token expiry
+  lastActivity DateTime @default(now())
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+  @@index([jti])
+}
+
+// --------------------------------------
+// SYSTEM CONTROLS
+// --------------------------------------
+
+// Global kill-switch for all disbursements (external + internal).
+// Single-row table with id = 'global'.
+model DisbursementControl {
+  id          String   @id @default("global")
+  enabled     Boolean  @default(true)
+  updatedById String?
+  updatedBy   User?    @relation("DisbursementControlUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([updatedById])
+}
+
+// --------------------------------------
+// LOAN MANAGEMENT
+// --------------------------------------
+
+model LoanProvider {
+  id                      String                        @id @default(cuid())
+  name                    String                        @unique
+  icon                    String                        @db.Text
+  colorHex                String
+  displayOrder            Int
+  accountNumber           String?
+  collectionAccount       String? // additional field for collection account
+  startingCapital         Float
+  initialBalance          Float
+  allowCrossProviderLoans Boolean                       @default(false)
+  nplThresholdDays        Int                           @default(60)
+  status                  String                        @default("ACTIVE") // ACTIVE, PENDING_APPROVAL
+  products                LoanProduct[]
+  scoringParameters       ScoringParameter[]
+  scoringHistory          ScoringConfigurationHistory[]
+  dataProvisioningConfigs DataProvisioningConfig[]
+  users                   User[]
+  ledgerAccounts          LedgerAccount[]
+  journalEntries          JournalEntry[]
+  termsAndConditions      TermsAndConditions[]
+  deliveryAgreementTemplates DeliveryAgreementTemplate[]
+  distributions           ProviderDistribution[]
+}
+
+model ProviderDistribution {
+  id                     String       @id @default(cuid())
+  providerId             String
+  provider               LoanProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  // External provider identifier sent to the upstream distribution service.
+  externalProviderId     String?
+  distributionDate       DateTime
+  interestAmount         Float        @default(0)
+  serviceFeeAmount       Float        @default(0)
+  penaltyAmount          Float        @default(0)
+  taxAmount              Float        @default(0)
+  totalDistributedAmount Float        @default(0)
+  distributionReference  String?
+  createdAt              DateTime     @default(now())
+
+  @@unique([providerId, distributionDate])
+  @@index([distributionDate])
+}
+
+model LoanProduct {
+  id                       String                        @id @default(cuid())
+  providerId               String
+  provider                 LoanProvider                  @relation(fields: [providerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  name                     String
+  description              String
+  icon                     String                        @db.Text
+  minLoan                  Float?
+  maxLoan                  Float?
+  isSalaryAdvance          Boolean                       @default(false)
+  advancePercent           Int?
+  salaryAdvanceMappings    String?                       @db.NVarChar(Max) // JSON: [{ accountNumber, salary }]
+  duration                 Int
+  installments             Int?
+  repaymentIntervalDays    Int?
+  status                   String                        @default("Active") // Active, Disabled, PENDING_APPROVAL
+  allowConcurrentLoans     Boolean                       @default(false)
+  serviceFee               String // JSON FeeRule
+  serviceFeeEnabled        Boolean?
+  dailyFee                 String // JSON FeeRule
+  dailyFeeEnabled          Boolean?
+  penaltyRules             String // JSON array of PenaltyRule
+  penaltyRulesEnabled      Boolean?
+  // If true, penalty rules are applied per installment
+  // (useful for salary-advance products that have installment schedules)
+  penaltyPerInstallment    Boolean?                      @default(false)
+  dataProvisioningEnabled  Boolean?
+  dataProvisioningConfigId String?
+  dataProvisioningConfig   DataProvisioningConfig?       @relation(fields: [dataProvisioningConfigId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  eligibilityFilter        String?                       @db.Text // JSON object for filtering borrowers
+  // Optional Loan Cycle configuration id - controls how much of a tier a borrower can access
+  // loanCycleConfigId and explicit FK were removed to avoid duplicate FKs.
+  // LoanCycleConfig.productId is the single-source foreign key for the relation.
+  loanCycleConfig          LoanCycleConfig?
+  eligibilityUploadId      String?
+  eligibilityUpload        DataProvisioningUpload?       @relation(fields: [eligibilityUploadId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  loans                    Loan[]
+  loanAmountTiers          LoanAmountTier[]
+  scoringConfiguration     ScoringConfigurationProduct[]
+  loanApplications         LoanApplication[]
+  requiredDocuments        RequiredDocument[]
+
+  @@unique([name, providerId])
+}
+
+model LoanCycleConfig {
+  id          String      @id @default(cuid())
+  productId   String      @unique
+  product     LoanProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  // Metric controlling cycle progression: 'PAID_EARLY' | 'PAID_LATE' | 'TOTAL_COUNT' | 'PAID_ON_TIME'
+  metric      String
+  // Whether product-level cycle feature is enabled
+  enabled     Boolean     @default(true)
+  // JSON array of cycle range descriptors or objects. Example: [{"label":"0-1","min":0,"max":1},{"label":"1-4","min":1,"max":4}]
+  cycleRanges String?     @db.NVarChar(Max)
+  // JSON array of grade rows. Each row should include label, minScore and `percentages` array aligned with cycleRanges.
+  // Example: [{"label":"A","minScore":700,"percentages":[35,50,80]}]
+  grades      String?     @db.NVarChar(Max)
+  // (backwards-compatible) legacy flat cycles list -- preserved for older deployments
+  cycles      String?     @db.NVarChar(Max)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+model Loan {
+  id                         String                    @id @default(cuid())
+  borrowerId                 String
+  borrower                   Borrower                  @relation(fields: [borrowerId], references: [id])
+  productId                  String
+  product                    LoanProduct               @relation(fields: [productId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  loanApplicationId          String                    @unique
+  loanApplication            LoanApplication           @relation(fields: [loanApplicationId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  loanAmount                 Float
+  serviceFee                 Float
+  penaltyAmount              Float
+  disbursedDate              DateTime
+  dueDate                    DateTime
+  repaymentStatus            String // Paid, Unpaid
+  repaymentBehavior          String? // ON_TIME, LATE, EARLY
+  repaidAmount               Float?
+  // Interest accrual tracking (for daily ledger accrual)
+  interestAccruedAmount      Float                     @default(0)
+  interestAccruedThroughDate DateTime?
+  // Penalty accrual tracking (for daily ledger accrual)
+  penaltyAccruedAmount       Float                     @default(0)
+  penaltyAccruedThroughDate  DateTime?
+  taxDeducted                Float                     @default(0) // Inclusive tax amount deducted upfront
+  netDisbursedAmount         Float?                    // Actual amount disbursed after inclusive tax deduction
+  payments                   Payment[]
+  installments               LoanInstallment[]
+  journalEntries             JournalEntry[]
+  pendingPayments            PendingPayment[]
+  manualRepayments           ManualRepayment[]
+  disbursementTransactions   DisbursementTransaction[]
+  createdAt                  DateTime                  @default(now())
+  updatedAt                  DateTime                  @updatedAt
+}
+
+model Payment {
+  id                              String           @id @default(cuid())
+  loanId                          String
+  loan                            Loan             @relation(fields: [loanId], references: [id])
+  installmentId                   String?
+  installment                     LoanInstallment? @relation(fields: [installmentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  amount                          Float
+  date                            DateTime
+  outstandingBalanceBeforePayment Float?
+  journalEntryId                  String?          @unique
+  journalEntry                    JournalEntry?    @relation(fields: [journalEntryId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+}
+
+model LoanInstallment {
+  id                String    @id @default(cuid())
+  loanId            String
+  loan              Loan      @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  installmentNumber Int
+  dueDate           DateTime
+  amount            Float
+  paidAmount        Float?    @default(0)
+  paidAt            DateTime?
+  status            String    @default("PENDING") // PENDING, PAID, LATE
+  penaltyAmount     Float     @default(0)
+  isActive          Boolean   @default(false)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  payments Payment[]
+
+  @@index([loanId])
+  @@index([dueDate])
+}
+
+model Borrower {
+  id                      String                    @id
+  status                  String                    @default("Active") // Active, NPL
+  provisionedData         ProvisionedData[]
+  loans                   Loan[]
+  agreements              BorrowerAgreement[]
+  loanApplications        LoanApplication[]
+  pendingPayments         PendingPayment[]
+  directPendingPayments   DirectPendingPayment[]
+  accountStatements       AccountStatement[]
+  accountStatementMetrics AccountStatementMetrics[]
+  orders                  Order[]
+}
+
+// --------------------------------------
+// LOAN APPLICATION & DOCUMENTS
+// --------------------------------------
+
+model LoanApplication {
+  id                String             @id @default(cuid())
+  borrowerId        String
+  borrower          Borrower           @relation(fields: [borrowerId], references: [id], onDelete: Cascade)
+  productId         String
+  product           LoanProduct        @relation(fields: [productId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  loanAmount        Float?
+  status            String             @default("PENDING_DOCUMENTS") // PENDING_DOCUMENTS, PENDING_REVIEW, NEEDS_REVISION, APPROVED, DISBURSED
+  rejectionReason   String?            @db.Text
+  loan              Loan?
+  orders            Order[]
+  uploadedDocuments UploadedDocument[]
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+}
+
+model RequiredDocument {
+  id                String             @id @default(cuid())
+  productId         String
+  product           LoanProduct        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name              String
+  description       String?
+  uploadedDocuments UploadedDocument[]
+}
+
+model UploadedDocument {
+  id                 String           @id @default(cuid())
+  loanApplicationId  String
+  application        LoanApplication  @relation(fields: [loanApplicationId], references: [id], onDelete: Cascade)
+  requiredDocumentId String
+  requiredDocument   RequiredDocument @relation(fields: [requiredDocumentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  fileName           String
+  fileType           String
+  fileContent        String           @db.Text // Should be a URL in production, Base64 for simplicity
+  status             String           @default("PENDING") // PENDING, APPROVED, REJECTED
+  reviewedBy         String?
+  reviewedAt         DateTime?
+
+  @@unique([loanApplicationId, requiredDocumentId])
+}
+
+// --------------------------------------
+// DATA & SCORING
+// --------------------------------------
+
+model DataProvisioningConfig {
+  id              String                   @id @default(cuid())
+  providerId      String
+  provider        LoanProvider             @relation(fields: [providerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  name            String
+  columns         String                   @db.NVarChar(Max) // JSON array of DataColumn
+  uploads         DataProvisioningUpload[]
+  provisionedData ProvisionedData[]
+  products        LoanProduct[]
+}
+
+model DataProvisioningUpload {
+  id              String                 @id @default(cuid())
+  configId        String
+  config          DataProvisioningConfig @relation(fields: [configId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  fileName        String
+  rowCount        Int
+  uploadedBy      String
+  uploadedAt      DateTime               @default(now())
+  provisionedData ProvisionedData[]
+  LoanProduct     LoanProduct[]
+}
+
+model ProvisionedData {
+  id         String                  @id @default(cuid())
+  borrowerId String
+  borrower   Borrower                @relation(fields: [borrowerId], references: [id], onDelete: Cascade)
+  configId   String
+  config     DataProvisioningConfig  @relation(fields: [configId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  uploadId   String?
+  upload     DataProvisioningUpload? @relation(fields: [uploadId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  data       String // JSON string of the uploaded data for this borrower
+  createdAt  DateTime                @default(now())
+  updatedAt  DateTime                @updatedAt
+
+  // Make provisioned data unique per-upload so we can retain previous uploads
+  // and avoid overwriting older uploaded lists when a new upload is processed.
+  @@unique([borrowerId, configId, uploadId])
+}
+
+model ScoringParameter {
+  id         String       @id @default(cuid())
+  providerId String
+  provider   LoanProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  name       String
+  weight     Int
+  rules      Rule[]
+}
+
+model Rule {
+  id          String           @id @default(cuid())
+  parameterId String
+  parameter   ScoringParameter @relation(fields: [parameterId], references: [id], onDelete: Cascade)
+  field       String
+  condition   String
+  value       String
+  score       Int
+}
+
+model LoanAmountTier {
+  id         String      @id @default(cuid())
+  productId  String
+  product    LoanProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  fromScore  Int
+  toScore    Int
+  loanAmount Float
+}
+
+model ScoringConfigurationHistory {
+  id              String                        @id @default(cuid())
+  providerId      String
+  provider        LoanProvider                  @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  parameters      String                        @db.NVarChar(Max) // JSON string of ScoringParameter[]
+  savedAt         DateTime                      @default(now())
+  appliedProducts ScoringConfigurationProduct[]
+}
+
+model ScoringConfigurationProduct {
+  id         String                      @id @default(cuid())
+  configId   String
+  config     ScoringConfigurationHistory @relation(fields: [configId], references: [id], onDelete: Cascade)
+  productId  String
+  product    LoanProduct                 @relation(fields: [productId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  assignedAt DateTime                    @default(now())
+  assignedBy String
+
+  @@unique([configId, productId])
+}
+
+// --------------------------------------
+// ACCOUNTING
+// --------------------------------------
+
+model LedgerAccount {
+  id         String        @id @default(cuid())
+  providerId String
+  provider   LoanProvider  @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  name       String
+  type       String // Receivable, Received, Income
+  category   String // Principal, Interest, ServiceFee, Penalty, Tax
+  balance    Float         @default(0)
+  entries    LedgerEntry[]
+
+  @@unique([providerId, name])
+}
+
+model JournalEntry {
+  id          String        @id @default(cuid())
+  providerId  String
+  provider    LoanProvider  @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  loanId      String?
+  loan        Loan?         @relation(fields: [loanId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  date        DateTime
+  description String
+  entries     LedgerEntry[]
+  payment     Payment?
+}
+
+model LedgerEntry {
+  id              String        @id @default(cuid())
+  journalEntryId  String
+  journalEntry    JournalEntry  @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
+  ledgerAccountId String
+  ledgerAccount   LedgerAccount @relation(fields: [ledgerAccountId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  type            String // Debit or Credit
+  amount          Float
+}
+
+// --------------------------------------
+// AGREEMENTS
+// --------------------------------------
+
+model TermsAndConditions {
+  id          String              @id @default(cuid())
+  providerId  String
+  provider    LoanProvider        @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  content     String              @db.Text
+  version     Int
+  isActive    Boolean             @default(false)
+  publishedAt DateTime
+  agreements  BorrowerAgreement[]
+
+  @@unique([providerId, version])
+}
+
+model BorrowerAgreement {
+  id         String             @id @default(cuid())
+  borrowerId String
+  borrower   Borrower           @relation(fields: [borrowerId], references: [id], onDelete: Cascade)
+  termsId    String
+  terms      TermsAndConditions @relation(fields: [termsId], references: [id], onDelete: Cascade)
+  acceptedAt DateTime           @default(now())
+
+  @@unique([borrowerId, termsId])
+}
+
+// --------------------------------------
+// TAX
+// --------------------------------------
+
+model Tax {
+  id          String  @id @default(cuid())
+  name        String?
+  rate        Float   @default(0)
+  appliedTo   String // JSON string: e.g., ["serviceFee", "interest", "penalty"]
+  isInclusive Boolean @default(false) // When true, tax is deducted upfront from principal before disbursement
+  status      String  @default("ACTIVE") // ACTIVE, PENDING_APPROVAL
+}
+
+// --------------------------------------
+// AUDITING & APPROVALS
+// --------------------------------------
+
+/// Audit log of the original Gebeya application (read-only history; new
+/// records go to audit_logs). Imported into the hash chain by `audit:import-legacy`.
+model LegacyAuditLog {
+  id        String   @id @default(cuid())
+  actorId   String
+  action    String
+  entity    String?
+  entityId  String?
+  details   String?  @db.Text
+  ipAddress String?
+  userAgent String?  @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([actorId])
+  @@index([action])
+  @@index([entity, entityId])
+  @@map("AuditLog")
+}
+
+model PendingChange {
+  id              String    @id @default(cuid())
+  entityType      String // e.g., "LoanProvider", "LoanProduct", "Tax"
+  entityId        String? // The ID of the entity being changed. Null for CREATE.
+  changeType      String // CREATE, UPDATE, DELETE
+  payload         String    @db.NVarChar(Max) // JSON payload with the changes
+  status          String    @default("PENDING") // PENDING, APPROVED, REJECTED
+  createdById     String
+  createdBy       User      @relation("CreatedBy", fields: [createdById], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  approvedById    String?
+  approvedBy      User?     @relation("ApprovedBy", fields: [approvedById], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  approvedAt      DateTime?
+  rejectionReason String?   @db.Text
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([status])
+  @@index([entityType])
+}
+
+// --------------------------------------
+// PAYMENT GATEWAY
+// --------------------------------------
+model PendingPayment {
+  id            String   @id @default(cuid())
+  transactionId String   @unique
+  loanId        String
+  loan          Loan     @relation(fields: [loanId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  borrowerId    String
+  borrower      Borrower @relation(fields: [borrowerId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  amount        Float
+  status        String   @default("PENDING") // PENDING, COMPLETED, FAILED
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model PaymentTransaction {
+  id            String   @id @default(cuid())
+  transactionId String   @unique
+  txnRef        String?
+  paymentType   String   @default("BNPL") // BNPL or DIRECT
+  status        String // e.g., RECEIVED, PROCESSED, FAILED_VALIDATION
+  payload       String   @db.NVarChar(Max)
+  receivedAt    DateTime @default(now())
+}
+
+// Records disbursement requests sent to the external payment/disbursement service
+model DisbursementTransaction {
+  id                 String   @id @default(cuid())
+  transactionId      String? // transaction id returned by upstream, if any
+  loanId             String?
+  loan               Loan?    @relation(fields: [loanId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  providerId         String
+  originalProviderId String? // provider id received from caller before any forced override
+  creditAccount      String
+  amount             Float?
+  disbursementStatus String   @default("PENDING") // PENDING, SENT, SUCCESS, FAILED
+  requestPayload     String   @db.NVarChar(Max)
+  responsePayload    String?  @db.NVarChar(Max)
+  rawResponse        String?  @db.NVarChar(Max)
+  statusCode         Int?
+  createdAt          DateTime @default(now())
+
+  @@index([loanId])
+  @@index([providerId])
+  @@index([transactionId])
+  @@index([disbursementStatus])
+}
+
+// Maps phone numbers to external bank account numbers returned by the
+// external 'get-accounts' service. A phoneNumber can have multiple
+// account entries; at most one may be marked as active for loan use.
+model PhoneAccount {
+  id            String   @id @default(cuid())
+  phoneNumber   String
+  accountNumber String
+  customerName  String?
+  isActive      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([phoneNumber, accountNumber])
+  @@index([phoneNumber])
+}
+
+// Account statements retrieved from the external account-statement service
+model AccountStatement {
+  id             String                 @id @default(cuid())
+  borrowerId     String
+  borrower       Borrower               @relation(fields: [borrowerId], references: [id], onDelete: Cascade)
+  accountNumber  String
+  customerName   String?
+  currency       String?
+  openingBalance String?
+  closingBalance String?
+  startDate      String?
+  endDate        String?
+  raw            String                 @db.NVarChar(Max) // raw JSON response as string
+  fetchedAt      DateTime               @default(now())
+  lines          AccountStatementLine[]
+
+  @@unique([borrowerId, accountNumber, startDate, endDate])
+  @@index([borrowerId])
+  @@index([accountNumber])
+}
+
+model AccountStatementLine {
+  id             String           @id @default(cuid())
+  statementId    String
+  statement      AccountStatement @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  bookDate       String?
+  reference      String?
+  description    String?
+  narrative      String?
+  valueDate      String?
+  debit          Float?
+  credit         Float?
+  closingBalance Float?
+}
+
+// Precomputed metrics for an account over a specific period (e.g., last 6 months)
+model AccountStatementMetrics {
+  id                       String   @id @default(cuid())
+  borrowerId               String
+  borrower                 Borrower @relation(fields: [borrowerId], references: [id], onDelete: Cascade)
+  accountNumber            String
+  periodStart              String // YYYYMMDD
+  periodEnd                String // YYYYMMDD
+  monthsAtEbirr            Int?
+  txCountRelevant          Int?
+  billPaymentsCount        Int?
+  avgMonthlyDeposit        Float?
+  avgUniqueDepositSources  Float?
+  avgMonthlyAirtimeCount   Float?
+  avgMonthlyAirtimeValue   Float?
+  withdrawalToDepositRatio Float?
+  avgBalance               Float?
+  derived                  String   @db.NVarChar(Max) // JSON for additional metrics
+  computedAt               DateTime @default(now())
+
+  @@unique([borrowerId, accountNumber, periodStart, periodEnd])
+  @@index([borrowerId])
+  @@index([accountNumber])
+}
+
+// --------------------------------------
+// SMS MANAGEMENT
+// --------------------------------------
+
+// SMS Templates for customizable message content
+model SmsTemplate {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  content     String    @db.NVarChar(Max)
+  // Description of available placeholders: {{borrowerName}}, {{loanAmount}}, {{dueDate}}, {{productName}}, {{outstandingAmount}}, {{daysOverdue}}
+  description String?   @db.NVarChar(Max)
+  isActive    Boolean   @default(true)
+  createdById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  smsLogs     SmsLog[]
+  smsCampaigns SmsCampaign[]
+}
+
+// Individual SMS log records
+model SmsLog {
+  id              String       @id @default(cuid())
+  templateId      String?
+  template        SmsTemplate? @relation(fields: [templateId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  campaignId      String?
+  campaign        SmsCampaign? @relation(fields: [campaignId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  recipientPhone  String
+  recipientName   String?
+  loanId          String?
+  productId       String?
+  productName     String?
+  messageContent  String       @db.NVarChar(Max)
+  status          String       @default("PENDING") // PENDING, SENT, DELIVERED, FAILED
+  errorMessage    String?      @db.NVarChar(Max)
+  sentAt          DateTime?
+  deliveredAt     DateTime?
+  retryCount      Int          @default(0)
+  lastRetryAt     DateTime?
+  parentSmsId     String?      // For tracking resends
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([status])
+  @@index([recipientPhone])
+  @@index([loanId])
+  @@index([productId])
+  @@index([campaignId])
+  @@index([createdAt])
+}
+
+// SMS Campaigns for bulk/scheduled sending
+model SmsCampaign {
+  id                String       @id @default(cuid())
+  name              String
+  templateId        String?
+  template          SmsTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  // Targeting criteria stored as JSON
+  targetCriteria    String       @db.NVarChar(Max) // JSON: { productIds: [], loanAgeFrom: number, loanAgeTo: number, overdueFrom: number, overdueTo: number, customDateField: string, customDateFrom: date, customDateTo: date }
+  customMessage     String?      @db.NVarChar(Max) // Optional override message
+  status            String       @default("DRAFT") // DRAFT, SCHEDULED, PROCESSING, COMPLETED, CANCELLED
+  scheduleType      String       @default("IMMEDIATE") // IMMEDIATE, SCHEDULED
+  scheduledAt       DateTime?
+  startedAt         DateTime?
+  completedAt       DateTime?
+  totalRecipients   Int          @default(0)
+  sentCount         Int          @default(0)
+  deliveredCount    Int          @default(0)
+  failedCount       Int          @default(0)
+  createdById       String?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  smsLogs           SmsLog[]
+
+  @@index([status])
+  @@index([scheduledAt])
+  @@index([createdAt])
+}
+
+// --------------------------------------
+// BNPL / COMMERCE
+// --------------------------------------
+
+model District {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  status    String   @default("ACTIVE")
+  branches  Branch[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Branch {
+  id             String          @id @default(cuid())
+  name           String
+  districtId     String
+  district       District        @relation(fields: [districtId], references: [id], onDelete: Cascade)
+  status         String          @default("ACTIVE")
+  stockLocations StockLocation[]
+  users          User[]
+  merchants      Merchant[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@unique([name, districtId])
+}
+
+model Merchant {
+  id                    String   @id @default(cuid())
+  name                  String   @unique
+  accountNumber         String?  @unique
+  branchId              String?
+  branch                Branch?  @relation(fields: [branchId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  iconUrl               String?  @db.Text
+  contactPersonName     String?
+  contactPersonPhone    String?
+  contactPersonEmail    String?
+  additionalContactInfo String?  @db.Text
+  bnplEnabled           Boolean  @default(true)
+  status                String   @default("PENDING_APPROVAL")
+  items                 Item[]
+  orders                Order[]
+  directPendingPayments DirectPendingPayment[]
+  users                 User[]
+  discountRules         DiscountRule[]
+  stockLocations        StockLocation[]
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+}
+
+model ProductCategory {
+  id            String         @id @default(cuid())
+  name          String         @unique
+  status        String         @default("ACTIVE")
+  items         Item[]
+  discountRules DiscountRule[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+model Item {
+  id              String           @id @default(cuid())
+  merchantId      String
+  merchant        Merchant         @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  categoryId      String
+  category        ProductCategory  @relation(fields: [categoryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  name            String
+  description     String?          @db.Text
+  price           Float
+  imageUrl        String?          @db.Text
+  videoUrl        String?          @db.Text
+  currency        String           @default("ETB")
+  sellingOption   String           @default("BNPL_ONLY")
+  status          String           @default("ACTIVE")
+  stockQuantity   Int              @default(0)
+  requiresMerchantAvailabilityConfirmation Boolean @default(true)
+  variants        ItemVariant[]
+  optionGroups    ItemOptionGroup[]
+  discountRules   DiscountRule[]
+  orderItems                 OrderItem[]
+  inventoryLevels            InventoryLevel[]
+  combinationInventoryLevels CombinationInventoryLevel[]
+  createdAt                  DateTime         @default(now())
+  updatedAt                  DateTime         @updatedAt
+}
+
+model ItemVariant {
+  id         String      @id @default(cuid())
+  itemId     String
+  item       Item        @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  name       String
+  size       String?
+  color      String?
+  material   String?
+  price      Float
+  status     String      @default("ACTIVE")
+  orderItems OrderItem[]
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  @@index([itemId])
+}
+
+model ItemOptionGroup {
+  id        String            @id @default(cuid())
+  itemId    String
+  item      Item              @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  name      String
+  // ACTIVE or ARCHIVED. A group a past order still points at is archived
+  // rather than deleted, because OrderItemOptionSelection.optionValueId is a
+  // NoAction foreign key that rejects the delete.
+  status    String            @default("ACTIVE")
+  values    ItemOptionValue[]
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  @@index([itemId])
+}
+
+model ItemOptionValue {
+  id         String                      @id @default(cuid())
+  groupId    String
+  group      ItemOptionGroup             @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  label      String
+  priceDelta Float                       @default(0)
+  // ACTIVE or ARCHIVED, see ItemOptionGroup.status.
+  status     String                      @default("ACTIVE")
+  selections OrderItemOptionSelection[]
+  createdAt  DateTime                    @default(now())
+  updatedAt  DateTime                    @updatedAt
+
+  @@index([groupId])
+}
+
+model DiscountRule {
+  id         String           @id @default(cuid())
+  name       String
+  type       String // PERCENT, FIXED, BUY_X_GET_Y
+  value      Float            @default(0)
+  buyX       Int?
+  getY       Int?
+  merchantId String?
+  merchant   Merchant?        @relation(fields: [merchantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  itemId     String?
+  item       Item?            @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  categoryId String?
+  category   ProductCategory? @relation(fields: [categoryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  minQuantity Int             @default(1)
+  startDate  DateTime?
+  endDate    DateTime?
+  status     String           @default("ACTIVE")
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  @@index([merchantId])
+  @@index([itemId])
+  @@index([categoryId])
+  @@index([startDate, endDate])
+}
+
+model Order {
+  id                String           @id @default(cuid())
+  borrowerId        String
+  borrower          Borrower         @relation(fields: [borrowerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  merchantId        String
+  merchant          Merchant         @relation(fields: [merchantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  loanApplicationId String?
+  loanApplication   LoanApplication? @relation(fields: [loanApplicationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  loanId            String?
+  paymentType       String           @default("BNPL")
+  // Where the customer placed the order: SUPER_APP or TELEGRAM.
+  channel           String           @default("SUPER_APP")
+  status            String           @default("PENDING_MERCHANT_CONFIRMATION")
+  cancelReason      String?
+  cancelledBy       String?
+  totalAmount       Float            @default(0)
+  currency          String           @default("ETB")
+  orderItems            OrderItem[]
+  deliveryOtps          DeliveryOtp[]
+  directPendingPayments DirectPendingPayment[]
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  @@index([borrowerId])
+  @@index([merchantId])
+  @@index([status])
+}
+
+model OrderItem {
+  id               String                      @id @default(cuid())
+  orderId          String
+  order            Order                       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  itemId           String
+  item             Item                        @relation(fields: [itemId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  variantId        String?
+  variant          ItemVariant?                @relation(fields: [variantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  quantity         Int                         @default(1)
+  unitPrice        Float
+  lineTotal        Float
+  optionSelections OrderItemOptionSelection[]
+  createdAt        DateTime                    @default(now())
+
+  @@index([orderId])
+  @@index([itemId])
+}
+
+model OrderItemOptionSelection {
+  id            String          @id @default(cuid())
+  orderItemId   String
+  orderItem     OrderItem       @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  optionValueId String
+  optionValue   ItemOptionValue @relation(fields: [optionValueId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  priceDelta    Float           @default(0)
+
+  @@index([orderItemId])
+}
+
+model StockLocation {
+  id                        String                     @id @default(cuid())
+  name                      String
+  address                   String?
+  contactInfo               String?
+  branchId                  String?
+  branch                    Branch?                    @relation(fields: [branchId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  merchantId                String?
+  merchant                  Merchant?                  @relation(fields: [merchantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  status                    String                     @default("ACTIVE")
+  inventoryLevels           InventoryLevel[]
+  combinationInventoryLevels CombinationInventoryLevel[]
+  createdAt                 DateTime                   @default(now())
+  updatedAt                 DateTime                   @updatedAt
+
+  @@index([merchantId])
+}
+
+model InventoryLevel {
+  id              String        @id @default(cuid())
+  itemId          String
+  item            Item          @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  stockLocationId String
+  stockLocation   StockLocation @relation(fields: [stockLocationId], references: [id], onDelete: Cascade)
+  quantity        Int           @default(0)
+  updatedAt       DateTime      @updatedAt
+
+  @@unique([itemId, stockLocationId])
+}
+
+model CombinationInventoryLevel {
+  id                String        @id @default(cuid())
+  itemId            String
+  item              Item          @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  locationId        String
+  location          StockLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  combinationKey    String
+  optionValueIds    String        @db.NVarChar(Max)
+  quantityAvailable Int           @default(0)
+  reservedQuantity  Int           @default(0)
+  lowStockThreshold Int?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@unique([itemId, locationId, combinationKey])
+  @@index([itemId])
+  @@index([locationId])
+}
+
+// --------------------------------------
+// DIRECT PAYMENT GATEWAY
+// (Separate from BNPL loan repayment tables)
+// --------------------------------------
+
+// Tracks pending direct payments for orders (not loan repayments). One row per
+// payment attempt: a resent USSD push is a new row with a new transactionId.
+model DirectPendingPayment {
+  id              String           @id @default(cuid())
+  transactionId   String           @unique
+  orderId         String
+  order           Order            @relation(fields: [orderId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  borrowerId      String
+  borrower        Borrower         @relation(fields: [borrowerId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  merchantId      String
+  merchant        Merchant         @relation(fields: [merchantId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  amount          Float
+  // PENDING, COMPLETED, FAILED; USSD_PUSH also uses AWAITING_PIN (prompt sent)
+  // and PROCESSING (bank reported a failure but money may have moved).
+  status          String           @default("PENDING")
+  // GATEWAY (super-app payment token) or USSD_PUSH (NIB push to the customer's phone).
+  method          String           @default("GATEWAY")
+  // USSD_PUSH only. Phone that received the PIN prompt.
+  customerPhone   String?
+  // USSD_PUSH only. The attempt's one-time ECDH private key and the secret it
+  // agreed with the bank (both base64); they decrypt the bank's replies for
+  // this attempt. Never log them or return them from an API.
+  sharedSecret     String?
+  clientPrivateKey String?
+  // Bank's latest reason text, e.g. "Insufficient balance" or "server busy".
+  statusDesc      String?          @db.NVarChar(500)
+  payerAccount    String?
+  // Last time the bank's status endpoint was asked about this attempt.
+  statusCheckedAt DateTime?
+  completedAt     DateTime?
+  ft              DirectPaymentFt?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@index([orderId])
+  @@index([borrowerId])
+  @@index([method, status, createdAt])
+}
+
+/// Core-banking FT numbers recorded against direct payments. The primary key is
+/// what lets one FT settle only one payment; it lives here because SQL Server
+/// allows a single NULL in a unique index, so a nullable column on
+/// DirectPendingPayment could not carry it.
+model DirectPaymentFt {
+  cbsReference           String               @id
+  directPendingPaymentId String               @unique
+  directPendingPayment   DirectPendingPayment @relation(fields: [directPendingPaymentId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  createdAt              DateTime             @default(now())
+}
+
+// Logs upstream payment gateway callbacks for direct payments
+model DirectPaymentTransaction {
+  id            String   @id @default(cuid())
+  transactionId String   @unique
+  txnRef        String?
+  orderId       String?
+  status        String // RECEIVED, PROCESSED, FAILED_VALIDATION
+  payload       String   @db.NVarChar(Max)
+  receivedAt    DateTime @default(now())
+
+  @@index([orderId])
+}
+
+// --------------------------------------
+// DELIVERY AGREEMENT & OTP
+// --------------------------------------
+
+model DeliveryAgreementTemplate {
+  id         String   @id @default(cuid())
+  providerId String
+  provider   LoanProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  content    String   @db.Text
+  version    Int
+  isActive   Boolean  @default(false)
+  publishedAt DateTime
+
+  @@unique([providerId, version])
+}
+
+model DeliveryOtp {
+  id         String   @id @default(cuid())
+  orderId    String
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  code       String
+  expiresAt  DateTime
+  verified   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([orderId])
+}
+
+// ================================================= //
+//      NPL COLLECTION (CBS DIGITAL LOAN REPAYMENT)  //
+// ================================================= //
+
+// One row per bulk upload of NPL account numbers to the Core Banking System
+// for monitoring. The CBS watches those accounts and notifies us when a credit
+// lands, which is what drives the auto-debit repayment flow.
+model NplCbsUploadBatch {
+  id                 String    @id @default(cuid())
+  triggeredByUserId  String? // null when triggered by the scheduled worker
+  source             String    @default("MANUAL") // MANUAL | SCHEDULED
+  status             String    @default("PENDING") // PENDING | SUCCESS | FAILED
+  // Number of accounts we sent (clamped to what we actually pushed).
+  accountsSentCount  Int       @default(0)
+  // Verbatim figures echoed back by the CBS upload endpoint.
+  totalReceived      Int?
+  insertedCount      Int?
+  alreadyExistsCount Int?
+  httpStatus         Int?
+  errorMessage       String?   @db.NVarChar(Max)
+  // JSON array string of account numbers actually included in the upload.
+  accountNumbers     String    @db.NVarChar(Max)
+  // JSON request and response bodies for traceability.
+  requestPayload     String?   @db.NVarChar(Max)
+  responsePayload    String?   @db.NVarChar(Max)
+  startedAt          DateTime  @default(now())
+  finishedAt         DateTime?
+
+  @@index([status])
+  @@index([startedAt])
+}
+
+// One row per credit notification received from the CBS for a previously
+// uploaded NPL account. The notification triggers an immediate auto-repay
+// attempt against the CBS /repay endpoint and a corresponding internal
+// ledger posting via the standard BNPL repayment pipeline.
+model NplCreditNotification {
+  id                 String    @id @default(cuid())
+  // Notification identity / idempotency.
+  externalReference  String?   @unique // optional id sent by the CBS, used for dedup if present
+  correlationId      String    @unique // uuid we send back to CBS on /repay (also serves as our internal idempotency key)
+  // Inbound payload fields
+  accountNumber      String
+  creditedAmount     Float
+  providerId         String? // CBS provider code (e.g. PRO0001)
+  rawPayload         String    @db.NVarChar(Max)
+  // Resolution to internal entities (best-effort).
+  borrowerId         String?
+  loanId             String?
+  paymentId          String?
+  // Repay result.
+  processStatus      String    @default("PENDING") // PENDING | REPAID | PARTIAL_REPAID | NO_OUTSTANDING | UNMATCHED_ACCOUNT | DUPLICATE | FAILED
+  resultMessage      String?   @db.NVarChar(Max)
+  // Echo of /repay response.
+  repayHttpStatus    Int?
+  repayTransactionId String?
+  repayDebitAmount   Float?
+  repayDebitAccount  String?
+  repayCreditAccount String?
+  repayResponse      String?   @db.NVarChar(Max)
+  // Number of attempts (manual retry support).
+  attempts           Int       @default(0)
+  lastAttemptAt      DateTime?
+  receivedAt         DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([accountNumber])
+  @@index([processStatus])
+  @@index([receivedAt])
+  @@index([loanId])
+}
+
+// One row per attempt to remove an account from CBS NPL monitoring via
+// DELETE /api/v1/notification/delete/{accountNumber}. Deletions fire
+// automatically when a borrower exits NPL (loan fully repaid) and can also
+// be triggered manually from the NPL Collection admin page to clean up
+// accounts that left NPL before the delete integration existed.
+model NplCbsDeletion {
+  id                String    @id @default(cuid())
+  accountNumber     String
+  source            String    @default("MANUAL") // MANUAL | AUTO
+  status            String    @default("PENDING") // PENDING | SUCCESS | FAILED
+  httpStatus        Int?
+  reason            String?   @db.NVarChar(Max)
+  borrowerId        String?
+  triggeredByUserId String? // null when triggered by the auto-repay worker
+  responsePayload   String?   @db.NVarChar(Max)
+  errorMessage      String?   @db.NVarChar(Max)
+  createdAt         DateTime  @default(now())
+  finishedAt        DateTime?
+
+  @@index([accountNumber])
+  @@index([status])
+  @@index([createdAt])
+}
+
+// --------------------------------------
+// MANUAL REPAYMENT RECORDING
+// --------------------------------------
+
+/// A repayment collected off-channel (branch cash, transfer, cheque) and keyed in
+/// by a Maker. Nothing moves on the loan until a Checker approves it: posting runs
+/// through applyBnplRepayment inside the approval transaction, never at entry.
+///
+/// Statuses: PENDING_APPROVAL -> APPROVED | REJECTED; an APPROVED row may go
+/// PENDING_REVERSAL -> REVERSED. A posted row is never edited, only reversed.
+model ManualRepayment {
+  id         String @id @default(cuid())
+  loanId     String
+  loan       Loan   @relation(fields: [loanId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  borrowerId String
+
+  amount          Float
+  paymentSource   String // CASH, BANK_TRANSFER, CHEQUE, OTHER_CHANNEL
+  referenceNumber String
+  /// DB-enforced "one reference per payment source". Live rows are keyed
+  /// "<source>|<reference>"; a rejected or reversed row is re-keyed with its own id
+  /// appended so the branch can re-submit the same genuine bank reference.
+  referenceKey    String   @unique
+  paymentDate     DateTime
+  remarks         String?  @db.NVarChar(Max)
+
+  attachmentName String?
+  attachmentType String?
+  attachmentSize Int?
+  attachmentData String? @db.NVarChar(Max) // base64 receipt / bank slip
+
+  status String @default("PENDING_APPROVAL")
+
+  // Balance the Maker saw at entry; re-read and re-checked at approval time.
+  balanceBefore    Float
+  principalBefore  Float
+  interestBefore   Float
+  serviceFeeBefore Float
+  penaltyBefore    Float
+  taxBefore        Float
+  loanStatusBefore String
+  /// Installment the quote belonged to, or null for a loan with no schedule.
+  installmentNumber Int?
+
+  // Filled in by the posting step: balance before and after, for the audit trail.
+  balanceAfter    Float?
+  loanStatusAfter String?
+  allocation      String?   @db.NVarChar(Max) // JSON: how the amount settled each bucket
+  paymentId       String?
+  journalEntryId  String?
+  postedAt        DateTime?
+
+  makerId        String
+  maker          User    @relation("ManualRepaymentMaker", fields: [makerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  makerIp        String?
+  makerUserAgent String? @db.Text
+
+  checkerId       String?
+  checker         User?     @relation("ManualRepaymentChecker", fields: [checkerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  checkerIp       String?
+  decidedAt       DateTime?
+  rejectionReason String?   @db.Text
+
+  reversalReason         String?   @db.Text
+  reversalRequestedById  String?
+  reversalRequestedAt    DateTime?
+  reversedById           String?
+  reversedAt             DateTime?
+  reversalJournalEntryId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([loanId])
+  @@index([borrowerId])
+  @@index([paymentDate])
+  @@index([makerId])
+  @@index([checkerId])
+  @@index([referenceNumber])
+}
+
+/// Bank-policy knobs for the manual repayment module. Single row, id = 'global'.
+model ManualRepaymentConfig {
+  id                 String   @id @default("global")
+  /// Repayments above this amount are blocked at entry (null = no limit).
+  makerApprovalLimit Float?
+  requireAttachment  Boolean  @default(false)
+  notifyCustomer     Boolean  @default(true)
+  updatedById        String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+// ================================================= //
+//      TELEGRAM BOT & MINI APP                      //
+// ================================================= //
+
+/// A Telegram account that has opened the Mini App or written to the bot.
+/// borrowerId is only set after the user shares their own contact with the
+/// bot, so it is a phone Telegram has verified. It is deliberately not
+/// @unique: SQL Server allows a single NULL in a unique index, and most rows
+/// stay unlinked. Code keeps one linked row per phone (see linkTelegramPhone).
+model TelegramUser {
+  id             String    @id @default(cuid())
+  /// Telegram user ids exceed 32 bits, so they are stored as strings.
+  telegramUserId String    @unique
+  /// Private chat with the bot; null until the user has started a chat.
+  chatId         String?
+  username       String?
+  firstName      String?
+  lastName       String?
+  languageCode   String?
+  /// Normalized 251XXXXXXXXX phone, the same key Borrower.id uses.
+  borrowerId     String?
+  phoneLinkedAt  DateTime?
+  /// Set when Telegram reports the bot is blocked; cleared when the user returns.
+  botBlockedAt   DateTime?
+  lastSeenAt     DateTime  @default(now())
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([borrowerId])
+}
