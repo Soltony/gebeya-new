@@ -1,7 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/merchants/items/new/page.tsx; imports adapted to AppCore. */
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent } from '@/shared/shadcn/card';
 import { Button } from '@/shared/shadcn/button';
@@ -14,18 +14,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/shared/shadcn/select';
-import { Popover, PopoverContent, PopoverTrigger } from '@/shared/shadcn/popover';
 import { Checkbox } from '@/shared/shadcn/checkbox';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permission';
 import { useAuth } from '@/shared/gebeya/hooks/use-auth';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
-type InventoryRow = {
-  selectedValueIds: string[];
-  locationId: string;
-  quantity: string;
-};
 
 export default function NewItemPage() {
   useRequirePermission('merchants');
@@ -66,10 +60,6 @@ export default function NewItemPage() {
     { name: string; values: { label: string; priceDelta: string }[] }[]
   >([]);
 
-  // Inventory by attribute + location
-  const [locations, setLocations] = useState<any[]>([]);
-  const [inventoryRows, setInventoryRows] = useState<InventoryRow[]>([]);
-
   // Auto-set merchantId when the logged-in user is a merchant
   useEffect(() => {
     if (currentUser?.merchantId) {
@@ -81,105 +71,15 @@ export default function NewItemPage() {
     Promise.all([
       bffFetch('/api/merchants').then((r) => r.json()),
       bffFetch('/api/merchants/categories').then((r) => r.json()),
-      bffFetch('/api/branches/locations').then((r) => r.json()),
-    ]).then(([m, c, l]) => {
+    ]).then(([m, c]) => {
       setMerchants(Array.isArray(m) ? m : []);
       setCategories(c.filter?.((x: any) => x.status === 'ACTIVE') || []);
-      setLocations(l.filter?.((x: any) => x.status === 'ACTIVE') || []);
     });
   }, []);
 
   const addAttribute = () => {
     setAttributes([...attributes, { name: '', values: [{ label: '', priceDelta: '0' }] }]);
   };
-
-  // Flatten all option values across all groups for the multi-select popover
-  const allOptionValues = useMemo(() => {
-    const vals: {
-      groupName: string;
-      groupIndex: number;
-      label: string;
-      valueIndex: number;
-      tempId: string;
-    }[] = [];
-    attributes.forEach((attr, ai) => {
-      if (!attr.name.trim()) return;
-      attr.values.forEach((v, vi) => {
-        if (!v.label.trim()) return;
-        vals.push({
-          groupName: attr.name,
-          groupIndex: ai,
-          label: v.label,
-          valueIndex: vi,
-          tempId: `${ai}-${vi}`,
-        });
-      });
-    });
-    return vals;
-  }, [attributes]);
-
-  const hasOptionValues = allOptionValues.length > 0;
-  const hasLocations = locations.length > 0;
-
-  const addInventoryRow = useCallback(() => {
-    setInventoryRows((prev) => [...prev, { selectedValueIds: [], locationId: '', quantity: '0' }]);
-  }, []);
-
-  const removeInventoryRow = useCallback((idx: number) => {
-    setInventoryRows((prev) => prev.filter((_, i) => i !== idx));
-  }, []);
-
-  const updateInventoryRow = useCallback((idx: number, field: keyof InventoryRow, value: any) => {
-    setInventoryRows((prev) => {
-      const copy = [...prev];
-      copy[idx] = { ...copy[idx]!, [field]: value };
-      return copy;
-    });
-  }, []);
-
-  // Toggle a value in an inventory row's multi-select.
-  // Enforce: one value per group — if the user checks a value, uncheck any other from the same group.
-  const toggleInventoryValue = useCallback(
-    (rowIdx: number, tempId: string) => {
-      const optVal = allOptionValues.find((v) => v.tempId === tempId);
-      if (!optVal) return;
-
-      setInventoryRows((prev) => {
-        const copy = [...prev];
-        const row = { ...copy[rowIdx]! };
-        const currentIds = [...row.selectedValueIds];
-
-        if (currentIds.includes(tempId)) {
-          // Uncheck
-          row.selectedValueIds = currentIds.filter((id) => id !== tempId);
-        } else {
-          // Check — but first remove any other value from the same group
-          const sameGroupIds = allOptionValues
-            .filter((v) => v.groupIndex === optVal.groupIndex)
-            .map((v) => v.tempId);
-          row.selectedValueIds = [...currentIds.filter((id) => !sameGroupIds.includes(id)), tempId];
-        }
-
-        copy[rowIdx] = row;
-        return copy;
-      });
-    },
-    [allOptionValues],
-  );
-
-  const getComboLabel = useCallback(
-    (selectedIds: string[]) => {
-      if (selectedIds.length === 0) return 'Select attributes...';
-      return selectedIds
-        .map((id) => {
-          const v = allOptionValues.find((ov) => ov.tempId === id);
-          return v ? `${v.groupName}: ${v.label}` : '';
-        })
-        .filter(Boolean)
-        .join(', ');
-    },
-    [allOptionValues],
-  );
 
   const handleSave = async () => {
     if (!merchantId || !categoryId || !name || !price) {
@@ -248,48 +148,11 @@ export default function NewItemPage() {
         }
         throw new Error(msg);
       }
-      const createdItem = await res.json();
 
-      // Save combination inventory rows if any
-      if (inventoryRows.length > 0 && createdItem.id) {
-        const validRows = inventoryRows.filter(
-          (r) => r.selectedValueIds.length > 0 && r.locationId,
-        );
-        if (validRows.length > 0) {
-          // Map tempIds to real option value IDs from the created item
-          const realOptionGroups = createdItem.optionGroups || [];
-          const tempToRealId: Record<string, string> = {};
-          attributes.forEach((attr, ai) => {
-            const realGroup = realOptionGroups.find((g: any) => g.name === attr.name);
-            if (!realGroup) return;
-            attr.values.forEach((v, vi) => {
-              const realValue = realGroup.values?.find((rv: any) => rv.label === v.label);
-              if (realValue) {
-                tempToRealId[`${ai}-${vi}`] = realValue.id;
-              }
-            });
-          });
-
-          const bulkCombinations = validRows.map((row) => {
-            const realIds = row.selectedValueIds.map((tid) => tempToRealId[tid]).filter(Boolean);
-            const sorted = [...new Set(realIds)].sort();
-            return {
-              locationId: row.locationId,
-              combinationKey: sorted.join('|'),
-              optionValueIds: sorted,
-              quantityAvailable: row.quantity,
-            };
-          });
-
-          await bffFetch('/api/inventory', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ itemId: createdItem.id, bulkCombinations }),
-          });
-        }
-      }
-
-      toast({ title: 'Item created' });
+      toast({
+        title: 'Item submitted for approval',
+        description: 'Stock can be set from Edit Item once it is approved.',
+      });
       router.push('/admin/merchants');
     } catch (e: any) {
       toast({ title: 'Error', description: e.message, variant: 'destructive' });
@@ -590,122 +453,12 @@ export default function NewItemPage() {
 
           {/* Inventory by attribute value + location */}
           <div className="mt-6">
-            <div className="flex items-center justify-between mb-2">
-              <Label className="text-base font-semibold">
-                Inventory by attribute value + location (available quantity)
-              </Label>
-              <Button
-                variant="outline"
-                onClick={addInventoryRow}
-                disabled={!hasOptionValues || !hasLocations}
-              >
-                Add Location
-              </Button>
-            </div>
-            {!hasOptionValues && (
-              <p className="text-sm text-muted-foreground">
-                Add attribute values first to assign inventory.
-              </p>
-            )}
-            {hasOptionValues && !hasLocations && (
-              <p className="text-sm text-muted-foreground">
-                No stock locations available. Create locations first.
-              </p>
-            )}
-            {inventoryRows.map((row, ri) => (
-              <div key={ri} className="grid grid-cols-12 gap-2 mb-2 items-end">
-                {/* col-span-5: Attribute values multi-select popover */}
-                <div className="col-span-5">
-                  {ri === 0 && (
-                    <Label className="text-xs text-muted-foreground mb-1 block">
-                      Attribute values
-                    </Label>
-                  )}
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button
-                        variant="outline"
-                        className="w-full justify-start font-normal text-left h-auto min-h-10 whitespace-normal"
-                      >
-                        <span
-                          className={
-                            row.selectedValueIds.length === 0 ? 'text-muted-foreground' : ''
-                          }
-                        >
-                          {getComboLabel(row.selectedValueIds)}
-                        </span>
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-64 p-3" align="start">
-                      <div className="space-y-2 max-h-60 overflow-y-auto">
-                        {allOptionValues.map((ov) => (
-                          <label
-                            key={ov.tempId}
-                            className="flex items-center gap-2 cursor-pointer text-sm"
-                          >
-                            <Checkbox
-                              checked={row.selectedValueIds.includes(ov.tempId)}
-                              onCheckedChange={() => toggleInventoryValue(ri, ov.tempId)}
-                            />
-                            {ov.groupName}: {ov.label}
-                          </label>
-                        ))}
-                      </div>
-                    </PopoverContent>
-                  </Popover>
-                </div>
-
-                {/* col-span-4: Location dropdown */}
-                <div className="col-span-4">
-                  {ri === 0 && (
-                    <Label className="text-xs text-muted-foreground mb-1 block">&nbsp;</Label>
-                  )}
-                  <Select
-                    value={row.locationId}
-                    onValueChange={(v) => updateInventoryRow(ri, 'locationId', v)}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Location" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {locations.map((loc) => (
-                        <SelectItem key={loc.id} value={loc.id}>
-                          {loc.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {/* col-span-2: Quantity */}
-                <div className="col-span-2">
-                  {ri === 0 && (
-                    <Label className="text-xs text-muted-foreground mb-1 block">&nbsp;</Label>
-                  )}
-                  <Input
-                    type="number"
-                    min="0"
-                    value={row.quantity}
-                    onChange={(e) => updateInventoryRow(ri, 'quantity', e.target.value)}
-                  />
-                </div>
-
-                {/* col-span-1: Delete */}
-                <div className="col-span-1">
-                  {ri === 0 && (
-                    <Label className="text-xs text-muted-foreground mb-1 block">&nbsp;</Label>
-                  )}
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    className="w-full"
-                    onClick={() => removeInventoryRow(ri)}
-                  >
-                    X
-                  </Button>
-                </div>
-              </div>
-            ))}
+            <Label className="text-base font-semibold">
+              Inventory by attribute value + location (available quantity)
+            </Label>
+            <p className="text-sm text-muted-foreground mt-2">
+              Stock can be set from Edit Item once this item is approved.
+            </p>
           </div>
 
           <div className="flex justify-end gap-3 mt-8">

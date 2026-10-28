@@ -1,7 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/merchants/items/[id]/page.tsx; imports adapted to AppCore. */
-import { useState, useEffect, useCallback, useMemo, use } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, use } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent } from '@/shared/shadcn/card';
 import { Button } from '@/shared/shadcn/button';
@@ -21,10 +21,44 @@ import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permissi
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
 type InventoryRow = {
+  /** Ids of saved option values, at most one per attribute. */
   selectedValueIds: string[];
   locationId: string;
   quantity: string;
 };
+
+/** A saved option value: stock can only be recorded against these ids. */
+type StockValue = { id: string; groupId: string; groupName: string; label: string };
+
+/** The rows as /api/inventory takes them; it derives the combination key itself. */
+function toStockPayload(rows: InventoryRow[]) {
+  return rows.map((row) => ({
+    locationId: row.locationId,
+    optionValueIds: [...new Set(row.selectedValueIds)].sort(),
+    quantityAvailable: row.quantity.trim() || '0',
+  }));
+}
+
+/** The first problem with the stock rows, worded for the user, or null. */
+function findStockProblem(rows: InventoryRow[]): string | null {
+  const seen = new Map<string, number>();
+  for (const [i, row] of rows.entries()) {
+    const n = i + 1;
+    if (row.selectedValueIds.length === 0 || !row.locationId) {
+      return `Row ${n}: choose the attribute values and a location, or remove the row.`;
+    }
+    if (!/^\d*$/.test(row.quantity.trim())) {
+      return `Row ${n}: quantity must be a whole number of 0 or more.`;
+    }
+    const slot = `${row.locationId}#${[...row.selectedValueIds].sort().join('|')}`;
+    const earlier = seen.get(slot);
+    if (earlier !== undefined) {
+      return `Row ${n} has the same attribute values and location as row ${earlier}.`;
+    }
+    seen.set(slot, n);
+  }
+  return null;
+}
 
 export default function EditItemPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -58,9 +92,14 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
     { name: string; values: { id?: string; label: string; priceDelta: string }[] }[]
   >([]);
 
-  // Inventory by attribute + location
+  // Inventory by attribute + location. Stock is recorded against the item's
+  // saved option values: attributes edited on this page only get ids once the
+  // change is approved, so until then they cannot hold stock.
   const [locations, setLocations] = useState<any[]>([]);
+  const [stockValues, setStockValues] = useState<StockValue[]>([]);
   const [inventoryRows, setInventoryRows] = useState<InventoryRow[]>([]);
+  // The stock as loaded or last saved, so an unchanged stock is not resent.
+  const savedStock = useRef('[]');
 
   useEffect(() => {
     Promise.all([
@@ -72,7 +111,7 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
     ]).then(([m, c, item, locs, inventory]) => {
       setMerchants(Array.isArray(m) ? m : []);
       setCategories(c.filter?.((x: any) => x.status === 'ACTIVE') || []);
-      setLocations(locs.filter?.((x: any) => x.status === 'ACTIVE') || []);
+      const comboLevels: any[] = inventory?.combinationLevels || [];
 
       if (item && !item.error) {
         setMerchantId(item.merchantId || '');
@@ -122,38 +161,47 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
         }
         setAttributes(loadedAttrs);
 
-        // Build inventory rows from existing combination inventory levels
-        const comboLevels = inventory?.combinationLevels || [];
-        if (comboLevels.length > 0 && loadedAttrs.length > 0) {
-          // Create a map from real option-value ID to tempId
-          const realIdToTemp: Record<string, string> = {};
-          loadedAttrs.forEach((attr, ai) => {
-            attr.values.forEach((v, vi) => {
-              if (v.id) realIdToTemp[v.id] = `${ai}-${vi}`;
-            });
-          });
+        // Offer the active locations of the item's merchant and the shared
+        // ones, plus any location already holding this item's stock.
+        const stockedLocationIds = new Set(comboLevels.map((lvl) => lvl.locationId));
+        setLocations(
+          (Array.isArray(locs) ? locs : []).filter(
+            (x: any) =>
+              stockedLocationIds.has(x.id) ||
+              (x.status === 'ACTIVE' && (!x.merchantId || x.merchantId === item.merchantId)),
+          ),
+        );
 
-          const rows: InventoryRow[] = [];
-          for (const lvl of comboLevels) {
-            const optValueIds: string[] = (() => {
-              try {
-                return JSON.parse(lvl.optionValueIds || '[]');
-              } catch {
-                return [];
-              }
-            })();
-            const selectedTempIds = optValueIds
-              .map((rid: string) => realIdToTemp[rid])
-              .filter(Boolean);
+        const values: StockValue[] = (item.optionGroups || []).flatMap((g: any) =>
+          (g.values || []).map((v: any) => ({
+            id: v.id,
+            groupId: g.id,
+            groupName: g.name,
+            label: v.label,
+          })),
+        );
+        setStockValues(values);
 
-            rows.push({
-              selectedValueIds: selectedTempIds as string[],
+        // Rows keep only the values that still exist; a row left with none
+        // was for removed values and is dropped at the next stock save.
+        const known = new Set(values.map((v) => v.id));
+        const rows: InventoryRow[] = comboLevels
+          .map((lvl) => {
+            let ids: unknown = [];
+            try {
+              ids = JSON.parse(lvl.optionValueIds || '[]');
+            } catch {
+              /* unreadable ids: treat as none */
+            }
+            return {
+              selectedValueIds: (Array.isArray(ids) ? ids : []).filter((x) => known.has(x)),
               locationId: lvl.locationId,
               quantity: String(lvl.quantityAvailable || 0),
-            });
-          }
-          setInventoryRows(rows);
-        }
+            };
+          })
+          .filter((row) => row.selectedValueIds.length > 0);
+        setInventoryRows(rows);
+        savedStock.current = JSON.stringify(toStockPayload(rows));
       }
       setFetching(false);
     });
@@ -163,32 +211,17 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
     setAttributes([...attributes, { name: '', values: [{ label: '', priceDelta: '0' }] }]);
   };
 
-  // Flatten all option values for multi-select popover
-  const allOptionValues = useMemo(() => {
-    const vals: {
-      groupName: string;
-      groupIndex: number;
-      label: string;
-      valueIndex: number;
-      tempId: string;
-    }[] = [];
-    attributes.forEach((attr, ai) => {
-      if (!attr.name.trim()) return;
-      attr.values.forEach((v, vi) => {
-        if (!v.label.trim()) return;
-        vals.push({
-          groupName: attr.name,
-          groupIndex: ai,
-          label: v.label,
-          valueIndex: vi,
-          tempId: `${ai}-${vi}`,
-        });
-      });
-    });
-    return vals;
-  }, [attributes]);
+  // Attribute values typed on this page that are not saved yet.
+  const hasUnapprovedValues = useMemo(() => {
+    const saved = new Set(stockValues.map((v) => `${v.groupName.trim()}#${v.label.trim()}`));
+    return attributes.some(
+      (a) =>
+        a.name.trim() &&
+        a.values.some((v) => v.label.trim() && !saved.has(`${a.name.trim()}#${v.label.trim()}`)),
+    );
+  }, [attributes, stockValues]);
 
-  const hasOptionValues = allOptionValues.length > 0;
+  const hasStockValues = stockValues.length > 0;
   const hasLocations = locations.length > 0;
 
   const addInventoryRow = useCallback(() => {
@@ -208,43 +241,44 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
   }, []);
 
   const toggleInventoryValue = useCallback(
-    (rowIdx: number, tempId: string) => {
-      const optVal = allOptionValues.find((v) => v.tempId === tempId);
-      if (!optVal) return;
+    (rowIdx: number, valueId: string) => {
+      const value = stockValues.find((v) => v.id === valueId);
+      if (!value) return;
 
       setInventoryRows((prev) => {
         const copy = [...prev];
         const row = { ...copy[rowIdx]! };
         const currentIds = [...row.selectedValueIds];
 
-        if (currentIds.includes(tempId)) {
-          row.selectedValueIds = currentIds.filter((id) => id !== tempId);
+        if (currentIds.includes(valueId)) {
+          row.selectedValueIds = currentIds.filter((x) => x !== valueId);
         } else {
-          const sameGroupIds = allOptionValues
-            .filter((v) => v.groupIndex === optVal.groupIndex)
-            .map((v) => v.tempId);
-          row.selectedValueIds = [...currentIds.filter((id) => !sameGroupIds.includes(id)), tempId];
+          // One value per attribute: checking a value unchecks the rest of its group.
+          const sameGroupIds = stockValues
+            .filter((v) => v.groupId === value.groupId)
+            .map((v) => v.id);
+          row.selectedValueIds = [...currentIds.filter((x) => !sameGroupIds.includes(x)), valueId];
         }
 
         copy[rowIdx] = row;
         return copy;
       });
     },
-    [allOptionValues],
+    [stockValues],
   );
 
   const getComboLabel = useCallback(
     (selectedIds: string[]) => {
       if (selectedIds.length === 0) return 'Select attributes...';
       return selectedIds
-        .map((id) => {
-          const v = allOptionValues.find((ov) => ov.tempId === id);
+        .map((valueId) => {
+          const v = stockValues.find((sv) => sv.id === valueId);
           return v ? `${v.groupName}: ${v.label}` : '';
         })
         .filter(Boolean)
         .join(', ');
     },
-    [allOptionValues],
+    [stockValues],
   );
 
   const handleSave = async () => {
@@ -256,8 +290,31 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
       });
       return;
     }
+    const stockPayload = toStockPayload(inventoryRows);
+    const stockJson = JSON.stringify(stockPayload);
+    const stockChanged = stockJson !== savedStock.current;
+    const stockProblem = stockChanged ? findStockProblem(inventoryRows) : null;
+    if (stockProblem) {
+      toast({ title: 'Stock not saved', description: stockProblem, variant: 'destructive' });
+      return;
+    }
     setLoading(true);
     try {
+      // Stock goes first: it is not part of the item's approval, and a row the
+      // server rejects then stops the save before an item change is submitted.
+      if (stockChanged) {
+        const stockRes = await bffFetch('/api/inventory', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ itemId: id, bulkCombinations: stockPayload }),
+        });
+        if (!stockRes.ok) {
+          const err = await stockRes.json().catch(() => ({}));
+          throw new Error(`Stock not saved: ${err.error || 'please try again.'}`);
+        }
+        savedStock.current = stockJson;
+      }
+
       let newImageUrl = imageUrl;
       if (imageFiles.length > 0) {
         const readFileAsDataUrl = (file: File): Promise<string> =>
@@ -300,44 +357,13 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
 
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error);
+        throw new Error(stockChanged ? `${err.error} Stock levels were saved.` : err.error);
       }
-      const updatedItem = await res.json();
 
-      // Save combination inventory rows
-      const realOptionGroups = updatedItem.optionGroups || [];
-      const tempToRealId: Record<string, string> = {};
-      attributes.forEach((attr, ai) => {
-        const realGroup = realOptionGroups.find((g: any) => g.name === attr.name);
-        if (!realGroup) return;
-        attr.values.forEach((v, vi) => {
-          const realValue = realGroup.values?.find((rv: any) => rv.label === v.label);
-          if (realValue) {
-            tempToRealId[`${ai}-${vi}`] = realValue.id;
-          }
-        });
+      toast({
+        title: 'Item update submitted for approval',
+        description: stockChanged ? 'Stock levels were saved.' : undefined,
       });
-
-      const validRows = inventoryRows.filter((r) => r.selectedValueIds.length > 0 && r.locationId);
-      const bulkCombinations = validRows.map((row) => {
-        const realIds = row.selectedValueIds.map((tid) => tempToRealId[tid]).filter(Boolean);
-        const sorted = [...new Set(realIds)].sort();
-        return {
-          locationId: row.locationId,
-          combinationKey: sorted.join('|'),
-          optionValueIds: sorted,
-          quantityAvailable: row.quantity,
-        };
-      });
-
-      // Always call bulk API (even if empty — it will delete all existing)
-      await bffFetch('/api/inventory', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ itemId: id, bulkCombinations }),
-      });
-
-      toast({ title: 'Item updated' });
       router.push('/admin/merchants');
     } catch (e: any) {
       toast({ title: 'Error', description: e.message, variant: 'destructive' });
@@ -599,19 +625,26 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
               <Button
                 variant="outline"
                 onClick={addInventoryRow}
-                disabled={!hasOptionValues || !hasLocations}
+                disabled={!hasStockValues || !hasLocations}
               >
                 Add Location
               </Button>
             </div>
-            {!hasOptionValues && (
+            {!hasStockValues && (
               <p className="text-sm text-muted-foreground">
-                Add attribute values first to assign inventory.
+                {hasUnapprovedValues
+                  ? 'Stock can be set here once these attribute values are approved.'
+                  : 'Add attribute values first to assign inventory.'}
               </p>
             )}
-            {hasOptionValues && !hasLocations && (
+            {hasStockValues && hasUnapprovedValues && (
+              <p className="text-sm text-muted-foreground mb-2">
+                New or renamed attribute values can be given stock once this change is approved.
+              </p>
+            )}
+            {hasStockValues && !hasLocations && (
               <p className="text-sm text-muted-foreground">
-                No stock locations available. Create locations first.
+                No stock locations available for this merchant. Create locations first.
               </p>
             )}
             {inventoryRows.map((row, ri) => (
@@ -640,14 +673,14 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
                     </PopoverTrigger>
                     <PopoverContent className="w-64 p-3" align="start">
                       <div className="space-y-2 max-h-60 overflow-y-auto">
-                        {allOptionValues.map((ov) => (
+                        {stockValues.map((ov) => (
                           <label
-                            key={ov.tempId}
+                            key={ov.id}
                             className="flex items-center gap-2 cursor-pointer text-sm"
                           >
                             <Checkbox
-                              checked={row.selectedValueIds.includes(ov.tempId)}
-                              onCheckedChange={() => toggleInventoryValue(ri, ov.tempId)}
+                              checked={row.selectedValueIds.includes(ov.id)}
+                              onCheckedChange={() => toggleInventoryValue(ri, ov.id)}
                             />
                             {ov.groupName}: {ov.label}
                           </label>
@@ -673,6 +706,7 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
                       {locations.map((loc) => (
                         <SelectItem key={loc.id} value={loc.id}>
                           {loc.name}
+                          {loc.status !== 'ACTIVE' ? ' (inactive)' : ''}
                         </SelectItem>
                       ))}
                     </SelectContent>
