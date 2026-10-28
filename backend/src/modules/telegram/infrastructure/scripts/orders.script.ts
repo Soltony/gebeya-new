@@ -1,9 +1,13 @@
-/* Moved from gebeya/src/lib/telegram/orders.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
+/* Moved from gebeya/src/lib/telegram/orders.ts (see gebeya-core/infrastructure/script-deps.ts). */
 import { z } from 'zod';
 import type { Prisma } from '#generated/prisma/client.js';
 import type { PricedOrder } from '#modules/marketplace/infrastructure/scripts/order-pricing.script.js';
 import { OrderPricingError } from '#modules/marketplace/infrastructure/scripts/order-pricing.script.js';
 import { orderPricingScript } from '#modules/marketplace/infrastructure/scripts/order-pricing.script.js';
+import {
+  OutOfStockError,
+  stockScript,
+} from '#modules/marketplace/infrastructure/scripts/stock.script.js';
 import { CUSTOMER_CANCELLABLE_STATUSES } from '#modules/marketplace/domain/order-status.js';
 import { nibPushConfigScript } from '#modules/nib-push/infrastructure/scripts/config.script.js';
 import {
@@ -120,6 +124,8 @@ export type TelegramCustomerOrder = ReturnType<
 export function telegramOrdersScript(deps: ScriptDeps) {
   const { prisma, createAuditLog } = deps;
   const { priceOrderItems, toOrderItemsCreate } = orderPricingScript(deps);
+  const { checkOrderStock, reserveOrderStock, releaseOrderStock, notifyLowStockLater } =
+    stockScript(deps);
   const { isNibPushEnabled } = nibPushConfigScript(deps);
   function isTelegramOrderable(item: { sellingOption?: string | null }): boolean {
     return TELEGRAM_ORDERABLE_SELLING_OPTIONS.includes(item.sellingOption || 'BNPL_ONLY');
@@ -200,6 +206,8 @@ export function telegramOrdersScript(deps: ScriptDeps) {
       throw error;
     }
     const merchantId = assertTelegramOrderRules(cart, priced);
+    const stockProblem = await checkOrderStock(priced.lines);
+    if (stockProblem) throw new TelegramOrderError(409, stockProblem);
     return { priced, merchantId };
   }
 
@@ -235,19 +243,31 @@ export function telegramOrdersScript(deps: ScriptDeps) {
       create: { id: customer.borrowerId },
     });
 
-    const order = await prisma.order.create({
-      data: {
-        borrowerId: customer.borrowerId,
-        merchantId,
-        totalAmount: priced.totalAmount,
-        currency: priced.lines[0]!.item.currency || 'ETB',
-        paymentType: 'DIRECT',
-        channel: TELEGRAM_CHANNEL,
-        status: priced.requiresConfirmation ? 'PENDING_MERCHANT_CONFIRMATION' : 'ON_DELIVERY',
-        orderItems: { create: toOrderItemsCreate(priced) },
-      },
-      select: { id: true, status: true, totalAmount: true, currency: true },
-    });
+    let placed;
+    try {
+      // The order and its stock reservation stand or fall together.
+      placed = await prisma.$transaction(async (tx) => {
+        const order = await tx.order.create({
+          data: {
+            borrowerId: customer.borrowerId,
+            merchantId,
+            totalAmount: priced.totalAmount,
+            currency: priced.lines[0]!.item.currency || 'ETB',
+            paymentType: 'DIRECT',
+            channel: TELEGRAM_CHANNEL,
+            status: priced.requiresConfirmation ? 'PENDING_MERCHANT_CONFIRMATION' : 'ON_DELIVERY',
+            orderItems: { create: toOrderItemsCreate(priced) },
+          },
+          select: { id: true, status: true, totalAmount: true, currency: true },
+        });
+        return { order, lowStock: await reserveOrderStock(tx, order.id) };
+      });
+    } catch (error) {
+      if (error instanceof OutOfStockError) throw new TelegramOrderError(409, error.message);
+      throw error;
+    }
+    const { order } = placed;
+    notifyLowStockLater(placed.lowStock);
 
     await createAuditLog({
       actorId: customer.borrowerId,
@@ -336,14 +356,18 @@ export function telegramOrdersScript(deps: ScriptDeps) {
     }
 
     // Conditional update so a merchant status change in between cannot be overwritten.
-    const { count } = await prisma.order.updateMany({
-      where: {
-        id: orderId,
-        borrowerId: customer.borrowerId,
-        channel: TELEGRAM_CHANNEL,
-        status: { in: CUSTOMER_CANCELLABLE_STATUSES },
-      },
-      data: { status: 'CANCELLED', cancelReason: reason, cancelledBy: 'BORROWER' },
+    const count = await prisma.$transaction(async (tx) => {
+      const { count } = await tx.order.updateMany({
+        where: {
+          id: orderId,
+          borrowerId: customer.borrowerId,
+          channel: TELEGRAM_CHANNEL,
+          status: { in: CUSTOMER_CANCELLABLE_STATUSES },
+        },
+        data: { status: 'CANCELLED', cancelReason: reason, cancelledBy: 'BORROWER' },
+      });
+      if (count) await releaseOrderStock(tx, orderId);
+      return count;
     });
 
     if (count === 0) {

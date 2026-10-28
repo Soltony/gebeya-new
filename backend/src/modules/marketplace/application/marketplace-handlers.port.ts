@@ -21,6 +21,7 @@ export interface MarketplaceHandlers {
   pendingChanges: RouteMethods;
   dashboard: RouteMethods;
   inventory: RouteMethods;
+  inventoryMovements: RouteMethods;
   shop: RouteMethods;
   shopItem: RouteHandler<IdParams>;
   bnplOrders: RouteMethods;

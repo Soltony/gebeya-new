@@ -13,6 +13,7 @@ import {
   TableRow,
 } from '@/shared/shadcn/table';
 import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permission';
+import Link from 'next/link';
 import {
   ShoppingBag,
   DollarSign,
@@ -67,6 +68,15 @@ interface DashboardData {
   }[];
   ordersByStatus: { pending: number; confirmed: number; delivered: number; cancelled: number };
   paymentTypeBreakdown: { bnpl: number; direct: number };
+  /** Tracked items at or below their low-stock alert, emptiest first. */
+  lowStock?: {
+    itemId: string;
+    itemName: string;
+    label: string;
+    locationName: string;
+    available: number;
+    lowStockThreshold: number | null;
+  }[];
 }
 
 export default function MerchantDashboardPage() {
@@ -217,6 +227,55 @@ export default function MerchantDashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Low stock */}
+      {(data.lowStock?.length ?? 0) > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Low Stock</CardTitle>
+            <CardDescription>
+              At or below the alert level set on each item.{' '}
+              <Link href="/admin/merchants/inventory?lowOnly=1" className="underline">
+                See all stock
+              </Link>
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Item</TableHead>
+                  <TableHead>Location</TableHead>
+                  <TableHead className="text-right">Available</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.lowStock!.map((row, i) => (
+                  <TableRow key={i}>
+                    <TableCell className="font-medium">
+                      <Link
+                        href={`/admin/merchants/items/${row.itemId}#stock`}
+                        className="hover:underline"
+                      >
+                        {row.itemName}
+                      </Link>
+                      {row.label && (
+                        <span className="text-muted-foreground font-normal"> · {row.label}</span>
+                      )}
+                    </TableCell>
+                    <TableCell>{row.locationName}</TableCell>
+                    <TableCell
+                      className={`text-right font-medium ${row.available === 0 ? 'text-red-600' : 'text-amber-600'}`}
+                    >
+                      {row.available}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Revenue Chart (simple bar) */}
       <Card>

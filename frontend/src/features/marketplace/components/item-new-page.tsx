@@ -43,6 +43,7 @@ export default function NewItemPage() {
   const [videoUrl, setVideoUrl] = useState('');
   const [requiresMerchantAvailabilityConfirmation, setRequiresMerchantAvailabilityConfirmation] =
     useState(true);
+  const [trackInventory, setTrackInventory] = useState(false);
 
   // Determine if the selected merchant has BNPL enabled
   const selectedMerchant = merchants.find((m: any) => String(m.id) === String(merchantId));
@@ -131,6 +132,7 @@ export default function NewItemPage() {
           status,
           sellingOption,
           requiresMerchantAvailabilityConfirmation,
+          trackInventory,
           optionGroups: optionGroups.length > 0 ? optionGroups : undefined,
         }),
       });
@@ -355,6 +357,25 @@ export default function NewItemPage() {
                 <p className="text-xs text-muted-foreground">
                   If enabled, the merchant must confirm the item is in stock before the order
                   proceeds.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center space-x-2 pt-2">
+              <Checkbox
+                id="trackInventory"
+                checked={trackInventory}
+                onCheckedChange={(checked) => setTrackInventory(!!checked)}
+              />
+              <div className="grid gap-1.5 leading-none">
+                <Label
+                  htmlFor="trackInventory"
+                  className="text-sm font-medium leading-none cursor-pointer"
+                >
+                  Track stock
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  Orders reserve stock and are refused when it runs out. The item has no stock until
+                  it is entered from Edit Item, after approval.
                 </p>
               </div>
             </div>

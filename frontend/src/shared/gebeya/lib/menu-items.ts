@@ -21,6 +21,7 @@ import {
   ClipboardList,
   ReceiptText,
   MapPin,
+  Warehouse,
   ChevronRight,
   HandCoins,
   ClipboardCheck,
@@ -147,6 +148,12 @@ export const allMenuItems: MenuItem[] = [
         path: '/admin/merchants/orders',
         label: 'Orders',
         icon: ClipboardList,
+        roles: ['Super Admin', 'Loan Manager', 'Merchant'],
+      },
+      {
+        path: '/admin/merchants/inventory',
+        label: 'Inventory',
+        icon: Warehouse,
         roles: ['Super Admin', 'Loan Manager', 'Merchant'],
       },
       {

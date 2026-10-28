@@ -1,4 +1,4 @@
-/* Moved from gebeya/src/app/api/tg/catalog/route.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
+/* Moved from gebeya/src/app/api/tg/catalog/route.ts (see gebeya-core/infrastructure/script-deps.ts). */
 import { type NextRequest, NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
 import { telegramAuthScript } from '#modules/telegram/infrastructure/scripts/auth.script.js';
 import { catalogScript } from '#modules/marketplace/infrastructure/scripts/catalog.script.js';
@@ -46,6 +46,7 @@ export function tgCatalogRoute(deps: ScriptDeps) {
           image: itemImageUrl(item.id, 0, item.updatedAt, 400),
           merchant: item.merchant,
           category: item.category,
+          inStock: item.inStock,
         })),
         categories: categories.map((c) => ({ id: c.id, name: c.name })),
         merchants: merchants.map((m) => ({ id: m.id, name: m.name })),

@@ -1240,14 +1240,21 @@ model Item {
   currency        String           @default("ETB")
   sellingOption   String           @default("BNPL_ONLY")
   status          String           @default("ACTIVE")
-  stockQuantity   Int              @default(0)
   requiresMerchantAvailabilityConfirmation Boolean @default(true)
+  /// On: orders reserve stock per attribute combination and are refused once
+  /// it runs out. Off: stock is not checked (the merchant confirms by hand).
+  /// Changed through the item's approval, like the other item fields.
+  trackInventory  Boolean          @default(false)
+  /// The merchant is alerted when a combination's available stock at a
+  /// location falls to this or below. Null: no alerts. Set from the stock
+  /// screen, outside the approval.
+  lowStockThreshold Int?
   variants        ItemVariant[]
   optionGroups    ItemOptionGroup[]
   discountRules   DiscountRule[]
   orderItems                 OrderItem[]
-  inventoryLevels            InventoryLevel[]
   combinationInventoryLevels CombinationInventoryLevel[]
+  stockMovements             StockMovement[]
   createdAt                  DateTime         @default(now())
   updatedAt                  DateTime         @updatedAt
 }
@@ -1366,6 +1373,10 @@ model OrderItem {
   unitPrice        Float
   lineTotal        Float
   optionSelections OrderItemOptionSelection[]
+  /// The item tracked stock when this line was ordered, so the line's stock
+  /// follows the order. Lines ordered before tracking was on never touch stock.
+  stockTracked     Boolean                     @default(false)
+  stockAllocations OrderItemStockAllocation[]
   createdAt        DateTime                    @default(now())
 
   @@index([orderId])
@@ -1393,7 +1404,6 @@ model StockLocation {
   merchantId                String?
   merchant                  Merchant?                  @relation(fields: [merchantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   status                    String                     @default("ACTIVE")
-  inventoryLevels           InventoryLevel[]
   combinationInventoryLevels CombinationInventoryLevel[]
   createdAt                 DateTime                   @default(now())
   updatedAt                 DateTime                   @updatedAt
@@ -1401,35 +1411,79 @@ model StockLocation {
   @@index([merchantId])
 }
 
-model InventoryLevel {
-  id              String        @id @default(cuid())
-  itemId          String
-  item            Item          @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  stockLocationId String
-  stockLocation   StockLocation @relation(fields: [stockLocationId], references: [id], onDelete: Cascade)
-  quantity        Int           @default(0)
-  updatedAt       DateTime      @updatedAt
-
-  @@unique([itemId, stockLocationId])
-}
-
+/// An item's stock of one attribute combination at one location: the only
+/// stock table. Every change to it is recorded in StockMovement.
 model CombinationInventoryLevel {
   id                String        @id @default(cuid())
   itemId            String
   item              Item          @relation(fields: [itemId], references: [id], onDelete: Cascade)
   locationId        String
   location          StockLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  /// The option value ids, sorted and joined with '|'. Empty for an item
+  /// without attributes.
   combinationKey    String
   optionValueIds    String        @db.NVarChar(Max)
-  quantityAvailable Int           @default(0)
+  /// Units held. Available to sell: quantityOnHand - reservedQuantity.
+  quantityOnHand    Int           @default(0)
+  /// Units held for open orders (see OrderItemStockAllocation).
   reservedQuantity  Int           @default(0)
-  lowStockThreshold Int?
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
   @@unique([itemId, locationId, combinationKey])
   @@index([itemId])
   @@index([locationId])
+}
+
+/// Stock held for one order line at one location: RESERVED while the order is
+/// open, COMMITTED once it is delivered (the units left), RELEASED when it is
+/// cancelled. The level, location and combination are copied rather than
+/// linked so the record outlives a removed location or attribute value.
+model OrderItemStockAllocation {
+  id               String    @id @default(cuid())
+  orderItemId      String
+  orderItem        OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  stockLevelId     String
+  locationId       String
+  locationName     String
+  combinationLabel String    @db.NVarChar(500)
+  quantity         Int
+  status           String    @default("RESERVED")
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([orderItemId])
+  @@index([stockLevelId, status])
+}
+
+/// One change to a CombinationInventoryLevel, written in the same transaction
+/// as the change, with the quantities it left. Location and combination are
+/// copied as they read at the time.
+model StockMovement {
+  id               String   @id @default(cuid())
+  itemId           String
+  item             Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  locationId       String
+  locationName     String
+  combinationKey   String
+  /// e.g. "Size: 36, Color: Red"; empty for an item without attributes.
+  combinationLabel String   @db.NVarChar(500)
+  /// ADJUST (a stock count), RESERVE, RELEASE, COMMIT (order delivered) or
+  /// REMOVE (the row was deleted).
+  type             String
+  onHandChange     Int      @default(0)
+  reservedChange   Int      @default(0)
+  onHandAfter      Int
+  reservedAfter    Int
+  reason           String?  @db.NVarChar(500)
+  orderId          String?
+  /// The staff user who made the change; null for changes a customer's order made.
+  actorId          String?
+  createdAt        DateTime @default(now())
+
+  @@index([itemId, createdAt])
+  @@index([locationId, createdAt])
+  @@index([orderId])
 }
 
 // --------------------------------------

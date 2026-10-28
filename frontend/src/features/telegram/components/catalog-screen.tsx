@@ -133,6 +133,11 @@ function ItemCard({ item }: { item: CatalogItem }) {
             {item.bestDiscount.type === 'PERCENTAGE' ? `-${item.bestDiscount.value}%` : 'SALE'}
           </span>
         )}
+        {!item.inStock && (
+          <span className="absolute right-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-bold text-white">
+            Sold out
+          </span>
+        )}
       </div>
       <div className="space-y-0.5 p-2.5">
         <p className="line-clamp-2 text-sm font-medium leading-snug">{item.name}</p>

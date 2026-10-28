@@ -1,10 +1,14 @@
-/* Moved from gebeya/src/app/api/merchants/orders/route.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
+/* Moved from gebeya/src/app/api/merchants/orders/route.ts (see gebeya-core/infrastructure/script-deps.ts). */
 import {
   after,
   type NextRequest,
   NextResponse,
 } from '#modules/gebeya-core/infrastructure/route-script.js';
 import type { Prisma } from '#generated/prisma/client.js';
+import {
+  OutOfStockError,
+  stockScript,
+} from '#modules/marketplace/infrastructure/scripts/stock.script.js';
 import { telegramNotificationsScript } from '#modules/telegram/infrastructure/scripts/notifications.script.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
@@ -16,6 +20,7 @@ const MAX_PAGE_SIZE = 100;
 export function merchantOrdersRoute(deps: ScriptDeps) {
   const { prisma, createAuditLog, console, getUserFromSession } = deps;
   const { notifyTelegramOrderUpdate } = telegramNotificationsScript(deps);
+  const { syncOrderStock, notifyLowStockLater } = stockScript(deps);
   function parsePositiveInt(value: string | null, fallback: number) {
     const parsed = Number.parseInt(value || '', 10);
     if (!Number.isFinite(parsed) || parsed < 1) {
@@ -119,6 +124,11 @@ export function merchantOrdersRoute(deps: ScriptDeps) {
                         },
                       },
                     },
+                    // Where the line's stock is held or came from.
+                    stockAllocations: {
+                      where: { status: { not: 'RELEASED' } },
+                      select: { locationName: true, quantity: true, status: true },
+                    },
                   },
                 },
               },
@@ -187,11 +197,25 @@ export function merchantOrdersRoute(deps: ScriptDeps) {
         updateData.cancelledBy = 'MERCHANT';
       }
 
-      const updated = await prisma.order.update({
-        where: { id },
-        data: updateData,
-        include: { merchant: true, orderItems: { include: { item: true } } },
-      });
+      let updated;
+      try {
+        const result = await prisma.$transaction(async (tx) => {
+          const updated = await tx.order.update({
+            where: { id },
+            data: updateData,
+            include: { merchant: true, orderItems: { include: { item: true } } },
+          });
+          return { updated, lowStock: await syncOrderStock(tx, id, status, user.id) };
+        });
+        updated = result.updated;
+        notifyLowStockLater(result.lowStock);
+      } catch (error) {
+        // Reopening a cancelled order needs its stock back.
+        if (error instanceof OutOfStockError) {
+          return NextResponse.json({ error: error.message }, { status: 409 });
+        }
+        throw error;
+      }
 
       // If cancelling, also cancel the linked loan application
       if (status === 'CANCELLED' && order.loanApplicationId) {

@@ -1,4 +1,4 @@
-/* Moved from gebeya/src/app/api/tg/catalog/[id]/route.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
+/* Moved from gebeya/src/app/api/tg/catalog/[id]/route.ts (see gebeya-core/infrastructure/script-deps.ts). */
 import { type NextRequest, NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
 import { telegramAuthScript } from '#modules/telegram/infrastructure/scripts/auth.script.js';
 import { catalogScript } from '#modules/marketplace/infrastructure/scripts/catalog.script.js';
@@ -55,6 +55,9 @@ export function tgCatalogItemRoute(deps: ScriptDeps) {
             values: g.values.map((v) => ({ id: v.id, label: v.label, priceDelta: v.priceDelta })),
           })),
         requiresMerchantConfirmation: item.requiresMerchantAvailabilityConfirmation,
+        // Tracked items: units available per combination key (see getCatalogItem).
+        stock: item.stock,
+        inStock: item.inStock,
         shareLink: buildMiniAppDeepLink(`item_${item.id}`),
       });
     } catch (error) {

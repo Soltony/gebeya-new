@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = 'a3418a2e39a5bfdf';
+export const CONTRACT_HASH = '41dd50af1129032b';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -1677,7 +1677,7 @@ export interface ApiOperations {
     paginated: false;
   };
   "GET /inventory": {
-    /** Stock levels (?itemId=) */
+    /** Stock per combination and location (?itemId=&merchantId=&locationId=&lowOnly=1) */
     params: never;
     query: never;
     body: never;
@@ -1685,7 +1685,15 @@ export interface ApiOperations {
     paginated: false;
   };
   "POST /inventory": {
-    /** Set stock at a location */
+    /** Apply a stock count for one item (not part of the item approval) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /inventory/movements": {
+    /** Stock history, newest first (?itemId=&merchantId=&locationId=&orderId=&take=) */
     params: never;
     query: never;
     body: never;

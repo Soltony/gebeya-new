@@ -1,8 +1,9 @@
-/* Moved from gebeya/src/app/api/payment-callback/route.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
+/* Moved from gebeya/src/app/api/payment-callback/route.ts (see gebeya-core/infrastructure/script-deps.ts). */
 import { type NextRequest, NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
 import { calculateTotalRepayable } from '#modules/loans/domain/loan-calculator.js';
 import { bnplRepaymentScript } from '#modules/repayments/infrastructure/scripts/bnpl-repayment.script.js';
 import { cbsNplScript } from '#modules/cbs-npl/infrastructure/scripts/cbs-npl.script.js';
+import { stockScript } from '#modules/marketplace/infrastructure/scripts/stock.script.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
 const PENDING_PAYMENT_TTL_MS = 24 * 60 * 60 * 1000;
@@ -12,6 +13,7 @@ export function paymentCallbackRoute(deps: ScriptDeps) {
   const { prisma, createAuditLog, getAsOfDate, console, env, fetch } = deps;
   const { applyBnplRepayment } = bnplRepaymentScript(deps);
   const { syncCbsDeletionForBorrower } = cbsNplScript(deps);
+  const { commitOrderStock } = stockScript(deps);
   // A payment intent the gateway has not confirmed within this window is dead;
   // refusing to process it prevents a late/replayed callback from applying a
   // stale quote to today's balance.
@@ -208,9 +210,13 @@ export function paymentCallbackRoute(deps: ScriptDeps) {
 
         // Only move to DELIVERED if the order is in an appropriate state
         if (order.status === 'ON_DELIVERY' || order.status === 'PENDING_MERCHANT_CONFIRMATION') {
-          await prisma.order.update({
-            where: { id: orderId },
-            data: { status: 'DELIVERED' },
+          await prisma.$transaction(async (tx) => {
+            await tx.order.update({
+              where: { id: orderId },
+              data: { status: 'DELIVERED' },
+            });
+            // Paid means delivered for a direct order: its reserved units leave stock.
+            await commitOrderStock(tx, orderId);
           });
         }
 

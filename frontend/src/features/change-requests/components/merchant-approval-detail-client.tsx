@@ -48,6 +48,7 @@ const FIELD_LABELS: Record<string, string> = {
   imageUrl: 'Images',
   videoUrl: 'Video URL',
   requiresMerchantAvailabilityConfirmation: 'Merchant Confirmation Required',
+  trackInventory: 'Track Stock',
   sellingOption: 'Selling Option',
   currency: 'Currency',
   stockQuantity: 'Stock Quantity',

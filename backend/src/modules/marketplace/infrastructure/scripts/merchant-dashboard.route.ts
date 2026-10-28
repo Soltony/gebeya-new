@@ -1,11 +1,13 @@
-/* Moved from gebeya/src/app/api/merchants/dashboard/route.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
+/* Moved from gebeya/src/app/api/merchants/dashboard/route.ts (see gebeya-core/infrastructure/script-deps.ts). */
 import { NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
 import { startOfDay, endOfDay, subDays, format } from 'date-fns';
+import { stockScript } from '#modules/marketplace/infrastructure/scripts/stock.script.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
 /** GET /api/merchants/dashboard — the merchant’s sales dashboard. */
 export function merchantDashboardRoute(deps: ScriptDeps) {
   const { prisma, console, getUserFromSession } = deps;
+  const { listStockLevels } = stockScript(deps);
   async function GET() {
     const user = await getUserFromSession();
     if (!user) return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
@@ -27,6 +29,7 @@ export function merchantDashboardRoute(deps: ScriptDeps) {
         recentOrders: [],
         ordersByStatus: { pending: 0, confirmed: 0, delivered: 0, cancelled: 0 },
         paymentTypeBreakdown: { bnpl: 0, direct: 0 },
+        lowStock: [],
       });
     }
 
@@ -131,6 +134,20 @@ export function merchantDashboardRoute(deps: ScriptDeps) {
       const bnplOrders = orders.filter((o) => o.paymentType === 'BNPL').length;
       const directOrders = orders.filter((o) => o.paymentType === 'DIRECT').length;
 
+      // Tracked items at or below their low-stock alert, emptiest first.
+      const lowStock = (await listStockLevels({ item: { merchantId, trackInventory: true } }))
+        .filter((level) => level.low)
+        .sort((a, b) => a.available - b.available)
+        .slice(0, 10)
+        .map((level) => ({
+          itemId: level.itemId,
+          itemName: level.itemName,
+          label: level.label,
+          locationName: level.locationName,
+          available: level.available,
+          lowStockThreshold: level.lowStockThreshold,
+        }));
+
       return NextResponse.json({
         totalOrders,
         totalRevenue,
@@ -145,6 +162,7 @@ export function merchantDashboardRoute(deps: ScriptDeps) {
         recentOrders,
         ordersByStatus,
         paymentTypeBreakdown: { bnpl: bnplOrders, direct: directOrders },
+        lowStock,
       });
     } catch (error) {
       console.error('Error fetching merchant dashboard:', error);

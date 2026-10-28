@@ -1,5 +1,6 @@
-/* Moved from gebeya/src/lib/marketplace/catalog.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
+/* Moved from gebeya/src/lib/marketplace/catalog.ts (see gebeya-core/infrastructure/script-deps.ts). */
 import { isDiscountActive, pickBestDiscount } from '#modules/marketplace/domain/discount-utils.js';
+import { stockScript } from '#modules/marketplace/infrastructure/scripts/stock.script.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
 /**
@@ -18,6 +19,7 @@ export type CatalogFilters = {
 /** Marketplace catalogue (items, variants, prices with discounts). */
 export function catalogScript(deps: ScriptDeps) {
   const { prisma } = deps;
+  const { availabilityFor } = stockScript(deps);
   function buildCatalogWhere({
     search = '',
     categoryId = '',
@@ -51,7 +53,7 @@ export function catalogScript(deps: ScriptDeps) {
       },
       orderBy: { createdAt: 'desc' },
     });
-    return withBestDiscounts(items);
+    return withStockFlags(await withBestDiscounts(items));
   }
 
   /**
@@ -69,6 +71,7 @@ export function catalogScript(deps: ScriptDeps) {
         sellingOption: true,
         merchantId: true,
         categoryId: true,
+        trackInventory: true,
         updatedAt: true,
         merchant: { select: { id: true, name: true } },
         category: { select: { id: true, name: true } },
@@ -76,7 +79,19 @@ export function catalogScript(deps: ScriptDeps) {
       },
       orderBy: { createdAt: 'desc' },
     });
-    return withBestDiscounts(items);
+    return withStockFlags(await withBestDiscounts(items));
+  }
+
+  /** `inStock`: untracked items always are; tracked ones while any combination is available. */
+  async function withStockFlags<T extends { id: string; trackInventory: boolean }>(items: T[]) {
+    const availability = await availabilityFor(
+      items.filter((item) => item.trackInventory).map((item) => item.id),
+    );
+    return items.map((item) => ({
+      ...item,
+      inStock:
+        !item.trackInventory || Object.values(availability.get(item.id) ?? {}).some((n) => n > 0),
+    }));
   }
 
   type DiscountableItem = {
@@ -165,7 +180,12 @@ export function catalogScript(deps: ScriptDeps) {
     });
   }
 
-  /** One active item with its variants, option groups and applicable discounts, or null. */
+  /**
+   * One active item with its variants, option groups and applicable discounts,
+   * or null. For a tracked item, `stock.available` maps each combination key
+   * (the chosen option value ids, sorted and joined with '|'; '' without
+   * attributes) to the units available; a key that is absent has none.
+   */
   async function getCatalogItem(id: string) {
     const item = await prisma.item.findUnique({
       where: { id, status: 'ACTIVE' },
@@ -216,7 +236,16 @@ export function catalogScript(deps: ScriptDeps) {
         }
       : null;
 
-    return { ...item, discountRules: allDiscounts, bestDiscount };
+    const available = item.trackInventory
+      ? ((await availabilityFor([item.id])).get(item.id) ?? {})
+      : null;
+    return {
+      ...item,
+      discountRules: allDiscounts,
+      bestDiscount,
+      stock: available ? { available } : null,
+      inStock: !available || Object.values(available).some((n) => n > 0),
+    };
   }
 
   /**

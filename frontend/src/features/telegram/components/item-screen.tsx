@@ -11,6 +11,7 @@ import { useTelegram } from '@/features/telegram/components/telegram-provider';
 import { useBackButton, useMainButton } from '@/features/telegram/components/use-telegram-buttons';
 import { BackBar } from '@/features/telegram/components/back-bar';
 import type { ItemDetail, OrderQuote } from '@/features/telegram/components/types';
+import { availableForSelection, stockNotice } from '@/features/marketplace/lib/stock';
 
 const MAX_QUANTITY = 99;
 const QUOTE_DEBOUNCE_MS = 250;
@@ -40,6 +41,11 @@ export function ItemScreen({ itemId }: { itemId: string }) {
   }, [api, itemId]);
 
   const optionsComplete = !!item && item.optionGroups.every((g) => selected[g.id]);
+  // Stock of the chosen combination (tracked items only; null otherwise). The
+  // quote refuses what stock cannot supply; this caps the quantity before that.
+  const available =
+    item && optionsComplete ? availableForSelection(item.stock, Object.values(selected)) : null;
+  const maxQuantity = available === null ? MAX_QUANTITY : Math.min(MAX_QUANTITY, available);
 
   const cart = useMemo(
     () => ({
@@ -293,8 +299,8 @@ export function ItemScreen({ itemId }: { itemId: string }) {
             <button
               type="button"
               className="tg-chip flex h-8 w-8 items-center justify-center rounded-full disabled:opacity-40"
-              onClick={() => setQuantity((q) => Math.min(MAX_QUANTITY, q + 1))}
-              disabled={quantity >= MAX_QUANTITY}
+              onClick={() => setQuantity((q) => Math.min(maxQuantity, q + 1))}
+              disabled={quantity >= maxQuantity}
               aria-label="Increase quantity"
             >
               <Plus className="h-4 w-4" />
@@ -313,7 +319,13 @@ export function ItemScreen({ itemId }: { itemId: string }) {
             <span>Total</span>
             <span>{formatEtb(total)}</span>
           </div>
-          {quoteError && <p className="pt-1 text-xs tg-destructive">{quoteError}</p>}
+          {quoteError ? (
+            <p className="pt-1 text-xs tg-destructive">{quoteError}</p>
+          ) : (
+            stockNotice(available) && (
+              <p className="pt-1 text-xs font-medium text-amber-600">{stockNotice(available)}</p>
+            )
+          )}
           <p className="pt-1 text-xs tg-hint">
             {item.requiresMerchantConfirmation
               ? 'The merchant confirms availability before delivery. '

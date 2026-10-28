@@ -32,6 +32,9 @@ export const merchantDashboard = staffForward('/merchants/dashboard');
 /** /api/inventory */
 export const inventory = staffForward('/inventory');
 
+/** /api/inventory/movements */
+export const inventoryMovements = staffForward('/inventory/movements');
+
 // ── Mini app (borrower session) ───────────────────────────────────────────────
 
 /** /api/shop */

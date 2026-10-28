@@ -1,4 +1,4 @@
-/* Moved from gebeya/src/app/api/merchants/items/route.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
+/* Moved from gebeya/src/app/api/merchants/items/route.ts (see gebeya-core/infrastructure/script-deps.ts). */
 import { type NextRequest, NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
 import { validateImageField } from '#modules/gebeya-core/infrastructure/validators.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
@@ -88,6 +88,7 @@ export function merchantItemsRoute(deps: ScriptDeps) {
         status,
         sellingOption,
         requiresMerchantAvailabilityConfirmation,
+        trackInventory,
         variants,
         optionGroups,
       } = body;
@@ -127,6 +128,8 @@ export function merchantItemsRoute(deps: ScriptDeps) {
                 requiresMerchantAvailabilityConfirmation === undefined
                   ? true
                   : !!requiresMerchantAvailabilityConfirmation,
+              // Off unless asked for: a tracked item has no stock until it is counted.
+              trackInventory: !!trackInventory,
               variants: variants || [],
               optionGroups: optionGroups || [],
             },
@@ -168,6 +171,7 @@ export function merchantItemsRoute(deps: ScriptDeps) {
         status,
         sellingOption,
         requiresMerchantAvailabilityConfirmation,
+        trackInventory,
         variants,
         optionGroups,
       } = body;
@@ -230,6 +234,8 @@ export function merchantItemsRoute(deps: ScriptDeps) {
                 requiresMerchantAvailabilityConfirmation !== undefined
                   ? !!requiresMerchantAvailabilityConfirmation
                   : existing.requiresMerchantAvailabilityConfirmation,
+              trackInventory:
+                trackInventory !== undefined ? !!trackInventory : existing.trackInventory,
               // Omit these when the caller did not send them. JSON.stringify
               // drops the undefined keys, and the approval step reads an absent
               // key as "leave alone". Defaulting to [] instead would wipe every

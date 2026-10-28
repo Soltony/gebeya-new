@@ -623,7 +623,8 @@ export interface ItemType {
   videoUrl?: string | null;
   currency: string;
   status: 'ACTIVE' | 'INACTIVE';
-  stockQuantity: number;
+  trackInventory: boolean;
+  lowStockThreshold?: number | null;
   variants?: ItemVariantType[];
   optionGroups?: ItemOptionGroupType[];
   discountRules?: DiscountRuleType[];
@@ -731,19 +732,12 @@ export interface StockLocationType {
   updatedAt: Date;
 }
 
-export interface InventoryLevelType {
-  id: string;
-  itemId: string;
-  item?: ItemType;
-  stockLocationId: string;
-  stockLocation?: StockLocationType;
-  quantity: number;
-}
-
 export interface CombinationInventoryLevelType {
   id: string;
+  itemId: string;
+  locationId: string;
+  location?: StockLocationType;
   combinationKey: string;
-  stockLocationId: string;
-  stockLocation?: StockLocationType;
-  quantity: number;
+  quantityOnHand: number;
+  reservedQuantity: number;
 }

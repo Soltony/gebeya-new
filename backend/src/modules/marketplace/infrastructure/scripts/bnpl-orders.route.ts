@@ -1,4 +1,4 @@
-/* Moved from gebeya/src/app/api/bnpl/orders/route.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
+/* Moved from gebeya/src/app/api/bnpl/orders/route.ts (see gebeya-core/infrastructure/script-deps.ts). */
 import { type NextRequest, NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
 import {
   calculateTotalRepayable,
@@ -7,6 +7,10 @@ import {
 import { addDays } from 'date-fns';
 import { OrderPricingError } from '#modules/marketplace/infrastructure/scripts/order-pricing.script.js';
 import { orderPricingScript } from '#modules/marketplace/infrastructure/scripts/order-pricing.script.js';
+import {
+  OutOfStockError,
+  stockScript,
+} from '#modules/marketplace/infrastructure/scripts/stock.script.js';
 import { borrowerValidationScript } from '#modules/loans/infrastructure/scripts/borrower-validation.script.js';
 import { MiniAppAuthError } from '#modules/gebeya-core/infrastructure/script-session.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
@@ -25,6 +29,13 @@ export function bnplOrdersRoute(deps: ScriptDeps) {
     areDisbursementsEnabled,
   } = deps;
   const { priceOrderItems, toOrderItemsCreate } = orderPricingScript(deps);
+  const {
+    checkOrderStock,
+    reserveOrderStock,
+    releaseOrderStock,
+    commitOrderStock,
+    notifyLowStockLater,
+  } = stockScript(deps);
   const { validateBorrowerEligibility } = borrowerValidationScript(deps);
   async function GET(req: NextRequest) {
     try {
@@ -124,22 +135,27 @@ export function bnplOrdersRoute(deps: ScriptDeps) {
         updateData.cancelledBy = 'BORROWER';
       }
 
-      const updated = await prisma.order.update({
-        where: { id },
-        data: updateData,
-        include: {
-          merchant: {
-            select: {
-              id: true,
-              name: true,
-              contactPersonName: true,
-              contactPersonPhone: true,
-              contactPersonEmail: true,
-              additionalContactInfo: true,
+      const updated = await prisma.$transaction(async (tx) => {
+        const updated = await tx.order.update({
+          where: { id },
+          data: updateData,
+          include: {
+            merchant: {
+              select: {
+                id: true,
+                name: true,
+                contactPersonName: true,
+                contactPersonPhone: true,
+                contactPersonEmail: true,
+                additionalContactInfo: true,
+              },
             },
+            orderItems: { include: { item: { select: { id: true, name: true } } } },
           },
-          orderItems: { include: { item: { select: { id: true, name: true } } } },
-        },
+        });
+        if (status === 'CANCELLED') await releaseOrderStock(tx, id);
+        if (status === 'DELIVERED') await commitOrderStock(tx, id);
+        return updated;
       });
 
       // If cancelling, also cancel the linked loan application
@@ -652,6 +668,10 @@ export function bnplOrdersRoute(deps: ScriptDeps) {
         throw error;
       }
 
+      // Refuse what stock cannot supply before a loan application exists for it.
+      const stockProblem = await checkOrderStock(priced.lines);
+      if (stockProblem) return NextResponse.json({ error: stockProblem }, { status: 409 });
+
       // ── Create a LoanApplication with PENDING_DELIVERY status (BNPL only) ──
       // No loan is created yet — that happens on delivery confirmation.
       let loanApplication: any = null;
@@ -666,29 +686,48 @@ export function bnplOrdersRoute(deps: ScriptDeps) {
         });
       }
 
-      const order = await prisma.order.create({
-        data: {
-          borrowerId,
-          merchantId,
-          loanApplicationId: loanApplication?.id || null,
-          totalAmount: priced.totalAmount,
-          paymentType: isDirectPayment ? 'DIRECT' : 'BNPL',
-          status: priced.requiresConfirmation ? 'PENDING_MERCHANT_CONFIRMATION' : 'ON_DELIVERY',
-          orderItems: { create: toOrderItemsCreate(priced) },
-        },
-        include: {
-          merchant: true,
-          orderItems: {
-            include: {
-              item: true,
-              variant: true,
-              optionSelections: { include: { optionValue: true } },
+      let placed;
+      try {
+        // The order and its stock reservation stand or fall together.
+        placed = await prisma.$transaction(async (tx) => {
+          const order = await tx.order.create({
+            data: {
+              borrowerId,
+              merchantId,
+              loanApplicationId: loanApplication?.id || null,
+              totalAmount: priced.totalAmount,
+              paymentType: isDirectPayment ? 'DIRECT' : 'BNPL',
+              status: priced.requiresConfirmation ? 'PENDING_MERCHANT_CONFIRMATION' : 'ON_DELIVERY',
+              orderItems: { create: toOrderItemsCreate(priced) },
             },
-          },
-        },
-      });
+            include: {
+              merchant: true,
+              orderItems: {
+                include: {
+                  item: true,
+                  variant: true,
+                  optionSelections: { include: { optionValue: true } },
+                },
+              },
+            },
+          });
+          return { order, lowStock: await reserveOrderStock(tx, order.id) };
+        });
+      } catch (error) {
+        if (error instanceof OutOfStockError) {
+          // Another order took the stock between the check above and now.
+          if (loanApplication) {
+            await prisma.loanApplication
+              .update({ where: { id: loanApplication.id }, data: { status: 'CANCELLED' } })
+              .catch(() => {});
+          }
+          return NextResponse.json({ error: error.message }, { status: 409 });
+        }
+        throw error;
+      }
+      notifyLowStockLater(placed.lowStock);
 
-      return NextResponse.json(order, { status: 201 });
+      return NextResponse.json(placed.order, { status: 201 });
     } catch (error) {
       console.error('Error creating order:', error);
       return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });

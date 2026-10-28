@@ -305,6 +305,14 @@ export const appConfig = defineAppConfig({
               permissions: ['merchants:read'],
             },
             {
+              id: 'gebeya-inventory',
+              labelKey: 'gebeya.nav.inventory',
+              descriptionKey: 'gebeya.nav.descriptions.inventory',
+              href: '/admin/merchants/inventory',
+              icon: 'Warehouse',
+              permissions: ['merchants:read'],
+            },
+            {
               id: 'gebeya-discountRules',
               labelKey: 'gebeya.nav.discountRules',
               descriptionKey: 'gebeya.nav.descriptions.discountRules',

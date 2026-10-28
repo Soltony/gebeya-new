@@ -75,6 +75,8 @@ const { db, fakePrisma } = vi.hoisted(() => {
       findUnique: async ({ where }: Row) => copy(db.orders.find((o) => matches(o, where))),
     },
     paymentTransaction: { upsert: async () => {} },
+    // No stock-tracked lines in these orders: delivery has no stock to commit.
+    orderItemStockAllocation: { findMany: async () => [] },
     $transaction: async (run: (tx: Row) => Promise<unknown>) => {
       const snapshot = JSON.parse(
         JSON.stringify({ attempts: db.attempts, fts: db.fts, orders: db.orders }),

@@ -100,6 +100,8 @@ type MerchantOrderRow = {
         } | null;
       } | null;
     }>;
+    /** Where a stock-tracked line's units are held (or came from, once delivered). */
+    stockAllocations?: Array<{ locationName: string; quantity: number; status: string }>;
   }>;
 };
 
@@ -604,6 +606,16 @@ export default function MerchantOrdersPage() {
                           {order.orderItems.map((orderItem) => (
                             <div key={orderItem.id} className="text-sm text-muted-foreground">
                               {formatOrderItemAttributes(orderItem)}
+                              {(orderItem.stockAllocations?.length ?? 0) > 0 && (
+                                <div className="text-xs">
+                                  From{' '}
+                                  {orderItem
+                                    .stockAllocations!.map(
+                                      (a) => `${a.locationName} (${a.quantity})`,
+                                    )
+                                    .join(', ')}
+                                </div>
+                              )}
                             </div>
                           ))}
                         </TableCell>

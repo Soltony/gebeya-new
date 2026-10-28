@@ -1,4 +1,4 @@
-/* Moved from gebeya/src/app/api/approvals/route.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
+/* Moved from gebeya/src/app/api/approvals/route.ts (see gebeya-core/infrastructure/script-deps.ts). */
 import {
   after,
   NextRequest,
@@ -1726,6 +1726,9 @@ export function approvalsApplyScript(deps: ScriptDeps) {
           ) {
             itemData.requiresMerchantAvailabilityConfirmation =
               !!updateFields.requiresMerchantAvailabilityConfirmation;
+          }
+          if (updateFields.trackInventory !== undefined && updateFields.trackInventory !== null) {
+            itemData.trackInventory = !!updateFields.trackInventory;
           }
           await prisma.item.update({
             where: { id: entityId },

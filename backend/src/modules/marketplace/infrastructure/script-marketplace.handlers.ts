@@ -9,7 +9,7 @@ import { bnplOrdersRoute } from './scripts/bnpl-orders.route.js';
 import { deliveryAgreementRoute } from './scripts/delivery-agreement.route.js';
 import { deliveryOtpRoute } from './scripts/delivery-otp.route.js';
 import { discountRulesRoute } from './scripts/discount-rules.route.js';
-import { inventoryRoute } from './scripts/inventory.route.js';
+import { inventoryMovementsRoute, inventoryRoute } from './scripts/inventory.route.js';
 import { itemImageRoute } from './scripts/item-image.route.js';
 import { merchantCategoriesRoute } from './scripts/merchant-categories.route.js';
 import { merchantDashboardRoute } from './scripts/merchant-dashboard.route.js';
@@ -33,6 +33,7 @@ export class ScriptMarketplaceHandlers implements MarketplaceHandlers {
   readonly pendingChanges: RouteMethods;
   readonly dashboard: RouteMethods;
   readonly inventory: RouteMethods;
+  readonly inventoryMovements: RouteMethods;
   readonly shop: RouteMethods;
   readonly shopItem: RouteHandler<{ id: string }>;
   readonly bnplOrders: RouteMethods;
@@ -51,6 +52,7 @@ export class ScriptMarketplaceHandlers implements MarketplaceHandlers {
     this.pendingChanges = merchantPendingChangesRoute(deps);
     this.dashboard = merchantDashboardRoute(deps);
     this.inventory = inventoryRoute(deps);
+    this.inventoryMovements = inventoryMovementsRoute(deps);
     this.shop = shopRoute(deps);
     this.shopItem = shopItemRoute(deps).GET;
     this.bnplOrders = bnplOrdersRoute(deps);

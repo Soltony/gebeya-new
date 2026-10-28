@@ -14,6 +14,8 @@ export type CatalogItem = {
   image: string | null;
   merchant: { id: string; name: string };
   category: { id: string; name: string } | null;
+  /** False for a tracked item with nothing available. */
+  inStock: boolean;
 };
 
 /** The Telegram catalog only lists items that can be paid for directly (DIRECT_ONLY, BOTH). */
@@ -39,6 +41,9 @@ export type ItemDetail = {
     values: Array<{ id: string; label: string; priceDelta: number }>;
   }>;
   requiresMerchantConfirmation: boolean;
+  /** Tracked items: units available per combination key (option value ids sorted, '|'-joined). */
+  stock: { available: Record<string, number> } | null;
+  inStock: boolean;
   shareLink: string | null;
 };
 

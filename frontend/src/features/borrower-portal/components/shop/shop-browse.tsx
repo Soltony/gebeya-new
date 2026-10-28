@@ -560,6 +560,13 @@ function ShopProductCard({
           </div>
         )}
 
+        {/* Sold out: a tracked item with nothing available (the item page says which options). */}
+        {item.inStock === false && (
+          <div className="absolute bottom-1.5 left-1.5 sm:bottom-2 sm:left-2 bg-black/70 text-white text-[9px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md">
+            Sold out
+          </div>
+        )}
+
         {/* New badge */}
         {isNew && (
           <Badge className="absolute top-1.5 right-1.5 sm:top-2 sm:right-2 bg-emerald-500 text-white text-[9px] sm:text-[10px] shadow-sm">

@@ -44,6 +44,7 @@ import {
   FileCog,
   Ban,
   BookUser,
+  Warehouse,
   type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -122,6 +123,7 @@ const ICONS: Record<string, LucideIcon> = {
   FileCog,
   Ban,
   BookUser,
+  Warehouse,
 };
 
 export function NavIcon({ name, className }: Readonly<{ name?: string; className?: string }>) {

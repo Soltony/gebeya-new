@@ -261,18 +261,30 @@ export class MarketplaceAdminController extends BaseController {
 
   @Get('inventory')
   @AuthenticatedOnly()
-  @ApiOperation({ summary: 'Stock levels (?itemId=)' })
-  @ApiEnvelope(200, 'Inventory levels')
+  @ApiOperation({
+    summary: 'Stock per combination and location (?itemId=&merchantId=&locationId=&lowOnly=1)',
+  })
+  @ApiEnvelope(200, 'Stock levels')
   inventory(@Req() req: Request): R {
     return runMethod(this.h.inventory, 'GET', req, {});
   }
 
   @Post('inventory')
   @RequireAnyPermission('merchants:create', 'branch:create')
-  @ApiOperation({ summary: 'Set stock at a location' })
-  @ApiEnvelope(200, 'The inventory level')
+  @ApiOperation({ summary: 'Apply a stock count for one item (not part of the item approval)' })
+  @ApiEnvelope(200, 'How many counts changed and rows were removed')
   setInventory(@Req() req: Request): R {
     return runMethod(this.h.inventory, 'POST', req, {});
+  }
+
+  @Get('inventory/movements')
+  @AuthenticatedOnly()
+  @ApiOperation({
+    summary: 'Stock history, newest first (?itemId=&merchantId=&locationId=&orderId=&take=)',
+  })
+  @ApiEnvelope(200, 'Stock movements')
+  inventoryMovements(@Req() req: Request): R {
+    return runMethod(this.h.inventoryMovements, 'GET', req, {});
   }
 }
 

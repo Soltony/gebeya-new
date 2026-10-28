@@ -1,4 +1,4 @@
-/* Moved from gebeya/src/lib/marketplace/order-pricing.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
+/* Moved from gebeya/src/lib/marketplace/order-pricing.ts (see gebeya-core/infrastructure/script-deps.ts). */
 import {
   getDiscountEffectiveAmount,
   isDiscountActive,
@@ -63,9 +63,13 @@ export function orderPricingScript(deps: ScriptDeps) {
         merchantId: true,
         categoryId: true,
         requiresMerchantAvailabilityConfirmation: true,
+        trackInventory: true,
         merchant: { select: { id: true, name: true, status: true } },
         variants: true,
-        optionGroups: { include: { values: true } },
+        optionGroups: {
+          include: { values: { orderBy: { createdAt: 'asc' } } },
+          orderBy: { createdAt: 'asc' },
+        },
       },
     });
   }
@@ -170,6 +174,7 @@ export function orderPricingScript(deps: ScriptDeps) {
       quantity: line.quantity,
       unitPrice: line.unitPrice,
       lineTotal: line.lineTotal,
+      stockTracked: line.item.trackInventory,
       optionSelections: line.optionSelections.length
         ? { create: line.optionSelections }
         : undefined,

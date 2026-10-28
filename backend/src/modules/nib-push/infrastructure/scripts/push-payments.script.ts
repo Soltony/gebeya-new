@@ -1,4 +1,4 @@
-/* Moved from gebeya/src/lib/nib-push/push-payments.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
+/* Moved from gebeya/src/lib/nib-push/push-payments.ts (see gebeya-core/infrastructure/script-deps.ts). */
 import { randomBytes } from 'node:crypto';
 import { Prisma, type DirectPendingPayment } from '#generated/prisma/client.js';
 import { NibPushConfigError } from '#modules/nib-push/infrastructure/scripts/config.script.js';
@@ -26,6 +26,7 @@ import {
   readStatusResult,
   type PushResult,
 } from '#modules/nib-push/domain/outcome.js';
+import { stockScript } from '#modules/marketplace/infrastructure/scripts/stock.script.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
 /**
@@ -170,6 +171,7 @@ export function pushPaymentsScript(deps: ScriptDeps) {
     console,
   } = deps;
   const { getNibPushConfig, getServerPrivateKey } = nibPushConfigScript(deps);
+  const { commitOrderStock } = stockScript(deps);
   const {
     forgetProviderPublicKey,
     getProviderPublicKey,
@@ -548,6 +550,8 @@ export function pushPaymentsScript(deps: ScriptDeps) {
           data: { status: 'DELIVERED' },
         });
         transition.orderDelivered = delivered.count > 0;
+        // Paid means delivered for a direct order: its reserved units leave stock.
+        if (transition.orderDelivered) await commitOrderStock(tx, attempt.orderId);
 
         const otherPayments = await tx.directPendingPayment.count({
           where: {

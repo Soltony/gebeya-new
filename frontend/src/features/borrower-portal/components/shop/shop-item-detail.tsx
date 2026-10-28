@@ -29,6 +29,7 @@ import { Badge } from '@/shared/shadcn/badge';
 import Link from 'next/link';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { availableForSelection, stockNotice } from '@/features/marketplace/lib/stock';
 const MERCHANT_RESPONDED_STATUSES = ['PENDING_DELIVERY', 'ON_DELIVERY', 'CANCELLED'];
 
 const getSeenOrderResponsesKey = (borrowerId: string) => `bnpl_seen_order_responses:${borrowerId}`;
@@ -223,6 +224,19 @@ export function ShopItemDetail() {
     );
   }
 
+  // Stock of the chosen combination (tracked items only; null otherwise).
+  const optionsChosen = !(
+    item.optionGroups?.length > 0 && item.optionGroups.some((g: any) => !selectedOptions[g.id])
+  );
+  const available = optionsChosen
+    ? availableForSelection(item.stock, Object.values(selectedOptions).filter(Boolean))
+    : null;
+  const notEnoughStock = available !== null && quantity > available;
+  const notice =
+    notEnoughStock && available
+      ? `Only ${available} left: lower the quantity to order`
+      : stockNotice(available);
+
   return (
     <div className="min-h-screen bg-gradient-to-b from-gray-50 to-gray-100/80">
       {/* Header */}
@@ -382,8 +396,9 @@ export function ShopItemDetail() {
                   {quantity}
                 </span>
                 <button
-                  className="w-7 h-7 rounded-full flex items-center justify-center text-gray-500 hover:bg-white hover:shadow-sm transition-all active:scale-95"
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-gray-500 hover:bg-white hover:shadow-sm transition-all active:scale-95 disabled:opacity-40"
                   onClick={() => setQuantity((q) => q + 1)}
+                  disabled={available !== null && quantity >= available}
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </button>
@@ -441,6 +456,14 @@ export function ShopItemDetail() {
               </div>
             )}
 
+            {notice && (
+              <p
+                className={`text-sm font-semibold ${available ? 'text-amber-600' : 'text-red-600'}`}
+              >
+                {notice}
+              </p>
+            )}
+
             {/* Total */}
             {activeDiscount && savedAmount > 0 ? (
               <div className="rounded-xl overflow-hidden">
@@ -493,9 +516,7 @@ export function ShopItemDetail() {
               )}
 
             {(() => {
-              const optionsIncomplete =
-                item.optionGroups?.length > 0 &&
-                item.optionGroups.some((g: any) => !selectedOptions[g.id]);
+              const optionsIncomplete = !optionsChosen || notEnoughStock;
               const sellingOption = item.sellingOption || 'BNPL_ONLY';
 
               if (sellingOption === 'BOTH') {
