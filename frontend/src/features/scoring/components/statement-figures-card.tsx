@@ -1,7 +1,8 @@
 'use client';
 
-/* Moved from Loan/src/components/admin/statement-figures-card.tsx (Credit_scoring branch); imports adapted to AppCore. */
+/* Moved from Loan/src/components/admin/statement-figures-card.tsx (Credit_scoring branch); imports adapted to AppCore, texts in the `scoring` messages. */
 import React, { useState } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
 import { Button } from '@/shared/shadcn/button';
 import { Input } from '@/shared/shadcn/input';
@@ -37,7 +38,18 @@ type FiguresLookupResult = {
   excludedFromIncome: { loanDisbursements: number; interest: number; reversals: number } | null;
 };
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** The built-in figures the messages describe (scoring.figures.builtIn.*). */
+const BUILT_IN = new Set([
+  'avgMonthlyDeposit',
+  'txCountRelevant',
+  'avgUniqueDepositSources',
+  'monthsAtEbirr',
+  'billPaymentsCount',
+  'avgMonthlyAirtimeCount',
+  'avgMonthlyAirtimeValue',
+  'withdrawalToDepositRatio',
+  'avgBalance',
+]);
 
 function formatValue(value: number | null, kind: string) {
   if (value == null) return '—';
@@ -48,8 +60,6 @@ function formatValue(value: number | null, kind: string) {
 
 const money = (v: number) =>
   v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const monthName = (key: string) =>
-  `${MONTHS[Number(key.slice(4, 6)) - 1] ?? key.slice(4, 6)} ${key.slice(0, 4)}`;
 const day = (ymd: string) => `${ymd.slice(6, 8)}/${ymd.slice(4, 6)}/${ymd.slice(0, 4)}`;
 
 /**
@@ -57,6 +67,8 @@ const day = (ymd: string) => `${ymd.slice(6, 8)}/${ymd.slice(4, 6)}/${ymd.slice(
  * it may use them now, and the monthly totals behind the averages. Reads saved figures only.
  */
 export function StatementFiguresCard() {
+  const t = useTranslations('scoring.figures');
+  const locale = useLocale();
   const { canModule } = usePermissions();
   const canView = canModule('scoring-engine', 'create') || canModule('scoring-engine', 'update');
 
@@ -71,6 +83,18 @@ export function StatementFiguresCard() {
 
   if (!canView) return null;
 
+  const monthName = (key: string) =>
+    new Date(Number(key.slice(0, 4)), Number(key.slice(4, 6)) - 1, 1).toLocaleDateString(locale, {
+      month: 'short',
+      year: 'numeric',
+    });
+
+  /** The backend says why in English ("older than 31 days" / "not the active account …"). */
+  const notUsed = (reason: string | null) => {
+    const days = /older than (\d+) days/.exec(reason ?? '');
+    return days ? t('notUsedOld', { days: Number(days[1]) }) : t('notUsedInactive');
+  };
+
   const lookUp = async () => {
     setLoading(true);
     setError(null);
@@ -79,7 +103,7 @@ export function StatementFiguresCard() {
         `/api/settings/statement-figures?q=${encodeURIComponent(query.trim())}`,
       );
       const body = await res.json();
-      if (!res.ok) throw new Error(body?.error || 'Could not look up the figures.');
+      if (!res.ok) throw new Error(body?.error || t('lookupError'));
       setData(body);
     } catch (e: any) {
       setData(null);
@@ -92,12 +116,8 @@ export function StatementFiguresCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Saved Statement Figures</CardTitle>
-        <CardDescription>
-          The figures scoring uses for an account, as last saved by the background statement fetch.
-          Enter an account number or a phone number. Nothing is fetched; each lookup is recorded in
-          the audit log.
-        </CardDescription>
+        <CardTitle>{t('title')}</CardTitle>
+        <CardDescription>{t('description')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         <form
@@ -110,7 +130,7 @@ export function StatementFiguresCard() {
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="7000101737506 or 251911223344"
+            placeholder={t('placeholder')}
             inputMode="numeric"
             className="sm:max-w-sm"
           />
@@ -120,67 +140,68 @@ export function StatementFiguresCard() {
             ) : (
               <Search className="mr-2 h-4 w-4" />
             )}
-            Look up
+            {t('lookUp')}
           </Button>
         </form>
 
         {error && <p className="text-sm text-destructive">{error}</p>}
 
         {data && data.results.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            No figures are saved for {data.query}. They are saved in the background after the
-            customer opens the mini-app with this account; if they never appear, look for
-            &quot;[statement-figures]&quot; in the app log.
-          </p>
+          <p className="text-sm text-muted-foreground">{t('noneSaved', { query: data.query })}</p>
         )}
 
         {data?.results.map((r) => (
           <div key={r.accountNumber} className="space-y-4 rounded-lg border p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <p className="font-semibold">Account {r.accountNumber}</p>
+                <p className="font-semibold">{t('account', { account: r.accountNumber })}</p>
                 <p className="text-sm text-muted-foreground">
                   {r.borrowers
-                    .map((b) => `${b.phone}${b.isActiveAccount ? ' (active account)' : ''}`)
+                    .map((b) => `${b.phone}${b.isActiveAccount ? ` ${t('activeAccount')}` : ''}`)
                     .join(', ')}
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  Saved {new Date(r.computedAt).toLocaleString()} (
-                  {r.ageDays < 1 ? 'today' : `${Math.floor(r.ageDays)} days ago`}), from{' '}
-                  {r.transactionCount} transactions between {day(r.periodStart)} and{' '}
-                  {day(r.periodEnd)}
+                  {t('saved', {
+                    date: new Date(r.computedAt).toLocaleString(),
+                    ago: r.ageDays < 1 ? t('today') : t('daysAgo', { days: Math.floor(r.ageDays) }),
+                    count: r.transactionCount,
+                    from: day(r.periodStart),
+                    to: day(r.periodEnd),
+                  })}
                 </p>
               </div>
               {r.usedForScoring ? (
-                <Badge>Used for scoring</Badge>
+                <Badge>{t('used')}</Badge>
               ) : (
-                <Badge variant="destructive">Not used for scoring: {r.notUsedBecause}</Badge>
+                <Badge variant="destructive">{notUsed(r.notUsedBecause)}</Badge>
               )}
             </div>
 
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Figure</TableHead>
-                  <TableHead>Field in rules</TableHead>
-                  <TableHead className="text-right">Value</TableHead>
-                  <TableHead className="hidden md:table-cell">What it is</TableHead>
+                  <TableHead>{t('figure')}</TableHead>
+                  <TableHead>{t('fieldInRules')}</TableHead>
+                  <TableHead className="text-right">{t('value')}</TableHead>
+                  <TableHead className="hidden md:table-cell">{t('whatItIs')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {r.figures.map((f) => (
                   <TableRow key={f.field}>
-                    <TableCell className="font-medium">{f.label}</TableCell>
+                    <TableCell className="font-medium">
+                      {BUILT_IN.has(f.field) ? t(`builtIn.${f.field}.label`) : f.label}
+                    </TableCell>
                     <TableCell>
                       <code className="text-xs">{f.field}</code>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
                       {f.value == null && f.field === 'avgBalance' && data.withoutBalances
-                        ? 'not calculated'
+                        ? t('notCalculated')
                         : formatValue(f.value, f.kind)}
                     </TableCell>
                     <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
-                      {f.about}
+                      {BUILT_IN.has(f.field) ? t(`builtIn.${f.field}.about`) : f.about}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -194,10 +215,8 @@ export function StatementFiguresCard() {
                       {formatValue(c.value, 'decimal')}
                     </TableCell>
                     <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
-                      Statement parameter
-                      {c.current
-                        ? ''
-                        : ' - defined or changed after these figures were saved, so not used until the next fetch'}
+                      {t('statementParameter')}
+                      {c.current ? '' : ` - ${t('notCurrent')}`}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -206,14 +225,14 @@ export function StatementFiguresCard() {
 
             {r.months.length > 0 && (
               <div className="space-y-2">
-                <p className="text-sm font-medium">Month by month</p>
+                <p className="text-sm font-medium">{t('monthByMonth')}</p>
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Month</TableHead>
-                      <TableHead className="text-right">Income</TableHead>
-                      <TableHead className="text-right">Airtime purchases</TableHead>
-                      <TableHead className="text-right">Airtime spend</TableHead>
+                      <TableHead>{t('month')}</TableHead>
+                      <TableHead className="text-right">{t('income')}</TableHead>
+                      <TableHead className="text-right">{t('airtimePurchases')}</TableHead>
+                      <TableHead className="text-right">{t('airtimeSpend')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -231,10 +250,11 @@ export function StatementFiguresCard() {
                 </Table>
                 {r.excludedFromIncome && (
                   <p className="text-xs text-muted-foreground">
-                    Not counted as income: loan disbursements{' '}
-                    {money(r.excludedFromIncome.loanDisbursements)}, interest{' '}
-                    {money(r.excludedFromIncome.interest)}, reversals{' '}
-                    {money(r.excludedFromIncome.reversals)}.
+                    {t('excluded', {
+                      loans: money(r.excludedFromIncome.loanDisbursements),
+                      interest: money(r.excludedFromIncome.interest),
+                      reversals: money(r.excludedFromIncome.reversals),
+                    })}
                   </p>
                 )}
               </div>

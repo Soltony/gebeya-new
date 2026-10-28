@@ -71,6 +71,42 @@ export function cellValue(cell: unknown): unknown {
   return cell;
 }
 
+/** An Ethiopian mobile number written locally: 0911223344 or 911223344. */
+const LOCAL_PHONE = /^0?(9\d{8})$/;
+
+/** A customer identifier read from a cell, and whether Excel could keep it exactly. */
+export interface CellIdentifier {
+  /** null for an empty cell. */
+  id: string | null;
+  /** A number with more digits than Excel keeps exactly (over 15): the last digits are lost. */
+  unsafe: boolean;
+  /** A local phone number (0911… / 911…), not the 2519… form borrowers are stored under. */
+  localPhone: boolean;
+}
+
+/**
+ * A customer identifier as it should be stored: the text the cell shows. A number formatted
+ * with leading zeros ("0000000000") keeps them; with `phonesTo251`, local phone numbers become
+ * 2519… (the form borrowers are identified by).
+ */
+export function identifierOf(cell: unknown, numFmt: string | undefined, phonesTo251 = false): CellIdentifier {
+  const value = cellValue(cell);
+  let id: string | null = null;
+  let unsafe = false;
+  if (typeof value === 'number') {
+    unsafe = Number.isInteger(value) && Math.abs(value) > Number.MAX_SAFE_INTEGER;
+    id = Number.isInteger(value) && !unsafe ? BigInt(value).toString() : String(value);
+    if (numFmt && /^0+$/.test(numFmt)) id = id.padStart(numFmt.length, '0');
+  } else if (value instanceof Date) {
+    id = value.toISOString();
+  } else if (typeof value === 'string' || typeof value === 'bigint' || typeof value === 'boolean') {
+    id = String(value).trim() || null;
+  }
+  const phone = id ? LOCAL_PHONE.exec(id) : null;
+  if (phone && phonesTo251) return { id: `251${phone[1]}`, unsafe, localPhone: false };
+  return { id, unsafe, localPhone: !!phone };
+}
+
 const normalizeName = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 /** Columns that identify a customer rather than describe their credit; never scoring parameters. */

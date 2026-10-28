@@ -4,6 +4,7 @@
    Since: tabs; maker–checker for upload removal; pending changes shown; version history without
    deletion; previews through the backend evaluator (score-simulator.tsx). */
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { useTranslations } from 'next-intl';
 import ExcelJS from 'exceljs';
 import {
   Card,
@@ -96,8 +97,9 @@ import { StatementParametersCard } from './statement-parameters-card';
 import { DataFetchSettingsCard } from './data-fetch-settings-card';
 import { StatementFiguresCard } from './statement-figures-card';
 import { ScoreSimulator } from './score-simulator';
+import { CreditDecisionsCard } from './credit-decisions-card';
 import {
-  CONDITION_LABELS,
+  conditionLabel,
   conditionsFor,
   describeRule,
   draftProblems,
@@ -166,6 +168,7 @@ const RuleRow = ({
   field?: ScoringField;
   readOnly?: boolean;
 }) => {
+  const t = useTranslations('scoring');
   const [min, max] = useMemo(() => splitRange(rule.value || ''), [rule.value]);
   const inputType = field?.type === 'date' ? 'date' : 'text';
 
@@ -181,11 +184,7 @@ const RuleRow = ({
 
   const renderValueInput = () => {
     if (rule.condition === 'missing') {
-      return (
-        <p className="flex-1 px-3 text-sm text-muted-foreground">
-          Counts for a borrower without a value for this field.
-        </p>
-      );
+      return <p className="flex-1 px-3 text-sm text-muted-foreground">{t('rule.missingHint')}</p>;
     }
 
     if (field?.type === 'select') {
@@ -196,7 +195,7 @@ const RuleRow = ({
             style={{ '--ring-color': color } as React.CSSProperties}
             disabled={!!readOnly}
           >
-            <SelectValue placeholder="Select a value" />
+            <SelectValue placeholder={t('rule.selectValue')} />
           </SelectTrigger>
           <SelectContent>
             {(field.options as string[] | undefined)?.map((option) => (
@@ -214,7 +213,7 @@ const RuleRow = ({
         <div className="flex items-center gap-2 flex-1">
           <Input
             type={inputType}
-            placeholder="Min"
+            placeholder={t('rule.min')}
             value={min}
             onChange={handleRangeChange('min')}
             className={cn(
@@ -223,10 +222,10 @@ const RuleRow = ({
             )}
             disabled={!!readOnly}
           />
-          <span>and</span>
+          <span>{t('rule.and')}</span>
           <Input
             type={inputType}
-            placeholder="Max"
+            placeholder={t('rule.max')}
             value={max}
             onChange={handleRangeChange('max')}
             className={cn(
@@ -242,7 +241,9 @@ const RuleRow = ({
     return (
       <Input
         type={inputType}
-        placeholder={field?.type === 'date' ? 'yyyy-mm-dd' : 'e.g., 5000 or High School'}
+        placeholder={
+          field?.type === 'date' ? t('rule.datePlaceholder') : t('rule.valuePlaceholder')
+        }
         value={rule.value || ''}
         onChange={(e) => onUpdate({ ...rule, value: e.target.value })}
         className={cn(
@@ -270,12 +271,12 @@ const RuleRow = ({
             className="w-[170px] shadow-sm focus:ring-2 focus:ring-(--ring-color)"
             disabled={!!readOnly}
           >
-            <SelectValue placeholder="Condition" />
+            <SelectValue placeholder={t('rule.condition')} />
           </SelectTrigger>
           <SelectContent>
             {conditionsFor(field).map((condition) => (
               <SelectItem key={condition} value={condition}>
-                {CONDITION_LABELS[condition]}
+                {conditionLabel(t, condition)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -285,7 +286,7 @@ const RuleRow = ({
 
         <Input
           type="number"
-          placeholder="Score"
+          placeholder={t('rule.score')}
           value={rule.score}
           onChange={(e) => onUpdate({ ...rule, score: parseInt(e.target.value) || 0 })}
           className={cn(
@@ -293,7 +294,7 @@ const RuleRow = ({
             isScoreInvalid && 'border-destructive',
           )}
           disabled={!!readOnly}
-          aria-label="Score"
+          aria-label={t('rule.score')}
         />
         <Button
           variant="ghost"
@@ -301,13 +302,15 @@ const RuleRow = ({
           onClick={onRemove}
           className="hover:bg-destructive hover:text-destructive-foreground"
           disabled={!!readOnly}
-          aria-label="Remove rule"
+          aria-label={t('rule.removeRule')}
         >
           <Trash2 className="h-4 w-4" />
         </Button>
       </div>
       {isScoreInvalid && (
-        <p className="text-xs text-destructive px-1">{`Score cannot exceed the parameter's weight of ${maxScore}.`}</p>
+        <p className="text-xs text-destructive px-1">
+          {t('rule.scoreTooHigh', { weight: maxScore })}
+        </p>
       )}
     </div>
   );
@@ -322,6 +325,7 @@ export function CreditScoreEngineClient({
   initialProviders,
   initialScoringParameters,
 }: CreditScoreEngineClientProps) {
+  const t = useTranslations('scoring');
   const [providers] = useState(initialProviders);
   const [selectedProviderId, setSelectedProviderId] = useState<string>('');
   const [tab, setTab] = useState('scorecard');
@@ -368,13 +372,13 @@ export function CreditScoreEngineClient({
         setCustomParams(data);
       } catch (error) {
         toast({
-          title: 'Error',
-          description: 'Could not fetch custom parameters.',
+          title: t('page.error'),
+          description: t('page.fetchParamsError'),
           variant: 'destructive',
         });
       }
     },
-    [toast],
+    [toast, t],
   );
 
   /** The approved rules and the change awaiting approval; unedited rules are refreshed. */
@@ -419,14 +423,14 @@ export function CreditScoreEngineClient({
       ]);
     } catch (error) {
       toast({
-        title: 'Error',
-        description: 'Could not fetch configuration data.',
+        title: t('page.error'),
+        description: t('page.fetchDataError'),
         variant: 'destructive',
       });
     } finally {
       setIsHistoryLoading(false);
     }
-  }, [selectedProviderId, fetchCustomParams, fetchStatus, toast]);
+  }, [selectedProviderId, fetchCustomParams, fetchStatus, toast, t]);
 
   useEffect(() => {
     if (providers.length > 0 && !selectedProviderId) {
@@ -472,8 +476,8 @@ export function CreditScoreEngineClient({
   }, [anyDirty]);
 
   const problems = useMemo(
-    () => draftProblems(currentParameters, customParams),
-    [currentParameters, customParams],
+    () => draftProblems(t, currentParameters, customParams),
+    [t, currentParameters, customParams],
   );
   const maxScore = maxPossibleScore(currentParameters);
 
@@ -491,8 +495,8 @@ export function CreditScoreEngineClient({
     if (!selectedProviderId) return;
     if (scoringReadOnly) {
       toast({
-        title: 'Not authorized',
-        description: 'You are not authorized to modify scoring rules.',
+        title: t('page.notAuthorized'),
+        description: t('rules.notAuthorizedEdit'),
         variant: 'destructive',
       });
       return;
@@ -591,8 +595,8 @@ export function CreditScoreEngineClient({
   const handleOpenSaveDialog = () => {
     if (scoringReadOnly) {
       toast({
-        title: 'Not authorized',
-        description: 'You are not authorized to submit scoring rules for approval.',
+        title: t('page.notAuthorized'),
+        description: t('rules.notAuthorizedSubmit'),
         variant: 'destructive',
       });
       return;
@@ -600,7 +604,7 @@ export function CreditScoreEngineClient({
     if (problems.length > 0) {
       setShowProblems(true);
       toast({
-        title: 'Fix the rules first',
+        title: t('rules.fixTitle'),
         description: problems.slice(0, 3).join(' '),
         variant: 'destructive',
       });
@@ -616,8 +620,8 @@ export function CreditScoreEngineClient({
   };
 
   const tierProblems = useMemo(
-    () => tierWarnings(maxScore, providerProducts),
-    [maxScore, providerProducts],
+    () => tierWarnings(t, maxScore, providerProducts),
+    [t, maxScore, providerProducts],
   );
   const chosenProductIds = Object.keys(selectedProducts).filter((id) => selectedProducts[id]);
   const chosenHaveTierProblems = chosenProductIds.some((id) => tierProblems[id]);
@@ -626,8 +630,8 @@ export function CreditScoreEngineClient({
     if (!selectedProviderId) return;
     if (scoringReadOnly) {
       toast({
-        title: 'Not authorized',
-        description: 'You are not authorized to submit scoring rules for approval.',
+        title: t('page.notAuthorized'),
+        description: t('rules.notAuthorizedSubmit'),
         variant: 'destructive',
       });
       return;
@@ -656,19 +660,19 @@ export function CreditScoreEngineClient({
           changeType: 'UPDATE',
           payload: JSON.stringify(payload),
         },
-        'Failed to submit changes for approval.',
+        t('page.submitFailed'),
       );
 
       toast({
-        title: 'Submitted for Approval',
-        description: `Your new scoring configuration has been submitted for review.`,
+        title: t('rules.submittedTitle'),
+        description: t('rules.submittedBody'),
       });
       setIsApplyDialogOpen(false);
       setSelectedProducts({});
       await fetchStatus(selectedProviderId).catch(() => undefined);
     } catch (error: any) {
       toast({
-        title: 'Error Submitting',
+        title: t('rules.submitError'),
         description: error.message,
         variant: 'destructive',
       });
@@ -692,14 +696,14 @@ export function CreditScoreEngineClient({
         setOpenParams((prev) => [...prev, ...loaded.map((p) => p.id)]);
         setTab('scorecard');
         toast({
-          title: 'Configuration Loaded',
-          description: `Version ${restoringHistoryItem.version} is in the editor. Submit it to use it again.`,
+          title: t('rules.loadedTitle'),
+          description: t('rules.loadedBody', { version: restoringHistoryItem.version }),
         });
       } else {
-        throw new Error('Invalid history data format.');
+        throw new Error(t('rules.invalidHistory'));
       }
     } catch (error: any) {
-      toast({ title: 'Error Loading History', description: error.message, variant: 'destructive' });
+      toast({ title: t('rules.loadError'), description: error.message, variant: 'destructive' });
     } finally {
       setRestoringHistoryItem(null);
     }
@@ -713,7 +717,7 @@ export function CreditScoreEngineClient({
   if (providers.length === 0) {
     return (
       <div className="flex-1 space-y-4 p-8 pt-6">
-        <h2 className="text-3xl font-bold tracking-tight">Credit Scoring Engine</h2>
+        <h2 className="text-3xl font-bold tracking-tight">{t('page.title')}</h2>
         <div className="flex items-center justify-center h-64">
           <Loader className="h-8 w-8 animate-spin" />
         </div>
@@ -728,16 +732,13 @@ export function CreditScoreEngineClient({
     <div className="flex-1 space-y-4 p-8 pt-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-3xl font-bold tracking-tight">Credit Scoring Engine</h2>
-          <p className="text-muted-foreground">
-            Define the parameters, their weights, and the rules used to calculate customer credit
-            scores.
-          </p>
+          <h2 className="text-3xl font-bold tracking-tight">{t('page.title')}</h2>
+          <p className="text-muted-foreground">{t('page.description')}</p>
         </div>
         <div className="flex items-center space-x-4">
           <Select onValueChange={setSelectedProviderId} value={selectedProviderId}>
             <SelectTrigger className="w-[280px]">
-              <SelectValue placeholder="Select a provider" />
+              <SelectValue placeholder={t('page.selectProvider')} />
             </SelectTrigger>
             <SelectContent>
               {providers.map((provider) => (
@@ -753,16 +754,17 @@ export function CreditScoreEngineClient({
       <Tabs value={tab} onValueChange={setTab} className="space-y-4">
         <TabsList>
           <TabsTrigger value="scorecard">
-            Scorecard
+            {t('page.tabs.scorecard')}
             {isDirty && (
               <span
                 className="ml-2 h-2 w-2 rounded-full bg-amber-500"
-                aria-label="Unsaved changes"
+                aria-label={t('page.unsaved')}
               />
             )}
           </TabsTrigger>
-          <TabsTrigger value="data">Data Sources</TabsTrigger>
-          <TabsTrigger value="versions">Versions</TabsTrigger>
+          <TabsTrigger value="data">{t('page.tabs.data')}</TabsTrigger>
+          <TabsTrigger value="versions">{t('page.tabs.versions')}</TabsTrigger>
+          <TabsTrigger value="decisions">{t('page.tabs.decisions')}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="scorecard" className="space-y-4">
@@ -770,9 +772,10 @@ export function CreditScoreEngineClient({
             <div className="flex items-start gap-3 rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
               <Clock className="mt-0.5 h-4 w-4 shrink-0" />
               <p>
-                A scoring change submitted by <strong>{pending.submittedBy}</strong> on{' '}
-                {format(new Date(pending.createdAt), 'MMMM d, yyyy h:mm a')} is awaiting approval. A
-                new change can be submitted once it is approved or rejected.
+                {t('rules.pending', {
+                  name: pending.submittedBy,
+                  date: format(new Date(pending.createdAt), 'yyyy-MM-dd HH:mm'),
+                })}
               </p>
             </div>
           )}
@@ -780,21 +783,21 @@ export function CreditScoreEngineClient({
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">
               <div>
-                <CardTitle>Parameters & Rules</CardTitle>
+                <CardTitle>{t('rules.title')}</CardTitle>
                 <CardDescription>
-                  {latestVersion ? `Editing from version ${latestVersion.version}. ` : ''}
-                  For each parameter, the highest-scoring rule that matches counts, up to the
-                  parameter&apos;s weight. A borrower without a value matches only a &quot;Has no
-                  value&quot; rule.
+                  {latestVersion
+                    ? `${t('rules.editingFrom', { version: latestVersion.version })} `
+                    : ''}
+                  {t('rules.howItWorks')}
                 </CardDescription>
               </div>
               <div className="flex items-center gap-2">
                 {isDirty && (
                   <>
-                    <Badge variant="outline">Unsaved changes</Badge>
+                    <Badge variant="outline">{t('page.unsaved')}</Badge>
                     <Button variant="ghost" size="sm" onClick={discardEdits} disabled={isSaving}>
                       <RotateCcw className="mr-2 h-4 w-4" />
-                      Discard
+                      {t('rules.discard')}
                     </Button>
                   </>
                 )}
@@ -805,9 +808,9 @@ export function CreditScoreEngineClient({
                   disabled={isSaving || scoringReadOnly || !!pending || !isDirty}
                   title={
                     pending
-                      ? 'A change is awaiting approval'
+                      ? t('rules.pendingTooltip')
                       : !isDirty
-                        ? 'No changes to submit'
+                        ? t('rules.noChanges')
                         : undefined
                   }
                 >
@@ -816,7 +819,7 @@ export function CreditScoreEngineClient({
                   ) : (
                     <Save className="mr-2 h-4 w-4" />
                   )}
-                  Submit for Approval
+                  {t('rules.submit')}
                 </Button>
               </div>
             </CardHeader>
@@ -840,7 +843,9 @@ export function CreditScoreEngineClient({
                         <div className="flex items-center p-4 bg-muted/50">
                           <div className="flex-1 grid grid-cols-2 gap-4 items-start">
                             <div className="space-y-1">
-                              <Label htmlFor={`param-name-${param.id}`}>Parameter</Label>
+                              <Label htmlFor={`param-name-${param.id}`}>
+                                {t('rules.parameter')}
+                              </Label>
                               <Select
                                 value={param.name}
                                 onValueChange={(value) =>
@@ -853,11 +858,11 @@ export function CreditScoreEngineClient({
                                   style={{ '--ring-color': themeColor } as React.CSSProperties}
                                   disabled={scoringReadOnly}
                                 >
-                                  <SelectValue placeholder="Select Parameter Field" />
+                                  <SelectValue placeholder={t('rules.selectField')} />
                                 </SelectTrigger>
                                 <SelectContent>
                                   <SelectGroup>
-                                    <SelectLabel>Fields</SelectLabel>
+                                    <SelectLabel>{t('rules.fields')}</SelectLabel>
                                     {customParams.length > 0 ? (
                                       customParams.map((f) => (
                                         <SelectItem
@@ -869,12 +874,12 @@ export function CreditScoreEngineClient({
                                           }
                                         >
                                           {f.label}
-                                          {f.protected ? ' (protected attribute)' : ''}
+                                          {f.protected ? t('rules.protectedSuffix') : ''}
                                         </SelectItem>
                                       ))
                                     ) : (
                                       <div className="text-xs text-muted-foreground px-2 py-1.5">
-                                        No fields found.
+                                        {t('rules.noFields')}
                                       </div>
                                     )}
                                   </SelectGroup>
@@ -883,13 +888,13 @@ export function CreditScoreEngineClient({
                               {field?.protected && (
                                 <p className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400">
                                   <AlertTriangle className="h-3 w-3" />
-                                  Protected attribute: scoring on it can be discriminatory.
+                                  {t('rules.protectedWarning')}
                                 </p>
                               )}
                             </div>
                             <div className="space-y-1">
                               <Label htmlFor={`param-weight-${param.id}`}>
-                                Weight (Max Points)
+                                {t('rules.weight')}
                               </Label>
                               <Input
                                 id={`param-weight-${param.id}`}
@@ -906,14 +911,13 @@ export function CreditScoreEngineClient({
                                 disabled={scoringReadOnly}
                               />
                               <p className="text-xs text-muted-foreground">
-                                {ruleCount} rule{ruleCount === 1 ? '' : 's'} · up to {best} point
-                                {best === 1 ? '' : 's'}
+                                {t('rules.summary', { rules: ruleCount, points: best })}
                               </p>
                             </div>
                           </div>
                           <AccordionTrigger
                             className="ml-4 p-0 hover:no-underline"
-                            aria-label="Show rules"
+                            aria-label={t('rules.showRules')}
                           />
                           <Button
                             variant="ghost"
@@ -924,7 +928,7 @@ export function CreditScoreEngineClient({
                               handleRemoveParameter(param.id);
                             }}
                             disabled={scoringReadOnly}
-                            aria-label="Remove parameter"
+                            aria-label={t('rules.removeParameter')}
                           >
                             <Trash2 className="h-4 w-4 text-destructive" />
                           </Button>
@@ -951,7 +955,7 @@ export function CreditScoreEngineClient({
                               onClick={() => handleAddRule(param.id)}
                               disabled={scoringReadOnly || !param.name}
                             >
-                              <PlusCircle className="mr-2 h-4 w-4" /> Add Rule
+                              <PlusCircle className="mr-2 h-4 w-4" /> {t('rules.addRule')}
                             </Button>
                           </div>
                         </AccordionContent>
@@ -968,11 +972,11 @@ export function CreditScoreEngineClient({
                 onClick={handleAddParameter}
                 disabled={scoringReadOnly}
               >
-                <PlusCircle className="mr-2 h-4 w-4" /> Add Parameter
+                <PlusCircle className="mr-2 h-4 w-4" /> {t('rules.addParameter')}
               </Button>
               {showProblems && problems.length > 0 && (
                 <div className="rounded-md border border-destructive/50 p-3 text-sm">
-                  <p className="font-medium text-destructive">Fix before submitting:</p>
+                  <p className="font-medium text-destructive">{t('rules.fixFirst')}</p>
                   <ul className="mt-1 list-disc pl-5 text-muted-foreground">
                     {problems.map((problem) => (
                       <li key={problem}>{problem}</li>
@@ -984,10 +988,10 @@ export function CreditScoreEngineClient({
               <div className="flex justify-end items-baseline gap-6">
                 {totalWeights !== maxScore && (
                   <span className="text-sm text-muted-foreground">
-                    Sum of weights {totalWeights}
+                    {t('rules.sumOfWeights', { total: totalWeights })}
                   </span>
                 )}
-                <span className="text-sm text-muted-foreground">Highest Possible Score</span>
+                <span className="text-sm text-muted-foreground">{t('rules.highestScore')}</span>
                 <span className="text-2xl font-bold">{maxScore}</span>
               </div>
             </CardFooter>
@@ -1021,14 +1025,15 @@ export function CreditScoreEngineClient({
           <StatementFiguresCard />
         </TabsContent>
 
+        <TabsContent value="decisions">
+          <CreditDecisionsCard providerId={selectedProviderId} products={providerProducts} />
+        </TabsContent>
+
         <TabsContent value="versions">
           <Card>
             <CardHeader>
-              <CardTitle>Configuration History</CardTitle>
-              <CardDescription>
-                Every approved scoring configuration for this provider. Each product is scored with
-                the version last applied to it.
-              </CardDescription>
+              <CardTitle>{t('versions.title')}</CardTitle>
+              <CardDescription>{t('versions.description')}</CardDescription>
             </CardHeader>
             <CardContent>
               {isHistoryLoading ? (
@@ -1044,33 +1049,35 @@ export function CreditScoreEngineClient({
                     >
                       <div className="space-y-1">
                         <p className="font-semibold">
-                          Version {item.version}
+                          {t('versions.version', { version: item.version })}
                           <span className="ml-2 font-normal text-muted-foreground">
                             {format(new Date(item.savedAt), 'MMMM d, yyyy h:mm a')}
                           </span>
                         </p>
                         {(item.submittedBy || item.approvedBy) && (
                           <p className="text-sm text-muted-foreground">
-                            {item.submittedBy && <>Submitted by {item.submittedBy}</>}
+                            {item.submittedBy &&
+                              t('versions.submittedBy', { name: item.submittedBy })}
                             {item.submittedBy && item.approvedBy && ' · '}
-                            {item.approvedBy && <>Approved by {item.approvedBy}</>}
+                            {item.approvedBy && t('versions.approvedBy', { name: item.approvedBy })}
                           </p>
                         )}
                         <p className="text-sm text-muted-foreground">
-                          Applied to:{' '}
+                          {t('versions.appliedTo')}{' '}
                           <span className="font-medium text-foreground">
-                            {item.appliedProducts.map((p) => p.product.name).join(', ') || 'N/A'}
+                            {item.appliedProducts.map((p) => p.product.name).join(', ') ||
+                              t('versions.none')}
                           </span>
                         </p>
                         <div className="flex flex-wrap gap-1">
                           {item.activeProducts.length > 0 ? (
                             item.activeProducts.map((name) => (
                               <Badge key={name} variant="secondary">
-                                In effect for {name}
+                                {t('versions.inEffect', { product: name })}
                               </Badge>
                             ))
                           ) : (
-                            <Badge variant="outline">Not in effect</Badge>
+                            <Badge variant="outline">{t('versions.notInEffect')}</Badge>
                           )}
                         </div>
                       </div>
@@ -1081,7 +1088,7 @@ export function CreditScoreEngineClient({
                           onClick={() => setViewingHistoryItem(item)}
                         >
                           <Eye className="mr-2 h-4 w-4" />
-                          View
+                          {t('versions.view')}
                         </Button>
                         <Button
                           variant="outline"
@@ -1090,14 +1097,16 @@ export function CreditScoreEngineClient({
                           disabled={scoringReadOnly}
                         >
                           <FileClock className="mr-2 h-4 w-4" />
-                          Load into editor
+                          {t('versions.load')}
                         </Button>
                       </div>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="text-sm text-muted-foreground text-center p-8">No history found.</p>
+                <p className="text-sm text-muted-foreground text-center p-8">
+                  {t('versions.empty')}
+                </p>
               )}
             </CardContent>
           </Card>
@@ -1107,14 +1116,11 @@ export function CreditScoreEngineClient({
       <Dialog open={isApplyDialogOpen} onOpenChange={setIsApplyDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Apply Scoring Rules to Products</DialogTitle>
-            <DialogDescription>
-              Once approved, the selected products are scored with this configuration; the other
-              products keep the version they use now. The highest possible score is {maxScore}.
-            </DialogDescription>
+            <DialogTitle>{t('apply.title')}</DialogTitle>
+            <DialogDescription>{t('apply.description', { max: maxScore })}</DialogDescription>
           </DialogHeader>
           <div className="py-4 space-y-3">
-            <Label>Products of {currentProvider?.name}</Label>
+            <Label>{t('apply.productsOf', { provider: currentProvider?.name ?? '' })}</Label>
             {providerProducts.map((product) => (
               <div key={product.id} className="space-y-1">
                 <div className="flex items-center space-x-2">
@@ -1133,7 +1139,7 @@ export function CreditScoreEngineClient({
                     {product.name}
                     {product.isSalaryAdvance && (
                       <span className="ml-2 text-xs font-normal text-muted-foreground">
-                        (salary advance: not scored)
+                        {t('apply.salaryAdvance')}
                       </span>
                     )}
                   </label>
@@ -1144,14 +1150,12 @@ export function CreditScoreEngineClient({
               </div>
             ))}
             {providerProducts.length === 0 && (
-              <p className="text-sm text-muted-foreground">
-                No products available for this provider.
-              </p>
+              <p className="text-sm text-muted-foreground">{t('apply.noProducts')}</p>
             )}
           </div>
           <DialogFooter className="pt-4">
             <DialogClose asChild>
-              <Button variant="outline">Cancel</Button>
+              <Button variant="outline">{t('apply.cancel')}</Button>
             </DialogClose>
             <Button
               onClick={handleSaveAndApply}
@@ -1165,7 +1169,7 @@ export function CreditScoreEngineClient({
               }
             >
               {isSaving && <Loader className="mr-2 h-4 w-4 animate-spin" />}
-              Submit for Approval
+              {t('apply.submit')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1177,12 +1181,14 @@ export function CreditScoreEngineClient({
       >
         <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Version {viewingHistoryItem?.version}</DialogTitle>
+            <DialogTitle>
+              {t('versions.version', { version: viewingHistoryItem?.version ?? '' })}
+            </DialogTitle>
             <DialogDescription>
               {viewingHistoryItem &&
                 format(new Date(viewingHistoryItem.savedAt), 'MMMM d, yyyy h:mm a')}
               {viewingHistoryItem &&
-                ` · highest possible score ${maxPossibleScore(viewingHistoryItem.parameters)}`}
+                ` · ${t('versions.highest', { max: maxPossibleScore(viewingHistoryItem.parameters) })}`}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -1191,13 +1197,16 @@ export function CreditScoreEngineClient({
                 <p className="font-medium">
                   {param.name}
                   <span className="ml-2 text-sm font-normal text-muted-foreground">
-                    weight {param.weight}
+                    {t('versions.weight', { weight: param.weight })}
                   </span>
                 </p>
                 <ul className="mt-1 space-y-0.5 text-sm text-muted-foreground">
                   {(param.rules || []).map((rule, j) => (
                     <li key={j}>
-                      {describeRule(rule.condition, rule.value)} → {rule.score} points
+                      {t('versions.ruleLine', {
+                        rule: describeRule(t, rule.condition, rule.value),
+                        points: rule.score,
+                      })}
                     </li>
                   ))}
                 </ul>
@@ -1210,20 +1219,19 @@ export function CreditScoreEngineClient({
       <AlertDialog open={!!restoringHistoryItem} onOpenChange={() => setRestoringHistoryItem(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Load version {restoringHistoryItem?.version}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This replaces the rules in the editor with this version. Nothing changes for borrowers
-              until it is submitted and approved.
-            </AlertDialogDescription>
+            <AlertDialogTitle>
+              {t('versions.loadTitle', { version: restoringHistoryItem?.version ?? '' })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>{t('versions.loadBody')}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('versions.cancel')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleRestoreFromHistory}
               style={{ backgroundColor: themeColor }}
               className="text-white"
             >
-              Load Configuration
+              {t('versions.loadConfirm')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1247,6 +1255,9 @@ type ConfigWithUploads = DataProvisioningConfig & {
 /** Customer info fetched from the bank for every borrower; kept by name (see the borrowers module). */
 const EXTERNAL_CUSTOMER_INFO = 'ExternalCustomerInfo';
 const UPLOADS_PER_PAGE = 10;
+/** An Ethiopian mobile number written locally (0911223344 / 911223344); borrowers are 2519…. */
+const LOCAL_PHONE = /^0?9\d{8}$/;
+type PhoneChoice = 'convert' | 'keep' | 'cancel';
 
 /** A file's content as base64, for the change request. */
 function toBase64(buffer: ArrayBuffer): string {
@@ -1267,6 +1278,7 @@ function DataProvisioningTab({
   initialConfigs: DataProvisioningConfig[];
   onConfigChange: (newConfigs: DataProvisioningConfig[]) => void;
 }) {
+  const t = useTranslations('scoring');
   const { toast } = useToast();
   const { canModule } = usePermissions();
   // Scoring page should be governed by scoring-engine permissions.
@@ -1284,6 +1296,11 @@ function DataProvisioningTab({
   const [viewingUpload, setViewingUpload] = useState<DataProvisioningUpload | null>(null);
   const [deletingUpload, setDeletingUpload] = useState<DataProvisioningUpload | null>(null);
   const [uploadPages, setUploadPages] = useState<Record<string, number>>({});
+  const [phonePrompt, setPhonePrompt] = useState<{
+    count: number;
+    examples: string[];
+    resolve: (choice: PhoneChoice) => void;
+  } | null>(null);
 
   useEffect(() => {
     setConfigs(initialConfigs as ConfigWithUploads[]);
@@ -1293,8 +1310,8 @@ function DataProvisioningTab({
     if (config) {
       if (!canUpdateType) {
         toast({
-          title: 'Not authorized',
-          description: 'You are not authorized to update data provisioning types.',
+          title: t('page.notAuthorized'),
+          description: t('data.notAuthorizedUpdate'),
           variant: 'destructive',
         });
         return;
@@ -1302,8 +1319,8 @@ function DataProvisioningTab({
     } else {
       if (!canCreateType) {
         toast({
-          title: 'Not authorized',
-          description: 'You are not authorized to create data provisioning types.',
+          title: t('page.notAuthorized'),
+          description: t('data.notAuthorizedCreate'),
           variant: 'destructive',
         });
         return;
@@ -1316,8 +1333,8 @@ function DataProvisioningTab({
   const handleDeleteConfig = async (configId: string) => {
     if (!canDeleteType) {
       toast({
-        title: 'Not authorized',
-        description: 'You are not authorized to delete data provisioning types.',
+        title: t('page.notAuthorized'),
+        description: t('data.notAuthorizedDelete'),
         variant: 'destructive',
       });
       return;
@@ -1333,11 +1350,11 @@ function DataProvisioningTab({
           changeType: 'DELETE',
           payload: JSON.stringify({ original: { ...configToDelete, uploads: undefined } }),
         },
-        'Failed to submit deletion for approval.',
+        t('page.submitFailed'),
       );
       toast({
-        title: 'Deletion Submitted',
-        description: `Deletion of "${configToDelete.name}" is pending approval.`,
+        title: t('data.deletionSubmitted'),
+        description: t('data.deletionSubmittedBody', { name: configToDelete.name }),
       });
 
       const newConfigs = produce(configs, (draft) => {
@@ -1348,7 +1365,7 @@ function DataProvisioningTab({
       });
       onConfigChange(newConfigs);
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: t('page.error'), description: error.message, variant: 'destructive' });
     } finally {
       setDeletingConfigId(null);
     }
@@ -1360,8 +1377,8 @@ function DataProvisioningTab({
     const isEditing = !!config.id;
     if (isEditing ? !canUpdateType : !canCreateType) {
       toast({
-        title: 'Not authorized',
-        description: 'You are not authorized to modify data provisioning types.',
+        title: t('page.notAuthorized'),
+        description: t('data.notAuthorizedModify'),
         variant: 'destructive',
       });
       return;
@@ -1387,11 +1404,11 @@ function DataProvisioningTab({
           changeType,
           payload: JSON.stringify(payload),
         },
-        'Failed to submit changes for approval.',
+        t('page.submitFailed'),
       );
       toast({
-        title: 'Submitted for Approval',
-        description: `Changes for "${config.name}" have been submitted.`,
+        title: t('data.submitted'),
+        description: t('data.changesSubmitted', { name: config.name }),
       });
 
       if (isEditing) {
@@ -1404,7 +1421,7 @@ function DataProvisioningTab({
         onConfigChange(newConfigs);
       }
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: t('page.error'), description: error.message, variant: 'destructive' });
     }
   };
 
@@ -1424,8 +1441,8 @@ function DataProvisioningTab({
     const input = event.target;
     if (!canUploadFile) {
       toast({
-        title: 'Not authorized',
-        description: 'You are not authorized to upload data provisioning files.',
+        title: t('page.notAuthorized'),
+        description: t('data.notAuthorizedUpload'),
         variant: 'destructive',
       });
       input.value = '';
@@ -1444,16 +1461,16 @@ function DataProvisioningTab({
       const ext = fileName.split('.').pop()?.toLowerCase();
 
       if (ext !== 'xlsx') {
-        throw new Error('Invalid file type. Only .xlsx files are allowed.');
+        throw new Error(t('upload.onlyXlsx'));
       }
 
       // Validate file type (MIME type) - be lenient with MIME type as browsers may vary
       if (file.type && !allowedTypes.includes(file.type) && !file.type.includes('sheet')) {
-        throw new Error('Invalid file type. Only .xlsx files are allowed.');
+        throw new Error(t('upload.onlyXlsx'));
       }
 
       if (file.size > MAX_FILE_SIZE) {
-        throw new Error('File is too large. Maximum size is 10MB.');
+        throw new Error(t('upload.tooLarge'));
       }
 
       // Parse the Excel file to validate headers match config columns
@@ -1463,7 +1480,7 @@ function DataProvisioningTab({
       const worksheet = workbook.worksheets[0];
 
       if (!worksheet) {
-        throw new Error('The uploaded file does not contain any worksheets.');
+        throw new Error(t('upload.noSheet'));
       }
 
       // Extract headers from the first row
@@ -1478,23 +1495,19 @@ function DataProvisioningTab({
       }
 
       if (uploadedHeaders.length === 0) {
-        throw new Error(
-          'The uploaded file has no header row. Please ensure the first row contains column headers.',
-        );
+        throw new Error(t('upload.noHeader'));
       }
 
       const configColumns = config.columns || [];
       const expectedColumnNames = configColumns.map((c) => c.name);
 
       if (expectedColumnNames.length === 0) {
-        throw new Error(
-          'The data type configuration has no defined columns. Please configure columns first.',
-        );
+        throw new Error(t('upload.noColumns'));
       }
 
       const idColumn = configColumns.find((c) => c.isIdentifier);
       if (!idColumn) {
-        throw new Error('No identifier column defined in the data type configuration.');
+        throw new Error(t('upload.noIdentifier'));
       }
 
       const normalizeHeader = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -1503,7 +1516,10 @@ function DataProvisioningTab({
 
       if (!normalizedUploadedHeaders.includes(normalizedIdColumnName)) {
         throw new Error(
-          `The uploaded file is missing the required identifier column "${idColumn.name}". Found columns: ${uploadedHeaders.join(', ')}`,
+          t('upload.missingIdentifier', {
+            column: idColumn.name,
+            found: uploadedHeaders.join(', '),
+          }),
         );
       }
 
@@ -1513,9 +1529,7 @@ function DataProvisioningTab({
       });
 
       if (missingColumns.length > 0) {
-        throw new Error(
-          `The uploaded file is missing required columns: ${missingColumns.join(', ')}. Please ensure your file contains all required columns.`,
-        );
+        throw new Error(t('upload.missingColumns', { columns: missingColumns.join(', ') }));
       }
 
       // Check row count - must have at least 1 data row
@@ -1534,9 +1548,7 @@ function DataProvisioningTab({
       }
 
       if (dataRowCount === 0) {
-        throw new Error(
-          'The uploaded file contains no data rows. Please ensure there is at least one row of data after the header.',
-        );
+        throw new Error(t('upload.noRows'));
       }
 
       // Validate identifier column values - ensure no empty identifiers
@@ -1561,9 +1573,42 @@ function DataProvisioningTab({
       }
 
       if (emptyIdCount > 0) {
-        throw new Error(
-          `Found ${emptyIdCount} row(s) with data but missing identifier ("${idColumn.name}"). All data rows must have an identifier value.`,
+        throw new Error(t('upload.emptyIds', { count: emptyIdCount, column: idColumn.name }));
+      }
+
+      // Identifiers as they will be stored (the backend's identifierOf): leading zeros a number
+      // format shows are kept; numbers over 15 digits have already lost digits in Excel.
+      let tooLong = 0;
+      const localPhones: string[] = [];
+      for (let r = 2; r <= worksheet.rowCount; r++) {
+        const cell = worksheet.getRow(r).getCell(idColumnIndex);
+        let value: any = cell.value;
+        if (value && typeof value === 'object' && 'result' in value) value = value.result;
+        if (typeof value === 'number') {
+          if (Number.isInteger(value) && Math.abs(value) > Number.MAX_SAFE_INTEGER) {
+            tooLong++;
+            continue;
+          }
+          let text = String(value);
+          if (cell.numFmt && /^0+$/.test(cell.numFmt))
+            text = text.padStart(cell.numFmt.length, '0');
+          value = text;
+        }
+        if (typeof value === 'string' && LOCAL_PHONE.test(value.trim())) {
+          localPhones.push(value.trim());
+        }
+      }
+      if (tooLong > 0) {
+        throw new Error(t('upload.tooLong', { count: tooLong, column: idColumn.name }));
+      }
+      let phonesTo251 = false;
+      if (localPhones.length > 0) {
+        const choice = await new Promise<PhoneChoice>((resolve) =>
+          setPhonePrompt({ count: localPhones.length, examples: localPhones.slice(0, 3), resolve }),
         );
+        setPhonePrompt(null);
+        if (choice === 'cancel') return;
+        phonesTo251 = choice === 'convert';
       }
 
       await postPendingChange(
@@ -1572,21 +1617,26 @@ function DataProvisioningTab({
           entityId: config.id, // Use configId as entityId for context
           changeType: 'CREATE',
           payload: JSON.stringify({
-            created: { configId: config.id, fileName: file.name, fileContent: toBase64(buffer) },
+            created: {
+              configId: config.id,
+              fileName: file.name,
+              fileContent: toBase64(buffer),
+              phonesTo251,
+            },
           }),
         },
-        'Failed to submit file for approval.',
+        t('page.submitFailed'),
       );
 
       toast({
-        title: 'Submitted for Approval',
-        description: `File "${file.name}" with ${dataRowCount} rows has been submitted for review.`,
+        title: t('data.submitted'),
+        description: t('data.fileSubmitted', { file: file.name, rows: dataRowCount }),
       });
       // The list shows the upload awaiting approval (read back from the server).
       onConfigChange(configs);
     } catch (error: any) {
       toast({
-        title: 'Upload Failed',
+        title: t('data.uploadFailed'),
         description: error.message,
         variant: 'destructive',
       });
@@ -1600,8 +1650,8 @@ function DataProvisioningTab({
     if (!deletingUpload) return;
     if (!canDeleteUpload) {
       toast({
-        title: 'Not authorized',
-        description: 'You are not authorized to delete data provisioning uploads.',
+        title: t('page.notAuthorized'),
+        description: t('data.notAuthorizedRemove'),
         variant: 'destructive',
       });
       return;
@@ -1624,15 +1674,15 @@ function DataProvisioningTab({
             },
           }),
         },
-        'Failed to submit the removal for approval.',
+        t('page.submitFailed'),
       );
       toast({
-        title: 'Removal Submitted',
-        description: `Removing "${deletingUpload.fileName}" and its rows is awaiting approval.`,
+        title: t('data.removalSubmitted'),
+        description: t('data.removalSubmittedBody', { file: deletingUpload.fileName }),
       });
       onConfigChange(configs);
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: t('page.error'), description: error.message, variant: 'destructive' });
     } finally {
       setDeletingUpload(null);
     }
@@ -1644,18 +1694,13 @@ function DataProvisioningTab({
         <CardHeader>
           <div className="flex justify-between items-start">
             <div>
-              <CardTitle>Data Provisioning Types</CardTitle>
-              <CardDescription>
-                Define custom data types from file uploads to use in scoring. An upload adds rows to
-                the data already loaded: a newer row for the same customer replaces the older one.
-                Remove an upload to take its rows out. Product eligibility lists are managed in the
-                product settings.
-              </CardDescription>
+              <CardTitle>{t('data.title')}</CardTitle>
+              <CardDescription>{t('data.description')}</CardDescription>
             </div>
             <div className="flex items-center gap-4">
               {canCreateType && (
                 <Button onClick={() => handleOpenDialog()}>
-                  <PlusCircle className="h-4 w-4 mr-2" /> Add Data Type
+                  <PlusCircle className="h-4 w-4 mr-2" /> {t('data.addType')}
                 </Button>
               )}
             </div>
@@ -1680,15 +1725,11 @@ function DataProvisioningTab({
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <CardTitle className="text-lg">{config.name}</CardTitle>
-                      {isPending && <Badge variant="outline">Pending Approval</Badge>}
-                      {isCustomerInfo && <Badge variant="secondary">Fetched from the bank</Badge>}
+                      {isPending && <Badge variant="outline">{t('data.pendingApproval')}</Badge>}
+                      {isCustomerInfo && <Badge variant="secondary">{t('data.fromBank')}</Badge>}
                     </div>
                     {isCustomerInfo && (
-                      <p className="text-xs text-muted-foreground">
-                        Filled for each borrower from the bank&apos;s customer info (with their
-                        statement figures). Its columns can be edited; it cannot be renamed or
-                        deleted.
-                      </p>
+                      <p className="text-xs text-muted-foreground">{t('data.customerInfoNote')}</p>
                     )}
                   </div>
                   <div className="flex items-center gap-2">
@@ -1699,7 +1740,7 @@ function DataProvisioningTab({
                         className="h-8 w-8"
                         onClick={() => handleOpenDialog(config)}
                         disabled={isPending}
-                        aria-label="Edit data type"
+                        aria-label={t('data.editType')}
                       >
                         <Edit className="h-4 w-4" />
                       </Button>
@@ -1711,7 +1752,7 @@ function DataProvisioningTab({
                         className="h-8 w-8 text-destructive"
                         onClick={() => setDeletingConfigId(config.id)}
                         disabled={isPending}
-                        aria-label="Delete data type"
+                        aria-label={t('data.deleteType')}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -1719,20 +1760,22 @@ function DataProvisioningTab({
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <h4 className="font-medium mb-2">Columns</h4>
+                  <h4 className="font-medium mb-2">{t('data.columns')}</h4>
                   <div className="mb-4 flex flex-wrap gap-2">
                     {(config.columns || []).map((col) => (
                       <Badge key={col.id} variant="outline" className="font-normal">
                         {col.name}
                         <span className="ml-1 text-xs opacity-60">{col.type}</span>
-                        {col.isIdentifier && <span className="ml-1 font-semibold">· ID</span>}
+                        {col.isIdentifier && (
+                          <span className="ml-1 font-semibold">· {t('data.id')}</span>
+                        )}
                       </Badge>
                     ))}
                   </div>
                   <Separator />
                   <div className="mt-4">
                     <div className="flex justify-between items-center mb-2">
-                      <h4 className="font-medium">Upload History</h4>
+                      <h4 className="font-medium">{t('data.uploadHistory')}</h4>
                       <Button
                         type="button"
                         variant="outline"
@@ -1745,7 +1788,7 @@ function DataProvisioningTab({
                         ) : (
                           <Upload className="h-4 w-4 mr-2" />
                         )}
-                        Upload File
+                        {t('data.uploadFile')}
                       </Button>
                       <input
                         type="file"
@@ -1759,11 +1802,11 @@ function DataProvisioningTab({
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead>File Name</TableHead>
-                            <TableHead>Rows</TableHead>
-                            <TableHead>Uploaded By</TableHead>
-                            <TableHead>Date</TableHead>
-                            <TableHead className="text-right">Actions</TableHead>
+                            <TableHead>{t('data.fileName')}</TableHead>
+                            <TableHead>{t('data.rows')}</TableHead>
+                            <TableHead>{t('data.uploadedBy')}</TableHead>
+                            <TableHead>{t('data.date')}</TableHead>
+                            <TableHead className="text-right">{t('data.actions')}</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -1771,8 +1814,8 @@ function DataProvisioningTab({
                             <TableRow key={pendingUpload.id} className="opacity-80">
                               <TableCell className="font-medium flex items-center gap-2">
                                 <Clock className="h-4 w-4 text-amber-500" />
-                                {pendingUpload.fileName ?? 'File'}
-                                <Badge variant="outline">Awaiting approval</Badge>
+                                {pendingUpload.fileName ?? t('data.file')}
+                                <Badge variant="outline">{t('data.awaitingApproval')}</Badge>
                               </TableCell>
                               <TableCell>—</TableCell>
                               <TableCell>{pendingUpload.submittedBy}</TableCell>
@@ -1791,7 +1834,7 @@ function DataProvisioningTab({
                                 <FileClock className="h-4 w-4 text-muted-foreground" />
                                 {upload.fileName}
                                 {upload.pendingDeletion && (
-                                  <Badge variant="outline">Removal awaiting approval</Badge>
+                                  <Badge variant="outline">{t('data.removalPending')}</Badge>
                                 )}
                               </TableCell>
                               <TableCell>{upload.rowCount}</TableCell>
@@ -1806,7 +1849,7 @@ function DataProvisioningTab({
                                   className="h-8 w-8 text-destructive"
                                   onClick={() => setDeletingUpload(upload)}
                                   disabled={!canDeleteUpload || upload.pendingDeletion}
-                                  aria-label="Remove upload"
+                                  aria-label={t('data.removeUpload')}
                                 >
                                   <Trash2 className="h-4 w-4" />
                                 </Button>
@@ -1819,7 +1862,7 @@ function DataProvisioningTab({
                                 colSpan={5}
                                 className="text-center text-muted-foreground h-24"
                               >
-                                No files uploaded yet.
+                                {t('data.noFiles')}
                               </TableCell>
                             </TableRow>
                           )}
@@ -1829,7 +1872,7 @@ function DataProvisioningTab({
                     {pageCount > 1 && (
                       <div className="mt-2 flex items-center justify-end gap-2 text-sm text-muted-foreground">
                         <span>
-                          Page {page} of {pageCount} · {uploads.length} uploads
+                          {t('data.page', { page, pages: pageCount, count: uploads.length })}
                         </span>
                         <Button
                           variant="outline"
@@ -1837,7 +1880,7 @@ function DataProvisioningTab({
                           className="h-8 w-8"
                           disabled={page <= 1}
                           onClick={() => setUploadPages((p) => ({ ...p, [config.id]: page - 1 }))}
-                          aria-label="Previous page"
+                          aria-label={t('data.previous')}
                         >
                           <ChevronLeft className="h-4 w-4" />
                         </Button>
@@ -1847,7 +1890,7 @@ function DataProvisioningTab({
                           className="h-8 w-8"
                           disabled={page >= pageCount}
                           onClick={() => setUploadPages((p) => ({ ...p, [config.id]: page + 1 }))}
-                          aria-label="Next page"
+                          aria-label={t('data.next')}
                         >
                           <ChevronRight className="h-4 w-4" />
                         </Button>
@@ -1859,9 +1902,7 @@ function DataProvisioningTab({
             );
           })}
           {!configs?.length && (
-            <div className="text-center text-muted-foreground py-8">
-              No data types defined for this provider.
-            </div>
+            <div className="text-center text-muted-foreground py-8">{t('data.noTypes')}</div>
           )}
         </CardContent>
       </Card>
@@ -1877,20 +1918,17 @@ function DataProvisioningTab({
       <AlertDialog open={!!deletingConfigId} onOpenChange={() => setDeletingConfigId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This will submit a request to delete the data type and every row uploaded for it. This
-              action cannot be undone once approved and may fail if the data type is in use.
-            </AlertDialogDescription>
+            <AlertDialogTitle>{t('data.deleteTypeTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('data.deleteTypeBody')}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('data.cancel')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => handleDeleteConfig(deletingConfigId!)}
               className="bg-destructive hover:bg-destructive/90"
               disabled={!canDeleteType}
             >
-              Submit for Deletion
+              {t('data.deleteTypeConfirm')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1899,20 +1937,47 @@ function DataProvisioningTab({
       <AlertDialog open={!!deletingUpload} onOpenChange={() => setDeletingUpload(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Remove this upload?</AlertDialogTitle>
+            <AlertDialogTitle>{t('data.removeTitle')}</AlertDialogTitle>
             <AlertDialogDescription>
-              Once approved, the file record and all {deletingUpload?.rowCount} borrower data rows
-              it added are deleted, and scoring no longer uses them. This cannot be undone.
+              {t('data.removeBody', { rows: deletingUpload?.rowCount ?? 0 })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('data.cancel')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDeleteUpload}
               className="bg-destructive hover:bg-destructive/90"
               disabled={!canDeleteUpload}
             >
-              Submit for Approval
+              {t('data.removeConfirm')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={!!phonePrompt}
+        onOpenChange={(open) => !open && phonePrompt?.resolve('cancel')}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('upload.phonesTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('upload.phonesBody', {
+                count: phonePrompt?.count ?? 0,
+                examples: phonePrompt?.examples.join(', ') ?? '',
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => phonePrompt?.resolve('cancel')}>
+              {t('upload.cancel')}
+            </AlertDialogCancel>
+            <Button variant="outline" onClick={() => phonePrompt?.resolve('keep')}>
+              {t('upload.phonesKeep')}
+            </Button>
+            <AlertDialogAction onClick={() => phonePrompt?.resolve('convert')}>
+              {t('upload.phonesConvert')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1941,6 +2006,7 @@ function DataProvisioningDialog({
   config: DataProvisioningConfig | null;
   readOnly?: boolean;
 }) {
+  const t = useTranslations('scoring');
   const { toast } = useToast();
   const [name, setName] = useState('');
   const [columns, setColumns] = useState<EditableDataColumn[]>([]);
@@ -1963,8 +2029,8 @@ function DataProvisioningDialog({
   const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (readOnly) {
       toast({
-        title: 'Not authorized',
-        description: 'You are not authorized to modify this configuration.',
+        title: t('page.notAuthorized'),
+        description: t('typeDialog.notAuthorizedModify'),
         variant: 'destructive',
       });
       if (event.target) event.target.value = '';
@@ -2000,8 +2066,8 @@ function DataProvisioningDialog({
       } catch (err) {
         console.error('Failed to parse Excel file', err);
         toast({
-          title: 'Error',
-          description: 'Could not parse the uploaded file.',
+          title: t('page.error'),
+          description: t('typeDialog.parseError'),
           variant: 'destructive',
         });
       }
@@ -2033,16 +2099,16 @@ function DataProvisioningDialog({
     e.preventDefault();
     if (readOnly) {
       toast({
-        title: 'Not authorized',
-        description: 'You are not authorized to submit this change for approval.',
+        title: t('page.notAuthorized'),
+        description: t('typeDialog.notAuthorizedSubmit'),
         variant: 'destructive',
       });
       return;
     }
     if (!columns.some((c) => c.isIdentifier)) {
       toast({
-        title: 'Error',
-        description: 'Please mark one column as the customer identifier.',
+        title: t('page.error'),
+        description: t('typeDialog.markIdentifier'),
         variant: 'destructive',
       });
       return;
@@ -2068,28 +2134,28 @@ function DataProvisioningDialog({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{config ? 'Edit' : 'Create'} Data Type</DialogTitle>
+          <DialogTitle>
+            {config ? t('typeDialog.editTitle') : t('typeDialog.createTitle')}
+          </DialogTitle>
           <DialogDescription>
-            {config
-              ? 'Change the column types and dropdown options scoring rules use. Changes take effect once approved.'
-              : 'Define a new data schema by uploading a sample file.'}
+            {config ? t('typeDialog.editDescription') : t('typeDialog.createDescription')}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4 py-4">
           <div>
-            <Label htmlFor="data-type-name">Data Type Name</Label>
+            <Label htmlFor="data-type-name">{t('typeDialog.name')}</Label>
             <Input
               id="data-type-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g., Credit Bureau Data"
+              placeholder={t('typeDialog.namePlaceholder')}
               required
               disabled={!!readOnly || isCustomerInfo}
             />
           </div>
 
           <div>
-            <Label htmlFor="file-upload">Upload Sample File (.xlsx)</Label>
+            <Label htmlFor="file-upload">{t('typeDialog.sampleFile')}</Label>
             <Input
               id="file-upload"
               type="file"
@@ -2097,14 +2163,12 @@ function DataProvisioningDialog({
               onChange={handleFileUpload}
               disabled={!!readOnly || isCustomerInfo}
             />
-            <p className="text-xs text-muted-foreground mt-1">
-              Upload a file to automatically detect columns.
-            </p>
+            <p className="text-xs text-muted-foreground mt-1">{t('typeDialog.sampleHint')}</p>
           </div>
 
           {columns.length > 0 && (
             <div>
-              <Label>Configure Columns</Label>
+              <Label>{t('typeDialog.configure')}</Label>
               <div className="space-y-4 mt-2 border p-4 rounded-md max-h-[50vh] overflow-y-auto">
                 {columns.map((col, index) => (
                   <div key={col.id} className="space-y-2 p-2 rounded-md bg-muted/50">
@@ -2126,9 +2190,9 @@ function DataProvisioningDialog({
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="string">Text</SelectItem>
-                          <SelectItem value="number">Number</SelectItem>
-                          <SelectItem value="date">Date</SelectItem>
+                          <SelectItem value="string">{t('typeDialog.text')}</SelectItem>
+                          <SelectItem value="number">{t('typeDialog.number')}</SelectItem>
+                          <SelectItem value="date">{t('typeDialog.date')}</SelectItem>
                         </SelectContent>
                       </Select>
                       <div className="col-span-4 flex items-center justify-end space-x-2">
@@ -2144,7 +2208,7 @@ function DataProvisioningDialog({
                           htmlFor={`is-identifier-${col.id}`}
                           className="text-sm text-muted-foreground whitespace-nowrap"
                         >
-                          Is Identifier?
+                          {t('typeDialog.isIdentifier')}
                         </Label>
                       </div>
                     </div>
@@ -2154,11 +2218,11 @@ function DataProvisioningDialog({
                           htmlFor={`options-${col.id}`}
                           className="text-xs text-muted-foreground"
                         >
-                          Dropdown Options (optional)
+                          {t('typeDialog.options')}
                         </Label>
                         <Textarea
                           id={`options-${col.id}`}
-                          placeholder="e.g., Male, Female, Other"
+                          placeholder={t('typeDialog.optionsPlaceholder')}
                           className="text-xs"
                           value={col.optionsString || ''}
                           onChange={(e) =>
@@ -2167,7 +2231,7 @@ function DataProvisioningDialog({
                           disabled={!!readOnly}
                         />
                         <p className="text-xs text-muted-foreground">
-                          Comma-separated values for dropdown select.
+                          {t('typeDialog.optionsHint')}
                         </p>
                       </div>
                     )}
@@ -2180,11 +2244,11 @@ function DataProvisioningDialog({
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="outline">
-                Cancel
+                {t('typeDialog.cancel')}
               </Button>
             </DialogClose>
             <Button type="submit" disabled={!!readOnly}>
-              Submit for Approval
+              {t('typeDialog.submit')}
             </Button>
           </DialogFooter>
         </form>
@@ -2200,6 +2264,7 @@ function UploadDataViewerDialog({
   upload: DataProvisioningUpload | null;
   onClose: () => void;
 }) {
+  const t = useTranslations('scoring');
   const [data, setData] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [page, setPage] = useState(1);
@@ -2245,9 +2310,9 @@ function UploadDataViewerDialog({
     <Dialog open={!!upload} onOpenChange={onClose}>
       <DialogContent className="max-w-4xl h-[90vh] flex flex-col">
         <DialogHeader>
-          <DialogTitle>Viewing Upload: {upload.fileName}</DialogTitle>
+          <DialogTitle>{t('viewer.title', { file: upload.fileName })}</DialogTitle>
           <DialogDescription>
-            Displaying {data.length} of {totalRows} rows from the uploaded file.
+            {t('viewer.showing', { shown: data.length, total: totalRows })}
           </DialogDescription>
         </DialogHeader>
         <div className="grow overflow-auto border rounded-md">
@@ -2284,18 +2349,18 @@ function UploadDataViewerDialog({
         </div>
         <DialogFooter className="justify-between items-center pt-4">
           <span className="text-sm text-muted-foreground">
-            Page {page} of {totalPages}
+            {t('viewer.page', { page, pages: totalPages })}
           </span>
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => setPage((p) => p - 1)} disabled={page === 1}>
-              <ChevronLeft className="h-4 w-4 mr-2" /> Previous
+              <ChevronLeft className="h-4 w-4 mr-2" /> {t('viewer.previous')}
             </Button>
             <Button
               variant="outline"
               onClick={() => setPage((p) => p + 1)}
               disabled={page >= totalPages}
             >
-              Next <ChevronRight className="h-4 w-4 ml-2" />
+              {t('viewer.next')} <ChevronRight className="h-4 w-4 ml-2" />
             </Button>
           </div>
         </DialogFooter>

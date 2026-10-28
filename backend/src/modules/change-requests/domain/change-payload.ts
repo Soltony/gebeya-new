@@ -30,6 +30,41 @@ export const GENERAL_EXCLUDED_ENTITY_TYPES: readonly string[] = [
 /** Uploads keep their file content (the checker downloads the file). */
 const UPLOAD_ENTITY_TYPES = ['EligibilityList', 'DataProvisioningUpload'];
 
+/**
+ * The file of a submitted upload: `created.fileContent` (base64) and its name.
+ * Null for other entity types and for uploads whose file is already stored.
+ */
+export function uploadFileOf(
+  entityType: string,
+  payloadStr: string,
+): { fileName: string; base64: string } | null {
+  if (!UPLOAD_ENTITY_TYPES.includes(entityType)) return null;
+  const created = parse(payloadStr)?.created;
+  if (!created || typeof created.fileContent !== 'string' || !created.fileContent) return null;
+  return { fileName: String(created.fileName ?? 'upload.xlsx'), base64: created.fileContent };
+}
+
+/** The payload with the file replaced by a reference to the stored file. */
+export function withStoredFile(payloadStr: string, fileId: string, size: number): string {
+  const data = parse(payloadStr);
+  if (!data?.created) return payloadStr;
+  const { fileContent: _content, ...created } = data.created;
+  return JSON.stringify({ ...data, created: { ...created, fileId, fileSize: size } });
+}
+
+/** The stored file a payload refers to (`created.fileId`), if any. */
+export function storedFileId(payloadStr: string): string | null {
+  const fileId = parse(payloadStr)?.created?.fileId;
+  return typeof fileId === 'string' && fileId ? fileId : null;
+}
+
+/** For the detail page: the payload with the stored file's content back in (the checker downloads it). */
+export function withFileContent(payloadStr: string, base64: string): string {
+  const data = parse(payloadStr);
+  if (!data?.created) return payloadStr;
+  return JSON.stringify({ ...data, created: { ...data.created, fileContent: base64 } });
+}
+
 const isSensitiveKey = (k: string): boolean =>
   k === 'password' ||
   k.toLowerCase().includes('password') ||

@@ -59,8 +59,41 @@ export interface ProductTiers {
   tiers: Array<{ fromScore: number; toScore: number }>;
 }
 
+/** Filters of the credit decision list. */
+export interface DecisionFilter {
+  providerId: string;
+  borrowerId?: string;
+  productId?: string;
+  isEligible?: boolean;
+  page: number;
+  limit: number;
+}
+
+/** A recorded credit decision (CreditScoreDecision) as the Scoring Engine lists it. */
+export interface DecisionRecord {
+  id: string;
+  createdAt: Date;
+  borrowerId: string;
+  productId: string;
+  productName: string | null;
+  scoringConfigId: string | null;
+  score: number;
+  maxScore: number;
+  breakdown: unknown;
+  tier: { fromScore: number; toScore: number; loanAmount: number | null } | null;
+  maxLoanAmount: number;
+  requestedAmount: number | null;
+  isEligible: boolean;
+  reason: string;
+  loanId: string | null;
+}
+
 /** Scoring engine and data provisioning persistence. */
 export interface ScoringStore {
+  /** Recorded credit decisions, newest first. */
+  decisions(filter: DecisionFilter): Promise<{ items: DecisionRecord[]; total: number }>;
+  /** The provider's configuration versions, oldest first (version 1 = first). */
+  historyIds(providerId: string): Promise<string[]>;
   engineData(scopeProviderId: string | undefined): Promise<{ providers: unknown[]; scoringParameters: unknown[] }>;
   configColumns(providerId: string): Promise<string[]>;
   /** The approved statement parameters (fields scoring rules can use). */

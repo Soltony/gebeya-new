@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = '082e8aee84fc5b22';
+export const CONTRACT_HASH = 'a3418a2e39a5bfdf';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -2550,6 +2550,14 @@ export interface ApiOperations {
   };
   "GET /scoring/providers/{id}/custom-parameters": {
     /**  */
+    params: { id: string };
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /scoring/providers/{id}/decisions": {
+    /** Credit decisions of loan requests: score, breakdown, limit (audit-logged) */
     params: { id: string };
     query: never;
     body: never;

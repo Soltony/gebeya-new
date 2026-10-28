@@ -25,6 +25,15 @@ const ViewQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(1000).default(100),
 });
 
+const DecisionQuerySchema = z.object({
+  /** Phone number (2519… or 09…) or account number of the borrower. */
+  borrower: z.string().trim().max(30).optional(),
+  productId: z.string().trim().max(100).optional(),
+  outcome: z.enum(['approved', 'declined']).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
 const SimulateSchema = z.object({
   /** The draft parameters (name, weight, rules) as the editor holds them. */
   parameters: z.array(z.record(z.string(), z.unknown())).max(100),
@@ -97,6 +106,20 @@ export class ScoringController extends BaseController {
     @Body(zod(SimulateSchema)) body: z.infer<typeof SimulateSchema>,
   ): ApiResult<unknown> {
     return this.ok(this.scoring.simulate(actor, id, body));
+  }
+
+  @Get('scoring/providers/:id/decisions')
+  @RequirePermissions('scoring-engine:read')
+  @ApiOperation({
+    summary: 'Credit decisions of loan requests: score, breakdown, limit (audit-logged)',
+  })
+  @ApiEnvelope(200, '{ items, total, page, totalPages }')
+  async decisions(
+    @Actor() actor: GebeyaActor,
+    @Param('id', zod(EntityIdSchema)) id: string,
+    @Query(zod(DecisionQuerySchema)) query: z.infer<typeof DecisionQuerySchema>,
+  ): Promise<ApiResult<unknown>> {
+    return this.ok(await this.scoring.decisions(actor, id, query));
   }
 
   @Get('data-provisioning/providers/:id/configs')

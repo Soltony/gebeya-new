@@ -29,11 +29,17 @@ import {
   sanitizeForList,
   sanitizeForStorage,
   sanitizeKeepFiles,
+  storedFileId,
+  uploadFileOf,
+  withFileContent,
+  withStoredFile,
 } from '../domain/change-payload.js';
 import {
   CHANGE_HANDLERS,
+  CHANGE_REQUEST_FILES,
   CHANGE_REQUEST_STORE,
   type ChangeActorContext,
+  type ChangeRequestFiles,
   type ChangeHandler,
   type ChangeHandlerRegistry,
   type ChangeRequestStore,
@@ -91,8 +97,22 @@ export class SubmitChangeRequestUseCase {
   constructor(
     @Inject(CHANGE_REQUEST_STORE) private readonly store: ChangeRequestStore,
     @Inject(CHANGE_HANDLERS) private readonly handlers: ChangeHandlerRegistry,
+    @Inject(CHANGE_REQUEST_FILES) private readonly files: ChangeRequestFiles,
     private readonly audit: BusinessAudit,
   ) {}
+
+  /** An upload's file goes to the file table; the payload keeps a reference to it. */
+  private async storeFile(actor: GebeyaActor, entityType: string, payload: string) {
+    const file = uploadFileOf(entityType, payload);
+    if (!file) return payload;
+    const content = Buffer.from(file.base64, 'base64');
+    const fileId = await this.files.save({
+      fileName: file.fileName,
+      content,
+      createdById: actor.id,
+    });
+    return withStoredFile(payload, fileId, content.length);
+  }
 
   async execute(
     actor: GebeyaActor,
@@ -104,12 +124,13 @@ export class SubmitChangeRequestUseCase {
       throw forbidden('Not authorized to perform this action');
     }
     await this.handlers.handlerFor(input.entityType)?.onSubmit?.(input, actor);
+    const payload = await this.storeFile(actor, input.entityType, input.payload);
 
     const created = await this.store.create({
       entityType: input.entityType,
       entityId: input.entityId,
       changeType: input.changeType,
-      payload: sanitizeForStorage(input.entityType, input.payload),
+      payload: sanitizeForStorage(input.entityType, payload),
       createdById: actor.id,
     });
     await this.audit.log({
@@ -194,7 +215,10 @@ export class DecideChangeRequestUseCase {
 /** The approval screens' lists and detail views (the original server pages' queries). */
 @Injectable()
 export class ChangeRequestQueries {
-  constructor(@Inject(CHANGE_REQUEST_STORE) private readonly store: ChangeRequestStore) {}
+  constructor(
+    @Inject(CHANGE_REQUEST_STORE) private readonly store: ChangeRequestStore,
+    @Inject(CHANGE_REQUEST_FILES) private readonly files: ChangeRequestFiles,
+  ) {}
 
   /** Approvals screen: providers, products, tax, scoring, settings, … */
   async general() {
@@ -218,6 +242,10 @@ export class ChangeRequestQueries {
     const change = await this.store.findWithCreator(id);
     if (!change) throw notFound('Change not found');
     let payload = sanitizeKeepFiles(change.payload);
+    // The checker downloads an upload's file from the detail page.
+    const fileId = storedFileId(payload);
+    const file = fileId ? await this.files.content(fileId) : null;
+    if (file) payload = withFileContent(payload, file.toString('base64'));
     let entityName = change.entityId || 'N/A';
     let providerName: string | undefined;
     try {

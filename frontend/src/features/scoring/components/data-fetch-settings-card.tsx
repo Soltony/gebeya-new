@@ -1,7 +1,8 @@
 'use client';
 
-/* Moved from Loan/src/components/admin/data-fetch-settings-card.tsx (Credit_scoring branch); imports adapted to AppCore. */
+/* Moved from Loan/src/components/admin/data-fetch-settings-card.tsx (Credit_scoring branch); imports adapted to AppCore, texts in the `scoring` messages. */
 import React, { useCallback, useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
 import { Button } from '@/shared/shadcn/button';
 import { Input } from '@/shared/shadcn/input';
@@ -35,6 +36,7 @@ export function DataFetchSettingsCard({
 }: {
   onSettings?: (settings: DataFetchSettings) => void;
 }) {
+  const t = useTranslations('scoring.dataFetch');
   const { toast } = useToast();
   const { canModule } = usePermissions();
   const canUpdate = canModule('scoring-engine', 'update');
@@ -46,15 +48,15 @@ export function DataFetchSettingsCard({
     try {
       const res = await bffFetch('/api/settings/data-fetch');
       const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || 'Could not load the data settings.');
+      if (!res.ok) throw new Error(data?.error || t('loadError'));
       setForm(data.settings);
       onSettings?.(data.settings);
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     }
     // onSettings is only reported upward; re-running on its identity would reload in a loop.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [toast]);
+  }, [toast, t]);
 
   useEffect(() => {
     load();
@@ -73,15 +75,12 @@ export function DataFetchSettingsCard({
         body: JSON.stringify(form),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || 'Could not save the settings.');
+      if (!res.ok) throw new Error(data?.error || t('saveError'));
       setForm(data.settings);
       onSettings?.(data.settings);
-      toast({
-        title: 'Saved',
-        description: 'New settings apply from each customer’s next refresh.',
-      });
+      toast({ title: t('saved'), description: t('savedBody') });
     } catch (e: any) {
-      toast({ title: 'Not saved', description: e.message, variant: 'destructive' });
+      toast({ title: t('notSaved'), description: e.message, variant: 'destructive' });
     } finally {
       setSaving(false);
     }
@@ -90,12 +89,8 @@ export function DataFetchSettingsCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Customer Data Fetching</CardTitle>
-        <CardDescription>
-          How much statement history the figures use, and how often data is fetched from the bank.
-          Changes apply from each customer&apos;s next refresh; nobody&apos;s figures are
-          recalculated immediately.
-        </CardDescription>
+        <CardTitle>{t('title')}</CardTitle>
+        <CardDescription>{t('description')}</CardDescription>
       </CardHeader>
       <CardContent>
         {!form ? (
@@ -106,7 +101,7 @@ export function DataFetchSettingsCard({
           <div className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className="space-y-2">
-                <Label>Statement history</Label>
+                <Label>{t('history')}</Label>
                 <Select
                   value={String(form.statementMonths)}
                   onValueChange={(v) => set('statementMonths', v)}
@@ -118,18 +113,16 @@ export function DataFetchSettingsCard({
                   <SelectContent>
                     {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
                       <SelectItem key={m} value={String(m)}>
-                        {m} {m === 1 ? 'month' : 'months'}
+                        {t('months', { count: m })}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <p className="text-xs text-muted-foreground">
-                  Complete months used for every figure. The current month is never included.
-                </p>
+                <p className="text-xs text-muted-foreground">{t('historyHint')}</p>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="df-refresh">Fetch statements every</Label>
+                <Label htmlFor="df-refresh">{t('refresh')}</Label>
                 <div className="flex items-center gap-2">
                   <Input
                     id="df-refresh"
@@ -140,15 +133,13 @@ export function DataFetchSettingsCard({
                     onChange={(e) => set('statementRefreshDays', e.target.value)}
                     disabled={!canUpdate}
                   />
-                  <span className="text-sm text-muted-foreground">days</span>
+                  <span className="text-sm text-muted-foreground">{t('days')}</span>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  A customer&apos;s statement is fetched again on their first visit after this.
-                </p>
+                <p className="text-xs text-muted-foreground">{t('refreshHint')}</p>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="df-maxage">Stop using figures after</Label>
+                <Label htmlFor="df-maxage">{t('maxAge')}</Label>
                 <div className="flex items-center gap-2">
                   <Input
                     id="df-maxage"
@@ -159,16 +150,13 @@ export function DataFetchSettingsCard({
                     onChange={(e) => set('statementMaxAgeDays', e.target.value)}
                     disabled={!canUpdate}
                   />
-                  <span className="text-sm text-muted-foreground">days</span>
+                  <span className="text-sm text-muted-foreground">{t('days')}</span>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  Older figures are ignored and scoring goes ahead without them. Must be at least
-                  the fetch interval.
-                </p>
+                <p className="text-xs text-muted-foreground">{t('maxAgeHint')}</p>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="df-customer">Fetch customer info every</Label>
+                <Label htmlFor="df-customer">{t('customer')}</Label>
                 <div className="flex items-center gap-2">
                   <Input
                     id="df-customer"
@@ -179,11 +167,9 @@ export function DataFetchSettingsCard({
                     onChange={(e) => set('customerInfoRefreshDays', e.target.value)}
                     disabled={!canUpdate}
                   />
-                  <span className="text-sm text-muted-foreground">days</span>
+                  <span className="text-sm text-muted-foreground">{t('days')}</span>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  0 = fetch once and keep. A new account is always fetched.
-                </p>
+                <p className="text-xs text-muted-foreground">{t('customerHint')}</p>
               </div>
             </div>
 
@@ -195,11 +181,11 @@ export function DataFetchSettingsCard({
                   ) : (
                     <Save className="mr-2 h-4 w-4" />
                   )}{' '}
-                  Save
+                  {t('save')}
                 </Button>
                 {form.updatedAt && (
                   <span className="text-xs text-muted-foreground">
-                    Last changed {new Date(form.updatedAt).toLocaleString()}
+                    {t('lastChanged', { date: new Date(form.updatedAt).toLocaleString() })}
                   </span>
                 )}
               </div>

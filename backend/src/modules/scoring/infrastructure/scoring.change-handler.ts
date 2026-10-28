@@ -2,10 +2,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '#generated/prisma/client.js';
 import { PrismaService } from '#core/infrastructure/prisma/prisma.service.js';
-import type {
-  ChangeActorContext,
-  ChangeHandler,
-  PendingChangeRecord,
+import {
+  CHANGE_REQUEST_FILES,
+  type ChangeActorContext,
+  type ChangeHandler,
+  type ChangeRequestFiles,
+  type PendingChangeRecord,
 } from '#modules/change-requests/application/change-request.ports.js';
 import type { GebeyaActor } from '#modules/gebeya-core/application/gebeya-actor.js';
 import {
@@ -27,6 +29,7 @@ import {
   cellValue,
   customParameters,
   eligibilityFilterFor,
+  identifierOf,
   identifierValues,
   MAX_UPLOAD_FILE_SIZE,
   rowObject,
@@ -71,6 +74,7 @@ export class ScoringChangeHandler implements ChangeHandler {
     @Inject(SPREADSHEET_READER) private readonly sheets: SpreadsheetReader,
     @Inject(SCORING_STORE) private readonly store: ScoringStore,
     @Inject(STAFF_DIRECTORY) private readonly staff: StaffDirectory,
+    @Inject(CHANGE_REQUEST_FILES) private readonly files: ChangeRequestFiles,
   ) {}
 
   async onSubmit(
@@ -321,11 +325,6 @@ export class ScoringChangeHandler implements ChangeHandler {
     const buffer = Buffer.from(String(fileContent), 'base64');
     if (buffer.length > MAX_UPLOAD_FILE_SIZE) throw refuse();
     if (!/\.xlsx$/i.test(String(fileName))) throw badRequest('Only .xlsx files are allowed.');
-    try {
-      await this.sheets.readFirstSheet(buffer);
-    } catch {
-      throw refuse();
-    }
     const config = created?.configId ? await this.store.findConfig(String(created.configId)) : null;
     if (!config) throw notFound('Data type not found.');
     this.assertScope(actor, config.providerId);
@@ -333,30 +332,34 @@ export class ScoringChangeHandler implements ChangeHandler {
       const productProvider = await this.store.productProvider(String(created.productId));
       if (productProvider !== config.providerId) throw notFound('Product not found.');
     }
+    let sheet: Awaited<ReturnType<ScoringChangeHandler['readSheet']>>;
+    try {
+      sheet = await this.readSheet(buffer, config, false);
+    } catch (error) {
+      // A missing identifier column is said as is; an unreadable workbook gets the usual answer.
+      const message = error instanceof Error ? error.message : '';
+      throw /identifier column/i.test(message) ? badRequest(message) : refuse();
+    }
+    if (sheet.unsafe > 0) {
+      throw badRequest(
+        `${sheet.unsafe} identifier(s) are numbers too long for Excel to keep exactly (over 15 digits), ` +
+          'so their last digits are lost. Format the identifier column as Text and enter them again.',
+      );
+    }
   }
 
   // ── Uploads ──────────────────────────────────────────────────────────────────
 
-  /** The first worksheet as a grid of cell values (formula results, plain text). */
-  private async grid(buffer: Buffer): Promise<unknown[][]> {
-    const sheet = await this.sheets.readFirstSheet(buffer);
-    return sheet ? sheet.rows.map((r) => r.cells.map(cellValue)) : [];
-  }
-
-  private async fileOf(data: any) {
-    const { fileContent, fileName, configId } = data.created ?? {};
-    if (!fileContent) throw new Error('File upload failed. Please try again.');
-    const buffer = Buffer.from(fileContent, 'base64');
-    if (buffer.length > MAX_UPLOAD_FILE_SIZE) throw new Error('File upload failed. Please try again.');
-
-    const config = await this.store.findConfig(configId);
-    if (!config) throw new Error('Data Provisioning Config not found.');
+  /**
+   * The first worksheet: headers, data rows (cell values as shown: formula results, plain text)
+   * and the identifier column, whose values are normalised as they will be stored.
+   */
+  private async readSheet(buffer: Buffer, config: { columns: string }, phonesTo251: boolean) {
     const idColumnConfig = JSON.parse(config.columns).find((c: any) => c.isIdentifier);
     if (!idColumnConfig) throw new Error('No identifier column found in config');
-
-    const jsonData = await this.grid(buffer);
-    const originalHeaders = jsonData.length > 0 ? jsonData[0]!.map((h) => String(h ?? '')) : [];
-    const rows = jsonData.length > 1 ? jsonData.slice(1) : [];
+    const sheet = await this.sheets.readFirstSheet(buffer);
+    const [header, ...dataRows] = sheet?.rows ?? [];
+    const originalHeaders = (header?.cells ?? []).map((h) => String(cellValue(h) ?? ''));
     // Headers are matched as the upload screen checks them: case, spaces and punctuation aside.
     const idColumnIndex = originalHeaders.findIndex(
       (h) => toCamelCase(h).toLowerCase() === toCamelCase(idColumnConfig.name).toLowerCase(),
@@ -364,7 +367,35 @@ export class ScoringChangeHandler implements ChangeHandler {
     if (idColumnIndex === -1) {
       throw new Error(`Identifier column "${idColumnConfig.name}" not found in uploaded file.`);
     }
-    return { fileName: String(fileName), config, originalHeaders, rows, idColumnIndex };
+    let unsafe = 0;
+    const rows = dataRows.map((row) => {
+      const cells = row.cells.map(cellValue);
+      const identifier = identifierOf(row.cells[idColumnIndex], row.numFmts?.[idColumnIndex], phonesTo251);
+      if (identifier.unsafe) unsafe++;
+      cells[idColumnIndex] = identifier.id;
+      return cells;
+    });
+    return { originalHeaders, rows, idColumnIndex, idColumnName: idColumnConfig.name as string, unsafe };
+  }
+
+  /** The submitted file: kept apart from the payload (created.fileId), or inline in older requests. */
+  private async fileOf(data: any) {
+    const { fileContent, fileId, fileName, configId, phonesTo251 } = data.created ?? {};
+    const buffer = fileContent
+      ? Buffer.from(fileContent, 'base64')
+      : fileId
+        ? await this.files.content(String(fileId))
+        : null;
+    if (!buffer) throw new Error('File upload failed. Please try again.');
+    if (buffer.length > MAX_UPLOAD_FILE_SIZE) throw new Error('File upload failed. Please try again.');
+
+    const config = await this.store.findConfig(configId);
+    if (!config) throw new Error('Data Provisioning Config not found.');
+    const sheet = await this.readSheet(buffer, config, phonesTo251 === true);
+    if (sheet.unsafe > 0) {
+      throw new Error(`${sheet.unsafe} identifier(s) are too long to have been kept exactly by Excel.`);
+    }
+    return { fileName: String(fileName), config, ...sheet };
   }
 
   private async applyDataProvisioningUpload(change: PendingChangeRecord, data: any): Promise<void> {
@@ -382,8 +413,8 @@ export class ScoringChangeHandler implements ChangeHandler {
 
   private async applyEligibilityList(change: PendingChangeRecord, data: any): Promise<void> {
     const { productId } = data.created;
-    const { fileName, config, originalHeaders, rows, idColumnIndex } = await this.fileOf(data);
-    const idColumnName = JSON.parse(config.columns).find((c: any) => c.isIdentifier).name as string;
+    const { fileName, config, originalHeaders, rows, idColumnIndex, idColumnName } =
+      await this.fileOf(data);
     const borrowerIds = identifierValues(rows, idColumnIndex);
     if (borrowerIds.length === 0) throw new Error('No identifiers found in the uploaded file.');
 

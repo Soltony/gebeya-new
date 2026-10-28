@@ -16,10 +16,13 @@ export class ExcelJsSpreadsheetReader implements SpreadsheetReader {
       // As the original upload code read them: 1-based, up to the WORKSHEET's
       // column count, so empty trailing cells are null (not missing).
       const cells: unknown[] = [];
+      const numFmts: Array<string | undefined> = [];
       for (let column = 1; column <= columnCount; column++) {
-        cells.push(row.getCell(column).value);
+        const cell = row.getCell(column);
+        cells.push(cell.value);
+        numFmts.push(cell.numFmt || undefined);
       }
-      rows.push({ rowNumber, cells });
+      rows.push({ rowNumber, cells, numFmts });
     });
     return { name: worksheet.name, columnCount, rows };
   }

@@ -2,6 +2,7 @@ import type { CliCommand } from '../kernel/command.js';
 import { accessCommands } from './access.commands.js';
 import { complianceCommands } from './compliance.commands.js';
 import { configCommands } from './config.commands.js';
+import { scoringCommands } from './scoring.commands.js';
 import { systemCommands } from './system.commands.js';
 import { usersCommands } from './users.commands.js';
 
@@ -16,6 +17,7 @@ export const COMMANDS: readonly CliCommand[] = [
   ...accessCommands,
   ...usersCommands,
   ...complianceCommands,
+  ...scoringCommands,
 ];
 
 /** Command-name prefix → heading in `help`, in display order. */
@@ -30,4 +32,5 @@ export const COMMAND_GROUPS: Readonly<Record<string, string>> = {
   audit: 'Audit trail',
   retention: 'Data retention',
   jobs: 'Background jobs',
+  scoring: 'Credit scoring',
 };

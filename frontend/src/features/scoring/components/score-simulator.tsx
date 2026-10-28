@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Loader2 as Loader } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
 import { Button } from '@/shared/shadcn/button';
@@ -25,7 +26,8 @@ import type { ScoringParameter } from '@/shared/gebeya/lib/types';
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
 import { describeRule, type ScoringField } from './scoring-fields';
 
-interface ParameterScore {
+/** How one parameter contributed to a score (backend loans/domain/scoring-rules.ts). */
+export interface ParameterScore {
   parameter: string;
   weight: number;
   value: unknown;
@@ -42,6 +44,49 @@ interface SimulationResult {
 const inputType = (field: ScoringField | undefined) =>
   field?.type === 'date' ? 'date' : field?.type === 'number' ? 'number' : 'text';
 
+/** Each parameter's value, the rule that counted and its points. */
+export function ScoreBreakdownTable({ breakdown }: { breakdown: ParameterScore[] }) {
+  const t = useTranslations('scoring');
+  return (
+    <div className="border rounded-md">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t('simulator.parameter')}</TableHead>
+            <TableHead>{t('simulator.value')}</TableHead>
+            <TableHead>{t('simulator.rule')}</TableHead>
+            <TableHead className="text-right">{t('simulator.points')}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {breakdown.map((row, i) => (
+            <TableRow key={`${row.parameter}-${i}`}>
+              <TableCell className="font-medium">{row.parameter || '—'}</TableCell>
+              <TableCell>
+                {row.value === null || row.value === undefined ? (
+                  <span className="text-muted-foreground">{t('simulator.noValue')}</span>
+                ) : (
+                  String(row.value)
+                )}
+              </TableCell>
+              <TableCell>
+                {row.rule ? (
+                  describeRule(t, row.rule.condition, row.rule.value)
+                ) : (
+                  <span className="text-muted-foreground">{t('simulator.noRule')}</span>
+                )}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {row.points} / {row.weight}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
 /**
  * Scores sample values with the rules being edited, through the backend evaluator loan
  * eligibility uses, and shows how each parameter contributed.
@@ -57,6 +102,7 @@ export function ScoreSimulator({
   availableFields: ScoringField[];
   providerColor?: string;
 }) {
+  const t = useTranslations('scoring');
   const [values, setValues] = useState<Record<string, string>>({});
   const [result, setResult] = useState<SimulationResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +137,7 @@ export function ScoreSimulator({
         body: JSON.stringify({ parameters, values }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data?.error || 'Could not calculate the score.');
+      if (!response.ok) throw new Error(data?.error || t('simulator.error'));
       setResult(data);
     } catch (e: any) {
       setError(e.message);
@@ -103,12 +149,8 @@ export function ScoreSimulator({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Preview Score Calculation</CardTitle>
-        <CardDescription>
-          Enter sample applicant data to see the score the rules being edited would give. It is
-          calculated exactly as loan eligibility calculates it. Leave a field empty to see a
-          borrower without that value.
-        </CardDescription>
+        <CardTitle>{t('simulator.title')}</CardTitle>
+        <CardDescription>{t('simulator.description')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         {fieldsInUse.length > 0 ? (
@@ -124,7 +166,7 @@ export function ScoreSimulator({
                     value={values[field.value] || ''}
                   >
                     <SelectTrigger id={`preview-${field.value}`}>
-                      <SelectValue placeholder={`Select ${field.label}`} />
+                      <SelectValue placeholder={t('simulator.select', { field: field.label })} />
                     </SelectTrigger>
                     <SelectContent>
                       {(field.options as string[]).filter(Boolean).map((option) => (
@@ -142,7 +184,7 @@ export function ScoreSimulator({
                     onChange={(e) =>
                       setValues((prev) => ({ ...prev, [field.value]: e.target.value }))
                     }
-                    placeholder={`Enter ${field.label}`}
+                    placeholder={t('simulator.enter', { field: field.label })}
                   />
                 )}
               </div>
@@ -150,7 +192,7 @@ export function ScoreSimulator({
           </div>
         ) : (
           <p className="text-sm text-muted-foreground text-center py-4">
-            No parameters defined for this provider yet.
+            {t('simulator.noParameters')}
           </p>
         )}
         <div className="flex items-center justify-between">
@@ -161,60 +203,23 @@ export function ScoreSimulator({
             disabled={fieldsInUse.length === 0 || loading}
           >
             {loading && <Loader className="mr-2 h-4 w-4 animate-spin" />}
-            Calculate Score
+            {t('simulator.calculate')}
           </Button>
           {result && (
             <div className="text-right">
-              <p className="text-sm text-muted-foreground">Calculated Score</p>
+              <p className="text-sm text-muted-foreground">{t('simulator.calculated')}</p>
               <p className="text-3xl font-bold">
                 {result.score}
                 <span className="text-base font-normal text-muted-foreground">
                   {' '}
-                  of {result.maxScore} possible
+                  {t('simulator.ofPossible', { max: result.maxScore })}
                 </span>
               </p>
             </div>
           )}
         </div>
         {error && <p className="text-sm text-destructive">{error}</p>}
-        {result && (
-          <div className="border rounded-md">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Parameter</TableHead>
-                  <TableHead>Value</TableHead>
-                  <TableHead>Rule that counted</TableHead>
-                  <TableHead className="text-right">Points</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {result.breakdown.map((row, i) => (
-                  <TableRow key={`${row.parameter}-${i}`}>
-                    <TableCell className="font-medium">{row.parameter || '—'}</TableCell>
-                    <TableCell>
-                      {row.value === null ? (
-                        <span className="text-muted-foreground">no value</span>
-                      ) : (
-                        String(row.value)
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      {row.rule ? (
-                        describeRule(row.rule.condition, row.rule.value)
-                      ) : (
-                        <span className="text-muted-foreground">no rule matched</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {row.points} / {row.weight}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
+        {result && <ScoreBreakdownTable breakdown={result.breakdown} />}
       </CardContent>
     </Card>
   );

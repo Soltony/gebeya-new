@@ -922,6 +922,18 @@ model PendingChange {
   @@index([entityType])
 }
 
+/// A file sent with a change request (data provisioning upload, eligibility
+/// list), kept out of the request's JSON payload, which refers to it by
+/// `created.fileId`. Kept after the decision: it is what was approved.
+model ChangeRequestFile {
+  id          String   @id @default(cuid())
+  fileName    String   @db.NVarChar(260)
+  size        Int
+  content     Bytes
+  createdById String
+  createdAt   DateTime @default(now())
+}
+
 // --------------------------------------
 // PAYMENT GATEWAY
 // --------------------------------------

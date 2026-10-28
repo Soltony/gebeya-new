@@ -3,6 +3,8 @@ export interface SheetRow {
   rowNumber: number;
   /** Raw cell values (string, number, Date, rich objects…), as the workbook stores them. */
   cells: unknown[];
+  /** Each cell's number format ("0000000000", "General", …), aligned with `cells`. */
+  numFmts?: Array<string | undefined>;
 }
 
 export interface SheetData {

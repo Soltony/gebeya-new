@@ -3,6 +3,8 @@ import { Prisma } from '#generated/prisma/client.js';
 import { PrismaService } from '#core/infrastructure/prisma/prisma.service.js';
 import { safeJsonParse } from '#modules/lending-config/domain/provider-defaults.js';
 import type {
+  DecisionFilter,
+  DecisionRecord,
   PendingChangeSummary,
   ProductTiers,
   ProvisioningConfigRecord,
@@ -31,6 +33,61 @@ export class PrismaScoringStore implements ScoringStore {
 
   private get db() {
     return this.prisma.db;
+  }
+
+  async decisions(filter: DecisionFilter): Promise<{ items: DecisionRecord[]; total: number }> {
+    const where = {
+      providerId: filter.providerId,
+      ...(filter.borrowerId ? { borrowerId: filter.borrowerId } : {}),
+      ...(filter.productId ? { productId: filter.productId } : {}),
+      ...(filter.isEligible !== undefined ? { isEligible: filter.isEligible } : {}),
+    };
+    const [total, rows] = await Promise.all([
+      this.db.creditScoreDecision.count({ where }),
+      this.db.creditScoreDecision.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (filter.page - 1) * filter.limit,
+        take: filter.limit,
+      }),
+    ]);
+    const products = await this.db.loanProduct.findMany({
+      where: { id: { in: [...new Set(rows.map((r) => r.productId))] } },
+      select: { id: true, name: true },
+    });
+    const productNames = new Map(products.map((p) => [p.id, p.name]));
+    return {
+      total,
+      items: rows.map((row) => ({
+        id: row.id,
+        createdAt: row.createdAt,
+        borrowerId: row.borrowerId,
+        productId: row.productId,
+        productName: productNames.get(row.productId) ?? null,
+        scoringConfigId: row.scoringConfigId,
+        score: row.score,
+        maxScore: row.maxScore,
+        breakdown: safeJsonParse(row.breakdown, []),
+        tier:
+          row.tierFromScore !== null && row.tierToScore !== null
+            ? { fromScore: row.tierFromScore, toScore: row.tierToScore, loanAmount: row.tierLoanAmount }
+            : null,
+        maxLoanAmount: row.maxLoanAmount,
+        requestedAmount: row.requestedAmount,
+        isEligible: row.isEligible,
+        reason: row.reason,
+        loanId: row.loanId,
+      })),
+    };
+  }
+
+  async historyIds(providerId: string): Promise<string[]> {
+    const rows = await this.db.scoringConfigurationHistory.findMany({
+      where: { providerId },
+      orderBy: { savedAt: 'asc' },
+      select: { id: true },
+    });
+    return rows.map((r) => r.id);
   }
 
   async engineData(scopeProviderId: string | undefined) {

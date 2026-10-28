@@ -26,6 +26,16 @@ export const scoringSimulate = staffForward((call) => ({
   query: noQuery(),
 }));
 
+/** /api/scoring-decisions?providerId=&borrower=&productId=&outcome=&page=&limit= */
+export const scoringDecisions = staffForward((call) => {
+  const query = new URLSearchParams(call.query);
+  query.delete('providerId');
+  return {
+    path: `/scoring/providers/${queryId(call, 'providerId', 'Provider ID is required')}/decisions`,
+    query,
+  };
+});
+
 /** /api/settings/custom-parameters?providerId= */
 export const customParameters = staffForward((call) => ({
   path: `/scoring/providers/${queryId(call, 'providerId', 'Provider ID is required')}/custom-parameters`,

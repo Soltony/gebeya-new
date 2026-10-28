@@ -95,3 +95,13 @@ export interface ChangeRequestStore {
   providerIdOfConfig(configId: string): Promise<string | null>;
 }
 export const CHANGE_REQUEST_STORE = Symbol('ChangeRequestStore');
+
+/**
+ * Files sent with change requests (uploads), kept out of the JSON payload: the
+ * payload carries `created.fileId`. Handlers read the file when they apply it.
+ */
+export interface ChangeRequestFiles {
+  save(file: { fileName: string; content: Buffer; createdById: string }): Promise<string>;
+  content(id: string): Promise<Buffer | null>;
+}
+export const CHANGE_REQUEST_FILES = Symbol('ChangeRequestFiles');

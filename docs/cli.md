@@ -72,6 +72,11 @@ The backend CLI is part of the application (`backend/src/cli`). It starts the sa
 | `retention:preview` | What each retention policy would remove now | no |
 | `retention:run` | Runs every retention policy (archive, then purge) | yes |
 | `jobs:list`, `jobs:run` | Background jobs; run one now | `jobs:run` |
+| `scoring:show-score` | Why a borrower gets their score and limit, product by product (audited) | no |
+| `scoring:check-data-fetch` | Fetches customer info and a statement for one account and shows the figures that would be stored | `--write` |
+| `scoring:compare-figures` | Statement figures from the old calculation against the new one, as CSV and percentiles | no |
+
+The `scoring:` commands come from Loan's Credit_scoring branch (`scripts/show-score.ts`, `check-data-fetch.ts`, `compare-statement-figures.ts`). The Postman collection for the core banking account-notification API (`/api/cbs/notifications/credit`) from that branch is in [`docs/postman`](postman).
 
 ### Controls on commands that change data
 

@@ -1,7 +1,8 @@
 'use client';
 
-/* Moved from Loan/src/components/admin/statement-parameters-card.tsx (Credit_scoring branch); imports adapted to AppCore. */
+/* Moved from Loan/src/components/admin/statement-parameters-card.tsx (Credit_scoring branch); imports adapted to AppCore, texts in the `scoring` messages. */
 import React, { useCallback, useEffect, useState } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
 import { Button } from '@/shared/shadcn/button';
 import { Input } from '@/shared/shadcn/input';
@@ -49,6 +50,14 @@ import { bffFetch } from '@/infrastructure/api/bff-fetch';
 type Direction = 'IN' | 'OUT' | 'BOTH';
 type Measure = 'COUNT_PER_MONTH' | 'AMOUNT_PER_MONTH' | 'MONTHS_WITH_ANY' | 'SHARE_OF_INCOME';
 
+const DIRECTIONS: Direction[] = ['IN', 'OUT', 'BOTH'];
+const MEASURES: Measure[] = [
+  'COUNT_PER_MONTH',
+  'AMOUNT_PER_MONTH',
+  'MONTHS_WITH_ANY',
+  'SHARE_OF_INCOME',
+];
+
 type StatementParameter = {
   id: string;
   field: string;
@@ -89,50 +98,6 @@ function fieldFromName(name: string): string {
     .replace(/^./, (m) => m.toLowerCase());
 }
 
-const DIRECTION_LABELS: Record<Direction, string> = {
-  IN: 'Money in',
-  OUT: 'Money out',
-  BOTH: 'Money in and out',
-};
-
-const measureLabels = (months: number): Record<Measure, string> => ({
-  COUNT_PER_MONTH: 'Number of transactions per month',
-  AMOUNT_PER_MONTH: 'Amount per month',
-  MONTHS_WITH_ANY: `Months with any (0-${months})`,
-  SHARE_OF_INCOME: 'Share of income (%)',
-});
-
-const MONTH_NAMES = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-const monthLabel = (key: string) =>
-  `${MONTH_NAMES[Number(key.slice(4, 6)) - 1]} ${key.slice(0, 4)}`;
-
-function formatValue(measure: Measure, value: number | null) {
-  if (value == null) return 'No income in these months';
-  switch (measure) {
-    case 'COUNT_PER_MONTH':
-      return `${value.toFixed(2)} transactions per month`;
-    case 'AMOUNT_PER_MONTH':
-      return `${value.toLocaleString('en-US', { maximumFractionDigits: 2 })} per month`;
-    case 'MONTHS_WITH_ANY':
-      return `${value} of 6 months`;
-    default:
-      return `${value.toFixed(1)}% of income`;
-  }
-}
-
 /** The definition fields sent for approval (what the approver sees). */
 function toPayload(p: Omit<StatementParameter, 'id'>) {
   return {
@@ -151,7 +116,7 @@ function toPayload(p: Omit<StatementParameter, 'id'>) {
  * backend borrowers/domain/statement-parameters.ts). Shared by all providers; changes need approval.
  */
 export function StatementParametersCard({ months = 6 }: { months?: number }) {
-  const MEASURE_LABELS = measureLabels(months);
+  const t = useTranslations('scoring.statementParameters');
   const { toast } = useToast();
   const { canModule } = usePermissions();
   const canCreate = canModule('scoring-engine', 'create');
@@ -169,15 +134,15 @@ export function StatementParametersCard({ months = 6 }: { months?: number }) {
     try {
       const res = await bffFetch('/api/settings/statement-parameters');
       const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || 'Could not load statement parameters.');
+      if (!res.ok) throw new Error(data?.error || t('loadError'));
       setParameters(data.parameters);
       setPending(data.pending);
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [toast, t]);
 
   useEffect(() => {
     load();
@@ -193,15 +158,12 @@ export function StatementParametersCard({ months = 6 }: { months?: number }) {
           changeType: 'DELETE',
           payload: JSON.stringify({ original: toPayload(removing) }),
         },
-        'Failed to submit the removal for approval.',
+        t('removeError'),
       );
-      toast({
-        title: 'Sent for approval',
-        description: `Removing "${removing.name}" is waiting for approval.`,
-      });
+      toast({ title: t('sent'), description: t('removalSent', { name: removing.name }) });
       load();
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     } finally {
       setRemoving(null);
     }
@@ -214,17 +176,12 @@ export function StatementParametersCard({ months = 6 }: { months?: number }) {
     <Card>
       <CardHeader className="flex flex-row items-start justify-between gap-4">
         <div>
-          <CardTitle>Statement Parameters</CardTitle>
-          <CardDescription>
-            Figures calculated from each customer&apos;s account statement over the last 6 complete
-            months. Once approved, they can be used in the rules of every provider. A
-            customer&apos;s value is recalculated the next time their statement figures refresh
-            (usually on their next visit).
-          </CardDescription>
+          <CardTitle>{t('title')}</CardTitle>
+          <CardDescription>{t('description', { months })}</CardDescription>
         </div>
         {canCreate && (
           <Button onClick={() => setEditing('new')}>
-            <PlusCircle className="mr-2 h-4 w-4" /> Add Parameter
+            <PlusCircle className="mr-2 h-4 w-4" /> {t('add')}
           </Button>
         )}
       </CardHeader>
@@ -234,20 +191,17 @@ export function StatementParametersCard({ months = 6 }: { months?: number }) {
             <Loader2 className="h-6 w-6 animate-spin" />
           </div>
         ) : parameters.length === 0 && pendingCreates.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            No statement parameters yet. The built-in statement figures (average monthly deposit,
-            months with e-birr activity and so on) are always available.
-          </p>
+          <p className="text-sm text-muted-foreground">{t('empty')}</p>
         ) : (
           <div className="overflow-auto">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Counts</TableHead>
-                  <TableHead>Measure</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead>{t('name')}</TableHead>
+                  <TableHead>{t('counts')}</TableHead>
+                  <TableHead>{t('measure')}</TableHead>
+                  <TableHead>{t('status')}</TableHead>
+                  <TableHead className="text-right">{t('actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -261,34 +215,42 @@ export function StatementParametersCard({ months = 6 }: { months?: number }) {
                       </TableCell>
                       <TableCell className="text-sm">
                         <div>
-                          {DIRECTION_LABELS[p.direction]} containing: {p.matchWords}
+                          {t('containing', {
+                            direction: t(`directions.${p.direction}`),
+                            words: p.matchWords,
+                          })}
                         </div>
                         {p.excludeWords && (
-                          <div className="text-muted-foreground">but not: {p.excludeWords}</div>
+                          <div className="text-muted-foreground">
+                            {t('butNot', { words: p.excludeWords })}
+                          </div>
                         )}
                         {p.minAmount != null && (
                           <div className="text-muted-foreground">
-                            from {p.minAmount.toLocaleString()} up
+                            {t('fromAmount', { amount: p.minAmount.toLocaleString() })}
                           </div>
                         )}
                       </TableCell>
-                      <TableCell className="text-sm">{MEASURE_LABELS[p.measure]}</TableCell>
+                      <TableCell className="text-sm">
+                        {t(`measures.${p.measure}`, { months })}
+                      </TableCell>
                       <TableCell>
                         {change ? (
                           <Badge variant="outline">
                             {change.changeType === 'DELETE'
-                              ? 'Removal awaiting approval'
-                              : 'Change awaiting approval'}
+                              ? t('removalPending')
+                              : t('changePending')}
                           </Badge>
                         ) : (
-                          <Badge variant="secondary">Active</Badge>
+                          <Badge variant="secondary">{t('active')}</Badge>
                         )}
                       </TableCell>
                       <TableCell className="text-right whitespace-nowrap">
                         <Button
                           variant="ghost"
                           size="icon"
-                          title="View or edit"
+                          title={t('viewEdit')}
+                          aria-label={t('viewEdit')}
                           onClick={() => setEditing(p)}
                           disabled={!!change}
                         >
@@ -298,7 +260,8 @@ export function StatementParametersCard({ months = 6 }: { months?: number }) {
                           <Button
                             variant="ghost"
                             size="icon"
-                            title="Remove"
+                            title={t('remove')}
+                            aria-label={t('remove')}
                             onClick={() => setRemoving(p)}
                             disabled={!!change}
                           >
@@ -318,14 +281,18 @@ export function StatementParametersCard({ months = 6 }: { months?: number }) {
                       </div>
                     </TableCell>
                     <TableCell className="text-sm">
-                      {c.proposed?.direction ? DIRECTION_LABELS[c.proposed.direction] : ''}{' '}
-                      containing: {c.proposed?.matchWords}
+                      {t('containing', {
+                        direction: c.proposed?.direction
+                          ? t(`directions.${c.proposed.direction}`)
+                          : '',
+                        words: c.proposed?.matchWords ?? '',
+                      })}
                     </TableCell>
                     <TableCell className="text-sm">
-                      {c.proposed?.measure ? MEASURE_LABELS[c.proposed.measure] : ''}
+                      {c.proposed?.measure ? t(`measures.${c.proposed.measure}`, { months }) : ''}
                     </TableCell>
                     <TableCell>
-                      <Badge variant="outline">New, awaiting approval</Badge>
+                      <Badge variant="outline">{t('newPending')}</Badge>
                     </TableCell>
                     <TableCell />
                   </TableRow>
@@ -352,15 +319,12 @@ export function StatementParametersCard({ months = 6 }: { months?: number }) {
       <AlertDialog open={!!removing} onOpenChange={(open) => !open && setRemoving(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Remove &quot;{removing?.name}&quot;?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This sends the removal for approval. It can only be approved when no scoring rule uses
-              this parameter.
-            </AlertDialogDescription>
+            <AlertDialogTitle>{t('removeTitle', { name: removing?.name ?? '' })}</AlertDialogTitle>
+            <AlertDialogDescription>{t('removeBody')}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleRemove}>Send for approval</AlertDialogAction>
+            <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
+            <AlertDialogAction onClick={handleRemove}>{t('send')}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -381,7 +345,8 @@ function StatementParameterDialog({
   onClose: () => void;
   onSubmitted: () => void;
 }) {
-  const MEASURE_LABELS = measureLabels(months);
+  const t = useTranslations('scoring.statementParameters');
+  const locale = useLocale();
   const { toast } = useToast();
   const [name, setName] = useState(parameter?.name ?? '');
   const [direction, setDirection] = useState<Direction>(parameter?.direction ?? 'OUT');
@@ -410,6 +375,28 @@ function StatementParameterDialog({
     minAmount: minAmount.trim() === '' ? null : Number(minAmount),
   });
 
+  const monthLabel = (key: string) =>
+    new Date(Number(key.slice(0, 4)), Number(key.slice(4, 6)) - 1, 1).toLocaleDateString(locale, {
+      month: 'short',
+      year: 'numeric',
+    });
+
+  const formatValue = (value: number | null) => {
+    if (value == null) return t('values.noIncome');
+    switch (measure) {
+      case 'COUNT_PER_MONTH':
+        return t('values.countPerMonth', { value: value.toFixed(2) });
+      case 'AMOUNT_PER_MONTH':
+        return t('values.amountPerMonth', {
+          value: value.toLocaleString('en-US', { maximumFractionDigits: 2 }),
+        });
+      case 'MONTHS_WITH_ANY':
+        return t('values.monthsWithAny', { value, months });
+      default:
+        return t('values.shareOfIncome', { value: value.toFixed(1) });
+    }
+  };
+
   // An earlier preview no longer matches the form once anything changes.
   useEffect(() => {
     setPreview(null);
@@ -427,7 +414,7 @@ function StatementParameterDialog({
         body: JSON.stringify({ definition: definition(), accountNumber: accountNumber.trim() }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || 'Could not compute the preview.');
+      if (!res.ok) throw new Error(data?.error || t('previewError'));
       setPreview(data);
     } catch (e: any) {
       setPreviewError(e.message);
@@ -453,15 +440,12 @@ function StatementParameterDialog({
               changeType: 'CREATE',
               payload: JSON.stringify({ created: toPayload(def) }),
             },
-        'Failed to submit for approval.',
+        t('submitError'),
       );
-      toast({
-        title: 'Sent for approval',
-        description: `"${def.name}" will be available once it is approved.`,
-      });
+      toast({ title: t('sent'), description: t('sentBody', { name: def.name }) });
       onSubmitted();
     } catch (e: any) {
-      toast({ title: 'Not sent', description: e.message, variant: 'destructive' });
+      toast({ title: t('notSent'), description: e.message, variant: 'destructive' });
     } finally {
       setSaving(false);
     }
@@ -471,32 +455,28 @@ function StatementParameterDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{parameter ? parameter.name : 'Add Statement Parameter'}</DialogTitle>
-          <DialogDescription>
-            Counts the statement lines whose description or narrative contains any of the words.
-            Upper or lower case does not matter. Loans, interest and reversals are not left out
-            automatically: add words to leave out.
-          </DialogDescription>
+          <DialogTitle>{parameter ? parameter.name : t('addTitle')}</DialogTitle>
+          <DialogDescription>{t('dialogDescription')}</DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="sp-name">Name</Label>
+            <Label htmlFor="sp-name">{t('nameLabel')}</Label>
             <Input
               id="sp-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               disabled={readOnly}
-              placeholder="Telebirr transactions"
+              placeholder={t('namePlaceholder')}
             />
             <p className="text-xs text-muted-foreground">
-              Used in rules as <span className="font-mono">{field || '...'}</span>
-              {parameter ? ' (does not change when renamed)' : ''}
+              {t('usedInRules', { field: field || '...' })}
+              {parameter ? ` ${t('fieldKept')}` : ''}
             </p>
           </div>
 
           <div className="space-y-2">
-            <Label>Which money</Label>
+            <Label>{t('whichMoney')}</Label>
             <Select
               value={direction}
               onValueChange={(v) => setDirection(v as Direction)}
@@ -506,9 +486,9 @@ function StatementParameterDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {(Object.keys(DIRECTION_LABELS) as Direction[]).map((d) => (
+                {DIRECTIONS.map((d) => (
                   <SelectItem key={d} value={d}>
-                    {DIRECTION_LABELS[d]}
+                    {t(`directions.${d}`)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -516,7 +496,7 @@ function StatementParameterDialog({
           </div>
 
           <div className="space-y-2">
-            <Label>Measure</Label>
+            <Label>{t('measureLabel')}</Label>
             <Select
               value={measure}
               onValueChange={(v) => setMeasure(v as Measure)}
@@ -526,9 +506,9 @@ function StatementParameterDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {(Object.keys(MEASURE_LABELS) as Measure[]).map((m) => (
+                {MEASURES.map((m) => (
                   <SelectItem key={m} value={m}>
-                    {MEASURE_LABELS[m]}
+                    {t(`measures.${m}`, { months })}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -536,7 +516,7 @@ function StatementParameterDialog({
           </div>
 
           <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="sp-match">Words to match</Label>
+            <Label htmlFor="sp-match">{t('wordsToMatch')}</Label>
             <Input
               id="sp-match"
               value={matchWords}
@@ -544,13 +524,11 @@ function StatementParameterDialog({
               disabled={readOnly}
               placeholder="telebirr, tele birr"
             />
-            <p className="text-xs text-muted-foreground">
-              Separate with commas. A line counts if it contains any of them.
-            </p>
+            <p className="text-xs text-muted-foreground">{t('wordsHint')}</p>
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="sp-exclude">Words to leave out (optional)</Label>
+            <Label htmlFor="sp-exclude">{t('wordsToLeaveOut')}</Label>
             <Input
               id="sp-exclude"
               value={excludeWords}
@@ -561,7 +539,7 @@ function StatementParameterDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="sp-min">Minimum amount (optional)</Label>
+            <Label htmlFor="sp-min">{t('minAmount')}</Label>
             <Input
               id="sp-min"
               type="number"
@@ -577,17 +555,14 @@ function StatementParameterDialog({
         {!readOnly && (
           <div className="mt-2 space-y-3 rounded-md border p-4">
             <div>
-              <p className="font-medium">Try it</p>
-              <p className="text-xs text-muted-foreground">
-                Calculates this parameter for one account, from the same months scoring uses. The
-                lookup is recorded in the audit log.
-              </p>
+              <p className="font-medium">{t('tryIt')}</p>
+              <p className="text-xs text-muted-foreground">{t('tryItHint')}</p>
             </div>
             <div className="flex gap-2">
               <Input
                 value={accountNumber}
                 onChange={(e) => setAccountNumber(e.target.value)}
-                placeholder="Account number"
+                placeholder={t('accountNumber')}
                 className="max-w-xs"
               />
               <Button
@@ -595,20 +570,21 @@ function StatementParameterDialog({
                 onClick={runPreview}
                 disabled={previewing || !accountNumber.trim() || !name.trim() || !matchWords.trim()}
               >
-                {previewing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Calculate
+                {previewing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} {t('calculate')}
               </Button>
             </div>
             {previewError && <p className="text-sm text-destructive">{previewError}</p>}
             {preview && (
               <div className="space-y-2">
                 <p className="text-sm">
-                  <span className="text-lg font-semibold">
-                    {formatValue(measure, preview.value)}
-                  </span>
+                  <span className="text-lg font-semibold">{formatValue(preview.value)}</span>
                   <span className="text-muted-foreground">
-                    {' '}
-                    · {preview.matchedCount} matching transactions, {monthLabel(preview.months[0]!)}{' '}
-                    to {monthLabel(preview.months[preview.months.length - 1]!)}
+                    {' · '}
+                    {t('previewSummary', {
+                      count: preview.matchedCount,
+                      from: monthLabel(preview.months[0]!),
+                      to: monthLabel(preview.months[preview.months.length - 1]!),
+                    })}
                   </span>
                 </p>
                 {preview.sample.length > 0 && (
@@ -616,18 +592,18 @@ function StatementParameterDialog({
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>Date</TableHead>
-                          <TableHead>In/Out</TableHead>
-                          <TableHead className="text-right">Amount</TableHead>
-                          <TableHead>Description</TableHead>
-                          <TableHead>Narrative</TableHead>
+                          <TableHead>{t('date')}</TableHead>
+                          <TableHead>{t('inOut')}</TableHead>
+                          <TableHead className="text-right">{t('amount')}</TableHead>
+                          <TableHead>{t('descriptionCol')}</TableHead>
+                          <TableHead>{t('narrative')}</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
                         {preview.sample.map((s, i) => (
                           <TableRow key={i}>
                             <TableCell className="whitespace-nowrap">{s.date}</TableCell>
-                            <TableCell>{s.direction === 'IN' ? 'In' : 'Out'}</TableCell>
+                            <TableCell>{s.direction === 'IN' ? t('in') : t('out')}</TableCell>
                             <TableCell className="text-right">
                               {s.amount.toLocaleString('en-US', { maximumFractionDigits: 2 })}
                             </TableCell>
@@ -639,7 +615,7 @@ function StatementParameterDialog({
                     </Table>
                     {preview.matchedCount > preview.sample.length && (
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Showing the latest {preview.sample.length}.
+                        {t('showingLatest', { count: preview.sample.length })}
                       </p>
                     )}
                   </div>
@@ -651,11 +627,11 @@ function StatementParameterDialog({
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            {readOnly ? 'Close' : 'Cancel'}
+            {readOnly ? t('close') : t('cancel')}
           </Button>
           {!readOnly && (
             <Button onClick={submit} disabled={saving || !name.trim() || !matchWords.trim()}>
-              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Send for approval
+              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} {t('send')}
             </Button>
           )}
         </DialogFooter>

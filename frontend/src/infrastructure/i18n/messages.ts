@@ -24,6 +24,7 @@ const catalogue: Record<string, Array<() => Promise<{ default: Messages }>>> = {
     () => import('@/features/settings/i18n/en.json'),
     () => import('@/features/documents/i18n/en.json'),
     () => import('@/features/gebeya-core/i18n/en.json'),
+    () => import('@/features/scoring/i18n/en.json'),
     // appcore:messages:en (feature generator inserts new catalogues above this line)
   ],
   am: [
@@ -44,6 +45,7 @@ const catalogue: Record<string, Array<() => Promise<{ default: Messages }>>> = {
     () => import('@/features/settings/i18n/am.json'),
     () => import('@/features/documents/i18n/am.json'),
     () => import('@/features/gebeya-core/i18n/am.json'),
+    () => import('@/features/scoring/i18n/am.json'),
     // appcore:messages:am (feature generator inserts new catalogues above this line)
   ],
 };

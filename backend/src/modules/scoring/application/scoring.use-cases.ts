@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { BusinessAudit } from '#modules/gebeya-core/application/business-audit.js';
 import type { GebeyaActor } from '#modules/gebeya-core/application/gebeya-actor.js';
 import { forbidden, notFound } from '#modules/gebeya-core/application/gebeya-error.js';
 import {
@@ -40,6 +41,7 @@ export class ScoringUseCases {
   constructor(
     @Inject(SCORING_STORE) private readonly store: ScoringStore,
     @Inject(STAFF_DIRECTORY) private readonly staff: StaffDirectory,
+    private readonly audit: BusinessAudit,
   ) {}
 
   private assertScope(actor: GebeyaActor, providerId: string | null) {
@@ -120,6 +122,48 @@ export class ScoringUseCases {
     this.assertScope(actor, providerId);
     const parameters = input.parameters.map(asParameter);
     return scoreParameters(parameters, (field) => input.values[field]);
+  }
+
+  /**
+   * Recorded credit decisions of loan requests, newest first, with the configuration version used.
+   * They show customers' financial figures, so every lookup goes to the audit trail.
+   */
+  async decisions(
+    actor: GebeyaActor,
+    providerId: string,
+    query: { borrower?: string; productId?: string; outcome?: 'approved' | 'declined'; page: number; limit: number },
+  ) {
+    this.assertScope(actor, providerId);
+    // A phone number can be typed the local way (0911223344); borrowers are stored as 2519….
+    const typed = query.borrower?.replace(/\s+/g, '') || undefined;
+    const borrowerId = typed && /^0?9\d{8}$/.test(typed) ? `251${typed.slice(-9)}` : typed;
+    const [{ items, total }, historyIds] = await Promise.all([
+      this.store.decisions({
+        providerId,
+        borrowerId,
+        productId: query.productId,
+        isEligible: query.outcome ? query.outcome === 'approved' : undefined,
+        page: query.page,
+        limit: query.limit,
+      }),
+      this.store.historyIds(providerId),
+    ]);
+    await this.audit.log({
+      actorId: actor.id,
+      action: 'CREDIT_DECISIONS_VIEWED',
+      entity: 'CreditScoreDecision',
+      details: { providerId, borrowerId: borrowerId ?? null, productId: query.productId ?? null },
+    });
+    const versions = new Map(historyIds.map((id, index) => [id, index + 1]));
+    return {
+      items: items.map((item) => ({
+        ...item,
+        version: item.scoringConfigId ? (versions.get(item.scoringConfigId) ?? null) : null,
+      })),
+      total,
+      page: query.page,
+      totalPages: Math.max(1, Math.ceil(total / query.limit)),
+    };
   }
 
   async configs(actor: GebeyaActor, providerId: string) {
