@@ -4,7 +4,6 @@ import type { ReactNode } from 'react';
 import { requireUser } from '@/features/auth/api/session';
 import { PermissionsProvider } from '@/features/auth/components/permissions-provider';
 import { SessionGuard } from '@/features/auth/components/session-guard';
-import { SidebarUserCard } from '@/features/auth/components/sidebar-user-card';
 import { UserMenu } from '@/features/auth/components/user-menu';
 import { NotificationBell } from '@/features/notifications/components/notification-bell';
 import { AccountNotices } from '@/features/profile/components/account-notices';
@@ -95,7 +94,6 @@ export default async function AppLayout({ children }: Readonly<{ children: React
           />
         }
         brandMark={<BrandMark short={app.shortName} logo={app.logo} size={28} />}
-        sidebarFooter={<SidebarUserCard locales={localeOptions} />}
         initialCollapsed={theme.sidebar.collapsible && initialCollapsed}
         collapsible={theme.sidebar.collapsible}
         breadcrumbs={appConfig.breadcrumbs}
