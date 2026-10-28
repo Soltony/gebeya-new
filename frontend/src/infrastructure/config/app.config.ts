@@ -147,14 +147,6 @@ export const appConfig = defineAppConfig({
       icon: 'LayoutDashboard',
       items: [
         {
-          id: 'gebeya-merchantDashboard',
-          labelKey: 'gebeya.nav.merchantDashboard',
-          descriptionKey: 'gebeya.nav.descriptions.merchantDashboard',
-          href: '/admin/merchant-dashboard',
-          icon: 'LayoutDashboard',
-          permissions: ['merchant-dashboard:read'],
-        },
-        {
           id: 'gebeya-dashboard',
           labelKey: 'gebeya.nav.dashboard',
           descriptionKey: 'gebeya.nav.descriptions.dashboard',
@@ -264,6 +256,14 @@ export const appConfig = defineAppConfig({
       labelKey: 'gebeya.nav.sections.marketplace',
       icon: 'Store',
       items: [
+        {
+          id: 'gebeya-merchantDashboard',
+          labelKey: 'gebeya.nav.merchantDashboard',
+          descriptionKey: 'gebeya.nav.descriptions.merchantDashboard',
+          href: '/admin/merchant-dashboard',
+          icon: 'LayoutDashboard',
+          permissions: ['merchant-dashboard:read'],
+        },
         {
           id: 'gebeya-branch',
           labelKey: 'gebeya.nav.branch',
