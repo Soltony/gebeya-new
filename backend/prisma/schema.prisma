@@ -696,6 +696,8 @@ model DataProvisioningUpload {
   rowCount        Int
   uploadedBy      String
   uploadedAt      DateTime               @default(now())
+  // DATA (scoring data) or ELIGIBILITY (a product's allow-list; never read by scoring)
+  purpose         String                 @default("DATA")
   provisionedData ProvisionedData[]
   LoanProduct     LoanProduct[]
 }
@@ -708,7 +710,7 @@ model ProvisionedData {
   config     DataProvisioningConfig  @relation(fields: [configId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   uploadId   String?
   upload     DataProvisioningUpload? @relation(fields: [uploadId], references: [id], onDelete: SetNull, onUpdate: NoAction)
-  data       String // JSON string of the uploaded data for this borrower
+  data       String                  @db.NVarChar(Max) // JSON string of the uploaded data for this borrower
   createdAt  DateTime                @default(now())
   updatedAt  DateTime                @updatedAt
 
@@ -751,7 +753,38 @@ model ScoringConfigurationHistory {
   provider        LoanProvider                  @relation(fields: [providerId], references: [id], onDelete: Cascade)
   parameters      String                        @db.NVarChar(Max) // JSON string of ScoringParameter[]
   savedAt         DateTime                      @default(now())
+  // Maker and checker of the change that produced this version (null on older rows)
+  submittedById   String?
+  approvedById    String?
   appliedProducts ScoringConfigurationProduct[]
+}
+
+/// One credit decision of a loan request: the score, how each parameter
+/// contributed and the limit it led to. Written when a borrower requests a
+/// loan (approved or declined); `loanId` is set when the loan is created.
+model CreditScoreDecision {
+  id              String   @id @default(cuid())
+  borrowerId      String
+  providerId      String
+  productId       String
+  // ScoringConfigurationHistory version used (null: the provider's current rules, no product assignment)
+  scoringConfigId String?
+  score           Int
+  maxScore        Int
+  breakdown       String   @db.NVarChar(Max) // JSON array of { parameter, weight, value, points, rule }
+  tierFromScore   Int?
+  tierToScore     Int?
+  tierLoanAmount  Float?
+  maxLoanAmount   Float
+  requestedAmount Float?
+  isEligible      Boolean
+  reason          String   @db.NVarChar(1000)
+  loanId          String?
+  createdAt       DateTime @default(now())
+
+  @@index([borrowerId, createdAt])
+  @@index([productId, createdAt])
+  @@index([loanId])
 }
 
 model ScoringConfigurationProduct {
@@ -1012,6 +1045,34 @@ model AccountStatementMetrics {
   @@unique([borrowerId, accountNumber, periodStart, periodEnd])
   @@index([borrowerId])
   @@index([accountNumber])
+}
+
+// How customer data is fetched, set in the Scoring Engine (see borrowers/domain/data-fetch-settings.ts).
+// Single row, id = "global".
+model DataFetchSetting {
+  id                      String   @id @default("global")
+  statementMonths         Int      @default(6) // complete months of statement the figures cover
+  statementRefreshDays    Int      @default(7) // how often an account's statement is fetched again
+  statementMaxAgeDays     Int      @default(31) // older figures are not used for scoring
+  customerInfoRefreshDays Int      @default(0) // 0 = fetch once and keep
+  updatedById             String?
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+}
+
+// Statement figures defined in the Scoring Engine (see borrowers/domain/statement-parameters.ts).
+// Created, changed and removed through maker-checker approval (PendingChange "StatementParameter").
+model StatementParameter {
+  id           String   @id @default(cuid())
+  field        String   @unique // name scoring rules use, e.g. telebirrTransactions; never changes
+  name         String // shown in the rule field list
+  direction    String // IN | OUT | BOTH
+  matchWords   String   @db.NVarChar(1000) // comma-separated, matched in description or narrative
+  excludeWords String?  @db.NVarChar(1000)
+  measure      String // COUNT_PER_MONTH | AMOUNT_PER_MONTH | MONTHS_WITH_ANY | SHARE_OF_INCOME
+  minAmount    Float?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 }
 
 // --------------------------------------

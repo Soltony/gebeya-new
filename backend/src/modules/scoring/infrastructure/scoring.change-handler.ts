@@ -3,20 +3,59 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '#generated/prisma/client.js';
 import { PrismaService } from '#core/infrastructure/prisma/prisma.service.js';
 import type {
+  ChangeActorContext,
   ChangeHandler,
   PendingChangeRecord,
 } from '#modules/change-requests/application/change-request.ports.js';
-import { badRequest } from '#modules/gebeya-core/application/gebeya-error.js';
+import type { GebeyaActor } from '#modules/gebeya-core/application/gebeya-actor.js';
+import {
+  badRequest,
+  conflict,
+  forbidden,
+  notFound,
+} from '#modules/gebeya-core/application/gebeya-error.js';
 import {
   SPREADSHEET_READER,
   type SpreadsheetReader,
 } from '#modules/gebeya-core/application/spreadsheet.port.js';
-import { MAX_UPLOAD_FILE_SIZE, toCamelCase } from '../domain/data-upload.js';
+import {
+  STAFF_DIRECTORY,
+  type StaffDirectory,
+} from '#modules/gebeya-core/application/staff-directory.port.js';
+import { SCORING_STORE, type ScoringStore } from '../application/scoring.ports.js';
+import {
+  cellValue,
+  customParameters,
+  eligibilityFilterFor,
+  identifierValues,
+  MAX_UPLOAD_FILE_SIZE,
+  rowObject,
+  toCamelCase,
+} from '../domain/data-upload.js';
+import {
+  checkScoringConfig,
+  tierCoverageProblems,
+  type ConfigParameter,
+} from '../domain/scoring-config.js';
+
+/** Customer info fetched from the bank for every borrower (borrowers module); kept by name. */
+const EXTERNAL_CUSTOMER_INFO = 'ExternalCustomerInfo';
+
+/** Several problems in one message (the maker sees it as is). */
+function refusal(problems: string[]) {
+  const shown = problems.slice(0, 5).join(' ');
+  const more = problems.length > 5 ? ` (and ${problems.length - 5} more)` : '';
+  return badRequest(problems.length === 1 ? shown : `${problems.length} problems: ${shown}${more}`, {
+    problems,
+  });
+}
 
 /**
  * Maker–checker for the scoring engine: data provisioning configs, provisioning
- * uploads, product eligibility lists and scoring rules with their history.
- * Behaviour moved unchanged from gebeya/src/app/api/approvals.
+ * uploads (adding and removing), product eligibility lists and scoring rules
+ * with their history. Every change is checked when it is requested (scope,
+ * validity, nothing else pending for the same thing) and checked again when it
+ * is approved, since the data may have changed in between.
  */
 @Injectable()
 export class ScoringChangeHandler implements ChangeHandler {
@@ -30,34 +69,41 @@ export class ScoringChangeHandler implements ChangeHandler {
   constructor(
     private readonly db: PrismaService,
     @Inject(SPREADSHEET_READER) private readonly sheets: SpreadsheetReader,
+    @Inject(SCORING_STORE) private readonly store: ScoringStore,
+    @Inject(STAFF_DIRECTORY) private readonly staff: StaffDirectory,
   ) {}
 
-  /** Uploads submitted for approval must carry a readable Excel file of at most 10 MB. */
-  async onSubmit(change: { entityType: string; payload: string }): Promise<void> {
-    if (change.entityType !== 'DataProvisioningUpload' && change.entityType !== 'EligibilityList') {
-      return;
-    }
-    const refuse = () => badRequest('File upload failed. Please try again.');
-    let created: any;
+  async onSubmit(
+    change: { entityType: string; entityId?: string | null; changeType: string; payload: string },
+    actor: GebeyaActor,
+  ): Promise<void> {
+    let data: any;
     try {
-      created = (JSON.parse(change.payload) as { created?: any })?.created;
+      data = JSON.parse(change.payload);
     } catch {
-      throw refuse();
+      throw badRequest('The change could not be read.');
     }
-    const fileContent = created?.fileContent;
-    const fileName = created?.fileName;
-    if (!fileContent || !fileName) throw refuse();
-    const buffer = Buffer.from(String(fileContent), 'base64');
-    if (buffer.length > MAX_UPLOAD_FILE_SIZE) throw refuse();
-    if (!/\.(xlsx|xls)$/i.test(String(fileName))) throw refuse();
-    try {
-      await this.sheets.readFirstSheet(buffer);
-    } catch {
-      throw refuse();
+    switch (change.entityType) {
+      case 'ScoringRules':
+        await this.checkScoringRules(change.entityId ?? '', data, actor, true);
+        return;
+      case 'DataProvisioningConfig':
+        await this.checkConfigChange(change.changeType, change.entityId ?? null, data, actor, true);
+        return;
+      case 'DataProvisioningUpload':
+        if (change.changeType === 'DELETE') {
+          await this.checkUploadDeletion(change.entityId ?? '', actor, true);
+          return;
+        }
+        await this.checkUploadFile(data, actor);
+        return;
+      case 'EligibilityList':
+        await this.checkUploadFile(data, actor);
+        return;
     }
   }
 
-  async apply(change: PendingChangeRecord): Promise<void> {
+  async apply(change: PendingChangeRecord, ctx: ChangeActorContext): Promise<void> {
     const prisma = this.db.client;
     const { changeType } = change;
     const entityId = change.entityId as string;
@@ -69,8 +115,13 @@ export class ScoringChangeHandler implements ChangeHandler {
         return;
       case 'DataProvisioningUpload':
         if (changeType === 'CREATE') await this.applyDataProvisioningUpload(change, data);
+        else if (changeType === 'DELETE') {
+          await this.checkUploadDeletion(entityId, null, false);
+          await this.store.deleteUpload(entityId);
+        }
         return;
       case 'DataProvisioningConfig':
+        await this.checkConfigChange(changeType, entityId ?? null, data, null, false);
         if (changeType === 'UPDATE') {
           await prisma.dataProvisioningConfig.update({
             where: { id: entityId },
@@ -79,8 +130,8 @@ export class ScoringChangeHandler implements ChangeHandler {
         } else if (changeType === 'CREATE') {
           await prisma.dataProvisioningConfig.create({
             data: {
-              ...data.created,
               providerId: data.created.providerId,
+              name: data.created.name,
               columns: JSON.stringify(data.created.columns),
             },
           });
@@ -96,170 +147,259 @@ export class ScoringChangeHandler implements ChangeHandler {
           });
         }
         return;
-      case 'ScoringRules':
+      case 'ScoringRules': {
+        const parameters = await this.checkScoringRules(entityId, data, null, false);
         await prisma.$transaction(async (tx) => {
           const historyRecord = await tx.scoringConfigurationHistory.create({
-            data: { providerId: entityId, parameters: JSON.stringify(data.updated) },
+            data: {
+              providerId: entityId,
+              parameters: JSON.stringify(parameters),
+              submittedById: change.createdById,
+              approvedById: ctx.actorId,
+            },
           });
-          if (data.appliedProductIds && data.appliedProductIds.length > 0) {
-            await tx.scoringConfigurationProduct.createMany({
-              data: data.appliedProductIds.map((productId: string) => ({
-                configId: historyRecord.id,
-                productId,
-                assignedBy: change.createdById,
-              })),
-            });
-          }
+          await tx.scoringConfigurationProduct.createMany({
+            data: (data.appliedProductIds as string[]).map((productId) => ({
+              configId: historyRecord.id,
+              productId,
+              assignedBy: change.createdById,
+            })),
+          });
           await tx.scoringParameter.deleteMany({ where: { providerId: entityId } });
-          for (const param of data.updated) {
+          for (const param of parameters) {
             await tx.scoringParameter.create({
               data: {
                 providerId: entityId,
                 name: param.name,
                 weight: param.weight,
-                rules: {
-                  create: param.rules.map((rule: any) => ({
-                    field: rule.field,
-                    condition: rule.condition,
-                    value: String(rule.value),
-                    score: rule.score,
-                  })),
-                },
+                rules: { create: param.rules },
               },
             });
           }
         });
         return;
+      }
       default:
         throw new Error(`Unsupported entity type: ${change.entityType}`);
     }
   }
 
-  /** The first worksheet as a grid (rows of cells, worksheet column count wide). */
-  private async grid(buffer: Buffer): Promise<any[][]> {
+  // ── Checks ───────────────────────────────────────────────────────────────────
+
+  /** Staff tied to a provider change only that provider's scoring. */
+  private assertScope(actor: GebeyaActor | null, providerId: string | null) {
+    if (!providerId) throw notFound('Provider not found.');
+    if (actor?.loanProviderId && actor.loanProviderId !== providerId) {
+      throw forbidden("You can only change your own provider's scoring.");
+    }
+  }
+
+  /**
+   * A scoring configuration: valid rules on fields the provider's data supplies, for products
+   * of the provider whose loan amount tiers cover every score it can give. Returns it normalised.
+   */
+  private async checkScoringRules(
+    providerId: string,
+    data: any,
+    actor: GebeyaActor | null,
+    submitting: boolean,
+  ): Promise<ConfigParameter[]> {
+    if (!(await this.store.providerExists(providerId))) throw notFound('Provider not found.');
+    if (submitting) {
+      this.assertScope(actor, providerId);
+      if ((await this.store.pendingChanges('ScoringRules', [providerId])).length > 0) {
+        throw conflict(
+          'A scoring change for this provider is already awaiting approval. Wait for it to be approved or rejected.',
+        );
+      }
+    }
+
+    const [columns, statementParameters] = await Promise.all([
+      this.store.configColumns(providerId),
+      this.store.statementParameters(),
+    ]);
+    const fields = customParameters(columns, statementParameters).map((f) => f.value);
+    const { parameters, problems } = checkScoringConfig(data?.updated, fields);
+
+    const productIds: string[] = Array.isArray(data?.appliedProductIds)
+      ? data.appliedProductIds.map(String)
+      : [];
+    const products = await this.store.productTiers(productIds);
+    if (productIds.length === 0) problems.push('Choose at least one product to apply the rules to.');
+    else if (
+      products.length !== productIds.length ||
+      products.some((p) => p.providerId !== providerId)
+    ) {
+      problems.push("Some of the products are not this provider's products.");
+    }
+    problems.push(...tierCoverageProblems(parameters, products));
+
+    if (problems.length > 0) {
+      if (submitting) throw refusal(problems);
+      throw conflict(`This change can no longer be applied: ${problems.join(' ')}`, { problems });
+    }
+    return parameters;
+  }
+
+  private async checkConfigChange(
+    changeType: string,
+    configId: string | null,
+    data: any,
+    actor: GebeyaActor | null,
+    submitting: boolean,
+  ) {
+    const target = data?.created ?? data?.updated;
+    if (changeType !== 'DELETE') {
+      const name = String(target?.name ?? '').trim();
+      const columns: any[] = Array.isArray(target?.columns) ? target.columns : [];
+      if (!name) throw badRequest('Enter a name for the data type.');
+      if (columns.filter((c) => c?.isIdentifier).length !== 1) {
+        throw badRequest('Mark exactly one column as the customer identifier.');
+      }
+    }
+
+    if (changeType === 'CREATE') {
+      if (submitting) this.assertScope(actor, String(target?.providerId ?? '') || null);
+      if (String(target?.name).trim() === EXTERNAL_CUSTOMER_INFO) {
+        throw badRequest(`"${EXTERNAL_CUSTOMER_INFO}" is created automatically; choose another name.`);
+      }
+      return;
+    }
+
+    const config = configId ? await this.store.findConfig(configId) : null;
+    if (!config) throw notFound('Data type not found.');
+    if (submitting) {
+      this.assertScope(actor, config.providerId);
+      if ((await this.store.pendingChanges('DataProvisioningConfig', [config.id])).length > 0) {
+        throw conflict('A change to this data type is already awaiting approval.');
+      }
+    }
+    if (config.name === EXTERNAL_CUSTOMER_INFO) {
+      if (changeType === 'DELETE') {
+        throw conflict(
+          `${EXTERNAL_CUSTOMER_INFO} holds the customer info fetched from the bank for every borrower; it cannot be deleted.`,
+        );
+      }
+      if (String(target?.name).trim() !== EXTERNAL_CUSTOMER_INFO) {
+        throw conflict(`${EXTERNAL_CUSTOMER_INFO} is found by its name; it cannot be renamed.`);
+      }
+    }
+    if (changeType === 'DELETE') {
+      const products = await this.store.productsUsingConfig(config.id);
+      if (products > 0) {
+        throw conflict(
+          `Cannot delete. This data type is used by ${products} product(s) via an eligibility list.`,
+        );
+      }
+    }
+  }
+
+  /** Removing an upload: it must not be a product's current eligibility list. */
+  private async checkUploadDeletion(uploadId: string, actor: GebeyaActor | null, submitting: boolean) {
+    const upload = await this.store.findUploadUsage(uploadId);
+    if (!upload) throw notFound('Upload not found or already deleted.');
+    if (submitting) {
+      this.assertScope(actor, upload.providerId);
+      if ((await this.store.pendingChanges('DataProvisioningUpload', [upload.id])).length > 0) {
+        throw conflict('Removing this upload is already awaiting approval.');
+      }
+    }
+    if (upload.eligibilityOf > 0) {
+      throw conflict(
+        `"${upload.fileName}" is a product's current eligibility list; replace or remove it in the product settings.`,
+      );
+    }
+  }
+
+  /** Uploads submitted for approval must carry a readable .xlsx file of at most 10 MB. */
+  private async checkUploadFile(data: any, actor: GebeyaActor) {
+    const refuse = () => badRequest('File upload failed. Please try again.');
+    const created = data?.created;
+    const fileContent = created?.fileContent;
+    const fileName = created?.fileName;
+    if (!fileContent || !fileName) throw refuse();
+    const buffer = Buffer.from(String(fileContent), 'base64');
+    if (buffer.length > MAX_UPLOAD_FILE_SIZE) throw refuse();
+    if (!/\.xlsx$/i.test(String(fileName))) throw badRequest('Only .xlsx files are allowed.');
+    try {
+      await this.sheets.readFirstSheet(buffer);
+    } catch {
+      throw refuse();
+    }
+    const config = created?.configId ? await this.store.findConfig(String(created.configId)) : null;
+    if (!config) throw notFound('Data type not found.');
+    this.assertScope(actor, config.providerId);
+    if (created?.productId) {
+      const productProvider = await this.store.productProvider(String(created.productId));
+      if (productProvider !== config.providerId) throw notFound('Product not found.');
+    }
+  }
+
+  // ── Uploads ──────────────────────────────────────────────────────────────────
+
+  /** The first worksheet as a grid of cell values (formula results, plain text). */
+  private async grid(buffer: Buffer): Promise<unknown[][]> {
     const sheet = await this.sheets.readFirstSheet(buffer);
-    return sheet ? sheet.rows.map((r) => r.cells) : [];
+    return sheet ? sheet.rows.map((r) => r.cells.map(cellValue)) : [];
+  }
+
+  private async fileOf(data: any) {
+    const { fileContent, fileName, configId } = data.created ?? {};
+    if (!fileContent) throw new Error('File upload failed. Please try again.');
+    const buffer = Buffer.from(fileContent, 'base64');
+    if (buffer.length > MAX_UPLOAD_FILE_SIZE) throw new Error('File upload failed. Please try again.');
+
+    const config = await this.store.findConfig(configId);
+    if (!config) throw new Error('Data Provisioning Config not found.');
+    const idColumnConfig = JSON.parse(config.columns).find((c: any) => c.isIdentifier);
+    if (!idColumnConfig) throw new Error('No identifier column found in config');
+
+    const jsonData = await this.grid(buffer);
+    const originalHeaders = jsonData.length > 0 ? jsonData[0]!.map((h) => String(h ?? '')) : [];
+    const rows = jsonData.length > 1 ? jsonData.slice(1) : [];
+    // Headers are matched as the upload screen checks them: case, spaces and punctuation aside.
+    const idColumnIndex = originalHeaders.findIndex(
+      (h) => toCamelCase(h).toLowerCase() === toCamelCase(idColumnConfig.name).toLowerCase(),
+    );
+    if (idColumnIndex === -1) {
+      throw new Error(`Identifier column "${idColumnConfig.name}" not found in uploaded file.`);
+    }
+    return { fileName: String(fileName), config, originalHeaders, rows, idColumnIndex };
   }
 
   private async applyDataProvisioningUpload(change: PendingChangeRecord, data: any): Promise<void> {
-    const prisma = this.db.client;
-    const { fileContent, fileName, configId } = data.created;
-    if (!fileContent) throw new Error('File upload failed. Please try again.');
-    const buffer = Buffer.from(fileContent, 'base64');
-    if (buffer.length > MAX_UPLOAD_FILE_SIZE) throw new Error('File upload failed. Please try again.');
-
-    const config = await prisma.dataProvisioningConfig.findUnique({ where: { id: configId } });
-    if (!config) throw new Error('Data Provisioning Config not found.');
-
-    const jsonData = await this.grid(buffer);
-    const originalHeaders = jsonData.length > 0 ? jsonData[0]!.map((h) => String(h)) : [];
+    const { fileName, config, originalHeaders, rows, idColumnIndex } = await this.fileOf(data);
     const camelCaseHeaders = originalHeaders.map(toCamelCase);
-    const rows = jsonData.length > 1 ? jsonData.slice(1) : [];
-
-    const idColumnConfig = JSON.parse(config.columns).find((c: any) => c.isIdentifier);
-    if (!idColumnConfig) throw new Error('No identifier column found in config');
-    const idColumnCamelCase = toCamelCase(idColumnConfig.name);
-
-    // The upload record first, outside the batched transactions.
-    const newUpload = await prisma.dataProvisioningUpload.create({
-      data: { configId, fileName, rowCount: rows.length, uploadedBy: change.createdById },
+    await this.store.storeUpload({
+      configId: config.id,
+      fileName,
+      uploadedBy: await this.staff.displayName(change.createdById),
+      purpose: 'DATA',
+      idKey: camelCaseHeaders[idColumnIndex]!,
+      rows: rows.map((row) => rowObject(camelCaseHeaders, row)),
     });
-
-    // Rows in batches of 100 so each transaction stays within its timeout.
-    const BATCH_SIZE = 100;
-    for (let i = 0; i < rows.length; i += BATCH_SIZE) {
-      const batch = rows.slice(i, i + BATCH_SIZE);
-      await prisma.$transaction(
-        async (tx) => {
-          for (const row of batch) {
-            const newRowData: { [key: string]: any } = {};
-            camelCaseHeaders.forEach((header, index) => {
-              newRowData[header] = row[index];
-            });
-            const borrowerId = String(newRowData[idColumnCamelCase]);
-            if (!borrowerId || borrowerId.trim() === '') continue;
-            await tx.borrower.upsert({ where: { id: borrowerId }, update: {}, create: { id: borrowerId } });
-            const compoundId = { borrowerId, configId, uploadId: newUpload.id };
-            const existingData = await tx.provisionedData.findUnique({
-              where: { borrowerId_configId_uploadId: compoundId },
-            });
-            let mergedData = newRowData;
-            if (existingData?.data) {
-              mergedData = { ...JSON.parse(existingData.data), ...newRowData };
-            }
-            await tx.provisionedData.upsert({
-              where: { borrowerId_configId_uploadId: compoundId },
-              update: { data: JSON.stringify(mergedData) },
-              create: { ...compoundId, data: JSON.stringify(mergedData) },
-            });
-          }
-        },
-        { maxWait: 60000, timeout: 120000 },
-      );
-    }
   }
 
   private async applyEligibilityList(change: PendingChangeRecord, data: any): Promise<void> {
-    const prisma = this.db.client;
-    const { productId, fileContent, configId, fileName } = data.created;
-    if (!fileContent) throw new Error('File upload failed. Please try again.');
-    const buffer = Buffer.from(fileContent, 'base64');
-    if (buffer.length > MAX_UPLOAD_FILE_SIZE) throw new Error('File upload failed. Please try again.');
-
-    const config = await prisma.dataProvisioningConfig.findUnique({ where: { id: configId } });
-    if (!config) throw new Error('Data Provisioning Config not found.');
-
-    const jsonData = await this.grid(buffer);
-    const originalHeaders = jsonData.length > 0 ? jsonData[0]!.map((h) => String(h)) : [];
-    const rows = jsonData.length > 1 ? jsonData.slice(1) : [];
-
-    const idColumnConfig = JSON.parse(config.columns).find((c: any) => c.isIdentifier);
-    if (!idColumnConfig) throw new Error('No identifier column found in config');
-    const idColumnName = idColumnConfig.name;
-    const idColumnIndex = originalHeaders.findIndex((h) => h === idColumnName);
-    if (idColumnIndex === -1) {
-      throw new Error(`Identifier column "${idColumnName}" not found in uploaded file.`);
-    }
-    const borrowerIds = rows.map((row) => String(row[idColumnIndex]).trim()).filter(Boolean);
+    const { productId } = data.created;
+    const { fileName, config, originalHeaders, rows, idColumnIndex } = await this.fileOf(data);
+    const idColumnName = JSON.parse(config.columns).find((c: any) => c.isIdentifier).name as string;
+    const borrowerIds = identifierValues(rows, idColumnIndex);
     if (borrowerIds.length === 0) throw new Error('No identifiers found in the uploaded file.');
-    const filterObject = JSON.stringify({ [idColumnName]: borrowerIds.join(',') });
 
-    const newUpload = await prisma.dataProvisioningUpload.create({
-      data: { configId, fileName, rowCount: rows.length, uploadedBy: change.createdById },
+    const newUpload = await this.store.storeUpload({
+      configId: config.id,
+      fileName,
+      uploadedBy: await this.staff.displayName(change.createdById),
+      purpose: 'ELIGIBILITY',
+      idKey: originalHeaders[idColumnIndex]!,
+      rows: rows.map((row) => rowObject(originalHeaders, row)),
     });
-
-    const BATCH_SIZE = 100;
-    for (let i = 0; i < rows.length; i += BATCH_SIZE) {
-      const batch = rows.slice(i, i + BATCH_SIZE);
-      await prisma.$transaction(
-        async (tx) => {
-          for (const row of batch) {
-            const rowData: { [key: string]: any } = {};
-            originalHeaders.forEach((header, index) => {
-              rowData[header] = row[index];
-            });
-            const borrowerId = String(rowData[idColumnName]);
-            if (!borrowerId || borrowerId.trim() === '') continue;
-            await tx.borrower.upsert({ where: { id: borrowerId }, update: {}, create: { id: borrowerId } });
-            await tx.provisionedData.upsert({
-              where: { borrowerId_configId_uploadId: { borrowerId, configId, uploadId: newUpload.id } },
-              update: { data: JSON.stringify(rowData) },
-              create: { borrowerId, configId, uploadId: newUpload.id, data: JSON.stringify(rowData) },
-            });
-          }
-        },
-        { maxWait: 60000, timeout: 120000 },
-      );
-    }
-
-    // The product's eligibility points at the new list (separate write).
-    await prisma.loanProduct.update({
-      where: { id: productId },
-      data: {
-        dataProvisioningEnabled: true,
-        eligibilityUploadId: newUpload.id,
-        eligibilityFilter: filterObject,
-      },
-    });
+    // The product's eligibility points at the new list.
+    await this.store.setProductEligibility(
+      productId,
+      newUpload.id,
+      eligibilityFilterFor(idColumnName, borrowerIds),
+    );
   }
 }

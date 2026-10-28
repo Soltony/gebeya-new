@@ -103,7 +103,7 @@ export class SubmitChangeRequestUseCase {
     if (!actor.canEntity(input.entityType, requiredAction)) {
       throw forbidden('Not authorized to perform this action');
     }
-    await this.handlers.handlerFor(input.entityType)?.onSubmit?.(input);
+    await this.handlers.handlerFor(input.entityType)?.onSubmit?.(input, actor);
 
     const created = await this.store.create({
       entityType: input.entityType,

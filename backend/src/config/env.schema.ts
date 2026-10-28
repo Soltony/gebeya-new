@@ -275,6 +275,24 @@ const envFields = z.object({
   /** Forces every disbursement to this provider id (operations override). */
   FORCE_PROVIDER_ID: optionalText,
 
+  // ── Gebeya: customer data for scoring (Nibtera Data API) ───────────────────
+  /**
+   * Shared Nibtera Data API (e.g. http://10.0.0.5:8000/nibtera-loan): customer info and
+   * statements for scoring. Unset = the bank middleware (EXTERNAL_CUSTOMER_INFO_URL,
+   * EXTERNAL_STATEMENT_URL with the EXTERNAL_API_* login).
+   */
+  CUSTOMER_DATA_API_URL: optionalUrl,
+  CUSTOMER_DATA_API_USERNAME: optionalText,
+  CUSTOMER_DATA_API_PASSWORD: optionalText,
+  /** Fetch statement figures: true / false; unset = only with CUSTOMER_DATA_API_URL. */
+  STATEMENT_FIGURES_ENABLED: optionalText.pipe(z.enum(['true', 'false']).optional()),
+  /** Ask the data API for balances (slow; only the average balance figure needs them). */
+  STATEMENT_OPENING_BALANCE: optionalText.pipe(z.enum(['true', 'false']).optional()),
+  /** Statement fetches running at once (default 3); more wait their turn. */
+  STATEMENT_FETCH_CONCURRENCY: optionalNumber(z.coerce.number().int().min(1)),
+  /** Statement fetches that may wait (default 1000); beyond that one is skipped until the next visit. */
+  STATEMENT_FETCH_QUEUE: optionalNumber(z.coerce.number().int().min(1)),
+
   // ── Gebeya: SMS gateway ────────────────────────────────────────────────────
   /** Form-encoded POST `to`, `text`. Unset = SMS are logged, not sent. */
   SMS_URL: optionalUrl,

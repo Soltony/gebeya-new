@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = '89c0ce96c1518952';
+export const CONTRACT_HASH = '082e8aee84fc5b22';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -1259,8 +1259,16 @@ export interface ApiOperations {
     data: Record<string, unknown>;
     paginated: false;
   };
+  "GET /borrower/phone-accounts/data-status": {
+    /** Whether customer data is still being fetched (waits up to 20 s for it to land) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
   "POST /borrower/phone-accounts/fetch-customer": {
-    /** Fetch customer info (provisioned as ExternalCustomerInfo for scoring) */
+    /** Fetch customer info, then the statement figures in the background (provisioned as ExternalCustomerInfo for scoring) */
     params: never;
     query: never;
     body: never;
@@ -1268,7 +1276,7 @@ export interface ApiOperations {
     paginated: false;
   };
   "POST /borrower/phone-accounts/fetch-statement": {
-    /** Fetch the account statement and compute scoring metrics */
+    /** Refresh the account’s statement figures for scoring (waits for the statement) */
     params: never;
     query: never;
     body: never;
@@ -1509,61 +1517,7 @@ export interface ApiOperations {
     data: RetentionRun[];
     paginated: true;
   };
-  "POST /data-provisioning/configs": {
-    /**  */
-    params: never;
-    query: never;
-    body: {
-      columns: Record<string, unknown>[];
-      name: string;
-      providerId: string;
-    };
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "PUT /data-provisioning/configs/{id}": {
-    /**  */
-    params: { id: string };
-    query: never;
-    body: {
-      columns: Record<string, unknown>[];
-      name: string;
-    };
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "DELETE /data-provisioning/configs/{id}": {
-    /**  */
-    params: { id: string };
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
   "GET /data-provisioning/providers/{id}/configs": {
-    /**  */
-    params: { id: string };
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "POST /data-provisioning/uploads": {
-    /** Upload provisioning data (optionally a product eligibility list) */
-    params: never;
-    query: never;
-    body: {
-      configId?: string;
-      fileBase64?: string;
-      fileName?: string;
-      mimeType?: string;
-      productFilter?: boolean;
-      productId?: string;
-    };
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "DELETE /data-provisioning/uploads/{id}": {
     /**  */
     params: { id: string };
     query: never;
@@ -2570,17 +2524,25 @@ export interface ApiOperations {
     data: Role;
     paginated: false;
   };
-  "GET /scoring/engine": {
-    /** Credit score engine screen: providers, data types, parameters */
+  "GET /scoring/data-fetch-settings": {
+    /** How customer info and statements are fetched for scoring */
     params: never;
     query: never;
     body: never;
     data: Record<string, unknown>;
     paginated: false;
   };
-  "DELETE /scoring/history/{id}": {
-    /**  */
-    params: { id: string };
+  "PUT /scoring/data-fetch-settings": {
+    /** Change how customer data is fetched (saved directly, audit-logged) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /scoring/engine": {
+    /** Credit score engine screen: providers, data types, parameters */
+    params: never;
     query: never;
     body: never;
     data: Record<string, unknown>;
@@ -2597,6 +2559,49 @@ export interface ApiOperations {
   "GET /scoring/providers/{id}/history": {
     /**  */
     params: { id: string };
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /scoring/providers/{id}/simulate": {
+    /** Score sample values with draft rules (the evaluator eligibility uses) */
+    params: { id: string };
+    query: never;
+    body: {
+      parameters: Record<string, unknown>[];
+      values: Record<string, unknown>;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /scoring/providers/{id}/status": {
+    /** The current rules and the scoring change awaiting approval */
+    params: { id: string };
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /scoring/statement-figures": {
+    /** Saved statement figures of an account or a phone number (audit-logged) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /scoring/statement-parameters": {
+    /** Statement parameters, with the changes awaiting approval */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /scoring/statement-parameters/preview": {
+    /** Try a statement parameter on one account’s statement (audit-logged) */
+    params: never;
     query: never;
     body: never;
     data: Record<string, unknown>;

@@ -44,7 +44,11 @@ export function rowObject(headers: string[], row: unknown[]): Record<string, any
 /** The identifier values of the rows (trimmed, empty ones dropped). */
 export function identifierValues(rows: unknown[][], columnIndex: number): string[] {
   if (columnIndex === -1) return [];
-  return rows.map((r) => String(r[columnIndex]).trim()).filter(Boolean);
+  return rows
+    .map((r) => r[columnIndex])
+    .filter((v) => v !== null && v !== undefined && typeof v !== 'object')
+    .map((v) => String(v as string).trim())
+    .filter(Boolean);
 }
 
 /** A product eligibility filter: `{ "<identifier column>": "id1,id2,…" }`. */
@@ -52,12 +56,66 @@ export function eligibilityFilterFor(columnName: string, ids: readonly string[])
   return JSON.stringify({ [columnName]: ids.join(',') });
 }
 
+/** The value of an Excel cell as stored: formula results, plain text of rich text and hyperlinks. */
+export function cellValue(cell: unknown): unknown {
+  if (!cell || typeof cell !== 'object' || cell instanceof Date) return cell;
+  const c = cell as {
+    result?: unknown;
+    richText?: Array<{ text?: string }>;
+    text?: unknown;
+  };
+  if ('formula' in c || 'sharedFormula' in c) return cellValue(c.result ?? null);
+  if (Array.isArray(c.richText)) return c.richText.map((r) => r.text ?? '').join('');
+  if ('error' in c) return null;
+  if ('text' in c) return cellValue(c.text);
+  return cell;
+}
+
+const normalizeName = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** Columns that identify a customer rather than describe their credit; never scoring parameters. */
+const NOT_SCORING_SIGNALS = new Set([
+  'customername',
+  'fullname',
+  'firstname',
+  'middlename',
+  'lastname',
+  'fathername',
+  'mothername',
+  'name',
+  'street',
+  'address',
+  'housenumber',
+  'nationalid',
+  'nationalidnumber',
+  'passportnumber',
+  'phonenumber',
+  'phone',
+  'mobilenumber',
+  'email',
+  'accountnumber',
+  'tinno',
+]);
+
+/** Attributes it is discriminatory to score on; still selectable, but flagged in the editor. */
+const PROTECTED_ATTRIBUTES = new Set([
+  'gender',
+  'sex',
+  'nationality',
+  'maritalstatus',
+  'religion',
+  'ethnicity',
+  'tribe',
+  'race',
+  'disability',
+]);
+
 /** Hard-coded behavioural parameters the scoring engine can use besides the uploaded columns. */
 export const BEHAVIORAL_PARAMETERS = [
   { value: 'totalLoansCount', label: 'Total Loans Count', type: 'number', options: [] },
-  { value: 'loansOnTime', label: 'Loans Paid On Time', type: 'number', options: [] },
-  { value: 'loansLate', label: 'Loans Paid Late', type: 'number', options: [] },
-  { value: 'loansEarly', label: 'Loans Paid Early', type: 'number', options: [] },
+  { value: 'loansOnTime', label: 'Loans Paid On Time (last 5 loans)', type: 'number', options: [] },
+  { value: 'loansLate', label: 'Loans Paid Late (last 5 loans)', type: 'number', options: [] },
+  { value: 'loansEarly', label: 'Loans Paid Early (last 5 loans)', type: 'number', options: [] },
   // Account statement derived metrics
   { value: 'monthsAtEbirr', label: 'Months with eBirr Activity', type: 'number', options: [] },
   { value: 'txCountRelevant', label: 'Relevant Transaction Count', type: 'number', options: [] },
@@ -80,17 +138,36 @@ export const BEHAVIORAL_PARAMETERS = [
   { value: 'avgBalance', label: 'Avg Balance', type: 'number', options: [] },
 ];
 
-/** Scoring parameters from every config's columns, plus the behavioural ones, unique by name. */
-export function customParameters(configColumns: readonly string[]) {
-  let params: Array<{ value: string; label: string; type: string; options: unknown[] }> =
-    configColumns.flatMap((columnsJson) => {
-      try {
-        const columns = JSON.parse(columnsJson) as Array<{
-          name: string;
-          type: string;
-          options?: string[];
-        }>;
-        return columns.map((col) => ({
+/** A field scoring rules can use, as the Scoring Engine lists it. */
+export interface ScoringField {
+  value: string;
+  label: string;
+  type: string;
+  options: unknown[];
+  /** A protected attribute (gender, nationality, …): scoring on it is discriminatory. */
+  protected?: boolean;
+}
+
+/**
+ * Scoring parameters from every config's columns, plus the behavioural ones and
+ * the approved statement parameters, unique by name. Identifier columns and
+ * personal details (names, addresses, ID numbers) are left out.
+ */
+export function customParameters(
+  configColumns: readonly string[],
+  statementParameters: ReadonlyArray<{ field: string; name: string }> = [],
+): ScoringField[] {
+  let params: ScoringField[] = configColumns.flatMap((columnsJson) => {
+    try {
+      const columns = JSON.parse(columnsJson) as Array<{
+        name: string;
+        type: string;
+        isIdentifier?: boolean;
+        options?: string[];
+      }>;
+      return columns
+        .filter((col) => !col.isIdentifier && !NOT_SCORING_SIGNALS.has(normalizeName(col.name)))
+        .map((col) => ({
           value: col.name,
           label: col.name,
           type:
@@ -98,11 +175,21 @@ export function customParameters(configColumns: readonly string[]) {
               ? 'select'
               : col.type,
           options: col.options || [],
+          ...(PROTECTED_ATTRIBUTES.has(normalizeName(col.name)) && { protected: true }),
         }));
-      } catch {
-        return [];
-      }
-    });
+    } catch {
+      return [];
+    }
+  });
   params = params.concat(BEHAVIORAL_PARAMETERS);
+  // Statement parameters defined (and approved) in the Scoring Engine
+  params = params.concat(
+    statementParameters.map((p) => ({
+      value: p.field,
+      label: `${p.name} (statement)`,
+      type: 'number',
+      options: [],
+    })),
+  );
   return Array.from(new Map(params.map((item) => [item.value, item])).values());
 }

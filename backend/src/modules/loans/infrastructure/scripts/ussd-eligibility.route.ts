@@ -50,7 +50,7 @@ export function ussdEligibilityRoute(deps: ScriptDeps) {
           providerId,
           product.id,
         );
-        // The score should be consistent across products for the same provider, so we can just take the last one.
+        // Products can be scored with different configurations; as before, the answer reports the last product's score.
         overallScore = score;
         limits.push({
           productId: product.id,

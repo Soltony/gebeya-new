@@ -1,7 +1,9 @@
 'use client';
 
-/* Moved from gebeya/src/components/admin/credit-score-engine-client.tsx; imports adapted to AppCore. */
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+/* Moved from gebeya/src/components/admin/credit-score-engine-client.tsx; imports adapted to AppCore.
+   Since: tabs; maker–checker for upload removal; pending changes shown; version history without
+   deletion; previews through the backend evaluator (score-simulator.tsx). */
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import ExcelJS from 'exceljs';
 import {
   Card,
@@ -24,18 +26,16 @@ import {
   PlusCircle,
   Trash2,
   Save,
-  History,
   Loader2 as Loader,
-  Info,
-  GripVertical,
   Upload,
   Edit,
   FileClock,
   ChevronRight,
   ChevronLeft,
-  CheckCircle,
-  XCircle,
   Clock,
+  Eye,
+  RotateCcw,
+  AlertTriangle,
 } from 'lucide-react';
 import type {
   Rule,
@@ -63,7 +63,6 @@ import {
   DialogClose,
   DialogDescription,
 } from '@/shared/shadcn/dialog';
-import { ScorePreview } from '@/features/borrower-portal/components/loan/score-preview';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import { postPendingChange } from '@/shared/gebeya/lib/fetch-utils';
 import {
@@ -91,22 +90,64 @@ import {
 } from '@/shared/shadcn/table';
 import { Badge } from '@/shared/shadcn/badge';
 import { Textarea } from '@/shared/shadcn/textarea';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/shadcn/tabs';
 import { usePermissions } from '@/shared/gebeya/hooks/use-permissions';
+import { StatementParametersCard } from './statement-parameters-card';
+import { DataFetchSettingsCard } from './data-fetch-settings-card';
+import { StatementFiguresCard } from './statement-figures-card';
+import { ScoreSimulator } from './score-simulator';
+import {
+  CONDITION_LABELS,
+  conditionsFor,
+  describeRule,
+  draftProblems,
+  joinRange,
+  maxPossibleScore,
+  splitRange,
+  tierWarnings,
+  type ScoringField,
+} from './scoring-fields';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+
 export interface ScoringHistoryItem {
   id: string;
-  savedAt: Date;
+  savedAt: Date | string;
+  /** 1 for the first configuration saved for the provider. */
+  version: number;
   parameters: ScoringParameter[];
-  appliedProducts: { product: { name: string } }[];
+  appliedProducts: { productId: string; product: { name: string } }[];
+  /** Products this version is in effect for (their latest assignment). */
+  activeProducts: string[];
+  submittedBy: string | null;
+  approvedBy: string | null;
 }
 
-interface CustomParameterType {
-  value: string;
-  label: string;
-  type?: 'select' | 'text' | 'number';
-  options?: string[];
+interface PendingScoringChange {
+  id: string;
+  createdAt: string;
+  submittedBy: string;
 }
+
+/** The rules as they score (ids and stored field names aside), to tell edited from saved. */
+const rulesKey = (parameters: ScoringParameter[]) =>
+  JSON.stringify(
+    parameters.map((p) => ({
+      name: p.name,
+      weight: Number(p.weight),
+      rules: (p.rules || []).map((r) => ({
+        condition: r.condition,
+        value: r.condition === 'missing' ? '' : String(r.value),
+        score: Number(r.score),
+      })),
+    })),
+  );
+
+const byProvider = (parameters: ScoringParameter[]) =>
+  parameters.reduce<Record<string, ScoringParameter[]>>((acc, p) => {
+    (acc[p.providerId] ||= []).push(p);
+    return acc;
+  }, {});
 
 const RuleRow = ({
   rule,
@@ -114,7 +155,7 @@ const RuleRow = ({
   onRemove,
   color,
   maxScore,
-  paramFieldInfo,
+  field,
   readOnly,
 }: {
   rule: Rule;
@@ -122,25 +163,32 @@ const RuleRow = ({
   onRemove: () => void;
   color?: string;
   maxScore: number;
-  paramFieldInfo?: CustomParameterType;
+  field?: ScoringField;
   readOnly?: boolean;
 }) => {
-  const [min, max] = useMemo(() => {
-    const parts = (rule.value || '').split('-');
-    return [parts[0] || '', parts[1] || ''];
-  }, [rule.value]);
+  const [min, max] = useMemo(() => splitRange(rule.value || ''), [rule.value]);
+  const inputType = field?.type === 'date' ? 'date' : 'text';
 
   const handleRangeChange = (part: 'min' | 'max') => (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
-    const currentMin = part === 'min' ? value : min;
-    const currentMax = part === 'max' ? value : max;
-    onUpdate({ ...rule, value: `${currentMin}-${currentMax}` });
+    onUpdate({
+      ...rule,
+      value: joinRange(part === 'min' ? value : min, part === 'max' ? value : max),
+    });
   };
 
   const isScoreInvalid = maxScore !== undefined && rule.score > maxScore;
 
   const renderValueInput = () => {
-    if (paramFieldInfo?.type === 'select' && rule.condition === '==') {
+    if (rule.condition === 'missing') {
+      return (
+        <p className="flex-1 px-3 text-sm text-muted-foreground">
+          Counts for a borrower without a value for this field.
+        </p>
+      );
+    }
+
+    if (field?.type === 'select') {
       return (
         <Select value={rule.value || ''} onValueChange={(value) => onUpdate({ ...rule, value })}>
           <SelectTrigger
@@ -151,7 +199,7 @@ const RuleRow = ({
             <SelectValue placeholder="Select a value" />
           </SelectTrigger>
           <SelectContent>
-            {paramFieldInfo.options?.map((option) => (
+            {(field.options as string[] | undefined)?.map((option) => (
               <SelectItem key={option} value={option}>
                 {option}
               </SelectItem>
@@ -165,25 +213,25 @@ const RuleRow = ({
       return (
         <div className="flex items-center gap-2 flex-1">
           <Input
+            type={inputType}
             placeholder="Min"
             value={min}
             onChange={handleRangeChange('min')}
             className={cn(
               'shadow-sm focus-visible:ring-2 focus-visible:ring-(--ring-color)',
-              (!min.trim() || (!!max.trim() && parseFloat(min) >= parseFloat(max))) &&
-                'border-destructive',
+              !min.trim() && 'border-destructive',
             )}
             disabled={!!readOnly}
           />
-          <span>-</span>
+          <span>and</span>
           <Input
+            type={inputType}
             placeholder="Max"
             value={max}
             onChange={handleRangeChange('max')}
             className={cn(
               'shadow-sm focus-visible:ring-2 focus-visible:ring-(--ring-color)',
-              (!max.trim() || (!!min.trim() && parseFloat(min) >= parseFloat(max))) &&
-                'border-destructive',
+              !max.trim() && 'border-destructive',
             )}
             disabled={!!readOnly}
           />
@@ -193,7 +241,8 @@ const RuleRow = ({
 
     return (
       <Input
-        placeholder="e.g., 30 or High School"
+        type={inputType}
+        placeholder={field?.type === 'date' ? 'yyyy-mm-dd' : 'e.g., 5000 or High School'}
         value={rule.value || ''}
         onChange={(e) => onUpdate({ ...rule, value: e.target.value })}
         className={cn(
@@ -213,31 +262,22 @@ const RuleRow = ({
       <div className="flex items-center gap-2">
         <Select
           value={rule.condition}
-          onValueChange={(value) => onUpdate({ ...rule, condition: value })}
+          onValueChange={(value) =>
+            onUpdate({ ...rule, condition: value, value: value === 'missing' ? '' : rule.value })
+          }
         >
           <SelectTrigger
-            className="w-[150px] shadow-sm focus:ring-2 focus:ring-(--ring-color)"
+            className="w-[170px] shadow-sm focus:ring-2 focus:ring-(--ring-color)"
             disabled={!!readOnly}
           >
             <SelectValue placeholder="Condition" />
           </SelectTrigger>
           <SelectContent>
-            {paramFieldInfo?.type === 'select' ? (
-              <>
-                <SelectItem value="==">Is Equal To</SelectItem>
-                <SelectItem value="!=">Is Not Equal To</SelectItem>
-              </>
-            ) : (
-              <>
-                <SelectItem value=">">&gt; (Greater Than)</SelectItem>
-                <SelectItem value="<">&lt; (Less Than)</SelectItem>
-                <SelectItem value=">=">&gt;= (Greater or Equal)</SelectItem>
-                <SelectItem value="<=">&lt;= (Less or Equal)</SelectItem>
-                <SelectItem value="==">== (Equal)</SelectItem>
-                <SelectItem value="!=">!= (Not Equal)</SelectItem>
-                <SelectItem value="between">Between</SelectItem>
-              </>
-            )}
+            {conditionsFor(field).map((condition) => (
+              <SelectItem key={condition} value={condition}>
+                {CONDITION_LABELS[condition]}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
 
@@ -253,6 +293,7 @@ const RuleRow = ({
             isScoreInvalid && 'border-destructive',
           )}
           disabled={!!readOnly}
+          aria-label="Score"
         />
         <Button
           variant="ghost"
@@ -260,6 +301,7 @@ const RuleRow = ({
           onClick={onRemove}
           className="hover:bg-destructive hover:text-destructive-foreground"
           disabled={!!readOnly}
+          aria-label="Remove rule"
         >
           <Trash2 className="h-4 w-4" />
         </Button>
@@ -280,23 +322,36 @@ export function CreditScoreEngineClient({
   initialProviders,
   initialScoringParameters,
 }: CreditScoreEngineClientProps) {
-  const [providers, setProviders] = useState(initialProviders);
+  const [providers] = useState(initialProviders);
   const [selectedProviderId, setSelectedProviderId] = useState<string>('');
+  const [tab, setTab] = useState('scorecard');
 
-  // Global state for all params
+  // Rules being edited, for every provider (switching provider keeps the edits).
   const [allParameters, setAllParameters] = useState<ScoringParameter[]>(initialScoringParameters);
+  // The rules last approved, per provider: what an edit is compared with and sent as `original`.
+  const [baseline, setBaseline] = useState<Record<string, ScoringParameter[]>>(() =>
+    byProvider(initialScoringParameters),
+  );
+  const baselineRef = useRef(baseline);
+  baselineRef.current = baseline;
+  const [pending, setPending] = useState<PendingScoringChange | null>(null);
   const [allDataConfigs, setAllDataConfigs] = useState<DataProvisioningConfig[]>(
     initialProviders.flatMap((p) => p.dataProvisioningConfigs || []),
   );
+  const [openParams, setOpenParams] = useState<string[]>(() =>
+    initialScoringParameters.map((p) => p.id),
+  );
 
-  const [customParams, setCustomParams] = useState<CustomParameterType[]>([]);
+  const [customParams, setCustomParams] = useState<ScoringField[]>([]);
+  const [statementMonths, setStatementMonths] = useState(6);
   const [isSaving, setIsSaving] = useState(false);
   const [isHistoryLoading, setIsHistoryLoading] = useState(false);
   const [scoringHistory, setScoringHistory] = useState<ScoringHistoryItem[]>([]);
   const [isApplyDialogOpen, setIsApplyDialogOpen] = useState(false);
   const [selectedProducts, setSelectedProducts] = useState<Record<string, boolean>>({});
-  const [deletingHistoryId, setDeletingHistoryId] = useState<string | null>(null);
   const [restoringHistoryItem, setRestoringHistoryItem] = useState<ScoringHistoryItem | null>(null);
+  const [viewingHistoryItem, setViewingHistoryItem] = useState<ScoringHistoryItem | null>(null);
+  const [showProblems, setShowProblems] = useState(false);
 
   const { toast } = useToast();
   const { entityActions } = usePermissions();
@@ -322,6 +377,25 @@ export function CreditScoreEngineClient({
     [toast],
   );
 
+  /** The approved rules and the change awaiting approval; unedited rules are refreshed. */
+  const fetchStatus = useCallback(async (providerId: string) => {
+    const response = await bffFetch(`/api/scoring-status?providerId=${providerId}`);
+    if (!response.ok) throw new Error('Failed to fetch the scoring status');
+    const status = (await response.json()) as {
+      parameters: ScoringParameter[];
+      pending: PendingScoringChange | null;
+    };
+    const previous = baselineRef.current[providerId] ?? [];
+    setAllParameters((prevAll) => {
+      const current = prevAll.filter((p) => p.providerId === providerId);
+      if (rulesKey(current) !== rulesKey(previous)) return prevAll;
+      return [...prevAll.filter((p) => p.providerId !== providerId), ...status.parameters];
+    });
+    setBaseline((prev) => ({ ...prev, [providerId]: status.parameters }));
+    setOpenParams((prev) => Array.from(new Set([...prev, ...status.parameters.map((p) => p.id)])));
+    setPending(status.pending);
+  }, []);
+
   const fetchProviderData = useCallback(async () => {
     if (!selectedProviderId) return;
     setIsHistoryLoading(true);
@@ -330,6 +404,7 @@ export function CreditScoreEngineClient({
       const [historyResponse, configsResponse] = await Promise.all([
         bffFetch(`/api/scoring-history?providerId=${selectedProviderId}`),
         bffFetch(`/api/settings/data-provisioning?providerId=${selectedProviderId}`),
+        fetchStatus(selectedProviderId),
       ]);
 
       if (!historyResponse.ok) throw new Error('Failed to fetch scoring history');
@@ -351,7 +426,7 @@ export function CreditScoreEngineClient({
     } finally {
       setIsHistoryLoading(false);
     }
-  }, [selectedProviderId, fetchCustomParams, toast]);
+  }, [selectedProviderId, fetchCustomParams, fetchStatus, toast]);
 
   useEffect(() => {
     if (providers.length > 0 && !selectedProviderId) {
@@ -377,6 +452,30 @@ export function CreditScoreEngineClient({
     () => allDataConfigs.filter((c) => c.providerId === selectedProviderId),
     [allDataConfigs, selectedProviderId],
   );
+
+  const isDirty = rulesKey(currentParameters) !== rulesKey(baseline[selectedProviderId] ?? []);
+  const anyDirty = useMemo(() => {
+    const edited = byProvider(allParameters);
+    const ids = new Set([...Object.keys(edited), ...Object.keys(baseline)]);
+    return [...ids].some((id) => rulesKey(edited[id] ?? []) !== rulesKey(baseline[id] ?? []));
+  }, [allParameters, baseline]);
+
+  // Edits live in this page only: warn before leaving with unsaved changes.
+  useEffect(() => {
+    if (!anyDirty) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [anyDirty]);
+
+  const problems = useMemo(
+    () => draftProblems(currentParameters, customParams),
+    [currentParameters, customParams],
+  );
+  const maxScore = maxPossibleScore(currentParameters);
 
   // Memoized setter function for the current provider
   const setCurrentParameters = (updater: React.SetStateAction<ScoringParameter[]>) => {
@@ -406,6 +505,7 @@ export function CreditScoreEngineClient({
       rules: [],
     };
     setCurrentParameters((prev) => [...prev, newParam]);
+    setOpenParams((prev) => [...prev, newParam.id]);
   };
 
   const handleUpdateParameter = (paramId: string, field: 'name' | 'weight', value: any) => {
@@ -413,8 +513,15 @@ export function CreditScoreEngineClient({
     setCurrentParameters(
       produce((draft) => {
         const param = draft.find((p) => p.id === paramId);
-        if (param) {
-          (param as any)[field] = value;
+        if (!param) return;
+        if (field === 'name') {
+          param.name = value;
+          // Every rule reads its parameter's field.
+          (param.rules || []).forEach((rule) => {
+            rule.field = value;
+          });
+        } else {
+          param.weight = value;
         }
       }),
     );
@@ -431,11 +538,12 @@ export function CreditScoreEngineClient({
       produce((draft) => {
         const param = draft.find((p) => p.id === paramId);
         if (param) {
+          const field = customParams.find((f) => f.value === param.name);
           const newRule: Rule = {
             id: `rule-${Date.now()}`,
             parameterId: param.id,
-            field: param.name, // Default rule field to parameter name
-            condition: '>',
+            field: param.name,
+            condition: field?.type === 'select' ? '==' : '>',
             value: '',
             score: 0,
           };
@@ -473,9 +581,12 @@ export function CreditScoreEngineClient({
     );
   };
 
-  const totalMaximumScore = useMemo(() => {
+  const totalWeights = useMemo(() => {
     return currentParameters.reduce((sum, param) => sum + Number(param.weight || 0), 0);
   }, [currentParameters]);
+
+  const currentProvider = providers.find((p) => p.id === selectedProviderId);
+  const providerProducts = useMemo(() => currentProvider?.products || [], [currentProvider]);
 
   const handleOpenSaveDialog = () => {
     if (scoringReadOnly) {
@@ -486,8 +597,30 @@ export function CreditScoreEngineClient({
       });
       return;
     }
+    if (problems.length > 0) {
+      setShowProblems(true);
+      toast({
+        title: 'Fix the rules first',
+        description: problems.slice(0, 3).join(' '),
+        variant: 'destructive',
+      });
+      return;
+    }
+    // Pre-select the products the current rules are in effect for.
+    const latest = scoringHistory[0];
+    const inEffect = new Set(latest?.activeProducts ?? []);
+    setSelectedProducts(
+      Object.fromEntries(providerProducts.map((p) => [p.id, inEffect.has(p.name)])),
+    );
     setIsApplyDialogOpen(true);
   };
+
+  const tierProblems = useMemo(
+    () => tierWarnings(maxScore, providerProducts),
+    [maxScore, providerProducts],
+  );
+  const chosenProductIds = Object.keys(selectedProducts).filter((id) => selectedProducts[id]);
+  const chosenHaveTierProblems = chosenProductIds.some((id) => tierProblems[id]);
 
   const handleSaveAndApply = async () => {
     if (!selectedProviderId) return;
@@ -502,17 +635,17 @@ export function CreditScoreEngineClient({
 
     setIsSaving(true);
     try {
-      const appliedProductIds = Object.keys(selectedProducts).filter((id) => selectedProducts[id]);
-      const provider = providers.find((p) => p.id === selectedProviderId);
-      const appliedProducts = (provider?.products || []).filter((p) =>
-        appliedProductIds.includes(p.id),
-      );
+      const appliedProducts = providerProducts.filter((p) => chosenProductIds.includes(p.id));
       const payload = {
-        original: initialScoringParameters.filter((p) => p.providerId === selectedProviderId),
-        updated: currentParameters,
-        appliedProductIds: appliedProductIds,
-        provider: provider
-          ? { id: provider.id, name: provider.name }
+        original: baseline[selectedProviderId] ?? [],
+        // Every rule reads its parameter's field.
+        updated: currentParameters.map((p) => ({
+          ...p,
+          rules: (p.rules || []).map((r) => ({ ...r, field: p.name })),
+        })),
+        appliedProductIds: chosenProductIds,
+        provider: currentProvider
+          ? { id: currentProvider.id, name: currentProvider.name }
           : { id: selectedProviderId, name: '' },
         appliedProducts: appliedProducts.map((p) => ({ id: p.id, name: p.name })),
       };
@@ -530,6 +663,9 @@ export function CreditScoreEngineClient({
         title: 'Submitted for Approval',
         description: `Your new scoring configuration has been submitted for review.`,
       });
+      setIsApplyDialogOpen(false);
+      setSelectedProducts({});
+      await fetchStatus(selectedProviderId).catch(() => undefined);
     } catch (error: any) {
       toast({
         title: 'Error Submitting',
@@ -538,35 +674,6 @@ export function CreditScoreEngineClient({
       });
     } finally {
       setIsSaving(false);
-      setIsApplyDialogOpen(false);
-      setSelectedProducts({});
-    }
-  };
-
-  const handleDeleteHistory = async () => {
-    if (!deletingHistoryId) return;
-    if (scoringReadOnly) {
-      toast({
-        title: 'Not authorized',
-        description: 'You are not authorized to delete scoring history.',
-        variant: 'destructive',
-      });
-      return;
-    }
-
-    try {
-      const response = await bffFetch(`/api/scoring-history?id=${deletingHistoryId}`, {
-        method: 'DELETE',
-      });
-      if (!response.ok) {
-        throw new Error((await response.json()).error || 'Failed to delete history item.');
-      }
-      setScoringHistory((prev) => prev.filter((item) => item.id !== deletingHistoryId));
-      toast({ title: 'Success', description: 'History item deleted.' });
-    } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
-    } finally {
-      setDeletingHistoryId(null);
     }
   };
 
@@ -575,10 +682,18 @@ export function CreditScoreEngineClient({
     try {
       const paramsFromHistory = restoringHistoryItem.parameters;
       if (Array.isArray(paramsFromHistory)) {
-        setCurrentParameters(paramsFromHistory);
+        const loaded = paramsFromHistory.map((p, i) => ({
+          ...p,
+          id: `param-${Date.now()}-${i}`,
+          providerId: selectedProviderId,
+          rules: (p.rules || []).map((r, j) => ({ ...r, id: `rule-${Date.now()}-${i}-${j}` })),
+        }));
+        setCurrentParameters(loaded);
+        setOpenParams((prev) => [...prev, ...loaded.map((p) => p.id)]);
+        setTab('scorecard');
         toast({
           title: 'Configuration Loaded',
-          description: 'The historical configuration has been loaded into the editor.',
+          description: `Version ${restoringHistoryItem.version} is in the editor. Submit it to use it again.`,
         });
       } else {
         throw new Error('Invalid history data format.');
@@ -588,6 +703,11 @@ export function CreditScoreEngineClient({
     } finally {
       setRestoringHistoryItem(null);
     }
+  };
+
+  const discardEdits = () => {
+    setCurrentParameters(baseline[selectedProviderId] ?? []);
+    setShowProblems(false);
   };
 
   if (providers.length === 0) {
@@ -601,7 +721,8 @@ export function CreditScoreEngineClient({
     );
   }
 
-  const currentProvider = providers.find((p) => p.id === selectedProviderId);
+  const usedNames = new Set(currentParameters.map((p) => p.name).filter(Boolean));
+  const latestVersion = scoringHistory[0];
 
   return (
     <div className="flex-1 space-y-4 p-8 pt-6">
@@ -629,259 +750,400 @@ export function CreditScoreEngineClient({
         </div>
       </div>
 
-      <DataProvisioningTab
-        providerId={selectedProviderId}
-        initialConfigs={currentDataConfigs}
-        onConfigChange={(newConfigs) => {
-          setAllDataConfigs((prev) => [
-            ...prev.filter((c) => c.providerId !== selectedProviderId),
-            ...newConfigs,
-          ]);
-          fetchProviderData();
-        }}
-        allProviderProducts={currentProvider?.products || []}
-      />
-
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <div>
-            <CardTitle>Parameters & Rules</CardTitle>
-            <CardDescription>
-              Define parameters, their weights, and the rules that assign scores.
-            </CardDescription>
-          </div>
-          <Button
-            onClick={handleOpenSaveDialog}
-            style={{ backgroundColor: themeColor }}
-            className="text-white"
-            disabled={isSaving || scoringReadOnly}
-          >
-            {isSaving ? (
-              <Loader className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Save className="mr-2 h-4 w-4" />
+      <Tabs value={tab} onValueChange={setTab} className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="scorecard">
+            Scorecard
+            {isDirty && (
+              <span
+                className="ml-2 h-2 w-2 rounded-full bg-amber-500"
+                aria-label="Unsaved changes"
+              />
             )}
-            Submit for Approval
-          </Button>
-        </CardHeader>
-        <CardContent>
-          <Accordion type="multiple" className="w-full space-y-2">
-            {currentParameters.map((param) => {
-              const paramFieldInfo = customParams.find((p) => p.value === param.name);
-              return (
-                <AccordionItem value={param.id} key={param.id} className="border-none">
-                  <Card className="overflow-hidden">
-                    <div className="flex items-center p-4 bg-muted/50">
-                      <GripVertical className="h-5 w-5 text-muted-foreground cursor-grab" />
-                      <div className="flex-1 grid grid-cols-2 gap-4 items-center ml-4">
-                        <div className="space-y-1">
-                          <Label htmlFor={`param-name-${param.id}`}>Parameter</Label>
-                          <Select
-                            value={param.name}
-                            onValueChange={(value) =>
-                              handleUpdateParameter(param.id, 'name', value)
-                            }
-                          >
-                            <SelectTrigger
-                              id={`param-name-${param.id}`}
-                              className="w-full bg-background shadow-sm focus:ring-2 focus:ring-(--ring-color)"
-                              style={{ '--ring-color': themeColor } as React.CSSProperties}
-                              disabled={scoringReadOnly}
-                            >
-                              <SelectValue placeholder="Select Parameter Field" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectGroup>
-                                <SelectLabel>Custom Fields</SelectLabel>
-                                {customParams.length > 0 ? (
-                                  customParams.map((field) => (
-                                    <SelectItem key={field.value} value={field.value}>
-                                      {field.label}
-                                    </SelectItem>
-                                  ))
-                                ) : (
-                                  <div className="text-xs text-muted-foreground px-2 py-1.5">
-                                    No custom fields found.
-                                  </div>
-                                )}
-                              </SelectGroup>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <div className="space-y-1">
-                          <Label htmlFor={`param-weight-${param.id}`}>Weight (Max Points)</Label>
-                          <Input
-                            id={`param-weight-${param.id}`}
-                            type="number"
-                            value={param.weight}
-                            onChange={(e) =>
-                              handleUpdateParameter(
-                                param.id,
-                                'weight',
-                                parseInt(e.target.value) || 0,
-                              )
-                            }
-                            className="w-full bg-background"
-                            disabled={scoringReadOnly}
+          </TabsTrigger>
+          <TabsTrigger value="data">Data Sources</TabsTrigger>
+          <TabsTrigger value="versions">Versions</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="scorecard" className="space-y-4">
+          {pending && (
+            <div className="flex items-start gap-3 rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+              <Clock className="mt-0.5 h-4 w-4 shrink-0" />
+              <p>
+                A scoring change submitted by <strong>{pending.submittedBy}</strong> on{' '}
+                {format(new Date(pending.createdAt), 'MMMM d, yyyy h:mm a')} is awaiting approval. A
+                new change can be submitted once it is approved or rejected.
+              </p>
+            </div>
+          )}
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div>
+                <CardTitle>Parameters & Rules</CardTitle>
+                <CardDescription>
+                  {latestVersion ? `Editing from version ${latestVersion.version}. ` : ''}
+                  For each parameter, the highest-scoring rule that matches counts, up to the
+                  parameter&apos;s weight. A borrower without a value matches only a &quot;Has no
+                  value&quot; rule.
+                </CardDescription>
+              </div>
+              <div className="flex items-center gap-2">
+                {isDirty && (
+                  <>
+                    <Badge variant="outline">Unsaved changes</Badge>
+                    <Button variant="ghost" size="sm" onClick={discardEdits} disabled={isSaving}>
+                      <RotateCcw className="mr-2 h-4 w-4" />
+                      Discard
+                    </Button>
+                  </>
+                )}
+                <Button
+                  onClick={handleOpenSaveDialog}
+                  style={{ backgroundColor: themeColor }}
+                  className="text-white"
+                  disabled={isSaving || scoringReadOnly || !!pending || !isDirty}
+                  title={
+                    pending
+                      ? 'A change is awaiting approval'
+                      : !isDirty
+                        ? 'No changes to submit'
+                        : undefined
+                  }
+                >
+                  {isSaving ? (
+                    <Loader className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Save className="mr-2 h-4 w-4" />
+                  )}
+                  Submit for Approval
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <Accordion
+                type="multiple"
+                value={openParams}
+                onValueChange={setOpenParams}
+                className="w-full space-y-2"
+              >
+                {currentParameters.map((param) => {
+                  const field = customParams.find((p) => p.value === param.name);
+                  const ruleCount = (param.rules || []).length;
+                  const best = Math.min(
+                    Number(param.weight) || 0,
+                    Math.max(0, ...(param.rules || []).map((r) => r.score)),
+                  );
+                  return (
+                    <AccordionItem value={param.id} key={param.id} className="border-none">
+                      <Card className="overflow-hidden">
+                        <div className="flex items-center p-4 bg-muted/50">
+                          <div className="flex-1 grid grid-cols-2 gap-4 items-start">
+                            <div className="space-y-1">
+                              <Label htmlFor={`param-name-${param.id}`}>Parameter</Label>
+                              <Select
+                                value={param.name}
+                                onValueChange={(value) =>
+                                  handleUpdateParameter(param.id, 'name', value)
+                                }
+                              >
+                                <SelectTrigger
+                                  id={`param-name-${param.id}`}
+                                  className="w-full bg-background shadow-sm focus:ring-2 focus:ring-(--ring-color)"
+                                  style={{ '--ring-color': themeColor } as React.CSSProperties}
+                                  disabled={scoringReadOnly}
+                                >
+                                  <SelectValue placeholder="Select Parameter Field" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectGroup>
+                                    <SelectLabel>Fields</SelectLabel>
+                                    {customParams.length > 0 ? (
+                                      customParams.map((f) => (
+                                        <SelectItem
+                                          key={f.value}
+                                          value={f.value}
+                                          // A field used twice would be counted twice.
+                                          disabled={
+                                            f.value !== param.name && usedNames.has(f.value)
+                                          }
+                                        >
+                                          {f.label}
+                                          {f.protected ? ' (protected attribute)' : ''}
+                                        </SelectItem>
+                                      ))
+                                    ) : (
+                                      <div className="text-xs text-muted-foreground px-2 py-1.5">
+                                        No fields found.
+                                      </div>
+                                    )}
+                                  </SelectGroup>
+                                </SelectContent>
+                              </Select>
+                              {field?.protected && (
+                                <p className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400">
+                                  <AlertTriangle className="h-3 w-3" />
+                                  Protected attribute: scoring on it can be discriminatory.
+                                </p>
+                              )}
+                            </div>
+                            <div className="space-y-1">
+                              <Label htmlFor={`param-weight-${param.id}`}>
+                                Weight (Max Points)
+                              </Label>
+                              <Input
+                                id={`param-weight-${param.id}`}
+                                type="number"
+                                value={param.weight}
+                                onChange={(e) =>
+                                  handleUpdateParameter(
+                                    param.id,
+                                    'weight',
+                                    parseInt(e.target.value) || 0,
+                                  )
+                                }
+                                className="w-full bg-background"
+                                disabled={scoringReadOnly}
+                              />
+                              <p className="text-xs text-muted-foreground">
+                                {ruleCount} rule{ruleCount === 1 ? '' : 's'} · up to {best} point
+                                {best === 1 ? '' : 's'}
+                              </p>
+                            </div>
+                          </div>
+                          <AccordionTrigger
+                            className="ml-4 p-0 hover:no-underline"
+                            aria-label="Show rules"
                           />
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="ml-4"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRemoveParameter(param.id);
+                            }}
+                            disabled={scoringReadOnly}
+                            aria-label="Remove parameter"
+                          >
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        </div>
+                        <AccordionContent className="p-4">
+                          <div className="space-y-2">
+                            {(param.rules || []).map((rule) => (
+                              <RuleRow
+                                key={rule.id}
+                                rule={rule}
+                                onUpdate={(updatedRule) =>
+                                  handleUpdateRule(param.id, rule.id, updatedRule)
+                                }
+                                onRemove={() => handleRemoveRule(param.id, rule.id)}
+                                color={themeColor}
+                                maxScore={param.weight}
+                                field={field}
+                                readOnly={scoringReadOnly}
+                              />
+                            ))}
+                            <Button
+                              variant="outline"
+                              className="w-full mt-2"
+                              onClick={() => handleAddRule(param.id)}
+                              disabled={scoringReadOnly || !param.name}
+                            >
+                              <PlusCircle className="mr-2 h-4 w-4" /> Add Rule
+                            </Button>
+                          </div>
+                        </AccordionContent>
+                      </Card>
+                    </AccordionItem>
+                  );
+                })}
+              </Accordion>
+            </CardContent>
+            <CardFooter className="flex flex-col items-stretch gap-4">
+              <Button
+                variant="outline"
+                className="w-full"
+                onClick={handleAddParameter}
+                disabled={scoringReadOnly}
+              >
+                <PlusCircle className="mr-2 h-4 w-4" /> Add Parameter
+              </Button>
+              {showProblems && problems.length > 0 && (
+                <div className="rounded-md border border-destructive/50 p-3 text-sm">
+                  <p className="font-medium text-destructive">Fix before submitting:</p>
+                  <ul className="mt-1 list-disc pl-5 text-muted-foreground">
+                    {problems.map((problem) => (
+                      <li key={problem}>{problem}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <Separator />
+              <div className="flex justify-end items-baseline gap-6">
+                {totalWeights !== maxScore && (
+                  <span className="text-sm text-muted-foreground">
+                    Sum of weights {totalWeights}
+                  </span>
+                )}
+                <span className="text-sm text-muted-foreground">Highest Possible Score</span>
+                <span className="text-2xl font-bold">{maxScore}</span>
+              </div>
+            </CardFooter>
+          </Card>
+
+          <ScoreSimulator
+            providerId={selectedProviderId}
+            parameters={currentParameters}
+            availableFields={customParams}
+            providerColor={themeColor}
+          />
+        </TabsContent>
+
+        <TabsContent value="data" className="space-y-4">
+          <DataProvisioningTab
+            providerId={selectedProviderId}
+            initialConfigs={currentDataConfigs}
+            onConfigChange={(newConfigs) => {
+              setAllDataConfigs((prev) => [
+                ...prev.filter((c) => c.providerId !== selectedProviderId),
+                ...newConfigs,
+              ]);
+              fetchProviderData();
+            }}
+          />
+
+          <DataFetchSettingsCard onSettings={(s) => setStatementMonths(s.statementMonths)} />
+
+          <StatementParametersCard months={statementMonths} />
+
+          <StatementFiguresCard />
+        </TabsContent>
+
+        <TabsContent value="versions">
+          <Card>
+            <CardHeader>
+              <CardTitle>Configuration History</CardTitle>
+              <CardDescription>
+                Every approved scoring configuration for this provider. Each product is scored with
+                the version last applied to it.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {isHistoryLoading ? (
+                <div className="text-center p-8">
+                  <Loader className="h-6 w-6 animate-spin mx-auto" />
+                </div>
+              ) : scoringHistory.length > 0 ? (
+                <ul className="space-y-4">
+                  {scoringHistory.map((item) => (
+                    <li
+                      key={item.id}
+                      className="p-4 border rounded-md flex justify-between items-center gap-4"
+                    >
+                      <div className="space-y-1">
+                        <p className="font-semibold">
+                          Version {item.version}
+                          <span className="ml-2 font-normal text-muted-foreground">
+                            {format(new Date(item.savedAt), 'MMMM d, yyyy h:mm a')}
+                          </span>
+                        </p>
+                        {(item.submittedBy || item.approvedBy) && (
+                          <p className="text-sm text-muted-foreground">
+                            {item.submittedBy && <>Submitted by {item.submittedBy}</>}
+                            {item.submittedBy && item.approvedBy && ' · '}
+                            {item.approvedBy && <>Approved by {item.approvedBy}</>}
+                          </p>
+                        )}
+                        <p className="text-sm text-muted-foreground">
+                          Applied to:{' '}
+                          <span className="font-medium text-foreground">
+                            {item.appliedProducts.map((p) => p.product.name).join(', ') || 'N/A'}
+                          </span>
+                        </p>
+                        <div className="flex flex-wrap gap-1">
+                          {item.activeProducts.length > 0 ? (
+                            item.activeProducts.map((name) => (
+                              <Badge key={name} variant="secondary">
+                                In effect for {name}
+                              </Badge>
+                            ))
+                          ) : (
+                            <Badge variant="outline">Not in effect</Badge>
+                          )}
                         </div>
                       </div>
-                      <AccordionTrigger className="p-0 hover:no-underline"></AccordionTrigger>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="ml-4"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleRemoveParameter(param.id);
-                        }}
-                        disabled={scoringReadOnly}
-                      >
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
-                    </div>
-                    <AccordionContent className="p-4">
-                      <div className="space-y-2">
-                        {(param.rules || []).map((rule) => (
-                          <RuleRow
-                            key={rule.id}
-                            rule={rule}
-                            onUpdate={(updatedRule) =>
-                              handleUpdateRule(param.id, rule.id, updatedRule)
-                            }
-                            onRemove={() => handleRemoveRule(param.id, rule.id)}
-                            color={themeColor}
-                            maxScore={param.weight}
-                            paramFieldInfo={paramFieldInfo}
-                            readOnly={scoringReadOnly}
-                          />
-                        ))}
+                      <div className="flex items-center gap-2">
                         <Button
                           variant="outline"
-                          className="w-full mt-2"
-                          onClick={() => handleAddRule(param.id)}
+                          size="sm"
+                          onClick={() => setViewingHistoryItem(item)}
+                        >
+                          <Eye className="mr-2 h-4 w-4" />
+                          View
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setRestoringHistoryItem(item)}
                           disabled={scoringReadOnly}
                         >
-                          <PlusCircle className="mr-2 h-4 w-4" /> Add Rule
+                          <FileClock className="mr-2 h-4 w-4" />
+                          Load into editor
                         </Button>
                       </div>
-                    </AccordionContent>
-                  </Card>
-                </AccordionItem>
-              );
-            })}
-          </Accordion>
-        </CardContent>
-        <CardFooter className="flex flex-col items-stretch gap-4">
-          <Button
-            variant="outline"
-            className="w-full"
-            onClick={handleAddParameter}
-            disabled={scoringReadOnly}
-          >
-            <PlusCircle className="mr-2 h-4 w-4" /> Add Parameter
-          </Button>
-          <Separator />
-          <div className="flex justify-end items-baseline gap-4">
-            <span className="text-sm text-muted-foreground">Total Maximum Score</span>
-            <span className="text-2xl font-bold">{totalMaximumScore}</span>
-          </div>
-        </CardFooter>
-      </Card>
-
-      <ScorePreview
-        parameters={currentParameters}
-        availableFields={customParams}
-        providerColor={themeColor}
-      />
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Configuration History</CardTitle>
-          <CardDescription>
-            View and manage past scoring configurations for this provider.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {isHistoryLoading ? (
-            <div className="text-center p-8">
-              <Loader className="h-6 w-6 animate-spin mx-auto" />
-            </div>
-          ) : scoringHistory.length > 0 ? (
-            <ul className="space-y-4">
-              {scoringHistory.map((item) => (
-                <li
-                  key={item.id}
-                  className="p-4 border rounded-md flex justify-between items-center"
-                >
-                  <div>
-                    <p className="font-semibold">
-                      {format(new Date(item.savedAt), 'MMMM d, yyyy h:mm a')}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      Applied to:{' '}
-                      <span className="font-medium text-foreground">
-                        {item.appliedProducts.map((p) => p.product.name).join(', ') || 'N/A'}
-                      </span>
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="h-8 w-8"
-                      onClick={() => setRestoringHistoryItem(item)}
-                    >
-                      <FileClock className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="text-destructive h-8 w-8"
-                      onClick={() => setDeletingHistoryId(item.id)}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground text-center p-8">No history found.</p>
-          )}
-        </CardContent>
-      </Card>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground text-center p-8">No history found.</p>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
 
       <Dialog open={isApplyDialogOpen} onOpenChange={setIsApplyDialogOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Apply Scoring Rules to Products</DialogTitle>
             <DialogDescription>
-              Select which products will use this new scoring configuration. This will be submitted
-              for approval.
+              Once approved, the selected products are scored with this configuration; the other
+              products keep the version they use now. The highest possible score is {maxScore}.
             </DialogDescription>
           </DialogHeader>
-          <div className="py-4 space-y-2">
-            <Label>Available Products for {currentProvider?.name}</Label>
-            {(currentProvider?.products || []).map((product) => (
-              <div key={product.id} className="flex items-center space-x-2">
-                <Checkbox
-                  id={`product-${product.id}`}
-                  checked={selectedProducts[product.id] || false}
-                  onCheckedChange={(checked) =>
-                    setSelectedProducts((prev) => ({ ...prev, [product.id]: !!checked }))
-                  }
-                  disabled={scoringReadOnly}
-                />
-                <label
-                  htmlFor={`product-${product.id}`}
-                  className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-                >
-                  {product.name}
-                </label>
+          <div className="py-4 space-y-3">
+            <Label>Products of {currentProvider?.name}</Label>
+            {providerProducts.map((product) => (
+              <div key={product.id} className="space-y-1">
+                <div className="flex items-center space-x-2">
+                  <Checkbox
+                    id={`product-${product.id}`}
+                    checked={selectedProducts[product.id] || false}
+                    onCheckedChange={(checked) =>
+                      setSelectedProducts((prev) => ({ ...prev, [product.id]: !!checked }))
+                    }
+                    disabled={scoringReadOnly}
+                  />
+                  <label
+                    htmlFor={`product-${product.id}`}
+                    className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+                  >
+                    {product.name}
+                    {product.isSalaryAdvance && (
+                      <span className="ml-2 text-xs font-normal text-muted-foreground">
+                        (salary advance: not scored)
+                      </span>
+                    )}
+                  </label>
+                </div>
+                {tierProblems[product.id] && (
+                  <p className="ml-6 text-xs text-destructive">{tierProblems[product.id]}</p>
+                )}
               </div>
             ))}
-            {(currentProvider?.products || []).length === 0 && (
+            {providerProducts.length === 0 && (
               <p className="text-sm text-muted-foreground">
                 No products available for this provider.
               </p>
@@ -896,7 +1158,10 @@ export function CreditScoreEngineClient({
               style={{ backgroundColor: themeColor }}
               className="text-white"
               disabled={
-                isSaving || scoringReadOnly || Object.values(selectedProducts).every((v) => !v)
+                isSaving ||
+                scoringReadOnly ||
+                chosenProductIds.length === 0 ||
+                chosenHaveTierProblems
               }
             >
               {isSaving && <Loader className="mr-2 h-4 w-4 animate-spin" />}
@@ -906,35 +1171,49 @@ export function CreditScoreEngineClient({
         </DialogContent>
       </Dialog>
 
-      <AlertDialog open={!!deletingHistoryId} onOpenChange={() => setDeletingHistoryId(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This will permanently delete this configuration history record. This action cannot be
-              undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDeleteHistory}
-              className="bg-destructive hover:bg-destructive/90"
-              disabled={scoringReadOnly}
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <Dialog
+        open={!!viewingHistoryItem}
+        onOpenChange={(open) => !open && setViewingHistoryItem(null)}
+      >
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Version {viewingHistoryItem?.version}</DialogTitle>
+            <DialogDescription>
+              {viewingHistoryItem &&
+                format(new Date(viewingHistoryItem.savedAt), 'MMMM d, yyyy h:mm a')}
+              {viewingHistoryItem &&
+                ` · highest possible score ${maxPossibleScore(viewingHistoryItem.parameters)}`}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            {(viewingHistoryItem?.parameters || []).map((param, i) => (
+              <div key={`${param.name}-${i}`} className="rounded-md border p-3">
+                <p className="font-medium">
+                  {param.name}
+                  <span className="ml-2 text-sm font-normal text-muted-foreground">
+                    weight {param.weight}
+                  </span>
+                </p>
+                <ul className="mt-1 space-y-0.5 text-sm text-muted-foreground">
+                  {(param.rules || []).map((rule, j) => (
+                    <li key={j}>
+                      {describeRule(rule.condition, rule.value)} → {rule.score} points
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={!!restoringHistoryItem} onOpenChange={() => setRestoringHistoryItem(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Load Configuration?</AlertDialogTitle>
+            <AlertDialogTitle>Load version {restoringHistoryItem?.version}?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will replace your current unsaved configuration in the editor with the selected
-              historical version. Are you sure you want to proceed?
+              This replaces the rules in the editor with this version. Nothing changes for borrowers
+              until it is submitted and approved.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -953,16 +1232,40 @@ export function CreditScoreEngineClient({
   );
 }
 
+type UploadRow = DataProvisioningUpload & { pendingDeletion?: boolean };
+type PendingUpload = {
+  id: string;
+  fileName: string | null;
+  createdAt: string;
+  submittedBy: string;
+};
+type ConfigWithUploads = DataProvisioningConfig & {
+  uploads?: UploadRow[];
+  pendingUploads?: PendingUpload[];
+};
+
+/** Customer info fetched from the bank for every borrower; kept by name (see the borrowers module). */
+const EXTERNAL_CUSTOMER_INFO = 'ExternalCustomerInfo';
+const UPLOADS_PER_PAGE = 10;
+
+/** A file's content as base64, for the change request. */
+function toBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
 function DataProvisioningTab({
   providerId,
   initialConfigs,
   onConfigChange,
-  allProviderProducts,
 }: {
   providerId: string;
   initialConfigs: DataProvisioningConfig[];
   onConfigChange: (newConfigs: DataProvisioningConfig[]) => void;
-  allProviderProducts: LoanProduct[];
 }) {
   const { toast } = useToast();
   const { canModule } = usePermissions();
@@ -972,17 +1275,18 @@ function DataProvisioningTab({
   const canDeleteType = canModule('scoring-engine', 'delete');
   const canUploadFile = canModule('scoring-engine', 'create');
   const canDeleteUpload = canModule('scoring-engine', 'delete');
-  const [configs, setConfigs] = useState(initialConfigs);
+  const [configs, setConfigs] = useState(initialConfigs as ConfigWithUploads[]);
   const [isConfigDialogOpen, setIsConfigDialogOpen] = useState(false);
   const [editingConfig, setEditingConfig] = useState<DataProvisioningConfig | null>(null);
   const [deletingConfigId, setDeletingConfigId] = useState<string | null>(null);
-  const [isUploading, setIsUploading] = useState(false);
+  const [uploadingConfigId, setUploadingConfigId] = useState<string | null>(null);
   const fileInputRefs = React.useRef<Record<string, React.RefObject<HTMLInputElement>>>({});
   const [viewingUpload, setViewingUpload] = useState<DataProvisioningUpload | null>(null);
   const [deletingUpload, setDeletingUpload] = useState<DataProvisioningUpload | null>(null);
+  const [uploadPages, setUploadPages] = useState<Record<string, number>>({});
 
   useEffect(() => {
-    setConfigs(initialConfigs);
+    setConfigs(initialConfigs as ConfigWithUploads[]);
   }, [initialConfigs]);
 
   const handleOpenDialog = (config: DataProvisioningConfig | null = null) => {
@@ -1027,7 +1331,7 @@ function DataProvisioningTab({
           entityType: 'DataProvisioningConfig',
           entityId: configId,
           changeType: 'DELETE',
-          payload: JSON.stringify({ original: configToDelete }),
+          payload: JSON.stringify({ original: { ...configToDelete, uploads: undefined } }),
         },
         'Failed to submit deletion for approval.',
       );
@@ -1066,10 +1370,13 @@ function DataProvisioningTab({
       const originalConfig = isEditing ? configs.find((c) => c.id === config.id) : null;
       const changeType = isEditing ? 'UPDATE' : 'CREATE';
       const entityId = isEditing ? config.id : undefined;
+      const original = originalConfig
+        ? { ...originalConfig, uploads: undefined, pendingUploads: undefined }
+        : null;
 
       const payload = {
-        original: originalConfig,
-        updated: { ...originalConfig, ...config },
+        original,
+        updated: { ...original, ...config },
         created: !isEditing ? { ...config, providerId } : null,
       };
 
@@ -1114,30 +1421,29 @@ function DataProvisioningTab({
     event: React.ChangeEvent<HTMLInputElement>,
     config: DataProvisioningConfig,
   ) => {
+    const input = event.target;
     if (!canUploadFile) {
       toast({
         title: 'Not authorized',
         description: 'You are not authorized to upload data provisioning files.',
         variant: 'destructive',
       });
-      if (event.target) event.target.value = '';
+      input.value = '';
       return;
     }
-    const file = event.target.files?.[0];
+    const file = input.files?.[0];
     if (!file) return;
 
-    setIsUploading(true);
+    setUploadingConfigId(config.id);
     try {
       // Client-side validation: reject unsupported types and oversized files before sending
       const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
       const allowedTypes = ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
-      const allowedExtensions = ['xlsx'];
 
       const fileName = file.name || '';
       const ext = fileName.split('.').pop()?.toLowerCase();
 
-      // Validate file extension
-      if (!ext || !allowedExtensions.includes(ext)) {
+      if (ext !== 'xlsx') {
         throw new Error('Invalid file type. Only .xlsx files are allowed.');
       }
 
@@ -1146,7 +1452,6 @@ function DataProvisioningTab({
         throw new Error('Invalid file type. Only .xlsx files are allowed.');
       }
 
-      // Validate file size
       if (file.size > MAX_FILE_SIZE) {
         throw new Error('File is too large. Maximum size is 10MB.');
       }
@@ -1178,7 +1483,6 @@ function DataProvisioningTab({
         );
       }
 
-      // Get expected columns from config
       const configColumns = config.columns || [];
       const expectedColumnNames = configColumns.map((c) => c.name);
 
@@ -1188,13 +1492,11 @@ function DataProvisioningTab({
         );
       }
 
-      // Find the identifier column in config
       const idColumn = configColumns.find((c) => c.isIdentifier);
       if (!idColumn) {
         throw new Error('No identifier column defined in the data type configuration.');
       }
 
-      // Check if identifier column exists in uploaded file
       const normalizeHeader = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, '');
       const normalizedUploadedHeaders = uploadedHeaders.map(normalizeHeader);
       const normalizedIdColumnName = normalizeHeader(idColumn.name);
@@ -1205,7 +1507,6 @@ function DataProvisioningTab({
         );
       }
 
-      // Check for missing required columns
       const missingColumns = expectedColumnNames.filter((expected) => {
         const normalizedExpected = normalizeHeader(expected);
         return !normalizedUploadedHeaders.includes(normalizedExpected);
@@ -1245,7 +1546,6 @@ function DataProvisioningTab({
         const row = worksheet.getRow(r);
         const idValue = row.getCell(idColumnIndex).value;
         if (idValue === null || idValue === undefined || String(idValue).trim() === '') {
-          // Check if this is an empty row
           let hasOtherData = false;
           for (let c = 1; c <= columnCount; c++) {
             if (c !== idColumnIndex) {
@@ -1266,73 +1566,33 @@ function DataProvisioningTab({
         );
       }
 
-      // All validations passed, now read file as base64 for submission
-      const fileReader = new FileReader();
-      fileReader.readAsDataURL(file);
-      fileReader.onload = async () => {
-        try {
-          const fileContentBase64 = (fileReader.result as string).split(',')[1];
-          const payload = {
-            created: {
-              configId: config.id,
-              fileName: file.name,
-              fileContent: fileContentBase64,
-            },
-          };
+      await postPendingChange(
+        {
+          entityType: 'DataProvisioningUpload',
+          entityId: config.id, // Use configId as entityId for context
+          changeType: 'CREATE',
+          payload: JSON.stringify({
+            created: { configId: config.id, fileName: file.name, fileContent: toBase64(buffer) },
+          }),
+        },
+        'Failed to submit file for approval.',
+      );
 
-          await postPendingChange(
-            {
-              entityType: 'DataProvisioningUpload',
-              entityId: config.id, // Use configId as entityId for context
-              changeType: 'CREATE',
-              payload: JSON.stringify(payload),
-            },
-            'Failed to submit file for approval.',
-          );
-
-          toast({
-            title: 'Submitted for Approval',
-            description: `File "${file.name}" with ${dataRowCount} rows has been submitted for review.`,
-          });
-          // Optimistically add to UI with pending status
-          const tempUpload: DataProvisioningUpload = {
-            id: `temp-${Date.now()}`,
-            configId: config.id,
-            fileName: file.name,
-            rowCount: dataRowCount,
-            uploadedAt: new Date().toISOString(),
-            uploadedBy: 'You',
-            status: 'PENDING_APPROVAL',
-          };
-
-          const newConfigs = produce(configs, (draft) => {
-            const cfg = draft.find((c) => c.id === config.id);
-            if (cfg) {
-              if (!cfg.uploads) cfg.uploads = [];
-              cfg.uploads.unshift(tempUpload as any);
-            }
-          });
-          onConfigChange(newConfigs);
-        } catch (submitError: any) {
-          toast({
-            title: 'Upload Failed',
-            description: submitError.message,
-            variant: 'destructive',
-          });
-        }
-      };
+      toast({
+        title: 'Submitted for Approval',
+        description: `File "${file.name}" with ${dataRowCount} rows has been submitted for review.`,
+      });
+      // The list shows the upload awaiting approval (read back from the server).
+      onConfigChange(configs);
     } catch (error: any) {
       toast({
         title: 'Upload Failed',
         description: error.message,
         variant: 'destructive',
       });
-      setIsUploading(false);
-      if (event.target) event.target.value = '';
-      return;
     } finally {
-      setIsUploading(false);
-      if (event.target) event.target.value = '';
+      setUploadingConfigId(null);
+      input.value = '';
     }
   };
 
@@ -1348,47 +1608,35 @@ function DataProvisioningTab({
     }
 
     try {
-      const response = await bffFetch(
-        `/api/settings/data-provisioning-uploads?uploadId=${deletingUpload.id}`,
+      await postPendingChange(
         {
-          method: 'DELETE',
+          entityType: 'DataProvisioningUpload',
+          entityId: deletingUpload.id,
+          changeType: 'DELETE',
+          payload: JSON.stringify({
+            original: {
+              id: deletingUpload.id,
+              name: deletingUpload.fileName,
+              fileName: deletingUpload.fileName,
+              configId: deletingUpload.configId,
+              rowCount: deletingUpload.rowCount,
+              uploadedAt: deletingUpload.uploadedAt,
+            },
+          }),
         },
+        'Failed to submit the removal for approval.',
       );
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || 'Failed to delete upload.');
-      }
-
-      const newConfigs = produce(configs, (draft) => {
-        const config = draft.find((c) => c.id === deletingUpload.configId);
-        if (config && config.uploads) {
-          config.uploads = config.uploads.filter((u) => u.id !== deletingUpload.id);
-        }
-      });
-
-      setConfigs(newConfigs);
-      onConfigChange(newConfigs);
       toast({
-        title: 'Success',
-        description: `Upload "${deletingUpload.fileName}" has been deleted.`,
+        title: 'Removal Submitted',
+        description: `Removing "${deletingUpload.fileName}" and its rows is awaiting approval.`,
       });
+      onConfigChange(configs);
     } catch (error: any) {
       toast({ title: 'Error', description: error.message, variant: 'destructive' });
     } finally {
       setDeletingUpload(null);
     }
   };
-
-  const getUploadStatusIcon = (upload: DataProvisioningUpload) => {
-    const status = (upload as any).status;
-    if (status === 'PENDING_APPROVAL') return <Clock className="h-4 w-4 text-yellow-500" />;
-    // Assuming no status field exists anymore
-    return <FileClock className="h-4 w-4 text-muted-foreground" />;
-  };
-
-  const eligibilityUploadIds = useMemo(() => {
-    return new Set(allProviderProducts.map((p) => p.eligibilityUploadId).filter(Boolean));
-  }, [allProviderProducts]);
 
   return (
     <>
@@ -1398,7 +1646,10 @@ function DataProvisioningTab({
             <div>
               <CardTitle>Data Provisioning Types</CardTitle>
               <CardDescription>
-                Define custom data types from file uploads to use in scoring.
+                Define custom data types from file uploads to use in scoring. An upload adds rows to
+                the data already loaded: a newer row for the same customer replaces the older one.
+                Remove an upload to take its rows out. Product eligibility lists are managed in the
+                product settings.
               </CardDescription>
             </div>
             <div className="flex items-center gap-4">
@@ -1412,16 +1663,33 @@ function DataProvisioningTab({
         </CardHeader>
         <CardContent>
           {configs?.map((config) => {
-            const generalUploads = (config.uploads || []).filter(
-              (upload) => !eligibilityUploadIds.has(upload.id),
-            );
             const isPending = config.status === 'PENDING_APPROVAL';
+            const isCustomerInfo = config.name === EXTERNAL_CUSTOMER_INFO;
+            const uploads = (config.uploads || []) as UploadRow[];
+            const pendingUploads = config.pendingUploads || [];
+            const pageCount = Math.max(1, Math.ceil(uploads.length / UPLOADS_PER_PAGE));
+            const page = Math.min(uploadPages[config.id] ?? 1, pageCount);
+            const pageUploads = uploads.slice(
+              (page - 1) * UPLOADS_PER_PAGE,
+              page * UPLOADS_PER_PAGE,
+            );
+            const isUploading = uploadingConfigId === config.id;
             return (
               <Card key={config.id} className="mb-4">
                 <CardHeader className="flex flex-row justify-between items-center">
-                  <div className="flex items-center gap-2">
-                    <CardTitle className="text-lg">{config.name}</CardTitle>
-                    {isPending && <Badge variant="outline">Pending Approval</Badge>}
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <CardTitle className="text-lg">{config.name}</CardTitle>
+                      {isPending && <Badge variant="outline">Pending Approval</Badge>}
+                      {isCustomerInfo && <Badge variant="secondary">Fetched from the bank</Badge>}
+                    </div>
+                    {isCustomerInfo && (
+                      <p className="text-xs text-muted-foreground">
+                        Filled for each borrower from the bank&apos;s customer info (with their
+                        statement figures). Its columns can be edited; it cannot be renamed or
+                        deleted.
+                      </p>
+                    )}
                   </div>
                   <div className="flex items-center gap-2">
                     {canUpdateType && (
@@ -1431,17 +1699,19 @@ function DataProvisioningTab({
                         className="h-8 w-8"
                         onClick={() => handleOpenDialog(config)}
                         disabled={isPending}
+                        aria-label="Edit data type"
                       >
                         <Edit className="h-4 w-4" />
                       </Button>
                     )}
-                    {canDeleteType && (
+                    {canDeleteType && !isCustomerInfo && (
                       <Button
                         variant="ghost"
                         size="icon"
                         className="h-8 w-8 text-destructive"
                         onClick={() => setDeletingConfigId(config.id)}
                         disabled={isPending}
+                        aria-label="Delete data type"
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -1450,18 +1720,15 @@ function DataProvisioningTab({
                 </CardHeader>
                 <CardContent>
                   <h4 className="font-medium mb-2">Columns</h4>
-                  <ul className="list-disc pl-5 text-sm text-muted-foreground mb-4">
+                  <div className="mb-4 flex flex-wrap gap-2">
                     {(config.columns || []).map((col) => (
-                      <li key={col.id}>
-                        {col.name} <span className="text-xs opacity-70">({col.type})</span>{' '}
-                        {col.isIdentifier && (
-                          <Badge variant="outline" className="ml-2">
-                            ID
-                          </Badge>
-                        )}
-                      </li>
+                      <Badge key={col.id} variant="outline" className="font-normal">
+                        {col.name}
+                        <span className="ml-1 text-xs opacity-60">{col.type}</span>
+                        {col.isIdentifier && <span className="ml-1 font-semibold">· ID</span>}
+                      </Badge>
                     ))}
-                  </ul>
+                  </div>
                   <Separator />
                   <div className="mt-4">
                     <div className="flex justify-between items-center mb-2">
@@ -1484,7 +1751,7 @@ function DataProvisioningTab({
                         type="file"
                         ref={fileInputRefs.current[config.id]}
                         className="hidden"
-                        accept=".xlsx, .xls"
+                        accept=".xlsx"
                         onChange={(e) => handleExcelUpload(e, config)}
                       />
                     </div>
@@ -1500,38 +1767,53 @@ function DataProvisioningTab({
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {generalUploads && generalUploads.length > 0 ? (
-                            generalUploads.map((upload) => {
-                              const isTemp = upload.id.startsWith('temp-');
-                              return (
-                                <TableRow key={upload.id}>
-                                  <TableCell
-                                    className="font-medium flex items-center gap-2 cursor-pointer hover:underline"
-                                    onClick={() => !isTemp && setViewingUpload(upload)}
-                                  >
-                                    <FileClock className="h-4 w-4 text-muted-foreground" />
-                                    {upload.fileName}
-                                  </TableCell>
-                                  <TableCell>{isTemp ? 'N/A' : upload.rowCount}</TableCell>
-                                  <TableCell>{upload.uploadedBy}</TableCell>
-                                  <TableCell>
-                                    {format(new Date(upload.uploadedAt), 'yyyy-MM-dd HH:mm')}
-                                  </TableCell>
-                                  <TableCell className="text-right">
-                                    <Button
-                                      variant="ghost"
-                                      size="icon"
-                                      className="h-8 w-8 text-destructive"
-                                      onClick={() => setDeletingUpload(upload)}
-                                      disabled={isTemp || !canDeleteUpload}
-                                    >
-                                      <Trash2 className="h-4 w-4" />
-                                    </Button>
-                                  </TableCell>
-                                </TableRow>
-                              );
-                            })
-                          ) : (
+                          {pendingUploads.map((pendingUpload) => (
+                            <TableRow key={pendingUpload.id} className="opacity-80">
+                              <TableCell className="font-medium flex items-center gap-2">
+                                <Clock className="h-4 w-4 text-amber-500" />
+                                {pendingUpload.fileName ?? 'File'}
+                                <Badge variant="outline">Awaiting approval</Badge>
+                              </TableCell>
+                              <TableCell>—</TableCell>
+                              <TableCell>{pendingUpload.submittedBy}</TableCell>
+                              <TableCell>
+                                {format(new Date(pendingUpload.createdAt), 'yyyy-MM-dd HH:mm')}
+                              </TableCell>
+                              <TableCell />
+                            </TableRow>
+                          ))}
+                          {pageUploads.map((upload) => (
+                            <TableRow key={upload.id}>
+                              <TableCell
+                                className="font-medium flex items-center gap-2 cursor-pointer hover:underline"
+                                onClick={() => setViewingUpload(upload)}
+                              >
+                                <FileClock className="h-4 w-4 text-muted-foreground" />
+                                {upload.fileName}
+                                {upload.pendingDeletion && (
+                                  <Badge variant="outline">Removal awaiting approval</Badge>
+                                )}
+                              </TableCell>
+                              <TableCell>{upload.rowCount}</TableCell>
+                              <TableCell>{upload.uploadedBy}</TableCell>
+                              <TableCell>
+                                {format(new Date(upload.uploadedAt), 'yyyy-MM-dd HH:mm')}
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 text-destructive"
+                                  onClick={() => setDeletingUpload(upload)}
+                                  disabled={!canDeleteUpload || upload.pendingDeletion}
+                                  aria-label="Remove upload"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                          {uploads.length === 0 && pendingUploads.length === 0 && (
                             <TableRow>
                               <TableCell
                                 colSpan={5}
@@ -1544,6 +1826,33 @@ function DataProvisioningTab({
                         </TableBody>
                       </Table>
                     </div>
+                    {pageCount > 1 && (
+                      <div className="mt-2 flex items-center justify-end gap-2 text-sm text-muted-foreground">
+                        <span>
+                          Page {page} of {pageCount} · {uploads.length} uploads
+                        </span>
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          className="h-8 w-8"
+                          disabled={page <= 1}
+                          onClick={() => setUploadPages((p) => ({ ...p, [config.id]: page - 1 }))}
+                          aria-label="Previous page"
+                        >
+                          <ChevronLeft className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          className="h-8 w-8"
+                          disabled={page >= pageCount}
+                          onClick={() => setUploadPages((p) => ({ ...p, [config.id]: page + 1 }))}
+                          aria-label="Next page"
+                        >
+                          <ChevronRight className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 </CardContent>
               </Card>
@@ -1570,8 +1879,8 @@ function DataProvisioningTab({
           <AlertDialogHeader>
             <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will submit a request to delete the data type. This action cannot be undone once
-              approved and may fail if the data type is in use.
+              This will submit a request to delete the data type and every row uploaded for it. This
+              action cannot be undone once approved and may fail if the data type is in use.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1590,10 +1899,10 @@ function DataProvisioningTab({
       <AlertDialog open={!!deletingUpload} onOpenChange={() => setDeletingUpload(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete this upload?</AlertDialogTitle>
+            <AlertDialogTitle>Remove this upload?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will permanently delete the file record and all {deletingUpload?.rowCount}{' '}
-              associated borrower data rows from the database. This action cannot be undone.
+              Once approved, the file record and all {deletingUpload?.rowCount} borrower data rows
+              it added are deleted, and scoring no longer uses them. This cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1603,7 +1912,7 @@ function DataProvisioningTab({
               className="bg-destructive hover:bg-destructive/90"
               disabled={!canDeleteUpload}
             >
-              Delete Upload
+              Submit for Approval
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1635,6 +1944,7 @@ function DataProvisioningDialog({
   const { toast } = useToast();
   const [name, setName] = useState('');
   const [columns, setColumns] = useState<EditableDataColumn[]>([]);
+  const isCustomerInfo = config?.name === EXTERNAL_CUSTOMER_INFO;
 
   useEffect(() => {
     if (isOpen) {
@@ -1672,7 +1982,7 @@ function DataProvisioningDialog({
         const worksheet = workbook.worksheets[0]!;
         const headers: string[] = [];
         const headerRow = worksheet.getRow(1);
-        headerRow.eachCell((cell, colNumber) => {
+        headerRow.eachCell((cell) => {
           const text = (cell.text ?? cell.value) as any;
           headers.push(text?.toString?.() || '');
         });
@@ -1760,7 +2070,9 @@ function DataProvisioningDialog({
         <DialogHeader>
           <DialogTitle>{config ? 'Edit' : 'Create'} Data Type</DialogTitle>
           <DialogDescription>
-            Define a new data schema by uploading a sample file.
+            {config
+              ? 'Change the column types and dropdown options scoring rules use. Changes take effect once approved.'
+              : 'Define a new data schema by uploading a sample file.'}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4 py-4">
@@ -1772,18 +2084,18 @@ function DataProvisioningDialog({
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g., Credit Bureau Data"
               required
-              disabled={!!readOnly}
+              disabled={!!readOnly || isCustomerInfo}
             />
           </div>
 
           <div>
-            <Label htmlFor="file-upload">Upload Sample File (.xlsx, .xls)</Label>
+            <Label htmlFor="file-upload">Upload Sample File (.xlsx)</Label>
             <Input
               id="file-upload"
               type="file"
-              accept=".xlsx, .xls"
+              accept=".xlsx"
               onChange={handleFileUpload}
-              disabled={!!readOnly}
+              disabled={!!readOnly || isCustomerInfo}
             />
             <p className="text-xs text-muted-foreground mt-1">
               Upload a file to automatically detect columns.
@@ -1895,6 +2207,11 @@ function UploadDataViewerDialog({
   const [totalRows, setTotalRows] = useState(0);
   const rowsPerPage = 100;
 
+  // Another file opens on its first page.
+  useEffect(() => {
+    setPage(1);
+  }, [upload?.id]);
+
   useEffect(() => {
     if (upload) {
       const fetchData = async () => {
@@ -1908,7 +2225,7 @@ function UploadDataViewerDialog({
           }
           const result = await response.json();
           setData(result.data);
-          setTotalPages(result.totalPages);
+          setTotalPages(Math.max(1, result.totalPages));
           setTotalRows(result.totalRows);
         } catch (error) {
           console.error(error);
@@ -1953,7 +2270,11 @@ function UploadDataViewerDialog({
                 {data.map((row, rowIndex) => (
                   <TableRow key={rowIndex}>
                     {headers.map((header) => (
-                      <TableCell key={`${rowIndex}-${header}`}>{row[header]}</TableCell>
+                      <TableCell key={`${rowIndex}-${header}`}>
+                        {typeof row[header] === 'object' && row[header] !== null
+                          ? JSON.stringify(row[header])
+                          : row[header]}
+                      </TableCell>
                     ))}
                   </TableRow>
                 ))}
@@ -1972,7 +2293,7 @@ function UploadDataViewerDialog({
             <Button
               variant="outline"
               onClick={() => setPage((p) => p + 1)}
-              disabled={page === totalPages}
+              disabled={page >= totalPages}
             >
               Next <ChevronRight className="h-4 w-4 ml-2" />
             </Button>

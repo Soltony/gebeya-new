@@ -1,13 +1,28 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- provisioned rows are free-form JSON */
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '#generated/prisma/client.js';
 import { PrismaService } from '#core/infrastructure/prisma/prisma.service.js';
 import { safeJsonParse } from '#modules/lending-config/domain/provider-defaults.js';
 import type {
+  PendingChangeSummary,
+  ProductTiers,
   ProvisioningConfigRecord,
   ProvisioningRows,
   ScoringStore,
   UploadRecord,
+  UploadUsage,
 } from '../application/scoring.ports.js';
+
+/** Uploads listed with a data type: scoring data only (a product's allow-list is shown with the product). */
+const DATA_UPLOADS = {
+  where: { purpose: 'DATA', LoanProduct: { none: {} } },
+  orderBy: { uploadedAt: 'desc' as const },
+};
+
+function chunks<T>(items: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
 
 /** Queries moved from the credit score engine page and the data provisioning routes. */
 @Injectable()
@@ -22,8 +37,16 @@ export class PrismaScoringStore implements ScoringStore {
     const providers = await this.db.loanProvider.findMany({
       where: { id: scopeProviderId },
       include: {
-        products: { select: { id: true, name: true, eligibilityUploadId: true } },
-        dataProvisioningConfigs: { include: { uploads: { orderBy: { uploadedAt: 'desc' } } } },
+        products: {
+          select: {
+            id: true,
+            name: true,
+            eligibilityUploadId: true,
+            isSalaryAdvance: true,
+            loanAmountTiers: { select: { fromScore: true, toScore: true } },
+          },
+        },
+        dataProvisioningConfigs: { include: { uploads: DATA_UPLOADS } },
       },
       orderBy: { displayOrder: 'asc' },
     });
@@ -48,26 +71,64 @@ export class PrismaScoringStore implements ScoringStore {
     return configs.map((c) => c.columns);
   }
 
+  statementParameters(): Promise<Array<{ field: string; name: string }>> {
+    return this.db.statementParameter.findMany({
+      orderBy: { field: 'asc' },
+      select: { field: true, name: true },
+    });
+  }
+
+  currentParameters(providerId: string): Promise<unknown[]> {
+    return this.db.scoringParameter.findMany({ where: { providerId }, include: { rules: true } });
+  }
+
   async scoringHistory(providerId: string) {
     const history = await this.db.scoringConfigurationHistory.findMany({
       where: { providerId },
       orderBy: { savedAt: 'desc' },
-      include: { appliedProducts: { select: { product: { select: { name: true } } } } },
+      include: {
+        appliedProducts: {
+          select: { productId: true, assignedAt: true, product: { select: { name: true } } },
+        },
+      },
     });
     return history.map((item) => ({ ...item, parameters: safeJsonParse(item.parameters, []) }));
   }
 
-  async deleteScoringHistory(id: string): Promise<void> {
-    await this.prisma.client.$transaction(async (tx) => {
-      await tx.scoringConfigurationProduct.deleteMany({ where: { configId: id } });
-      await tx.scoringConfigurationHistory.delete({ where: { id } });
+  async latestAssignments(providerId: string): Promise<Map<string, string>> {
+    const rows = await this.db.scoringConfigurationProduct.findMany({
+      where: { config: { providerId } },
+      orderBy: { assignedAt: 'desc' },
+      select: { productId: true, configId: true },
     });
+    const latest = new Map<string, string>();
+    for (const row of rows) if (!latest.has(row.productId)) latest.set(row.productId, row.configId);
+    return latest;
+  }
+
+  async productTiers(productIds: readonly string[]): Promise<ProductTiers[]> {
+    if (productIds.length === 0) return [];
+    const rows = await this.db.loanProduct.findMany({
+      where: { id: { in: [...productIds] } },
+      select: {
+        id: true,
+        name: true,
+        providerId: true,
+        isSalaryAdvance: true,
+        loanAmountTiers: { select: { fromScore: true, toScore: true } },
+      },
+    });
+    return rows.map(({ loanAmountTiers, ...product }) => ({ ...product, tiers: loanAmountTiers }));
+  }
+
+  async providerExists(providerId: string): Promise<boolean> {
+    return (await this.db.loanProvider.count({ where: { id: providerId } })) > 0;
   }
 
   async configs(providerId: string) {
     const configs = await this.db.dataProvisioningConfig.findMany({
       where: { providerId },
-      include: { uploads: { orderBy: { uploadedAt: 'desc' } } },
+      include: { uploads: DATA_UPLOADS },
     });
     return configs.map((config) => ({ ...config, columns: safeJsonParse(config.columns, []) }));
   }
@@ -76,86 +137,134 @@ export class PrismaScoringStore implements ScoringStore {
     return this.db.dataProvisioningConfig.findUnique({ where: { id } });
   }
 
-  async createConfig(data: { providerId: string; name: string; columns: unknown }) {
-    const created = await this.db.dataProvisioningConfig.create({
-      data: { providerId: data.providerId, name: data.name, columns: JSON.stringify(data.columns) },
-    });
-    return { ...created, columns: data.columns };
-  }
-
-  async updateConfig(id: string, data: { name: string; columns: unknown }) {
-    const updated = await this.db.dataProvisioningConfig.update({
-      where: { id },
-      data: { name: data.name, columns: JSON.stringify(data.columns) },
-    });
-    return { ...updated, columns: data.columns };
-  }
-
   productsUsingConfig(id: string): Promise<number> {
     return this.db.loanProduct.count({ where: { eligibilityUpload: { configId: id } } });
   }
 
-  async deleteConfig(id: string): Promise<void> {
-    await this.prisma.client.$transaction(async (tx) => {
-      const uploadIds = (
-        await tx.dataProvisioningUpload.findMany({ where: { configId: id }, select: { id: true } })
-      ).map((u) => u.id);
-      if (uploadIds.length > 0) {
-        await tx.loanProduct.updateMany({
-          where: { eligibilityUploadId: { in: uploadIds } },
-          data: { eligibilityUploadId: null },
-        });
-      }
-      await tx.provisionedData.deleteMany({ where: { configId: id } });
-      // Uploads reference the config with NoAction: a config that still has uploads
-      // fails here (P2003), which the use case reports as "in use" (as before).
-      await tx.dataProvisioningConfig.delete({ where: { id } });
+  async findUploadUsage(id: string): Promise<UploadUsage | null> {
+    const upload = await this.db.dataProvisioningUpload.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        configId: true,
+        fileName: true,
+        config: { select: { providerId: true } },
+        _count: { select: { LoanProduct: true } },
+      },
     });
+    if (!upload) return null;
+    return {
+      id: upload.id,
+      configId: upload.configId,
+      fileName: upload.fileName,
+      providerId: upload.config.providerId,
+      eligibilityOf: upload._count.LoanProduct,
+    };
+  }
+
+  async productProvider(productId: string): Promise<string | null> {
+    const product = await this.db.loanProduct.findUnique({
+      where: { id: productId },
+      select: { providerId: true },
+    });
+    return product?.providerId ?? null;
+  }
+
+  async pendingChanges(
+    entityType: string,
+    entityIds?: readonly string[],
+  ): Promise<PendingChangeSummary[]> {
+    const rows = await this.db.pendingChange.findMany({
+      where: {
+        entityType,
+        status: 'PENDING',
+        ...(entityIds ? { entityId: { in: [...entityIds] } } : {}),
+      },
+      select: { id: true, entityId: true, changeType: true, createdAt: true, createdById: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (entityType !== 'DataProvisioningUpload') return rows;
+    const names = await this.uploadFileNames(
+      rows.filter((r) => r.changeType === 'CREATE').map((r) => r.id),
+    );
+    return rows.map((row) => ({ ...row, fileName: names.get(row.id) ?? null }));
+  }
+
+  /** File names of pending uploads, read in the database (the payload carries the whole file). */
+  private async uploadFileNames(changeIds: readonly string[]): Promise<Map<string, string | null>> {
+    if (changeIds.length === 0) return new Map();
+    try {
+      const rows = await this.prisma.client.$queryRaw<Array<{ id: string; fileName: string | null }>>`
+        SELECT [id], JSON_VALUE([payload], '$.created.fileName') AS [fileName]
+        FROM [dbo].[PendingChange]
+        WHERE [id] IN (${Prisma.join([...changeIds])})`;
+      return new Map(rows.map((r) => [r.id, r.fileName]));
+    } catch {
+      // JSON_VALUE needs compatibility level 130+; the list then shows no file names.
+      return new Map();
+    }
   }
 
   async storeUpload(input: ProvisioningRows): Promise<UploadRecord> {
-    const newUpload = await this.db.dataProvisioningUpload.create({
-      data: {
-        configId: input.configId,
-        fileName: input.fileName,
-        rowCount: input.rows.length,
-        uploadedBy: input.uploadedBy,
-      },
-    });
-    await this.prisma.client.$transaction(async (tx) => {
-      for (const newRowData of input.rows) {
-        const borrowerId = String(newRowData[input.idKey]);
-        if (!borrowerId) continue;
-        // 1. The borrower must exist.
-        await tx.borrower.upsert({ where: { id: borrowerId }, update: {}, create: { id: borrowerId } });
-        // 2. Merge into this upload's row (older uploads are kept untouched).
-        const compoundId = { borrowerId, configId: input.configId, uploadId: newUpload.id };
-        const existingData = await tx.provisionedData.findUnique({
-          where: { borrowerId_configId_uploadId: compoundId },
+    // One row per identifier: a later row for the same identifier adds to (and overrides) an earlier one.
+    const byBorrower = new Map<string, Record<string, unknown>>();
+    for (const row of input.rows) {
+      const raw = row[input.idKey];
+      const borrowerId =
+        typeof raw === 'string' || typeof raw === 'number' || typeof raw === 'bigint'
+          ? String(raw).trim()
+          : '';
+      if (!borrowerId) continue;
+      byBorrower.set(borrowerId, { ...(byBorrower.get(borrowerId) ?? {}), ...row });
+    }
+    const entries = [...byBorrower];
+
+    // All or nothing: a failure part-way leaves no partial upload behind.
+    return this.prisma.client.$transaction(
+      async (tx) => {
+        const upload = await tx.dataProvisioningUpload.create({
+          data: {
+            configId: input.configId,
+            fileName: input.fileName,
+            rowCount: entries.length,
+            uploadedBy: input.uploadedBy,
+            purpose: input.purpose,
+          },
         });
-        let mergedData: Record<string, any> = newRowData;
-        if (existingData?.data) {
-          mergedData = { ...(JSON.parse(existingData.data) as Record<string, any>), ...newRowData };
+        // Borrowers that do not exist yet (SQL Server allows 2100 parameters per statement).
+        for (const ids of chunks(
+          entries.map(([id]) => id),
+          1000,
+        )) {
+          const existing = await tx.borrower.findMany({
+            where: { id: { in: ids } },
+            select: { id: true },
+          });
+          const known = new Set(existing.map((b) => b.id));
+          const missing = ids.filter((id) => !known.has(id));
+          if (missing.length > 0) await tx.borrower.createMany({ data: missing.map((id) => ({ id })) });
         }
-        await tx.provisionedData.upsert({
-          where: { borrowerId_configId_uploadId: compoundId },
-          update: { data: JSON.stringify(mergedData), uploadId: newUpload.id },
-          create: { ...compoundId, data: JSON.stringify(mergedData) },
-        });
-      }
-    });
-    return newUpload;
+        for (const part of chunks(entries, 250)) {
+          await tx.provisionedData.createMany({
+            data: part.map(([borrowerId, data]) => ({
+              borrowerId,
+              configId: input.configId,
+              uploadId: upload.id,
+              data: JSON.stringify(data),
+            })),
+          });
+        }
+        return upload;
+      },
+      { maxWait: 60_000, timeout: 600_000 },
+    );
   }
 
   async setProductEligibility(productId: string, uploadId: string, filter: string): Promise<void> {
     await this.db.loanProduct.update({
       where: { id: productId },
-      data: { eligibilityUploadId: uploadId, eligibilityFilter: filter },
+      data: { dataProvisioningEnabled: true, eligibilityUploadId: uploadId, eligibilityFilter: filter },
     });
-  }
-
-  findUpload(id: string): Promise<UploadRecord | null> {
-    return this.db.dataProvisioningUpload.findUnique({ where: { id } });
   }
 
   async deleteUpload(id: string): Promise<void> {

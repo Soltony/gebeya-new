@@ -19,7 +19,8 @@ export function loansRoute(deps: ScriptDeps) {
     assertBorrowerMatches,
     areDisbursementsEnabled,
   } = deps;
-  const { checkLoanEligibility } = eligibilityScript(deps);
+  const { checkLoanEligibilityWithScoring, recordCreditDecision, linkCreditDecision } =
+    eligibilityScript(deps);
   async function handlePersonalLoan(
     data: z.infer<typeof loanCreationSchema> & { creditAccount?: string },
   ) {
@@ -294,11 +295,25 @@ export function loansRoute(deps: ScriptDeps) {
         details: logDetails,
       });
 
-      const { isEligible, maxLoanAmount, reason } = await checkLoanEligibility(
+      const eligibility = await checkLoanEligibilityWithScoring(
         data.borrowerId,
         product.providerId,
         product.id,
       );
+      const { isEligible, maxLoanAmount, reason } = eligibility;
+      const overLimit = isEligible && data.loanAmount > maxLoanAmount;
+      // The decision of this request, with how the score was reached (credit decision record).
+      const decisionId = await recordCreditDecision({
+        borrowerId: data.borrowerId,
+        providerId: product.providerId,
+        productId: product.id,
+        requestedAmount: data.loanAmount,
+        outcome: eligibility,
+        isEligible: isEligible && !overLimit,
+        reason: overLimit
+          ? `Requested amount of ${data.loanAmount} exceeds the maximum allowed limit of ${maxLoanAmount}.`
+          : reason,
+      });
 
       if (!isEligible) {
         throw new Error(`Loan denied: ${reason}`);
@@ -311,6 +326,7 @@ export function loansRoute(deps: ScriptDeps) {
       }
 
       const newLoan = await handlePersonalLoan(data);
+      await linkCreditDecision(decisionId, newLoan.id);
 
       const successLogDetails = {
         loanId: newLoan.id,

@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, Inject, Patch, Post, Req } from '@nestjs/common';
+import { Controller, Get, HttpCode, Inject, Patch, Post, Put, Req } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { BaseController } from '#core/presentation/base.controller.js';
@@ -59,19 +59,34 @@ export class BorrowerAccountsController extends BaseController {
   @Post('phone-accounts/fetch-customer')
   @HttpCode(200)
   @ApiOperation({
-    summary: 'Fetch customer info (provisioned as ExternalCustomerInfo for scoring)',
+    summary:
+      'Fetch customer info, then the statement figures in the background (provisioned as ExternalCustomerInfo for scoring)',
   })
-  @ApiEnvelope(200, 'Customer info')
+  @ApiEnvelope(
+    200,
+    '{ ok, saved | reused | stale, provisionedDataId, changed, pending, customerInfoFetchedAt, figuresComputedAt } (202 while the customer info is still being fetched)',
+  )
   fetchCustomer(@Req() req: Request): Promise<ApiResult<unknown>> {
     return runHandler(this.handlers.fetchCustomer, req, {});
   }
 
   @Post('phone-accounts/fetch-statement')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Fetch the account statement and compute scoring metrics' })
-  @ApiEnvelope(200, 'Statement metrics')
+  @ApiOperation({
+    summary: 'Refresh the account’s statement figures for scoring (waits for the statement)',
+  })
+  @ApiEnvelope(200, '{ ok, fresh | saved, figures }')
   fetchStatement(@Req() req: Request): Promise<ApiResult<unknown>> {
     return runHandler(this.handlers.fetchStatement, req, {});
+  }
+
+  @Get('phone-accounts/data-status')
+  @ApiOperation({
+    summary: 'Whether customer data is still being fetched (waits up to 20 s for it to land)',
+  })
+  @ApiEnvelope(200, '{ busy, customerInfoFetchedAt, figuresComputedAt }')
+  dataStatus(@Req() req: Request): Promise<ApiResult<unknown>> {
+    return runHandler(this.handlers.dataStatus, req, {});
   }
 
   @Get('agreements')
@@ -113,5 +128,61 @@ export class BorrowersAdminController extends BaseController {
   @ApiEnvelope(200, '{ filename, contentType, content (base64), size }')
   sampleExport(@Req() req: Request): Promise<ApiResult<unknown>> {
     return runHandler(this.handlers.sampleExport, req, {});
+  }
+}
+
+/** Staff (Scoring Engine): how customer data is fetched, statement parameters, saved figures. */
+@ApiTags('Credit scoring & data provisioning')
+@ApiAuth()
+@ApiStandardErrors()
+@Controller({ path: 'scoring', version: '1' })
+export class CustomerDataAdminController extends BaseController {
+  constructor(@Inject(BORROWER_HANDLERS) private readonly handlers: BorrowerHandlers) {
+    super();
+  }
+
+  @Get('data-fetch-settings')
+  @RequireAnyPermission('scoring-engine:read')
+  @ApiOperation({ summary: 'How customer info and statements are fetched for scoring' })
+  @ApiEnvelope(200, '{ settings, limits }')
+  dataFetchSettings(@Req() req: Request): Promise<ApiResult<unknown>> {
+    return runHandler(this.handlers.dataFetchSettings, req, {});
+  }
+
+  @Put('data-fetch-settings')
+  @RequireAnyPermission('scoring-engine:update')
+  @ApiOperation({ summary: 'Change how customer data is fetched (saved directly, audit-logged)' })
+  @ApiEnvelope(200, '{ settings }')
+  saveDataFetchSettings(@Req() req: Request): Promise<ApiResult<unknown>> {
+    return runHandler(this.handlers.saveDataFetchSettings, req, {});
+  }
+
+  @Get('statement-figures')
+  @RequireAnyPermission('scoring-engine:create', 'scoring-engine:update')
+  @ApiOperation({
+    summary: 'Saved statement figures of an account or a phone number (audit-logged)',
+  })
+  @ApiEnvelope(200, '{ query, results, withoutBalances }')
+  statementFigures(@Req() req: Request): Promise<ApiResult<unknown>> {
+    return runHandler(this.handlers.statementFigures, req, {});
+  }
+
+  @Get('statement-parameters')
+  @RequireAnyPermission('scoring-engine:read')
+  @ApiOperation({ summary: 'Statement parameters, with the changes awaiting approval' })
+  @ApiEnvelope(200, '{ parameters, pending }')
+  statementParameters(@Req() req: Request): Promise<ApiResult<unknown>> {
+    return runHandler(this.handlers.statementParameters, req, {});
+  }
+
+  @Post('statement-parameters/preview')
+  @HttpCode(200)
+  @RequireAnyPermission('scoring-engine:create', 'scoring-engine:update')
+  @ApiOperation({
+    summary: 'Try a statement parameter on one account’s statement (audit-logged)',
+  })
+  @ApiEnvelope(200, '{ ok, field, value, months, matchedCount, sample }')
+  previewStatementParameter(@Req() req: Request): Promise<ApiResult<unknown>> {
+    return runHandler(this.handlers.previewStatementParameter, req, {});
   }
 }

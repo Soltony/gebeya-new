@@ -1,21 +1,30 @@
 import { staffForward } from '@/features/gebeya-core/api/forward';
-import { bodyId, noQuery, queryId, uploadOf } from '@/features/gebeya-core/api/targets';
+import { noQuery, queryId } from '@/features/gebeya-core/api/targets';
 
 /**
  * Route handlers for the scoring engine and data provisioning — re-exported by
  * the thin files under app/api (original paths; ids move from query / body
- * into the backend path).
+ * into the backend path). Data types, uploads and scoring rules change through
+ * /api/settings/pending-changes (maker–checker) only.
  */
 
-/** /api/scoring-history (GET ?providerId=, DELETE ?id=) */
-export const scoringHistory = staffForward((call) =>
-  call.method === 'DELETE'
-    ? { path: `/scoring/history/${queryId(call, 'id', 'ID is required')}`, query: noQuery() }
-    : {
-        path: `/scoring/providers/${queryId(call, 'providerId', 'Provider ID is required')}/history`,
-        query: noQuery(),
-      },
-);
+/** /api/scoring-history?providerId= */
+export const scoringHistory = staffForward((call) => ({
+  path: `/scoring/providers/${queryId(call, 'providerId', 'Provider ID is required')}/history`,
+  query: noQuery(),
+}));
+
+/** /api/scoring-status?providerId= (current rules and the change awaiting approval) */
+export const scoringStatus = staffForward((call) => ({
+  path: `/scoring/providers/${queryId(call, 'providerId', 'Provider ID is required')}/status`,
+  query: noQuery(),
+}));
+
+/** /api/scoring-simulate?providerId= (POST { parameters, values }) */
+export const scoringSimulate = staffForward((call) => ({
+  path: `/scoring/providers/${queryId(call, 'providerId', 'Provider ID is required')}/simulate`,
+  query: noQuery(),
+}));
 
 /** /api/settings/custom-parameters?providerId= */
 export const customParameters = staffForward((call) => ({
@@ -23,51 +32,25 @@ export const customParameters = staffForward((call) => ({
   query: noQuery(),
 }));
 
-/** /api/settings/data-provisioning (GET ?providerId=, POST, PUT { id }, DELETE ?id=) */
-export const dataProvisioning = staffForward((call) => {
-  switch (call.method) {
-    case 'POST':
-      return '/data-provisioning/configs';
-    case 'PUT':
-      return `/data-provisioning/configs/${bodyId(call, 'id', 'ID is required')}`;
-    case 'DELETE':
-      return {
-        path: `/data-provisioning/configs/${queryId(call, 'id', 'ID is required')}`,
-        query: noQuery(),
-      };
-    default:
-      return {
-        path: `/data-provisioning/providers/${queryId(call, 'providerId', 'Provider ID is required')}/configs`,
-        query: noQuery(),
-      };
-  }
-});
-
-/**
- * /api/settings/data-provisioning-uploads (POST multipart: file, configId,
- * productFilter, productId — sent as base64; DELETE ?uploadId=)
- */
-export const dataProvisioningUploads = staffForward((call) => {
-  if (call.method === 'DELETE') {
-    return {
-      path: `/data-provisioning/uploads/${queryId(call, 'uploadId', 'Upload ID is required')}`,
-      query: noQuery(),
-    };
-  }
-  const { fields, files } = uploadOf(call);
-  const file = files.find((f) => f.field === 'file');
-  return {
-    path: '/data-provisioning/uploads',
-    body: {
-      configId: fields.configId || undefined,
-      productFilter: fields.productFilter === 'true',
-      productId: fields.productId || undefined,
-      fileName: file?.fileName,
-      mimeType: file?.mimeType,
-      fileBase64: file?.content,
-    },
-  };
-});
+/** /api/settings/data-provisioning?providerId= */
+export const dataProvisioning = staffForward((call) => ({
+  path: `/data-provisioning/providers/${queryId(call, 'providerId', 'Provider ID is required')}/configs`,
+  query: noQuery(),
+}));
 
 /** /api/settings/data-provisioning-uploads/view?uploadId=&page=&limit= */
 export const uploadView = staffForward('/data-provisioning/uploads/view');
+
+/** /api/settings/data-fetch (GET, PUT): how customer data is fetched for scoring */
+export const dataFetchSettings = staffForward('/scoring/data-fetch-settings');
+
+/** /api/settings/statement-figures?q= (saved figures of an account or a phone) */
+export const statementFigures = staffForward('/scoring/statement-figures');
+
+/** /api/settings/statement-parameters (approved parameters and pending changes) */
+export const statementParameters = staffForward('/scoring/statement-parameters');
+
+/** /api/settings/statement-parameters/preview (fetches a statement: up to 5 minutes) */
+export const statementParameterPreview = staffForward('/scoring/statement-parameters/preview', {
+  timeoutMs: 330_000,
+});

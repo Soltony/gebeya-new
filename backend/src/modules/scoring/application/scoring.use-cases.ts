@@ -1,198 +1,178 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { BusinessAudit } from '#modules/gebeya-core/application/business-audit.js';
 import type { GebeyaActor } from '#modules/gebeya-core/application/gebeya-actor.js';
-import { badRequest, conflict, notFound } from '#modules/gebeya-core/application/gebeya-error.js';
-import {
-  SPREADSHEET_READER,
-  type SpreadsheetReader,
-} from '#modules/gebeya-core/application/spreadsheet.port.js';
+import { forbidden, notFound } from '#modules/gebeya-core/application/gebeya-error.js';
 import {
   STAFF_DIRECTORY,
   type StaffDirectory,
 } from '#modules/gebeya-core/application/staff-directory.port.js';
-import {
-  customParameters,
-  eligibilityFilterFor,
-  identifierColumn,
-  identifierValues,
-  MAX_UPLOAD_FILE_SIZE,
-  rowObject,
-  splitSheet,
-  toCamelCase,
-  XLSX_MIME,
-} from '../domain/data-upload.js';
+import { scoreParameters, type ScoringParameterLike } from '#modules/loans/domain/scoring-rules.js';
+import { customParameters } from '../domain/data-upload.js';
 import { SCORING_STORE, type ScoringStore } from './scoring.ports.js';
 
-const isPrismaCode = (error: unknown, code: string): boolean =>
-  typeof error === 'object' && error !== null && (error as { code?: string }).code === code;
+type UploadView = { id: string; configId: string; uploadedBy: string } & Record<string, unknown>;
+type ConfigView = { id: string; uploads?: UploadView[] } & Record<string, unknown>;
 
-export interface UploadInput {
-  configId?: string;
-  fileName?: string;
-  mimeType?: string;
-  content?: Buffer;
-  productFilter?: boolean;
-  productId?: string;
-}
+/** A draft parameter as the Scoring Engine sends it for a preview. */
+const asParameter = (raw: unknown): ScoringParameterLike => {
+  const param = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const name = typeof param['name'] === 'string' ? param['name'] : '';
+  const rules = Array.isArray(param['rules']) ? (param['rules'] as Array<Record<string, unknown>>) : [];
+  return {
+    name,
+    weight: Number(param['weight']) || 0,
+    // Every rule reads its parameter's field, as approval stores it.
+    rules: rules.map((rule) => ({
+      field: name,
+      condition: typeof rule['condition'] === 'string' ? rule['condition'] : '',
+      value: typeof rule['value'] === 'string' || typeof rule['value'] === 'number' ? String(rule['value']) : '',
+      score: Number(rule['score']) || 0,
+    })),
+  };
+};
 
-/** Credit score engine and data provisioning (moved from the scoring and settings routes). */
+/**
+ * Credit score engine and data provisioning (moved from the scoring and settings
+ * routes). Changes go through the change requests (ScoringChangeHandler); this
+ * serves the screen. Staff tied to a provider see only that provider.
+ */
 @Injectable()
 export class ScoringUseCases {
   constructor(
     @Inject(SCORING_STORE) private readonly store: ScoringStore,
-    @Inject(SPREADSHEET_READER) private readonly sheets: SpreadsheetReader,
     @Inject(STAFF_DIRECTORY) private readonly staff: StaffDirectory,
-    private readonly audit: BusinessAudit,
   ) {}
 
+  private assertScope(actor: GebeyaActor, providerId: string | null) {
+    if (!providerId) throw notFound('Not found.');
+    if (actor.loanProviderId && actor.loanProviderId !== providerId) {
+      throw forbidden('You can only see your own provider.');
+    }
+  }
+
   /** The engine screen: providers (scoped like settings), configs with uploads, parameters. */
-  engine(actor: GebeyaActor) {
-    return this.store.engineData(actor.loanProviderId ?? undefined);
-  }
-
-  async customParameters(providerId: string) {
-    return customParameters(await this.store.configColumns(providerId));
-  }
-
-  history(providerId: string) {
-    return this.store.scoringHistory(providerId);
-  }
-
-  async deleteHistory(id: string) {
-    await this.store.deleteScoringHistory(id);
-    return { message: 'History record deleted successfully' };
-  }
-
-  configs(providerId: string) {
-    return this.store.configs(providerId);
-  }
-
-  createConfig(input: { providerId: string; name: string; columns: unknown }) {
-    return this.store.createConfig(input);
-  }
-
-  updateConfig(id: string, input: { name: string; columns: unknown }) {
-    return this.store.updateConfig(id, input);
-  }
-
-  async deleteConfig(id: string) {
-    const productCount = await this.store.productsUsingConfig(id);
-    if (productCount > 0) {
-      throw conflict(
-        `Cannot delete. This data source is currently used by ${productCount} product(s) via an eligibility list.`,
-      );
+  async engine(actor: GebeyaActor) {
+    const data = await this.store.engineData(actor.loanProviderId ?? undefined);
+    for (const provider of data.providers as Array<{ dataProvisioningConfigs?: ConfigView[] }>) {
+      await this.withUploadDetails(provider.dataProvisioningConfigs ?? []);
     }
-    try {
-      await this.store.deleteConfig(id);
-    } catch (error) {
-      if (isPrismaCode(error, 'P2003')) {
-        throw conflict('This configuration is in use and cannot be deleted.');
-      }
-      throw error;
-    }
-    return { message: 'Config deleted successfully' };
+    return data;
+  }
+
+  async customParameters(actor: GebeyaActor, providerId: string) {
+    this.assertScope(actor, providerId);
+    const [columns, statementParameters] = await Promise.all([
+      this.store.configColumns(providerId),
+      this.store.statementParameters(),
+    ]);
+    return customParameters(columns, statementParameters);
+  }
+
+  /** The provider's current rules and the scoring change awaiting approval, if any. */
+  async status(actor: GebeyaActor, providerId: string) {
+    this.assertScope(actor, providerId);
+    const [parameters, pending] = await Promise.all([
+      this.store.currentParameters(providerId),
+      this.store.pendingChanges('ScoringRules', [providerId]),
+    ]);
+    const change = pending[0];
+    return {
+      parameters,
+      pending: change
+        ? {
+            id: change.id,
+            createdAt: change.createdAt,
+            submittedBy: await this.staff.displayName(change.createdById),
+          }
+        : null,
+    };
   }
 
   /**
-   * Direct upload from the settings screen: an .xlsx of at most 10 MB whose
-   * rows become provisioned data for the config's identifier column; optionally
-   * the product's eligibility list.
+   * Saved configurations, newest first: version number, maker and checker, the products each was
+   * applied to and the products it is in effect for (their latest assignment).
    */
-  async upload(
+  async history(actor: GebeyaActor, providerId: string) {
+    this.assertScope(actor, providerId);
+    const [history, latest] = await Promise.all([
+      this.store.scoringHistory(providerId),
+      this.store.latestAssignments(providerId),
+    ]);
+    const names = await this.names(
+      history.flatMap((h) => [h.submittedById, h.approvedById]).filter((v): v is string => !!v),
+    );
+    return history.map((item, index) => ({
+      ...item,
+      version: history.length - index,
+      submittedBy: item.submittedById ? (names.get(item.submittedById) ?? null) : null,
+      approvedBy: item.approvedById ? (names.get(item.approvedById) ?? null) : null,
+      activeProducts: item.appliedProducts
+        .filter((p) => latest.get(p.productId) === item.id)
+        .map((p) => p.product.name),
+    }));
+  }
+
+  /** Scores sample values with a draft configuration: the evaluator loan eligibility uses. */
+  simulate(
     actor: GebeyaActor,
-    input: UploadInput,
-    client: { ipAddress: string; userAgent: string },
+    providerId: string,
+    input: { parameters: unknown[]; values: Record<string, unknown> },
   ) {
-    if (!input.content || !input.configId) throw badRequest('File and configId are required');
-    if (input.mimeType !== XLSX_MIME) {
-      throw badRequest('Invalid file type. Only .xlsx files are allowed.');
-    }
-    if (input.content.length > MAX_UPLOAD_FILE_SIZE) {
-      throw badRequest('File upload failed. Please try again.');
-    }
-    const config = await this.store.findConfig(input.configId);
-    if (!config) throw notFound('Data Provisioning Config not found');
-
-    const sheet = await this.sheets.readFirstSheet(input.content);
-    const { headers: originalHeaders, rows } = splitSheet(sheet ? sheet.rows.map((r) => r.cells) : []);
-    const camelCaseHeaders = originalHeaders.map(toCamelCase);
-
-    const idColumnConfig = identifierColumn(config.columns);
-    if (!idColumnConfig) throw badRequest('No identifier column found in config');
-    const idColumnIndex = originalHeaders.findIndex((h) => h === idColumnConfig.name);
-    const idList = identifierValues(rows, idColumnIndex);
-
-    try {
-      const newUpload = await this.store.storeUpload({
-        configId: config.id,
-        fileName: input.fileName ?? 'upload.xlsx',
-        uploadedBy: await this.staff.displayName(actor.id),
-        idKey: toCamelCase(idColumnConfig.name),
-        rows: rows.map((row) => rowObject(camelCaseHeaders, row)),
-      });
-
-      if (input.productFilter && input.productId) {
-        await this.store.setProductEligibility(
-          input.productId,
-          newUpload.id,
-          eligibilityFilterFor(idColumnConfig.name, idList),
-        );
-        await this.audit.log({
-          actorId: actor.id,
-          action: 'DATA_PROVISIONING_FILTER_UPLOAD',
-          entity: 'PRODUCT',
-          entityId: input.productId,
-          details: { uploadId: newUpload.id, fileName: input.fileName, rows: rows.length },
-          ...client,
-        });
-      } else {
-        await this.audit.log({
-          actorId: actor.id,
-          action: 'DATA_PROVISIONING_UPLOAD',
-          entity: 'PROVIDER',
-          entityId: config.providerId,
-          details: { uploadId: newUpload.id, fileName: input.fileName, rows: rows.length },
-          ...client,
-        });
-      }
-      return newUpload;
-    } catch (error) {
-      if (isPrismaCode(error, 'P2002')) {
-        throw badRequest(
-          'Duplicate data entry found in file. Please ensure identifiers are unique within the file.',
-        );
-      }
-      if (isPrismaCode(error, 'P2003')) {
-        throw badRequest(
-          'Foreign key constraint failed. Please verify identifier values in the uploaded file.',
-        );
-      }
-      throw error;
-    }
+    this.assertScope(actor, providerId);
+    const parameters = input.parameters.map(asParameter);
+    return scoreParameters(parameters, (field) => input.values[field]);
   }
 
-  async deleteUpload(actor: GebeyaActor, uploadId: string, client: { ipAddress: string; userAgent: string }) {
-    const upload = await this.store.findUpload(uploadId);
-    if (!upload) throw notFound('Upload not found or already deleted.');
-    try {
-      await this.store.deleteUpload(uploadId);
-    } catch (error) {
-      if (isPrismaCode(error, 'P2025')) throw notFound('Upload not found or already deleted.');
-      throw error;
-    }
-    await this.audit.log({
-      actorId: actor.id,
-      action: 'DATA_PROVISIONING_DELETE',
-      entity: 'PROVIDER',
-      entityId: upload.configId,
-      details: { uploadId, fileName: upload.fileName },
-      ...client,
-    });
-    return { message: 'Upload and all associated data have been deleted successfully.' };
+  async configs(actor: GebeyaActor, providerId: string) {
+    this.assertScope(actor, providerId);
+    const configs = (await this.store.configs(providerId)) as ConfigView[];
+    await this.withUploadDetails(configs);
+    return configs;
   }
 
-  async viewUpload(uploadId: string, page: number, limit: number) {
+  async viewUpload(actor: GebeyaActor, uploadId: string, page: number, limit: number) {
+    const upload = await this.store.findUploadUsage(uploadId);
+    this.assertScope(actor, upload?.providerId ?? null);
     const { data, totalRows } = await this.store.uploadRows(uploadId, page, limit);
     return { data, page, limit, totalRows, totalPages: Math.ceil(totalRows / limit) };
+  }
+
+  /**
+   * Uploads as the screen lists them: who uploaded (older rows hold a user id), whether their
+   * removal is awaiting approval, and each config's uploads still awaiting approval.
+   */
+  private async withUploadDetails(configs: ConfigView[]) {
+    const uploads = configs.flatMap((c) => c.uploads ?? []);
+    const pending = await this.store.pendingChanges('DataProvisioningUpload', [
+      ...configs.map((c) => c.id),
+      ...uploads.map((u) => u.id),
+    ]);
+    const names = await this.names([
+      ...uploads.map((u) => u.uploadedBy),
+      ...pending.map((p) => p.createdById),
+    ]);
+    const removing = new Set(pending.filter((p) => p.changeType === 'DELETE').map((p) => p.entityId));
+    for (const upload of uploads) {
+      upload.uploadedBy = names.get(upload.uploadedBy) ?? upload.uploadedBy;
+      upload['pendingDeletion'] = removing.has(upload.id);
+    }
+    for (const config of configs) {
+      config['pendingUploads'] = pending
+        .filter((p) => p.changeType === 'CREATE' && p.entityId === config.id)
+        .map((p) => ({
+          id: p.id,
+          fileName: p.fileName ?? null,
+          createdAt: p.createdAt,
+          submittedBy: names.get(p.createdById) ?? p.createdById,
+        }));
+    }
+  }
+
+  /** Display names of staff ids (other values come back unchanged). */
+  private async names(ids: readonly string[]): Promise<Map<string, string>> {
+    const unique = [...new Set(ids.filter(Boolean))];
+    const resolved = await Promise.all(
+      unique.map(async (id) => [id, await this.staff.displayName(id)] as const),
+    );
+    return new Map(resolved);
   }
 }

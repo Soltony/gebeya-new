@@ -1,4 +1,5 @@
 import type { SubmittedChange } from '#modules/gebeya-core/application/change-request.port.js';
+import type { GebeyaActor } from '#modules/gebeya-core/application/gebeya-actor.js';
 
 /** A PendingChange row. */
 export type PendingChangeRecord = SubmittedChange & {
@@ -24,14 +25,17 @@ export interface ChangeHandler {
   /**
    * Generic submissions (POST /change-requests) only: validate the payload and
    * put the entity in its pending state (e.g. a provider becomes PENDING_APPROVAL).
-   * Throw an AppError to refuse the submission.
+   * `actor` is the maker. Throw an AppError to refuse the submission.
    */
-  onSubmit?(change: {
-    entityType: string;
-    entityId?: string | null;
-    changeType: string;
-    payload: string;
-  }): Promise<void>;
+  onSubmit?(
+    change: {
+      entityType: string;
+      entityId?: string | null;
+      changeType: string;
+      payload: string;
+    },
+    actor: GebeyaActor,
+  ): Promise<void>;
   /** Applies an approved change. */
   apply(change: PendingChangeRecord, ctx: ChangeActorContext): Promise<void>;
   /** Restores the entity after a rejection (e.g. its original status). */

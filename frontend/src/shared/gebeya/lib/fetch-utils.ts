@@ -35,7 +35,7 @@ export async function postPendingChange(
       const parsed = JSON.parse(body.payload);
       const parts = ['created', 'updated', 'original'];
       const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
-      const allowedExt = /\.(xlsx|xls)$/i;
+      const allowedExt = /\.xlsx$/i;
       for (const p of parts) {
         const item = parsed[p];
         if (item && typeof item === 'object') {

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { BaseController } from '#core/presentation/base.controller.js';
@@ -16,30 +16,8 @@ import {
 } from '#modules/authorization/presentation/authorization.decorators.js';
 import type { GebeyaActor } from '#modules/gebeya-core/application/gebeya-actor.js';
 import { entityPermissionCodes } from '#modules/gebeya-core/domain/entity-permissions.js';
-import {
-  Actor,
-  Client,
-  type ClientMeta,
-} from '#modules/gebeya-core/presentation/actor.decorator.js';
+import { Actor } from '#modules/gebeya-core/presentation/actor.decorator.js';
 import { ScoringUseCases } from '../application/scoring.use-cases.js';
-
-const ConfigSchema = z.object({
-  providerId: z.string().min(1),
-  name: z.string().min(1).max(200),
-  columns: z.array(z.record(z.string(), z.unknown())),
-});
-const ConfigUpdateSchema = ConfigSchema.omit({ providerId: true });
-
-const UploadSchema = z.object({
-  configId: z.string().optional(),
-  fileName: z.string().max(260).optional(),
-  /** The browser-reported MIME type of the file (checked as before). */
-  mimeType: z.string().optional(),
-  /** The uploaded .xlsx, base64 (the BFF reads the multipart upload). */
-  fileBase64: z.string().optional(),
-  productFilter: z.boolean().optional(),
-  productId: z.string().optional(),
-});
 
 const ViewQuerySchema = z.object({
   uploadId: z.string().min(1),
@@ -47,6 +25,18 @@ const ViewQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(1000).default(100),
 });
 
+const SimulateSchema = z.object({
+  /** The draft parameters (name, weight, rules) as the editor holds them. */
+  parameters: z.array(z.record(z.string(), z.unknown())).max(100),
+  /** Sample values, by parameter name. */
+  values: z.record(z.string(), z.unknown()),
+});
+
+/**
+ * Credit score engine screen. Data types, uploads and scoring rules change
+ * only through the change requests (maker–checker), and configuration history
+ * is never deleted: a configuration can be in effect for products.
+ */
 @ApiTags('Credit scoring & data provisioning')
 @ApiAuth()
 @ApiStandardErrors()
@@ -67,102 +57,65 @@ export class ScoringController extends BaseController {
   @Get('scoring/providers/:id/custom-parameters')
   @RequireAnyPermission('scoring-engine:read', 'settings:read')
   @ApiEnvelope(200, 'Parameters the scoring rules can use')
-  async customParameters(@Param('id', zod(EntityIdSchema)) id: string): Promise<ApiResult<unknown>> {
-    return this.ok(await this.scoring.customParameters(id));
+  async customParameters(
+    @Actor() actor: GebeyaActor,
+    @Param('id', zod(EntityIdSchema)) id: string,
+  ): Promise<ApiResult<unknown>> {
+    return this.ok(await this.scoring.customParameters(actor, id));
   }
 
   @Get('scoring/providers/:id/history')
   @RequireAnyPermission('scoring-engine:read', 'settings:read')
-  @ApiEnvelope(200, 'Saved scoring configurations')
-  async history(@Param('id', zod(EntityIdSchema)) id: string): Promise<ApiResult<unknown>> {
-    return this.ok(await this.scoring.history(id));
+  @ApiEnvelope(200, 'Saved scoring configurations (version, maker, checker, products in effect)')
+  async history(
+    @Actor() actor: GebeyaActor,
+    @Param('id', zod(EntityIdSchema)) id: string,
+  ): Promise<ApiResult<unknown>> {
+    return this.ok(await this.scoring.history(actor, id));
   }
 
-  @Delete('scoring/history/:id')
-  @RequireAnyPermission('scoring-engine:update', 'scoring-engine:delete')
-  @ApiEnvelope(200, '{ message }')
-  async deleteHistory(@Param('id', zod(EntityIdSchema)) id: string): Promise<ApiResult<unknown>> {
-    return this.ok(await this.scoring.deleteHistory(id));
+  @Get('scoring/providers/:id/status')
+  @RequireAnyPermission('scoring-engine:read', 'settings:read')
+  @ApiOperation({ summary: 'The current rules and the scoring change awaiting approval' })
+  @ApiEnvelope(200, '{ parameters, pending }')
+  async status(
+    @Actor() actor: GebeyaActor,
+    @Param('id', zod(EntityIdSchema)) id: string,
+  ): Promise<ApiResult<unknown>> {
+    return this.ok(await this.scoring.status(actor, id));
+  }
+
+  @Post('scoring/providers/:id/simulate')
+  @HttpCode(200)
+  @RequirePermissions('scoring-engine:read')
+  @ApiOperation({ summary: 'Score sample values with draft rules (the evaluator eligibility uses)' })
+  @ApiZodBody(SimulateSchema)
+  @ApiEnvelope(200, '{ score, maxScore, breakdown }')
+  simulate(
+    @Actor() actor: GebeyaActor,
+    @Param('id', zod(EntityIdSchema)) id: string,
+    @Body(zod(SimulateSchema)) body: z.infer<typeof SimulateSchema>,
+  ): ApiResult<unknown> {
+    return this.ok(this.scoring.simulate(actor, id, body));
   }
 
   @Get('data-provisioning/providers/:id/configs')
   @RequireAnyPermission(...entityPermissionCodes('DataProvisioningConfig', 'read'))
   @ApiEnvelope(200, 'Data types with their uploads')
-  async configs(@Param('id', zod(EntityIdSchema)) id: string): Promise<ApiResult<unknown>> {
-    return this.ok(await this.scoring.configs(id));
-  }
-
-  @Post('data-provisioning/configs')
-  @RequireAnyPermission(...entityPermissionCodes('DataProvisioningConfig', 'create'))
-  @ApiZodBody(ConfigSchema)
-  @ApiEnvelope(201, 'Created data type')
-  async createConfig(
-    @Body(zod(ConfigSchema)) body: z.infer<typeof ConfigSchema>,
-  ): Promise<ApiResult<unknown>> {
-    return this.ok(await this.scoring.createConfig(body));
-  }
-
-  @Put('data-provisioning/configs/:id')
-  @RequireAnyPermission(...entityPermissionCodes('DataProvisioningConfig', 'update'))
-  @ApiZodBody(ConfigUpdateSchema)
-  @ApiEnvelope(200, 'Updated data type')
-  async updateConfig(
-    @Param('id', zod(EntityIdSchema)) id: string,
-    @Body(zod(ConfigUpdateSchema)) body: z.infer<typeof ConfigUpdateSchema>,
-  ): Promise<ApiResult<unknown>> {
-    return this.ok(await this.scoring.updateConfig(id, body));
-  }
-
-  @Delete('data-provisioning/configs/:id')
-  @RequireAnyPermission(...entityPermissionCodes('DataProvisioningConfig', 'delete'))
-  @ApiEnvelope(200, '{ message }')
-  async deleteConfig(@Param('id', zod(EntityIdSchema)) id: string): Promise<ApiResult<unknown>> {
-    return this.ok(await this.scoring.deleteConfig(id));
-  }
-
-  @Post('data-provisioning/uploads')
-  @RequireAnyPermission(...entityPermissionCodes('DataProvisioningUpload', 'create'))
-  @ApiOperation({ summary: 'Upload provisioning data (optionally a product eligibility list)' })
-  @ApiZodBody(UploadSchema)
-  @ApiEnvelope(201, 'The upload record')
-  async upload(
+  async configs(
     @Actor() actor: GebeyaActor,
-    @Client() client: ClientMeta,
-    @Body(zod(UploadSchema)) body: z.infer<typeof UploadSchema>,
-  ): Promise<ApiResult<unknown>> {
-    return this.ok(
-      await this.scoring.upload(
-        actor,
-        {
-          configId: body.configId,
-          fileName: body.fileName,
-          mimeType: body.mimeType,
-          content: body.fileBase64 ? Buffer.from(body.fileBase64, 'base64') : undefined,
-          productFilter: body.productFilter,
-          productId: body.productId,
-        },
-        client,
-      ),
-    );
-  }
-
-  @Delete('data-provisioning/uploads/:id')
-  @RequireAnyPermission(...entityPermissionCodes('DataProvisioningUpload', 'delete'))
-  @ApiEnvelope(200, '{ message }')
-  async deleteUpload(
-    @Actor() actor: GebeyaActor,
-    @Client() client: ClientMeta,
     @Param('id', zod(EntityIdSchema)) id: string,
   ): Promise<ApiResult<unknown>> {
-    return this.ok(await this.scoring.deleteUpload(actor, id, client));
+    return this.ok(await this.scoring.configs(actor, id));
   }
 
   @Get('data-provisioning/uploads/view')
   @RequireAnyPermission(...entityPermissionCodes('DataProvisioningUpload', 'read'))
   @ApiEnvelope(200, '{ data, page, limit, totalRows, totalPages }')
   async view(
+    @Actor() actor: GebeyaActor,
     @Query(zod(ViewQuerySchema)) query: z.infer<typeof ViewQuerySchema>,
   ): Promise<ApiResult<unknown>> {
-    return this.ok(await this.scoring.viewUpload(query.uploadId, query.page, query.limit));
+    return this.ok(await this.scoring.viewUpload(actor, query.uploadId, query.page, query.limit));
   }
 }

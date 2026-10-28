@@ -34,6 +34,13 @@ const MOVED_FROM_GEBEYA = [
   'src/modules/{lending-config,scoring,organization}/infrastructure/*.change-handler.ts',
 ];
 
+// Pure libraries and their unit tests moved verbatim from Loan's Credit_scoring
+// branch (customer data fetching for scoring); scripts/ is covered below.
+const MOVED_FROM_LOAN = [
+  'src/modules/borrowers/domain/{customer-info-payload,data-fetch-settings,statement-figures,statement-parameters}{,.spec}.ts',
+  'src/modules/borrowers/domain/statement-utils.spec.ts',
+];
+
 const domainRestrictions = {
   patterns: [
     noDeepRelativeImports,
@@ -117,7 +124,7 @@ export default tseslint.config(
     // Moved unchanged from the original Gebeya application (route handlers and
     // transaction scripts, see gebeya-core/infrastructure/script-deps.ts). Their
     // loose typing is kept as written; everything else follows the full rule set.
-    files: ['src/modules/**/infrastructure/scripts/**/*.ts', ...MOVED_FROM_GEBEYA],
+    files: ['src/modules/**/infrastructure/scripts/**/*.ts', ...MOVED_FROM_GEBEYA, ...MOVED_FROM_LOAN],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-unsafe-assignment': 'off',

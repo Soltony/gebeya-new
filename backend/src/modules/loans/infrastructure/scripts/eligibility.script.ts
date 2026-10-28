@@ -1,8 +1,16 @@
-/* Moved from gebeya/src/actions/eligibility.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
-import { startOfDay, isBefore, isEqual } from 'date-fns';
+/* Moved from gebeya/src/actions/eligibility.ts (see gebeya-core/infrastructure/script-deps.ts). Changed since:
+   statement figures read as on Loan's Credit_scoring branch; each product scored with the configuration
+   applied to it; eligibility allow-lists kept out of scoring data; "loans paid on time / late / early"
+   counting the last five repaid loans; the score breakdown kept for the decision record. */
 import { salaryAdvanceScript } from '#modules/loans/infrastructure/scripts/salary-advance.script.js';
-import { evaluateCondition } from '#modules/loans/domain/scoring-rules.js';
-import type { ScoringParameter as ScoringParameterType } from '#modules/gebeya-core/domain/types.js';
+import {
+  scoreParameters,
+  type ParameterScore,
+  type ScoreResult,
+  type ScoringParameterLike,
+} from '#modules/loans/domain/scoring-rules.js';
+import { parseStoredPayload } from '#modules/borrowers/domain/customer-info-payload.js';
+import { statementFiguresScript } from '#modules/borrowers/infrastructure/scripts/statement-figures.script.js';
 import { type Loan, type LoanProduct, Prisma } from '#generated/prisma/client.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
@@ -18,6 +26,7 @@ const toCamelCase = (str: string) => {
 export function eligibilityScript(deps: ScriptDeps) {
   const { prisma, console, getPhoneNumbersForAccount } = deps;
   const { getSalaryEntryForProduct, computeAllowedFromSalary } = salaryAdvanceScript(deps);
+  const { statementScoringData } = statementFiguresScript(deps);
   /**
    * @fileOverview Implements a loan eligibility check and credit scoring.
    *
@@ -25,12 +34,53 @@ export function eligibilityScript(deps: ScriptDeps) {
    * - recalculateScoreAndLoanLimit - Calculates a credit score for a given provider and returns the max loan amount.
    */
 
-  // Helper to convert strings to camelCase
+  /** Provisioned rows merged into one record keyed by camel-cased column names; the newest row wins per key. */
+  function mergeProvisioned(entries: Array<{ id: string; data: string }>, into: Record<string, any>) {
+    for (const entry of entries) {
+      try {
+        const parsed = JSON.parse(entry.data as string);
+        // Some payloads are stored as { detail: { ...fields } } (from external API)
+        // while others may be flat objects. Normalize by preferring `detail` when present.
+        const sourceContent =
+          parsed && typeof parsed === 'object' && parsed.detail && typeof parsed.detail === 'object'
+            ? parsed.detail
+            : parsed;
 
+        const standardizedData: Record<string, any> = {};
+        for (const key in sourceContent) {
+          if (!Object.prototype.hasOwnProperty.call(sourceContent, key)) continue;
+          let val = sourceContent[key];
+          // Convert numeric-like strings to numbers so rules comparing numbers work.
+          if (typeof val === 'string' && val.trim() !== '' && !isNaN(Number(val))) {
+            const maybeNum = Number(val);
+            // Only coerce if the string is an integer or float representation
+            if (String(maybeNum) === val.trim() || /^\d+(\.\d+)?$/.test(val.trim())) {
+              val = maybeNum;
+            }
+          }
+          standardizedData[toCamelCase(key)] = val;
+        }
+
+        for (const key in standardizedData) {
+          if (!Object.prototype.hasOwnProperty.call(into, key)) {
+            into[key] = standardizedData[key];
+          }
+        }
+      } catch (e) {
+        console.error(`Failed to parse data for entry ${entry.id}:`, e);
+      }
+    }
+    return into;
+  }
+
+  /**
+   * The borrower's data: `data` for scoring and the loan cycle, `listData` for a product's
+   * eligibility list. Eligibility allow-lists are product access lists, so only `listData` reads them.
+   */
   async function getBorrowerDataForScoring(
     borrowerId: string,
     providerId: string,
-  ): Promise<Record<string, any>> {
+  ): Promise<{ data: Record<string, any>; listData: Record<string, any> }> {
     // Borrowers are identified by phone number in the mini-app/USSD flows.
     // Some provisioned datasets (e.g., salary lists) may be uploaded keyed by AccountNumber.
     // To make scoring consistent, also merge provisioned data keyed by the borrower's active account.
@@ -59,86 +109,41 @@ export function eligibilityScript(deps: ScriptDeps) {
         borrowerId: { in: borrowerIdsToFetch },
         OR: [{ config: { name: 'ExternalCustomerInfo' } }, { config: { providerId } }],
       },
-      include: { config: true },
+      include: {
+        config: true,
+        upload: { select: { purpose: true, LoanProduct: { select: { id: true }, take: 1 } } },
+      },
       orderBy: { createdAt: 'desc' },
     });
+    // An upload is an allow-list when marked so, or when a product uses it as one (lists made
+    // before uploads were marked, or by the original application).
+    const isAllowList = (entry: (typeof provisionedDataEntries)[number]) =>
+      entry.upload?.purpose === 'ELIGIBILITY' || (entry.upload?.LoanProduct.length ?? 0) > 0;
 
-    const combinedData: Record<string, any> = { id: borrowerId };
+    const listData = mergeProvisioned(provisionedDataEntries, { id: borrowerId });
+    const combinedData = mergeProvisioned(
+      provisionedDataEntries.filter((entry) => !isAllowList(entry)),
+      { id: borrowerId },
+    );
 
-    for (const entry of provisionedDataEntries) {
-      try {
-        const parsed = JSON.parse(entry.data as string);
-        // Some payloads are stored as { detail: { ...fields } } (from external API)
-        // while others may be flat objects. Normalize by preferring `detail` when present.
-        const sourceContent =
-          parsed && typeof parsed === 'object' && parsed.detail && typeof parsed.detail === 'object'
-            ? parsed.detail
-            : parsed;
-
-        const standardizedData: Record<string, any> = {};
-        for (const key in sourceContent) {
-          if (!Object.prototype.hasOwnProperty.call(sourceContent, key)) continue;
-          let val = sourceContent[key];
-          // Convert numeric-like strings to numbers so rules comparing numbers work.
-          if (typeof val === 'string' && val.trim() !== '' && !isNaN(Number(val))) {
-            const maybeNum = Number(val);
-            // Only coerce if the string is an integer or float representation
-            if (String(maybeNum) === val.trim() || /^\d+(\.\d+)?$/.test(val.trim())) {
-              val = maybeNum;
-            }
-          }
-          standardizedData[toCamelCase(key)] = val;
-        }
-
-        for (const key in standardizedData) {
-          if (!Object.prototype.hasOwnProperty.call(combinedData, key)) {
-            combinedData[key] = standardizedData[key];
-          }
-        }
-      } catch (e) {
-        console.error(`Failed to parse data for entry ${entry.id}:`, e);
-      }
-    }
-    // Merge latest account statement metrics for borrower (if any)
-    // Check all phone numbers linked to this account to find metrics after phone changes
-    try {
-      const metric = await prisma.accountStatementMetrics.findFirst({
-        where: { borrowerId: { in: allPhoneNumbersForAccount } },
-        orderBy: { computedAt: 'desc' },
-      });
-      if (metric) {
-        // Expose metric fields as top-level properties for scoring rules
-        const m = metric as any;
-        combinedData['monthsAtEbirr'] = m.monthsAtEbirr ?? combinedData['monthsAtEbirr'];
-        combinedData['txCountRelevant'] = m.txCountRelevant ?? combinedData['txCountRelevant'];
-        combinedData['billPaymentsCount'] =
-          m.billPaymentsCount ?? combinedData['billPaymentsCount'];
-        combinedData['avgMonthlyDeposit'] =
-          m.avgMonthlyDeposit ?? combinedData['avgMonthlyDeposit'];
-        combinedData['avgUniqueDepositSources'] =
-          m.avgUniqueDepositSources ?? combinedData['avgUniqueDepositSources'];
-        combinedData['avgMonthlyAirtimeCount'] =
-          m.avgMonthlyAirtimeCount ?? combinedData['avgMonthlyAirtimeCount'];
-        combinedData['avgMonthlyAirtimeValue'] =
-          m.avgMonthlyAirtimeValue ?? combinedData['avgMonthlyAirtimeValue'];
-        combinedData['withdrawalToDepositRatio'] =
-          m.withdrawalToDepositRatio ?? combinedData['withdrawalToDepositRatio'];
-        combinedData['avgBalance'] = m.avgBalance ?? combinedData['avgBalance'];
-        try {
-          combinedData['accountMetricsRaw'] = JSON.parse(m.derived || '{}');
-        } catch (e) {
-          combinedData['accountMetricsRaw'] = m.derived || {};
-        }
-      }
-    } catch (e) {
-      console.error('Failed to load account statement metrics for scoring:', e);
+    // Statement figures live in the customer-info copy (see statement-figures.script.ts) and only count
+    // for the active account, when recent enough. Until the background fetch stores them, scoring
+    // goes ahead without.
+    const statementData = activeAccount?.accountNumber
+      ? await statementScoringData(
+          provisionedDataEntries.map((e) => parseStoredPayload(e.data as string)),
+          activeAccount.accountNumber,
+        )
+      : {};
+    for (const [key, value] of Object.entries(statementData)) {
+      if (value != null) combinedData[key] = value;
     }
 
     // Fetch all previous loans across all phone numbers linked to this account
     // This ensures credit history is visible even after phone number changes
     const previousLoans = await prisma.loan.findMany({
       where: { borrowerId: { in: allPhoneNumbersForAccount } },
-      select: { repaymentBehavior: true },
+      select: { repaymentBehavior: true, disbursedDate: true },
     });
 
     combinedData['totalLoansCount'] = previousLoans.length;
@@ -150,107 +155,93 @@ export function eligibilityScript(deps: ScriptDeps) {
       (l) => l.repaymentBehavior === 'EARLY',
     ).length;
 
-    // Fetch the latest Top-5 repayment transactions (combined across loans) and compute counts by category
-    // Check payments across all phone numbers linked to this account for complete history
-    try {
-      const recentPayments = await prisma.payment.findMany({
-        where: { loan: { is: { borrowerId: { in: allPhoneNumbersForAccount } } } },
-        include: { loan: { select: { dueDate: true } } },
-        orderBy: { date: 'desc' },
-        take: 5,
-      });
+    // Recent behaviour: how the last five repaid loans (newest disbursement first) were repaid.
+    // repaymentBehavior is set when a loan is fully repaid, against the loan's due date.
+    const lastRepaid = previousLoans
+      .filter((l) => ['ON_TIME', 'LATE', 'EARLY'].includes(String(l.repaymentBehavior)))
+      .sort((a, b) => b.disbursedDate.getTime() - a.disbursedDate.getTime())
+      .slice(0, 5);
+    combinedData['loansOnTimeTop5'] = lastRepaid.filter((l) => l.repaymentBehavior === 'ON_TIME').length;
+    combinedData['loansLateTop5'] = lastRepaid.filter((l) => l.repaymentBehavior === 'LATE').length;
+    combinedData['loansEarlyTop5'] = lastRepaid.filter((l) => l.repaymentBehavior === 'EARLY').length;
 
-      const recentCounts = { loansOnTimeTop5: 0, loansLateTop5: 0, loansEarlyTop5: 0 };
-      recentPayments.forEach((p) => {
-        try {
-          const due = p.loan?.dueDate ? startOfDay(new Date(p.loan.dueDate)) : null;
-          const paid = startOfDay(new Date(p.date));
-          if (due) {
-            if (isBefore(paid, due)) recentCounts.loansEarlyTop5++;
-            else if (isEqual(paid, due)) recentCounts.loansOnTimeTop5++;
-            else recentCounts.loansLateTop5++;
-          }
-        } catch (e) {
-          // ignore malformed dates for a single payment
-        }
-      });
-
-      combinedData['loansOnTimeTop5'] = recentCounts.loansOnTimeTop5;
-      combinedData['loansLateTop5'] = recentCounts.loansLateTop5;
-      combinedData['loansEarlyTop5'] = recentCounts.loansEarlyTop5;
-    } catch (e) {
-      console.error('Failed to fetch recent payments for top-5 scoring:', e);
-      combinedData['loansOnTimeTop5'] = 0;
-      combinedData['loansLateTop5'] = 0;
-      combinedData['loansEarlyTop5'] = 0;
-    }
-
-    return combinedData;
+    return { data: combinedData, listData };
   }
 
-  async function calculateScoreForProvider(
-    borrowerId: string,
+  const asNumber = (value: unknown) => (typeof value === 'number' ? value : Number(value) || 0);
+
+  /** A stored parameter (rules table or configuration history JSON) as the evaluator reads it. */
+  function toScoringParameter(raw: any): ScoringParameterLike {
+    return {
+      name: String(raw?.name ?? ''),
+      weight: asNumber(raw?.weight),
+      rules: (Array.isArray(raw?.rules) ? raw.rules : []).map((rule: any) => ({
+        field: String(rule?.field ?? ''),
+        condition: String(rule?.condition ?? ''),
+        value: String(rule?.value ?? ''),
+        score: asNumber(rule?.score),
+      })),
+    };
+  }
+
+  /**
+   * The rules a product is scored with: the configuration version last applied to the product
+   * in the Scoring Engine, else (never applied) the provider's current rules.
+   */
+  async function scoringParametersFor(
     providerId: string,
-  ): Promise<number> {
-    const borrowerDataForScoring = await getBorrowerDataForScoring(borrowerId, providerId);
-
-    const parameters: ScoringParameterType[] = await prisma.scoringParameter.findMany({
-      where: { providerId },
-      include: {
-        rules: true,
-      },
+    productId: string,
+  ): Promise<{ parameters: ScoringParameterLike[]; scoringConfigId: string | null }> {
+    const assignment = await prisma.scoringConfigurationProduct.findFirst({
+      where: { productId, config: { providerId } },
+      orderBy: { assignedAt: 'desc' },
+      select: { config: { select: { id: true, parameters: true } } },
     });
-
-    if (parameters.length === 0) {
-      return 0;
+    if (assignment) {
+      try {
+        const parsed = JSON.parse(assignment.config.parameters);
+        if (Array.isArray(parsed)) {
+          return { parameters: parsed.map(toScoringParameter), scoringConfigId: assignment.config.id };
+        }
+      } catch (e) {
+        console.error(`Unreadable scoring configuration ${assignment.config.id}:`, e);
+      }
     }
-
-    let totalScore = 0;
-
-    parameters.forEach((param) => {
-      let maxScoreForParam = 0;
-      const relevantRules = param.rules || [];
-
-      relevantRules.forEach((rule) => {
-        const fieldNameInCamelCase = toCamelCase(rule.field);
-        // For repayment-type fields, prefer Top-5 counts when available
-        let inputValue = borrowerDataForScoring[fieldNameInCamelCase];
-        if (
-          fieldNameInCamelCase === 'loansOnTime' &&
-          typeof borrowerDataForScoring['loansOnTimeTop5'] !== 'undefined'
-        ) {
-          inputValue = borrowerDataForScoring['loansOnTimeTop5'];
-        } else if (
-          fieldNameInCamelCase === 'loansLate' &&
-          typeof borrowerDataForScoring['loansLateTop5'] !== 'undefined'
-        ) {
-          inputValue = borrowerDataForScoring['loansLateTop5'];
-        } else if (
-          fieldNameInCamelCase === 'loansEarly' &&
-          typeof borrowerDataForScoring['loansEarlyTop5'] !== 'undefined'
-        ) {
-          inputValue = borrowerDataForScoring['loansEarlyTop5'];
-        }
-
-        if (evaluateCondition(inputValue, rule.condition, rule.value)) {
-          if (rule.score > maxScoreForParam) {
-            maxScoreForParam = rule.score;
-          }
-        }
-      });
-
-      const scoreForThisParam = Math.min(maxScoreForParam, param.weight);
-      totalScore += scoreForThisParam;
+    const rows = await prisma.scoringParameter.findMany({
+      where: { providerId },
+      include: { rules: true },
     });
-
-    return Math.round(totalScore);
+    return { parameters: rows.map(toScoringParameter), scoringConfigId: null };
   }
 
-  async function checkLoanEligibility(
+  /** The borrower's score for a product, with how each parameter contributed. */
+  async function calculateScore(
+    borrowerData: Record<string, any>,
+    providerId: string,
+    productId: string,
+  ): Promise<ScoreResult & { scoringConfigId: string | null; configured: boolean }> {
+    const { parameters, scoringConfigId } = await scoringParametersFor(providerId, productId);
+    const valueOf = (field: string) => {
+      const key = toCamelCase(field);
+      // Repayment fields count the last five repaid loans.
+      if (key === 'loansOnTime' || key === 'loansLate' || key === 'loansEarly') {
+        return borrowerData[`${key}Top5`];
+      }
+      return borrowerData[key];
+    };
+    return {
+      ...scoreParameters(parameters, valueOf),
+      scoringConfigId,
+      configured: parameters.length > 0,
+    };
+  }
+
+  /** The eligibility check, with how the score was reached when the product was scored. */
+  async function checkLoanEligibilityWithScoring(
     borrowerId: string,
     providerId: string,
     productId: string,
-  ): Promise<{ isEligible: boolean; reason: string; score: number; maxLoanAmount: number }> {
+  ): Promise<EligibilityOutcome> {
     try {
       const borrower = await prisma.borrower.findUnique({
         where: { id: borrowerId },
@@ -318,21 +309,17 @@ export function eligibilityScript(deps: ScriptDeps) {
         };
       }
 
-      const borrowerDataForScoring = await getBorrowerDataForScoring(borrowerId, providerId);
+      const { data: borrowerDataForScoring, listData } = await getBorrowerDataForScoring(
+        borrowerId,
+        providerId,
+      );
 
       if (product.dataProvisioningEnabled && product.eligibilityFilter) {
-        const filter = JSON.parse(product.eligibilityFilter as string);
-        const filterKeys = Object.keys(filter);
+        const filter = eligibilityFilterSets(product.id, product.eligibilityFilter as string);
 
-        const isMatch = filterKeys.every((key) => {
-          const filterValue = String(filter[key]).toLowerCase();
-          const borrowerValue = String(
-            borrowerDataForScoring[toCamelCase(key)] || '',
-          ).toLowerCase();
-          return filterValue
-            .split(',')
-            .map((s) => s.trim())
-            .includes(borrowerValue);
+        const isMatch = Object.entries(filter).every(([key, allowed]) => {
+          const borrowerValue = String(listData[toCamelCase(key)] || '').toLowerCase();
+          return allowed.has(borrowerValue);
         });
 
         if (!isMatch) {
@@ -403,8 +390,8 @@ export function eligibilityScript(deps: ScriptDeps) {
         }
       }
 
-      const scoringParameterCount = await prisma.scoringParameter.count({ where: { providerId } });
-      if (scoringParameterCount === 0) {
+      const scored = await calculateScore(borrowerDataForScoring, providerId, productId);
+      if (!scored.configured) {
         return {
           isEligible: false,
           reason: 'This provider has not configured their credit scoring rules.',
@@ -412,8 +399,7 @@ export function eligibilityScript(deps: ScriptDeps) {
           maxLoanAmount: 0,
         };
       }
-
-      const score = await calculateScoreForProvider(borrowerId, providerId);
+      const score = scored.score;
 
       const applicableTier = await prisma.loanAmountTier.findFirst({
         where: {
@@ -424,6 +410,18 @@ export function eligibilityScript(deps: ScriptDeps) {
       });
 
       const productMaxLoan = applicableTier?.loanAmount || 0;
+      const scoring: ScoringOutcome = {
+        maxScore: scored.maxScore,
+        breakdown: scored.breakdown,
+        scoringConfigId: scored.scoringConfigId,
+        tier: applicableTier
+          ? {
+              fromScore: applicableTier.fromScore,
+              toScore: applicableTier.toScore,
+              loanAmount: applicableTier.loanAmount,
+            }
+          : null,
+      };
 
       // --- Loan Cycle logic (limits accessible amount based on cycle progression) ---
       let cyclePercentage = 1; // default 100%
@@ -550,6 +548,7 @@ export function eligibilityScript(deps: ScriptDeps) {
             'Your credit score does not meet the minimum requirement for a loan with this provider.',
           score,
           maxLoanAmount: 0,
+          scoring,
         };
       }
 
@@ -569,6 +568,7 @@ export function eligibilityScript(deps: ScriptDeps) {
           reason: `You have reached your credit limit with this provider. Your current outstanding balance is ${totalOutstandingPrincipal}. Please repay your active loans to be eligible for more.`,
           score,
           maxLoanAmount: 0,
+          scoring,
         };
       }
 
@@ -577,6 +577,7 @@ export function eligibilityScript(deps: ScriptDeps) {
         reason: 'Congratulations! You are eligible for a loan.',
         score,
         maxLoanAmount: availableToBorrow,
+        scoring,
       };
     } catch (error) {
       console.error('Error in checkLoanEligibility:', error);
@@ -589,7 +590,116 @@ export function eligibilityScript(deps: ScriptDeps) {
     }
   }
 
-  return { checkLoanEligibility };
+  /** The eligibility check as the dashboard, USSD and apply flows see it (no score breakdown). */
+  async function checkLoanEligibility(
+    borrowerId: string,
+    providerId: string,
+    productId: string,
+  ): Promise<{ isEligible: boolean; reason: string; score: number; maxLoanAmount: number }> {
+    const { scoring: _scoring, ...result } = await checkLoanEligibilityWithScoring(
+      borrowerId,
+      providerId,
+      productId,
+    );
+    return result;
+  }
+
+  /**
+   * Records the credit decision of a loan request (CreditScoreDecision): the outcome, the score and
+   * how each parameter contributed. Never throws; returns the record's id, or null if not written.
+   */
+  async function recordCreditDecision(input: {
+    borrowerId: string;
+    providerId: string;
+    productId: string;
+    requestedAmount: number | null;
+    outcome: EligibilityOutcome;
+    isEligible: boolean;
+    reason: string;
+  }): Promise<string | null> {
+    const { outcome } = input;
+    try {
+      const decision = await prisma.creditScoreDecision.create({
+        data: {
+          borrowerId: input.borrowerId,
+          providerId: input.providerId,
+          productId: input.productId,
+          scoringConfigId: outcome.scoring?.scoringConfigId ?? null,
+          score: outcome.score,
+          maxScore: outcome.scoring?.maxScore ?? 0,
+          breakdown: JSON.stringify(outcome.scoring?.breakdown ?? []),
+          tierFromScore: outcome.scoring?.tier?.fromScore ?? null,
+          tierToScore: outcome.scoring?.tier?.toScore ?? null,
+          tierLoanAmount: outcome.scoring?.tier?.loanAmount ?? null,
+          maxLoanAmount: outcome.maxLoanAmount,
+          requestedAmount: input.requestedAmount,
+          isEligible: input.isEligible,
+          reason: input.reason.slice(0, 1000),
+        },
+        select: { id: true },
+      });
+      return decision.id;
+    } catch (e) {
+      console.error('Failed to record the credit decision:', e);
+      return null;
+    }
+  }
+
+  /** Links a recorded decision to the loan it allowed. Never throws. */
+  async function linkCreditDecision(decisionId: string | null, loanId: string): Promise<void> {
+    if (!decisionId) return;
+    try {
+      await prisma.creditScoreDecision.update({ where: { id: decisionId }, data: { loanId } });
+    } catch (e) {
+      console.error('Failed to link the credit decision to its loan:', e);
+    }
+  }
+
+  return {
+    checkLoanEligibility,
+    checkLoanEligibilityWithScoring,
+    recordCreditDecision,
+    linkCreditDecision,
+  };
+}
+
+/** How a scored product's score was reached (kept with the decision of a loan request). */
+export interface ScoringOutcome {
+  maxScore: number;
+  breakdown: ParameterScore[];
+  /** The configuration version used; null for the provider's current rules. */
+  scoringConfigId: string | null;
+  tier: { fromScore: number; toScore: number; loanAmount: number } | null;
+}
+
+export interface EligibilityOutcome {
+  isEligible: boolean;
+  reason: string;
+  score: number;
+  maxLoanAmount: number;
+  /** Set when the product was scored. */
+  scoring?: ScoringOutcome;
+}
+
+// A product's eligibility list, parsed once per list (it can hold thousands of identifiers).
+const eligibilityFilterCache = new Map<string, { raw: string; sets: Record<string, Set<string>> }>();
+
+/** `{ column: "id1,id2,…" }` as a lower-cased set of identifiers per column. */
+function eligibilityFilterSets(productId: string, raw: string): Record<string, Set<string>> {
+  const cached = eligibilityFilterCache.get(productId);
+  if (cached && cached.raw === raw) return cached.sets;
+  const filter = JSON.parse(raw) as Record<string, unknown>;
+  const sets: Record<string, Set<string>> = {};
+  for (const [key, value] of Object.entries(filter)) {
+    sets[key] = new Set(
+      String(value)
+        .toLowerCase()
+        .split(',')
+        .map((s) => s.trim()),
+    );
+  }
+  eligibilityFilterCache.set(productId, { raw, sets });
+  return sets;
 }
 
 export type EligibilityScript = ReturnType<typeof eligibilityScript>;
