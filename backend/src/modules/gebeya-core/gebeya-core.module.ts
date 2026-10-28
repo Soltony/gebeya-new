@@ -9,6 +9,7 @@ import { STAFF_DIRECTORY } from './application/staff-directory.port.js';
 import { PrismaStaffDirectory } from './infrastructure/prisma-staff-directory.js';
 import { ExcelJsSpreadsheetReader } from './infrastructure/exceljs-spreadsheet.reader.js';
 import { KeyValueBorrowerCredentialVault } from './infrastructure/kv-borrower-credentials.js';
+import { LegacyAuditHistory } from './infrastructure/legacy-audit-history.js';
 import { PrismaBorrowerAccounts } from './infrastructure/prisma-borrower-accounts.js';
 import { PrismaBusinessAuditReader } from './infrastructure/prisma-business-audit.reader.js';
 import { PrismaDisbursementSwitch } from './infrastructure/prisma-disbursement-switch.js';
@@ -16,7 +17,8 @@ import { ScriptDepsFactory } from './infrastructure/script-deps.js';
 
 /**
  * Gebeya shared kernel: the business clock (as-of date), the business audit
- * facade (writes to the AppCore audit chain, reads both audit stores), the
+ * facade (writes to the AppCore audit chain, reads both audit stores until the
+ * original history is copied into it — LegacyAuditHistory), the
  * spreadsheet reader, borrower account links and credentials, the disbursement
  * kill switch and the business types every Gebeya module uses. Global, like CoreModule.
  */
@@ -26,6 +28,7 @@ import { ScriptDepsFactory } from './infrastructure/script-deps.js';
     BusinessClock,
     BusinessAudit,
     { provide: BUSINESS_AUDIT_READER, useClass: PrismaBusinessAuditReader },
+    LegacyAuditHistory,
     { provide: SPREADSHEET_READER, useClass: ExcelJsSpreadsheetReader },
     { provide: STAFF_DIRECTORY, useClass: PrismaStaffDirectory },
     { provide: BORROWER_ACCOUNTS, useClass: PrismaBorrowerAccounts },
@@ -43,6 +46,7 @@ import { ScriptDepsFactory } from './infrastructure/script-deps.js';
     BORROWER_CREDENTIALS,
     DISBURSEMENT_SWITCH,
     ScriptDepsFactory,
+    LegacyAuditHistory,
   ],
 })
 export class GebeyaCoreModule {}

@@ -140,6 +140,37 @@ export function withAccessControlGrants(
   return [...out].sort(compareCodeUnits);
 }
 
+/** The role the original audit screen trusted with every detail (with Super Admin). */
+export const AUDITOR_ROLE_NAME = 'Auditor';
+
+/** Seeing an audit record's details, IP address and device (not only who did what, when). */
+export const AUDIT_DETAILS_PERMISSION = 'audit:read-details';
+
+/**
+ * Gebeya's Audit Logs screen was merged into Governance › Audit. As the
+ * original /api/audit-logs: the `audit-logs` read flag opens it, and so does
+ * the Auditor role, which (with Super Admin) also sees the details. Derived
+ * codes are never stored.
+ */
+export function withAuditGrants(codes: readonly string[], roleName: string | null): string[] {
+  if (codes.includes('*')) return [...codes];
+  const out = new Set(codes);
+  if (codes.includes('audit-logs:read') || codes.includes('audit-logs:*')) out.add('audit:read');
+  if (roleName?.trim() === AUDITOR_ROLE_NAME) {
+    out.add('audit:read');
+    out.add(AUDIT_DETAILS_PERMISSION);
+  }
+  return [...out].sort(compareCodeUnits);
+}
+
+/** An account's effective codes: its role's flags plus what they open on AppCore pages. */
+export function withGebeyaGrants(
+  codes: readonly string[],
+  account: { loanProviderId: string | null; roleName: string | null },
+): string[] {
+  return withAuditGrants(withAccessControlGrants(codes, account.loanProviderId), account.roleName);
+}
+
 /**
  * Stable role code from a role name ("Loan Provider" → LOAN_PROVIDER), used for
  * roles that have no stored code (created by the original application).

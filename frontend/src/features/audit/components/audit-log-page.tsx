@@ -193,6 +193,7 @@ export function AuditLogPage() {
               tableId="audit"
               columnIds={[
                 'occurredAt',
+                'occurredAtLocal',
                 'action',
                 'category',
                 'actor',
@@ -200,8 +201,10 @@ export function AuditLogPage() {
                 'outcome',
                 'errorCode',
                 'ip',
+                'userAgent',
                 'correlationId',
                 'changes',
+                'details',
               ]}
               fileName="audit-log"
               labels={tools.export}

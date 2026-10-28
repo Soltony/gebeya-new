@@ -18,7 +18,7 @@ framework (NestJS backend + Next.js BFF frontend). The original application
 | Super user | Role "Super Admin" = code `SUPER_ADMIN` = permission `*` | Gebeya bypassed checks for that role name |
 | Roles per user | Exactly one (Gebeya rule) | `User.roleId` |
 | Maker–checker | Gebeya's `PendingChange` workflow ported as the `change-requests` module (one handler per entity type, registered by the owning module). AppCore approvals stay available; `APPROVAL_ACTIONS=none` by default | 20 entity types, existing pending rows, screens depend on the payload format |
-| Audit | New records go to AppCore's hash-chained `audit_logs`. Every read (audit screen, reversal markers, repayment trails) spans **both** `audit_logs` and the legacy `AuditLog` table (`AuditLogFacade`), so history needs no import | Tamper evidence going forward; history and idempotency markers preserved |
+| Audit | New records go to AppCore's hash-chained `audit_logs`; the original `AuditLog` table is copied into it once (`audit:import-history`, see "Audit Logs merged…"). Until then every read (reversal markers, repayment trails) spans both tables (`AuditLogFacade`, `PrismaBusinessAuditReader`); afterwards only the chain | Tamper evidence; history and idempotency markers preserved |
 | Staff sessions | AppCore KV sessions (Redis in production). `SESSION_MAX_CONCURRENT=1` reproduces Gebeya's single session per user | |
 | Borrower sessions | `borrower-auth` module: the super-app token is validated with `TOKEN_VALIDATION_API_URL`, the phone becomes the borrower id, a KV session with only the `BORROWER` role is issued. The super-app token stays server-side (`BorrowerCredentialVault`). Borrower sessions reach `@BorrowerAccess()` endpoints only; staff sessions never reach them | Replaces the signed `session` cookie that carried the token to the browser |
 | Security defaults | `PASSWORD_MIN_LENGTH=8`, `PASSWORD_HISTORY_COUNT=0`, `PASSWORD_MAX_AGE_DAYS=0`, as Gebeya | Same behaviour; AppCore's stricter policies are one env change away |
@@ -99,9 +99,8 @@ sign-in, sessions, CSRF and the envelope from AppCore.
   uploads as the backend's base64 form, file answers streamed as files. Four
   URLs that AppCore's own features own were renamed in the moved screens:
   `/api/users` → `/api/access-control/users`, `/api/roles` →
-  `/api/access-control/roles`, `/api/audit-logs` → `/api/business-audit/logs`
-  (the backend path moved too: AppCore's audit API also answered
-  `GET /audit-logs`), `/api/approvals` → `/api/change-requests/decision`.
+  `/api/access-control/roles`, `/api/approvals` → `/api/change-requests/decision`
+  (Gebeya's `/api/audit-logs` screen was merged into AppCore's, which owns that URL).
 - **Three kinds of session** (`features/gebeya-core/api/zones.ts`, read by
   `proxy.ts`; a unit test checks every route file against it):
   - **Staff:** the AppCore session (`/admin/*` pages inside the AppCore shell;
@@ -163,6 +162,38 @@ Access Control is gone from the menu (`/admin/access-control` redirects to
   do not hold themselves (the original only kept Super Admin / Admin for Super
   Admins); a provider admin may need those permissions to hand out a role.
 
+## Audit Logs merged into Governance › Audit
+
+Configuration › Audit Logs (both tables, combined in memory: only the newest
+10,000 records were reachable) and Governance › Audit (the chain only, Super
+Admin only) are one page now: **Governance › Audit**. `/admin/audit-logs`
+redirects there; the old screen and its API (`/business-audit/logs`) are gone.
+
+- **History.** `npm run cli -- audit:import-history` copies the original
+  `AuditLog` table into the chain once: each record keeps its time, actor (the
+  phone number as the username), action, entity, IP address, device and details,
+  gets a fixed id derived from the original (a re-run skips it) and the markers
+  `importedFrom: AuditLog` and `legacyId`. The original table is not changed.
+  At the end it records `AUDIT_HISTORY_IMPORTED`; from then on Gebeya's checks
+  of past events (reversal and repayment markers) read the chain only. Until it
+  has run, the backend logs a reminder at start-up and keeps reading both
+  tables. **Run it once per environment after deploying**, from `backend/`
+  (the frontend has its own `cli` script without this command): `--dry-run`
+  counts first; in production it needs `--reason "<change ticket>"` and `--yes`
+  (or a typed confirmation), and on an image without sources it is
+  `node dist/cli/main.js audit:import-history …`. On the test copy: 7,543 records in about 2 minutes on SQL Server
+  Express; `audit:verify` reports the chain intact.
+- **Who opens it.** The `audit-logs` read flag, as before (it opens
+  `audit:read`), and the **Auditor** role. As the original, only Super Admin and
+  Auditor see a record's details, IP address and device
+  (`audit:read-details`); other readers see who did what, to what, when.
+- **Search** also finds records by the actor's name or e-mail, as before.
+- **Export** adds Ethiopian local time, the device and the details. The actor
+  is the username (phone number); the old export also had the name and e-mail.
+- Retention counts from each record's own time; imported records sit after the
+  newer ones in the chain, so they may outlive the retention period by up to
+  the gap between the oldest record and the import.
+
 ## Changes in behaviour
 
 Security fixes; they close holes in the original without changing any flow the UI uses:
@@ -190,6 +221,7 @@ Visible differences:
 | Super Admin saw only the modules its stored role map listed (the API let it do everything) | Super Admin sees every Gebeya module, like the API: four menu entries hidden by a stale role map in the data (Merchant Dashboard, Reversal Approval, NPL Collection, Merchants Approvals) now appear |
 | `/admin/login`, `/admin/change-password` | AppCore sign-in (`/login`) and account security (`/profile`); the old URLs redirect |
 | Configuration › Access Control (users and roles tabs) | Administration › Users and Roles & permissions (see above); `/admin/access-control` redirects |
+| Configuration › Audit Logs | Governance › Audit, with the original history imported (see above); `/admin/audit-logs` redirects |
 
 ## Defects found in the original
 
@@ -242,7 +274,7 @@ backend/src/modules/
              lending-config  providers, products, tax    scoring        credit score engine
              organization    districts, branches         sms            gateway, templates, campaigns
              nib-push        USSD push payments          telegram       bot + Mini App
-             reports         reports, admin dashboard    business-audit audit-log screen
+             reports         reports, admin dashboard
              access-control  users, roles, branch staff  data-fixes     operator data fix
 frontend/src/
   app/(app)/admin/...        staff pages (AppCore shell)      app/(borrower)/...  mini-app pages
@@ -285,21 +317,25 @@ AppCore shipped PostgreSQL tooling; for SQL Server:
 
 ## Testing
 
-- Backend: typecheck, lint, 44 unit-test files (344 tests), the OpenAPI
+- Backend: typecheck, lint, 46 unit-test files (350 tests), the OpenAPI
   contract and the route check (`routes:list --check`: every endpoint
   declares its access). API test `test/staff-administration.e2e-spec.ts`
   (8 tests, whole app over HTTP on a throwaway `*_e2e` database): Access
   Control flags in the session, provider scoping, the original messages,
   Super Admin protection, the SMS reset, members signed out on a role change,
   and the Branch / Districts endpoints refusing other accounts.
-- Frontend: typecheck, lint, format, 64 test files (1,333 tests: including the
+  `test/audit-history.e2e-spec.ts` (4 tests): the history copied once and
+  re-runs skipped, past-event checks finding each record once, details for the
+  Auditor and withheld from the flag alone, and the chain still intact.
+- Frontend: typecheck, lint, format, 64 test files (1,325 tests: including the
   BFF route sweep, the forwarding and relay rules, the borrower cookie, the
   proxy zones, `bffFetch`), the production build, and AppCore's config, i18n,
   route and contract checks.
 - End to end against `GebeyaNewDB`, both apps running: staff sign-in, 35
   pages and 49 BFF reads, refused writes (validation, CSRF), file downloads,
   the integration relays (raw answers), the Telegram framing and the merged
-  user administration (redirect, pickers, read-only roles list) (110 checks,
+  user administration (redirect, pickers, read-only roles list) and the merged
+  audit trail (redirect, imported history, export) (112 checks,
   all passing); the mini app through the development bypass (29 checks, all
   passing); and the staff, mini-app and Telegram pages in headless Chrome
   without page errors (outside Telegram, `/tg` answers "Open this page from

@@ -18,7 +18,8 @@
       "errorCode": "Error code",
       "details": "Details",
       "resourceType": "Resource type",
-      "username": "Username"
+      "username": "Username",
+      "localTime": "Time (Addis Ababa)"
     },
     "outcomes": {
       "SUCCESS": "Success",

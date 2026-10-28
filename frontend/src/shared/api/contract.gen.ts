@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = '76253fbb89847f88';
+export const CONTRACT_HASH = '89c0ce96c1518952';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -1277,22 +1277,6 @@ export interface ApiOperations {
   };
   "GET /borrowers/export": {
     /** Sample borrower data workbook (data export page) */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "GET /business-audit/logs": {
-    /** Audit events (?id= one event; ?meta=1 filter facets; filters, search, paging) */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "GET /business-audit/logs/export": {
-    /** The filtered audit events as a file */
     params: never;
     query: never;
     body: never;

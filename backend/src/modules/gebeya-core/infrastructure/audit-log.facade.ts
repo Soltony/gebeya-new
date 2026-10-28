@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from '#generated/prisma/client.js';
+import { legacyHistoryImported } from './legacy-audit-history.js';
 
 /**
  * `prisma.auditLog` reads of the moved scripts, answered from BOTH audit
@@ -7,11 +8,11 @@ import type { Prisma, PrismaClient } from '#generated/prisma/client.js';
  * (`entity`, `entityId`, `details` as JSON text, `createdAt`), so checks such
  * as "is there a DISBURSEMENT_REVERSED event for this transaction" see every
  * event, old and new. Supports the filters, ordering, paging and `distinct`
- * the scripts use.
+ * the scripts use. Once the original table was copied into the chain
+ * (audit:import-history), only the chain is read.
  */
 type StringFilter =
-  | string
-  | { in?: readonly string[]; not?: string | null; equals?: string; contains?: string };
+  string | { in?: readonly string[]; not?: string | null; equals?: string; contains?: string };
 
 interface DateFilter {
   gte?: Date;
@@ -96,17 +97,20 @@ export class AuditLogFacade {
     const skip = args.skip ?? 0;
     const limit = Math.min(MAX_ROWS, args.take === undefined ? MAX_ROWS : skip + args.take);
     const chainSort = { createdAt: 'occurredAt', action: 'action', entity: 'resourceType' }[field];
+    const legacyToo = !(await legacyHistoryImported(this.prisma));
     const [chain, legacy] = await Promise.all([
       this.prisma.auditLog.findMany({
         where: this.chainWhere(args.where),
         orderBy: { [chainSort]: direction },
         take: limit,
       }),
-      this.prisma.legacyAuditLog.findMany({
-        where: this.legacyWhere(args.where),
-        orderBy: { [field]: direction },
-        take: limit,
-      }),
+      legacyToo
+        ? this.prisma.legacyAuditLog.findMany({
+            where: this.legacyWhere(args.where),
+            orderBy: { [field]: direction },
+            take: limit,
+          })
+        : [],
     ]);
     const rows: AuditLogRow[] = [
       ...legacy.map((r) => ({
@@ -152,9 +156,10 @@ export class AuditLogFacade {
   }
 
   async count(args: { where?: AuditLogWhere } = {}): Promise<number> {
+    const legacyToo = !(await legacyHistoryImported(this.prisma));
     const [chain, legacy] = await Promise.all([
       this.prisma.auditLog.count({ where: this.chainWhere(args.where) }),
-      this.prisma.legacyAuditLog.count({ where: this.legacyWhere(args.where) }),
+      legacyToo ? this.prisma.legacyAuditLog.count({ where: this.legacyWhere(args.where) }) : 0,
     ]);
     return chain + legacy;
   }
@@ -167,17 +172,20 @@ export class AuditLogFacade {
   ): Promise<AuditLogRow[]> {
     const column = args.distinct![0]!;
     const chainColumn = column === 'entity' ? 'resourceType' : 'action';
+    const legacyToo = !(await legacyHistoryImported(this.prisma));
     const [chain, legacy] = await Promise.all([
       this.prisma.auditLog.findMany({
         where: this.chainWhere(args.where),
         distinct: [chainColumn],
         select: { [chainColumn]: true },
       }),
-      this.prisma.legacyAuditLog.findMany({
-        where: this.legacyWhere(args.where),
-        distinct: [column],
-        select: { [column]: true },
-      }),
+      legacyToo
+        ? this.prisma.legacyAuditLog.findMany({
+            where: this.legacyWhere(args.where),
+            distinct: [column],
+            select: { [column]: true },
+          })
+        : [],
     ]);
     const values = new Set<string | null>([
       ...legacy.map((r) => (r as unknown as Record<string, string | null>)[column] ?? null),

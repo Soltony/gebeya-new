@@ -18,7 +18,8 @@
       "errorCode": "የስህተት ኮድ",
       "details": "ዝርዝር",
       "resourceType": "የሀብት ዓይነት",
-      "username": "የተጠቃሚ ስም"
+      "username": "የተጠቃሚ ስም",
+      "localTime": "ሰዓት (አዲስ አበባ)"
     },
     "outcomes": {
       "SUCCESS": "ተሳክቷል",

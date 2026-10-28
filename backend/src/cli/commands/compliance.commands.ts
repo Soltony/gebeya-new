@@ -7,6 +7,7 @@ import {
   type AuditRecordRepository,
 } from '#modules/audit/application/audit-record.repository.js';
 import { RetentionService } from '#modules/compliance/application/retention.service.js';
+import { LegacyAuditHistory } from '#modules/gebeya-core/infrastructure/legacy-audit-history.js';
 import type { CliCommand } from '../kernel/command.js';
 import { ExitCode, UsageError } from '../kernel/errors.js';
 
@@ -20,6 +21,46 @@ const checkpointView = (c: AuditCheckpoint) => ({
   archiveRef: c.archiveRef,
   createdBy: c.createdBy,
 });
+
+const auditImportHistory: CliCommand = {
+  name: 'audit:import-history',
+  summary: "Copy the original application's audit log into the audit trail (once)",
+  description: [
+    "Gebeya's own audit log (table AuditLog, written before this backend) is copied",
+    'into the hash-chained audit trail, so Governance › Audit shows the whole',
+    'history. Each record keeps its time, actor, action, entity and details, and is',
+    'marked as imported (metadata importedFrom / legacyId). The original table is',
+    'left untouched.',
+    '',
+    'Safe to re-run: records already copied are skipped. Run it once per',
+    'environment after deploying; until then the backend keeps reading both tables.',
+  ].join('\n'),
+  mutates: (options) => !options.flag('dry-run'),
+  audit: { action: 'CLI_AUDIT_HISTORY_IMPORT', category: 'SYSTEM', resourceType: 'AuditLog' },
+  options: [{ name: 'dry-run', type: 'boolean', description: 'Count what would be copied' }],
+  examples: [
+    'audit:import-history --dry-run',
+    'audit:import-history --reason "CHG-2210 audit history" --yes',
+  ],
+  async run({ get, options, out, auditTarget }) {
+    const history = get<LegacyAuditHistory>(LegacyAuditHistory);
+    const dryRun = options.flag('dry-run');
+    const result = await history.import({ dryRun });
+    auditTarget(null, { ...result });
+    out.emit(result, () => {
+      out.keyValues([
+        ['Original records', result.total],
+        [dryRun ? 'Would be copied' : 'Copied', result.imported],
+        ['Already copied', result.skipped],
+        ['Oldest', result.oldest],
+        ['Newest', result.newest],
+      ]);
+      if (dryRun) out.line('Nothing was changed (--dry-run).');
+      else out.success('The original audit history is in the audit trail.');
+    });
+    return ExitCode.OK;
+  },
+};
 
 const auditStatus: CliCommand = {
   name: 'audit:status',
@@ -280,6 +321,7 @@ export const complianceCommands: CliCommand[] = [
   auditStatus,
   auditVerify,
   auditAnchor,
+  auditImportHistory,
   retentionPreview,
   retentionRun,
   jobsList,

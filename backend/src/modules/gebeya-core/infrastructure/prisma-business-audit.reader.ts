@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Prisma } from '#generated/prisma/client.js';
 import { fromJsonColumn } from '#core/infrastructure/prisma/json-column.js';
 import { PrismaService } from '#core/infrastructure/prisma/prisma.service.js';
+import { legacyHistoryImported } from './legacy-audit-history.js';
 import type {
   BusinessAuditQuery,
   BusinessAuditReader,
@@ -13,7 +14,8 @@ const list = (value: string | readonly string[] | undefined): string[] | undefin
 
 /**
  * Reads Gebeya audit events from the hash-chained `audit_logs` (written by this
- * backend) and the original application's `AuditLog` table, merged oldest first.
+ * backend) and the original application's `AuditLog` table, merged oldest first
+ * — the original table only until it was copied into the chain (audit:import-history).
  */
 @Injectable()
 export class PrismaBusinessAuditReader implements BusinessAuditReader {
@@ -21,17 +23,20 @@ export class PrismaBusinessAuditReader implements BusinessAuditReader {
 
   async find(query: BusinessAuditQuery): Promise<BusinessAuditRecord[]> {
     const take = query.take ?? 1_000;
+    const legacyToo = !(await legacyHistoryImported(this.prisma.client));
     const [chain, legacy] = await Promise.all([
       this.prisma.client.auditLog.findMany({
         where: this.chainWhere(query),
         orderBy: { occurredAt: 'asc' },
         take,
       }),
-      this.prisma.client.legacyAuditLog.findMany({
-        where: this.legacyWhere(query),
-        orderBy: { createdAt: 'asc' },
-        take,
-      }),
+      legacyToo
+        ? this.prisma.client.legacyAuditLog.findMany({
+            where: this.legacyWhere(query),
+            orderBy: { createdAt: 'asc' },
+            take,
+          })
+        : [],
     ]);
     const records: BusinessAuditRecord[] = [
       ...legacy.map((r) => ({
@@ -63,9 +68,10 @@ export class PrismaBusinessAuditReader implements BusinessAuditReader {
   }
 
   async exists(query: BusinessAuditQuery): Promise<boolean> {
+    const legacyToo = !(await legacyHistoryImported(this.prisma.client));
     const [chain, legacy] = await Promise.all([
       this.prisma.client.auditLog.count({ where: this.chainWhere(query) }),
-      this.prisma.client.legacyAuditLog.count({ where: this.legacyWhere(query) }),
+      legacyToo ? this.prisma.client.legacyAuditLog.count({ where: this.legacyWhere(query) }) : 0,
     ]);
     return chain + legacy > 0;
   }

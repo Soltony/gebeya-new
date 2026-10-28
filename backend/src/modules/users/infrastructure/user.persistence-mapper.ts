@@ -4,7 +4,7 @@ import {
   parseStoredPermissions,
   roleCodeOf,
   storedToCodes,
-  withAccessControlGrants,
+  withGebeyaGrants,
 } from '#modules/roles/domain/role-permissions.js';
 import { User, type MfaMethod, type UserStatus } from '../domain/user.entity.js';
 
@@ -52,10 +52,11 @@ export class UserPersistenceMapper extends PersistenceMapper<User, UserRecord, U
               code: roleCodeOf(r.role),
               name: r.role.name,
               // The account's effective codes (token): Access Control flags open
-              // user and role administration, scoped to the user's provider.
-              permissions: withAccessControlGrants(
+              // user and role administration (scoped to the user's provider), the
+              // Audit Logs flag and the Auditor role open the audit trail.
+              permissions: withGebeyaGrants(
                 storedToCodes(parseStoredPermissions(r.role.permissions), r.role.name),
-                r.loanProviderId,
+                { loanProviderId: r.loanProviderId, roleName: r.role.name },
               ),
             },
           ]

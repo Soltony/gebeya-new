@@ -50,7 +50,6 @@ import { NibPushModule } from '#modules/nib-push/nib-push.module.js';
 import { TelegramModule } from '#modules/telegram/telegram.module.js';
 import { DataFixesModule } from '#modules/data-fixes/data-fixes.module.js';
 import { ReportsModule } from '#modules/reports/reports.module.js';
-import { BusinessAuditModule } from '#modules/business-audit/business-audit.module.js';
 import { AccessControlModule } from '#modules/access-control/access-control.module.js';
 
 /**
@@ -119,7 +118,6 @@ import { AccessControlModule } from '#modules/access-control/access-control.modu
     TelegramModule,
     DataFixesModule,
     ReportsModule,
-    BusinessAuditModule,
     AccessControlModule,
     // appcore:modules (feature generator inserts new modules above this line)
   ],

@@ -14,6 +14,13 @@ function cell(v: unknown): string {
   return typeof v === 'string' ? v : JSON.stringify(v);
 }
 
+/** "2026-10-27 15:47:02" in Ethiopian time, as Gebeya's audit export wrote dates. */
+const localTime = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Africa/Addis_Ababa',
+  dateStyle: 'short',
+  timeStyle: 'medium',
+});
+
 /** GET /api/audit-logs/export — the audit trail for the current filters (CSV / XLSX). */
 export const exportAuditLogs = resourceExportRoute<AuditLogEntry>(auditResource, {
   access: 'audit:read',
@@ -22,6 +29,11 @@ export const exportAuditLogs = resourceExportRoute<AuditLogEntry>(auditResource,
   maxRows: 20_000,
   columns: [
     { id: 'occurredAt', header: 'audit.columns.time', value: (e) => e.occurredAt },
+    {
+      id: 'occurredAtLocal',
+      header: 'audit.columns.localTime',
+      value: (e) => localTime.format(new Date(e.occurredAt)),
+    },
     { id: 'action', header: 'audit.columns.action', value: (e) => e.action },
     {
       id: 'category',
@@ -41,7 +53,14 @@ export const exportAuditLogs = resourceExportRoute<AuditLogEntry>(auditResource,
     },
     { id: 'errorCode', header: 'audit.columns.errorCode', value: (e) => e.errorCode },
     { id: 'ip', header: 'audit.columns.ip', value: (e) => e.ipAddress },
+    { id: 'userAgent', header: 'audit.detail.fields.userAgent', value: (e) => e.userAgent },
     { id: 'correlationId', header: 'audit.columns.correlation', value: (e) => e.correlationId },
+    // The event's recorded details (Gebeya's export "details" column); empty when withheld.
+    {
+      id: 'details',
+      header: 'audit.columns.details',
+      value: (e) => (e.metadata ? JSON.stringify(e.metadata) : null),
+    },
     {
       id: 'changes',
       header: 'audit.detail.sections.changes',

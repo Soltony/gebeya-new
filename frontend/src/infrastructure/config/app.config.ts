@@ -337,7 +337,8 @@ export const appConfig = defineAppConfig({
       labelKey: 'gebeya.nav.sections.configuration',
       icon: 'Settings',
       // Access Control moved into Administration › Users and Roles & permissions
-      // (opened by the role's access-control flags; /admin/access-control redirects).
+      // (opened by the role's access-control flags; /admin/access-control redirects);
+      // Audit Logs into Governance › Audit (the audit-logs flag; /admin/audit-logs redirects).
       items: [
         {
           id: 'gebeya-scoringEngine',
@@ -370,14 +371,6 @@ export const appConfig = defineAppConfig({
           href: '/admin/disbursement-control',
           icon: 'Ban',
           permissions: ['disbursement-control:read'],
-        },
-        {
-          id: 'gebeya-auditLogs',
-          labelKey: 'gebeya.nav.auditLogs',
-          descriptionKey: 'gebeya.nav.descriptions.auditLogs',
-          href: '/admin/audit-logs',
-          icon: 'BookUser',
-          permissions: ['audit-logs:read'],
         },
       ],
     },

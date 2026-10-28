@@ -183,6 +183,44 @@ export class PrismaAuditRecordRepository implements AuditRecordRepository {
     }, TX);
   }
 
+  async importRecords(
+    records: ReadonlyArray<AuditRecord & { id: string }>,
+  ): Promise<{ imported: number; skipped: number }> {
+    if (records.length === 0) return { imported: 0, skipped: 0 };
+    return this.prisma.client.$transaction(async (tx) => {
+      await acquireChainLock(tx);
+      if (!this.backlogSealed) await this.sealPendingIn(tx);
+      const present = new Set(
+        (
+          await tx.auditLog.findMany({
+            where: { id: { in: records.map((r) => r.id) } },
+            select: { id: true },
+          })
+        ).map((r) => r.id),
+      );
+      let prev = await this.tipHash(tx);
+      let imported = 0;
+      for (const record of records) {
+        if (present.has(record.id)) continue;
+        const [next] = await tx.$queryRaw<Array<{ seq: bigint }>>`
+          SELECT NEXT VALUE FOR [dbo].[audit_logs_seq] AS seq`;
+        const row = {
+          ...record,
+          seq: BigInt(next!.seq),
+          occurredAt: new Date(record.occurredAt),
+          metadata: record.metadata ?? null,
+        };
+        const hash = chainHash(this.key, prev, row);
+        await tx.auditLog.create({
+          data: { ...row, prevHash: prev, hash, metadata: toJsonColumn(row.metadata) },
+        });
+        prev = hash;
+        imported += 1;
+      }
+      return { imported, skipped: records.length - imported };
+    }, TX);
+  }
+
   async findPage(request: PageRequest): Promise<Page<AuditRecordView>> {
     const and: Prisma.AuditLogWhereInput[] = [];
     for (const f of request.filters) {
@@ -191,6 +229,14 @@ export class PrismaAuditRecordRepository implements AuditRecordRepository {
       and.push(toWhere(f));
     }
     if (request.search) {
+      // Gebeya's audit screen also found records by the actor's name or e-mail.
+      const actors = await this.prisma.client.user.findMany({
+        where: {
+          OR: [{ fullName: { contains: request.search } }, { email: { contains: request.search } }],
+        },
+        select: { id: true },
+        take: 500,
+      });
       and.push({
         OR: [
           { action: { contains: request.search } },
@@ -199,6 +245,7 @@ export class PrismaAuditRecordRepository implements AuditRecordRepository {
           { resourceType: { contains: request.search } },
           { ipAddress: { contains: request.search } },
           { correlationId: { equals: request.search } },
+          ...(actors.length ? [{ actorId: { in: actors.map((a) => a.id) } }] : []),
         ],
       });
     }

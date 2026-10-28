@@ -66,6 +66,14 @@ export interface AuditChainStats {
  */
 export interface AuditRecordRepository {
   append(record: AuditRecord): Promise<void>;
+  /**
+   * Appends records written before this audit trail existed (an imported
+   * history), keeping their id and time; ids already present are skipped, so a
+   * re-run never duplicates. Sealed into the chain in the order given.
+   */
+  importRecords(
+    records: ReadonlyArray<AuditRecord & { id: string }>,
+  ): Promise<{ imported: number; skipped: number }>;
   findPage(request: PageRequest): Promise<Page<AuditRecordView>>;
   findById(id: string): Promise<AuditRecordView | null>;
   /** Activity figures for a time window (either end open). */

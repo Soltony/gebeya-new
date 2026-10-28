@@ -56,6 +56,8 @@ const nextConfig: NextConfig = {
         permanent: false,
       },
       { source: '/admin/access-control', destination: '/users', permanent: false },
+      // Audit Logs was merged into Governance › Audit (with the original history).
+      { source: '/admin/audit-logs/:path*', destination: '/audit', permanent: false },
     ];
   },
 };

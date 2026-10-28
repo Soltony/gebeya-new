@@ -79,7 +79,8 @@ export function outcomeOf(action: string): AuditOutcome {
   return 'SUCCESS';
 }
 
-function asObject(details: unknown): Record<string, unknown> | null {
+/** An event's details as the object stored in the audit metadata (JSON text is parsed). */
+export function auditDetailsObject(details: unknown): Record<string, unknown> | null {
   if (details === undefined || details === null) return null;
   if (typeof details === 'string') {
     try {
@@ -131,7 +132,7 @@ export class BusinessAudit {
       actorUsername: null,
       resourceType: entry.entity ?? null,
       resourceId: entry.entityId ?? null,
-      metadata: asObject(entry.details),
+      metadata: auditDetailsObject(entry.details),
       ...(entry.ipAddress && entry.ipAddress !== 'N/A' ? { ipAddress: entry.ipAddress } : {}),
       ...(entry.userAgent && entry.userAgent !== 'N/A' ? { userAgent: entry.userAgent } : {}),
     });
@@ -233,7 +234,9 @@ export class BusinessAudit {
               method: extra.request.method,
               url: extra.request.url ? sanitizeUrl(extra.request.url) : undefined,
               headers: extra.request.headers ? sanitizeHeaders(extra.request.headers) : undefined,
-              body: extra.request.body ? (sanitizeForAudit(extra.request.body) as unknown) : undefined,
+              body: extra.request.body
+                ? (sanitizeForAudit(extra.request.body) as unknown)
+                : undefined,
             }
           : undefined,
       }),

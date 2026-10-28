@@ -1,9 +1,11 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
+import type { Principal } from '#core/application/security/principal.js';
 import type { AuditChange } from '#core/domain/audit-change.js';
 import type { PageRequest } from '#core/domain/pagination.js';
 import { BaseController } from '#core/presentation/base.controller.js';
+import { CurrentPrincipal } from '#core/presentation/decorators/current-principal.decorator.js';
 import {
   ApiAuth,
   ApiEnvelope,
@@ -17,7 +19,9 @@ import {
   type ListQuerySpec,
 } from '#core/presentation/pagination/list-query.js';
 import { zod } from '#core/presentation/pipes/zod-validation.pipe.js';
+import { grantsUnscoped } from '#modules/authorization/domain/permission.js';
 import { RequirePermissions } from '#modules/authorization/presentation/authorization.decorators.js';
+import { AUDIT_DETAILS_PERMISSION } from '#modules/roles/domain/role-permissions.js';
 import type {
   AuditActivitySummary,
   AuditFacets,
@@ -145,6 +149,21 @@ function splitMetadata(metadata: Record<string, unknown> | null): {
   };
 }
 
+/**
+ * Gebeya's audit screen showed a record's details, IP address and device to
+ * Super Admin and Auditor only; other readers see who did what, to what, when.
+ */
+const seesDetails = (principal: Principal): boolean =>
+  principal.permissions.some((held) => grantsUnscoped(held, AUDIT_DETAILS_PERMISSION));
+
+const redacted = (dto: AuditLogDto): AuditLogDto => ({
+  ...dto,
+  ipAddress: null,
+  userAgent: null,
+  changes: [],
+  metadata: null,
+});
+
 const toDto = (r: AuditRecordView): AuditLogDto => ({
   id: r.id,
   seq: r.seq.toString(),
@@ -183,8 +202,12 @@ export class AuditLogsController extends BaseController {
   @ApiOperation({ summary: 'List audit records (paginated, filterable, searchable)' })
   @ApiListQuery(AUDIT_LIST_SPEC)
   @ApiEnvelope(200, 'Audit records', AuditLogDto, true)
-  async list(@ListQuery(AUDIT_LIST_SPEC) query: PageRequest): Promise<ApiResult<AuditLogDto[]>> {
-    return this.paginated(await this.listAuditLogs.execute(query), toDto);
+  async list(
+    @CurrentPrincipal() principal: Principal,
+    @ListQuery(AUDIT_LIST_SPEC) query: PageRequest,
+  ): Promise<ApiResult<AuditLogDto[]>> {
+    const view = seesDetails(principal) ? toDto : (r: AuditRecordView) => redacted(toDto(r));
+    return this.paginated(await this.listAuditLogs.execute(query), view);
   }
 
   @Get('activity')
@@ -214,7 +237,11 @@ export class AuditLogsController extends BaseController {
   @RequirePermissions('audit:read')
   @ApiOperation({ summary: 'Get one audit record with its changes and chain link' })
   @ApiEnvelope(200, 'Audit record', AuditLogDto)
-  async get(@Param('id', zod(z.uuid())) id: string): Promise<ApiResult<AuditLogDto>> {
-    return this.ok(toDto(await this.getAuditLog.execute(id)));
+  async get(
+    @CurrentPrincipal() principal: Principal,
+    @Param('id', zod(z.uuid())) id: string,
+  ): Promise<ApiResult<AuditLogDto>> {
+    const dto = toDto(await this.getAuditLog.execute(id));
+    return this.ok(seesDetails(principal) ? dto : redacted(dto));
   }
 }
