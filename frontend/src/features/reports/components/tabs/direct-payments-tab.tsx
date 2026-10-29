@@ -15,7 +15,7 @@ import { Money } from '../report-cells';
 import { ReportTable, totalsLabel, type ReportColumn } from '../report-table';
 import { tabPaging, type ReportTabProps } from './tab-props';
 
-/** Order payments made directly (super-app gateway and NIB USSD push). */
+/** Order payments made directly (super-app gateway, NIB USSD push and YagoutPay wallets). */
 export function DirectPaymentsTab(props: ReportTabProps) {
   const result = useDirectPaymentsReport(reportQuery(props.filters));
   const rows = result.data?.data;
@@ -89,10 +89,15 @@ export function DirectPaymentsTab(props: ReportTabProps) {
       cell: (r) => <Money value={r.amount} />,
       footer: <Money value={sumOf(rows ?? [], (r) => r.amount)} bold />,
     },
-    { id: 'method', header: 'Method', cell: (r) => directPaymentMethodLabel(r.method) },
+    {
+      id: 'method',
+      header: 'Method',
+      cell: (r) => directPaymentMethodLabel(r.method, r.walletType),
+    },
     {
       id: 'ft',
-      header: 'Bank Ref (FT)',
+      // A wallet payment's reference is YagoutPay's (pg_ref), not a bank FT.
+      header: 'Bank Ref (FT) / YagoutPay Ref',
       cell: (r) => r.cbsReference || '—',
       className: 'font-mono text-xs',
     },

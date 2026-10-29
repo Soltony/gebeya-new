@@ -1,7 +1,6 @@
-/* Moved from gebeya/src/lib/telegram/payments.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
+/* Moved from gebeya/src/lib/telegram/payments.ts; YagoutPay wallet pushes added beside the NIB push. */
 import { orderRef } from '#modules/marketplace/domain/order-status.js';
 import { NibPushConfigError } from '#modules/nib-push/infrastructure/scripts/config.script.js';
-import { nibPushConfigScript } from '#modules/nib-push/infrastructure/scripts/config.script.js';
 import {
   NibPushHttpError,
   NibPushNetworkError,
@@ -22,17 +21,30 @@ import {
   type ChannelCustomer,
   TelegramOrderError,
 } from '#modules/telegram/infrastructure/scripts/orders.script.js';
-import { PAYMENT_RESEND_AFTER_SECONDS } from '#modules/telegram/domain/payment-summary.js';
+import { paymentOptionsScript } from '#modules/telegram/infrastructure/scripts/payment-options.script.js';
+import {
+  isWalletRequestInFlight,
+  NIB_PAYMENT_OPTION,
+  PAYMENT_RESEND_AFTER_SECONDS,
+  type PaymentOption,
+} from '#modules/telegram/domain/payment-summary.js';
 import { maskPhone } from '#modules/telegram/domain/phone.js';
+import { walletLabel, YAGOUT_PUSH_METHOD } from '#modules/yagout-push/domain/wallets.js';
+import { YagoutRequestError } from '#modules/yagout-push/domain/yagout-request.js';
+import { YagoutPushConfigError } from '#modules/yagout-push/infrastructure/scripts/config.script.js';
+import { yagoutWalletPaymentsScript } from '#modules/yagout-push/infrastructure/scripts/wallet-payments.script.js';
+import { YagoutCryptoError } from '#modules/yagout-push/infrastructure/yagout-crypto.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
 /**
- * Paying for Telegram orders with a NIB USSD push. As with direct payments in
- * the super app, the customer pays when the order arrives (ON_DELIVERY) and
- * the confirmed payment marks the order DELIVERED. The prompt goes to the
- * phone linked to the Telegram account, which Telegram itself verified (web
- * shop orders: the phone verified by a one-time code), and the money goes
- * straight to the merchant's NIB account (guide §10.3, dynamic routing).
+ * Paying for Telegram orders with a NIB USSD push or a YagoutPay wallet push
+ * (telebirr, M-PESA, ...). As with direct payments in the super app, the
+ * customer pays when the order arrives (ON_DELIVERY) and the confirmed
+ * payment marks the order DELIVERED. The prompt goes to the phone linked to
+ * the Telegram account, which Telegram itself verified (web shop orders: the
+ * phone verified by a one-time code). An NIB payment goes straight to the
+ * merchant's NIB account (guide §10.3, dynamic routing); a wallet payment to
+ * our YagoutPay merchant account.
  */
 
 /** Where the customer pays, in the messages they see. */
@@ -43,28 +55,50 @@ const PAYING_WHERE: Record<string, string> = {
 
 const inFlight = new Set<string>();
 
-/** Paying Telegram (default) or web shop orders with a NIB USSD push. */
+export type PayChoice = {
+  /** A PaymentOption id: "nib" (the default) or a wallet such as "telebirr". */
+  method?: string | null;
+};
+
+/** Paying Telegram (default) or web shop orders with a NIB USSD push or a YagoutPay wallet. */
 export function telegramPaymentsScript(deps: ScriptDeps, channel: string = TELEGRAM_CHANNEL) {
   const { prisma, console } = deps;
   const where = PAYING_WHERE[channel] ?? 'online';
   const UNAVAILABLE = `Paying ${where} is not available right now. Please try again later.`;
   const MERCHANT_NOT_SET_UP = `This merchant can't take payments ${where} yet. Please arrange payment with the merchant.`;
-  const { isNibPushEnabled } = nibPushConfigScript(deps);
+  const { availablePaymentOptions } = paymentOptionsScript(deps);
   const { refreshPushStatus, startPushPayment } = pushPaymentsScript(deps);
+  const { closeStaleWalletRequests, startWalletPayment } = yagoutWalletPaymentsScript(deps);
   // Stops a double-tapped Pay button from sending two prompts. Per process, like
   // the rate limiter; the resend window below covers requests that get past it.
 
+  /** The option the customer chose; NIB when they named none (clients from before the choice). */
+  function chooseOption(method: string | null | undefined): PaymentOption {
+    const options = availablePaymentOptions();
+    if (options.length === 0) throw new TelegramOrderError(503, UNAVAILABLE);
+    const wanted = method?.trim().toLowerCase() || NIB_PAYMENT_OPTION.id;
+    const option = options.find((o) => o.id === wanted);
+    if (option) return option;
+    throw new TelegramOrderError(
+      400,
+      method
+        ? 'This way of paying is not available. Please choose another one.'
+        : 'Please choose how you want to pay.',
+    );
+  }
+
   /**
-   * Sends a payment prompt for the order to the customer's phone. Call
-   * refreshTelegramOrderPayment first, so a resend never charges twice for a
-   * prompt that was approved while its callback was late.
+   * Sends a payment prompt for the order to the customer's phone, by the
+   * chosen method. Call refreshTelegramOrderPayment first, so a resend never
+   * charges twice for a prompt that was approved while its result was late.
    */
   async function payTelegramOrder(
     customer: ChannelCustomer,
     orderId: string,
     request: { ipAddress?: string; userAgent?: string },
+    choice: PayChoice = {},
   ): Promise<void> {
-    if (!isNibPushEnabled()) throw new TelegramOrderError(503, UNAVAILABLE);
+    const option = chooseOption(choice.method);
     if (inFlight.has(orderId))
       throw new TelegramOrderError(409, 'Your payment prompt is already being sent.');
     inFlight.add(orderId);
@@ -85,16 +119,19 @@ export function telegramPaymentsScript(deps: ScriptDeps, channel: string = TELEG
 
       const attempts = await prisma.directPendingPayment.findMany({
         where: { orderId },
-        select: { status: true, createdAt: true },
+        select: { status: true, createdAt: true, method: true, walletType: true },
         orderBy: { createdAt: 'desc' },
         take: 10,
       });
       if (attempts.some((a) => a.status === PushStatus.COMPLETED))
         throw new TelegramOrderError(409, 'This order is already paid.');
-      if (attempts.some((a) => a.status === PushStatus.PROCESSING)) {
+      const processing = attempts.find((a) => a.status === PushStatus.PROCESSING);
+      if (processing) {
         throw new TelegramOrderError(
           409,
-          "The bank is still confirming your last payment. Please don't pay again.",
+          processing.method === YAGOUT_PUSH_METHOD
+            ? "Your last payment is still being confirmed. Please don't pay again."
+            : "The bank is still confirming your last payment. Please don't pay again.",
         );
       }
 
@@ -107,6 +144,16 @@ export function telegramPaymentsScript(deps: ScriptDeps, channel: string = TELEG
         throw new TelegramOrderError(409, 'This order was cancelled.');
       if (order.status !== 'ON_DELIVERY')
         throw new TelegramOrderError(409, 'This order is already delivered.');
+
+      // YagoutPay answers a wallet request only once the customer has approved
+      // or declined it, so while one waits the customer may still pay with it.
+      const waiting = attempts.find((a) => isWalletRequestInFlight(a));
+      if (waiting) {
+        throw new TelegramOrderError(
+          409,
+          `Your ${walletLabel(waiting.walletType)} payment request is waiting for your approval. Approve it on your phone, or wait until it ends before paying again.`,
+        );
+      }
 
       const latest = attempts[0];
       if (latest && OPEN_PUSH_STATUSES.includes(latest.status)) {
@@ -128,6 +175,11 @@ export function telegramPaymentsScript(deps: ScriptDeps, channel: string = TELEG
           merchantId: order.merchantId,
         });
         throw new TelegramOrderError(409, MERCHANT_NOT_SET_UP);
+      }
+
+      if (option.kind === 'WALLET') {
+        await payWithWallet(customer, order, option, request);
+        return;
       }
 
       let result;
@@ -183,14 +235,65 @@ export function telegramPaymentsScript(deps: ScriptDeps, channel: string = TELEG
   }
 
   /**
+   * Sends the payment request to the customer's wallet through YagoutPay. The
+   * answer comes once they approve or decline it, after this returns; the
+   * order's payment shows it.
+   */
+  async function payWithWallet(
+    customer: ChannelCustomer,
+    order: {
+      id: string;
+      totalAmount: number;
+      merchantId: string;
+      merchant: { name: string } | null;
+    },
+    option: PaymentOption,
+    request: { ipAddress?: string; userAgent?: string },
+  ): Promise<void> {
+    try {
+      await startWalletPayment({
+        orderId: order.id,
+        borrowerId: customer.borrowerId,
+        merchantId: order.merchantId,
+        amount: order.totalAmount,
+        customerPhone: customer.borrowerId,
+        wallet: option.id,
+        merchantName: order.merchant?.name || BRAND_NAME,
+        description: `Order ${orderRef(order.id)}`,
+        channel,
+        request,
+      });
+    } catch (error) {
+      if (error instanceof YagoutPushConfigError || error instanceof YagoutCryptoError) {
+        console.error('[telegram-pay] YagoutPay is misconfigured:', error.message);
+        throw new TelegramOrderError(503, UNAVAILABLE);
+      }
+      if (error instanceof YagoutRequestError) {
+        console.error('[telegram-pay] could not build the YagoutPay request', {
+          orderId: order.id,
+          error: error.message,
+        });
+        throw new TelegramOrderError(
+          422,
+          `We couldn't send a ${option.label} payment request for this order to ${maskPhone(customer.borrowerId)}. Please choose another way to pay.`,
+        );
+      }
+      throw error;
+    }
+  }
+
+  /**
    * Checks the bank for the order's unfinished USSD push attempts (at most once
-   * every 10 seconds each). Called while the Mini App waits for the PIN and
-   * before a prompt is resent. Returns what changed, for notifications.
+   * every 10 seconds each), and closes wallet requests whose answer was lost.
+   * Called while the Mini App waits for the PIN and before a prompt is resent.
+   * Returns what changed, for notifications.
    */
   async function refreshTelegramOrderPayment(
     borrowerId: string,
     orderId: string,
   ): Promise<PushTransition[]> {
+    await closeStaleWalletRequests({ orderId, borrowerId });
+
     const attempts = await prisma.directPendingPayment.findMany({
       where: {
         orderId,

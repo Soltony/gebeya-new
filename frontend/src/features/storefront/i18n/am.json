@@ -166,7 +166,8 @@
       "failedTitle": "አንዳንድ ትዕዛዞች ሊገቡ አልቻሉም",
       "failedGroup": "{shop}፦ {message}",
       "retryFailed": "እንደገና ይሞክሩ",
-      "failedKept": "እነዚያ ዕቃዎች አሁንም በቅርጫትዎ ውስጥ አሉ።"
+      "failedKept": "እነዚያ ዕቃዎች አሁንም በቅርጫትዎ ውስጥ አሉ።",
+      "walletNote": "የ{wallet} ሂሳብዎ በ{phone} የተመዘገበ መሆን አለበት። ካልሆነ ሌላ የመክፈያ ዘዴ ይምረጡ።"
     },
     "auth": {
       "title": "በስልክዎ ይግቡ",
@@ -268,7 +269,26 @@
       "pendingText": "ትዕዛዝዎ ሲደርስ ይከፍላሉ፦ ወደ {phone} የክፍያ ጥያቄ እንልካለን፤ በሚስጥር ቁጥርዎ ያጽድቁታል።",
       "onDeliveryText": "ትዕዛዝዎ ሲደርስ ይክፈሉ። «ይክፈሉ»ን ይጫኑና ወደ {phone} የሚላከውን ጥያቄ በሚስጥር ቁጥርዎ ያጽድቁ።",
       "deliveredUnpaidText": "ለዚህ ትዕዛዝ የመስመር ላይ ክፍያ አልተወሰደም።",
-      "lastAttempt": "የመጨረሻው ሙከራ፦ {message}"
+      "lastAttempt": "የመጨረሻው ሙከራ፦ {message}",
+      "methodsTitle": "የመክፈያ ዘዴ",
+      "methodNib": "ንብ ባንክ",
+      "payWithMethod": "{amount} በ{method} ይክፈሉ",
+      "paidWith": "{amount} በ{wallet} ተከፍሏል",
+      "paymentReference": "የክፍያ ማጣቀሻ {reference}",
+      "processingWalletText": "የ{wallet} ክፍያዎ እየተረጋገጠ ነው። ጥቂት ደቂቃዎች ሊወስድ ይችላል — እባክዎ እንደገና አይክፈሉ።",
+      "checkWalletText": "ወደ {phone} የተላከውን የ{amount} የ{wallet} የክፍያ ጥያቄ በ{wallet} ሚስጥር ቁጥርዎ ያጽድቁ።",
+      "walletWaiting": "ጥያቄው ሲያጸድቁት፣ ሲከለክሉት ወይም ጊዜው ሲያልፍ ይጠናቀቃል።",
+      "waitingWalletTitle": "የ{wallet} ማረጋገጫ በመጠባበቅ ላይ",
+      "waitingWalletText": "የ{amount} ክፍያውን አጽድቀው ከሆነ {wallet} እንዳረጋገጠ እዚህ ይታያል። እባክዎ እንደገና አይክፈሉ።",
+      "resendWallet": "አዲስ የ{wallet} ጥያቄ ላክ",
+      "resendWalletTitle": "አዲስ የ{wallet} ጥያቄ ይላክ?",
+      "resendWalletText": "ለመጨረሻው የ{wallet} ክፍያዎ ውጤት አላገኘንም። ገንዘብ ከሂሳብዎ ወጥቶ ከሆነ እንደገና አይክፈሉ — እኛ እናረጋግጠዋለን፤ ያለበለዚያ ሁለት ጊዜ ሊከፍሉ ይችላሉ።",
+      "resendWalletConfirm": "አዲስ ጥያቄ ላክ",
+      "payWalletText": "ወደ {phone} የ{wallet} የክፍያ ጥያቄ እንልካለን። በ{wallet} ሚስጥር ቁጥርዎ ያጽድቁት። የሚከፍሉት ዕቃዎችዎ ከደረሱ በኋላ ብቻ ይሁን።",
+      "payWalletConfirm": "የ{wallet} ጥያቄ ላክ",
+      "walletRequestSent": "የ{wallet} የክፍያ ጥያቄ ተልኳል — ስልክዎን ይመልከቱ",
+      "pendingChooseText": "ትዕዛዝዎ ሲደርስ ከባንክዎ ወይም ከሞባይል ዋሌትዎ ይከፍላሉ፦ ወደ {phone} የክፍያ ጥያቄ እንልካለን፤ በሚስጥር ቁጥርዎ ያጽድቁታል።",
+      "onDeliveryChooseText": "ትዕዛዝዎ ሲደርስ ይክፈሉ። የመክፈያ ዘዴ ይምረጡ፣ «ይክፈሉ»ን ይጫኑና ወደ {phone} የሚላከውን ጥያቄ በሚስጥር ቁጥርዎ ያጽድቁ።"
     },
     "footer": {
       "about": "ገበያ የንብ ኢንተርናሽናል ባንክ የገበያ መድረክ ነው፦ ከተረጋገጡ ነጋዴዎች ይግዙ፤ ትዕዛዝዎ ሲደርስ በስልክዎ ይክፈሉ።",

@@ -1,3 +1,4 @@
+import { StreamableFile } from '@nestjs/common';
 import type { Request as HttpRequest, Response as HttpResponse } from 'express';
 import { AppError } from '#core/domain/errors/app-error.js';
 import { ErrorCode } from '#core/domain/errors/error-codes.js';
@@ -169,6 +170,7 @@ export async function runHandler<P extends Record<string, string>>(
  * Runs a moved integration handler (gateway / bank callbacks) and answers its
  * status and body exactly, without the envelope (the caller is not the BFF UI:
  * the BFF relays the answer to the integration unchanged). Use with @RawResponse().
+ * Bytes (item photos) are streamed: Nest answers any other object as JSON.
  */
 export async function runRawHandler<P extends Record<string, string>>(
   handler: RouteHandler<P>,
@@ -181,7 +183,11 @@ export async function runRawHandler<P extends Record<string, string>>(
   for (const [key, value] of Object.entries(answer.headers)) {
     if (key !== 'content-length') res.setHeader(key, value);
   }
-  return answer.body ?? null;
+  const body = answer.body;
+  if (body instanceof Uint8Array || body instanceof ArrayBuffer) {
+    return new StreamableFile(bytesOf(body));
+  }
+  return body ?? null;
 }
 
 /** Runs the given HTTP method of a moved route file (405 when the original had none). */

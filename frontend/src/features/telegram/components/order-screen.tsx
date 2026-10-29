@@ -4,7 +4,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, Clock, Loader2, Package, Phone, ShoppingBag, Smartphone } from 'lucide-react';
+import {
+  Check,
+  Clock,
+  Landmark,
+  Loader2,
+  Package,
+  Phone,
+  ShoppingBag,
+  Smartphone,
+  Wallet,
+} from 'lucide-react';
 import { Button } from '@/shared/shadcn/button';
 import { Skeleton } from '@/shared/shadcn/skeleton';
 import {
@@ -19,7 +29,11 @@ import { useBackButton, useMainButton } from '@/features/telegram/components/use
 import { BackBar } from '@/features/telegram/components/back-bar';
 import { OrderStatusBadge } from '@/features/telegram/components/order-status-badge';
 import type { CustomerOrder } from '@/features/telegram/components/types';
-import { PAYMENT_PROMPT_ANSWERED_SECONDS } from '@/shared/gebeya/lib/payment-summary';
+import {
+  PAYMENT_PROMPT_ANSWERED_SECONDS,
+  type PaymentOption,
+  type TelegramOrderPayment,
+} from '@/shared/gebeya/lib/payment-summary';
 
 const REFRESH_INTERVAL_MS = 20_000;
 // While the customer answers the prompt; the server asks the bank at most every 10 s.
@@ -33,6 +47,38 @@ function promptAnswered(promptSentAt: string | null): boolean {
   return (
     Boolean(promptSentAt) &&
     Date.now() - new Date(promptSentAt!).getTime() >= PAYMENT_PROMPT_ANSWERED_SECONDS * 1000
+  );
+}
+
+/** The confirmation before a first payment prompt. */
+function payQuestion(order: CustomerOrder, option: PaymentOption): string {
+  const { payment } = order;
+  const head = `Pay ${formatEtb(payment.amount)} to ${order.merchant?.name ?? 'the merchant'} for order ${orderRef(order.id)}`;
+  if (option.kind === 'WALLET') {
+    return (
+      `${head} with ${option.label}?\n\n` +
+      `We'll send a ${option.label} payment request to ${payment.phone} — approve it with your ${option.label} PIN. Only pay once you have your items.`
+    );
+  }
+  return (
+    `${head}?\n\n` +
+    `We'll send a prompt to ${payment.phone} — approve it with your PIN. Only pay once you have your items.`
+  );
+}
+
+/** The confirmation before replacing a prompt that has no result. */
+function resendQuestion(payment: TelegramOrderPayment, option: PaymentOption): string {
+  if (option.kind === 'WALLET') {
+    return (
+      `We didn't get a result for your last ${option.label} payment.\n\n` +
+      `If money left your account, don't pay again — we'll confirm it, or you may pay twice.\n\n` +
+      `Send a new ${option.label} request to ${payment.phone}?`
+    );
+  }
+  return (
+    `Only send a new prompt if you did NOT approve the last one.\n\n` +
+    `If you already entered your PIN, the money has left your account: wait for the bank's confirmation instead, ` +
+    `or you may pay twice.\n\nSend a new prompt to ${payment.phone}?`
   );
 }
 
@@ -52,6 +98,14 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [paying, setPaying] = useState(false);
+  // How the customer chose to pay; until they choose, the last method tried, else the first.
+  const [methodId, setMethodId] = useState<string | null>(null);
+  const methods = order?.payment.methods ?? [];
+  const chosen: PaymentOption | null =
+    methods.find((m) => m.id === methodId) ??
+    methods.find((m) => m.id === order?.payment.via?.id) ??
+    methods[0] ??
+    null;
 
   // After placing an order, "back" should not return to the checkout.
   const goBack = useCallback(() => {
@@ -113,13 +167,12 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
   const pay = useCallback(async () => {
     if (!order || paying) return;
     const { payment } = order;
+    const resending = payment.state === 'AWAITING_PIN';
+    // A resend uses the method of the prompt it replaces.
+    const option = (resending ? payment.via : null) ?? chosen;
+    if (!option) return;
     const ok = await confirm(
-      payment.state === 'AWAITING_PIN'
-        ? `Only send a new prompt if you did NOT approve the last one.\n\n` +
-            `If you already entered your PIN, the money has left your account: wait for the bank's confirmation instead, ` +
-            `or you may pay twice.\n\nSend a new prompt to ${payment.phone}?`
-        : `Pay ${formatEtb(payment.amount)} to ${order.merchant?.name ?? 'the merchant'} for order ${orderRef(order.id)}?\n\n` +
-            `We'll send a prompt to ${payment.phone} — approve it with your PIN. Only pay once you have your items.`,
+      resending ? resendQuestion(payment, option) : payQuestion(order, option),
     );
     if (!ok) return;
     setPaying(true);
@@ -128,6 +181,7 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
         `/api/tg/orders/${encodeURIComponent(order.id)}/pay`,
         {
           method: 'POST',
+          body: JSON.stringify({ method: option.id }),
         },
       );
       setOrder(updated);
@@ -139,14 +193,17 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
     } finally {
       setPaying(false);
     }
-  }, [order, paying, confirm, api, haptic, alert, load]);
+  }, [order, paying, chosen, confirm, api, haptic, alert, load]);
 
   // The big bottom button is only for paying; resending a prompt is a small
   // action on the payment card, so a customer who already paid is not urged
   // to pay again while the bank is slow to confirm.
   const canPay = Boolean(order?.payment.canPay) && paymentState === 'UNPAID';
   const canResend = Boolean(order?.payment.canPay) && paymentState === 'AWAITING_PIN';
-  const payLabel = `Pay ${formatEtb(order?.payment.amount ?? 0)}`;
+  const payLabel =
+    chosen && methods.length > 1
+      ? `Pay ${formatEtb(order?.payment.amount ?? 0)} with ${chosen.label}`
+      : `Pay ${formatEtb(order?.payment.amount ?? 0)}`;
   const nativeMainButton = useMainButton({
     text: payLabel,
     visible: canPay,
@@ -290,6 +347,16 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
           resending={paying}
         />
 
+        {canPay && methods.length > 1 && (
+          <MethodPicker
+            methods={methods}
+            selected={chosen}
+            phone={order.payment.phone}
+            onSelect={setMethodId}
+            disabled={paying}
+          />
+        )}
+
         {canPay && !nativeMainButton && (
           <Button
             className="tg-primary-button h-11 w-full rounded-xl font-semibold"
@@ -352,6 +419,9 @@ function PaymentCard({
   resending: boolean;
 }) {
   const { payment } = order;
+  // A wallet payment is confirmed by YagoutPay, not by the bank.
+  const wallet = payment.via?.kind === 'WALLET' ? payment.via.label : null;
+  const confirmer = wallet ?? 'the bank';
 
   if (payment.state === 'PAID') {
     return (
@@ -359,8 +429,13 @@ function PaymentCard({
         <p className="flex items-center gap-1.5 font-medium text-green-700">
           <Check className="h-4 w-4" />
           Paid {formatEtb(payment.amount)}
+          {wallet ? ` with ${wallet}` : ''}
         </p>
-        {payment.cbsReference && <p className="tg-hint">Bank reference {payment.cbsReference}</p>}
+        {payment.cbsReference && (
+          <p className="tg-hint">
+            {wallet ? 'Payment' : 'Bank'} reference {payment.cbsReference}
+          </p>
+        )}
         {payment.paidAt && (
           <p className="text-xs tg-hint">{new Date(payment.paidAt).toLocaleString()}</p>
         )}
@@ -376,7 +451,10 @@ function PaymentCard({
           Confirming your payment
         </p>
         <p className="tg-hint">
-          The bank is confirming your payment. This can take a few minutes — please don't pay again.
+          {wallet
+            ? `We're confirming your ${wallet} payment.`
+            : 'The bank is confirming your payment.'}{' '}
+          This can take a few minutes — please don't pay again.
         </p>
       </div>
     );
@@ -393,6 +471,8 @@ function PaymentCard({
       >
         {resending ? (
           <Loader2 className="h-4 w-4 animate-spin" />
+        ) : wallet ? (
+          `Send a new ${wallet} request`
         ) : (
           'I did not get a prompt, send a new one'
         )}
@@ -400,16 +480,16 @@ function PaymentCard({
     );
 
     if (answered) {
-      // The customer may have paid; only the bank's confirmation can tell.
+      // The customer may have paid; only the confirmation can tell.
       return (
         <div className="tg-section space-y-1 p-4 text-sm">
           <p className="flex items-center gap-1.5 font-medium">
             <Clock className="h-4 w-4" />
-            Waiting for the bank to confirm
+            Waiting for {confirmer} to confirm
           </p>
           <p className="tg-hint">
-            If you approved the {formatEtb(payment.amount)} payment, it will show here as soon as
-            the bank confirms it, and we'll message you in this chat. Please don't pay again.
+            If you approved the {formatEtb(payment.amount)} payment, it will show here as soon as{' '}
+            {confirmer} confirms it, and we'll message you in this chat. Please don't pay again.
           </p>
           {payment.message && <p className="tg-hint">{payment.message}</p>}
           {resend}
@@ -425,17 +505,25 @@ function PaymentCard({
           <Loader2 className="h-3.5 w-3.5 animate-spin tg-hint" />
         </p>
         <p className="tg-hint">
-          Approve the {formatEtb(payment.amount)} payment prompt sent to {payment.phone} with your
-          PIN.
+          {wallet
+            ? `Approve the ${formatEtb(payment.amount)} ${wallet} payment request sent to ${payment.phone} with your ${wallet} PIN.`
+            : `Approve the ${formatEtb(payment.amount)} payment prompt sent to ${payment.phone} with your PIN.`}
         </p>
         {payment.message && <p className="tg-hint">{payment.message}</p>}
-        {resend ?? (
-          <p className="text-xs tg-hint">Didn't get it? You can send a new one after a minute.</p>
-        )}
+        {resend ??
+          (wallet ? (
+            <p className="text-xs tg-hint">
+              It ends when you approve or decline it, or when it times out.
+            </p>
+          ) : (
+            <p className="text-xs tg-hint">Didn't get it? You can send a new one after a minute.</p>
+          ))}
       </div>
     );
   }
 
+  // A backend from before payment methods sends none.
+  const choosing = (payment.methods ?? []).length > 1;
   let text: string;
   if (order.status === 'CANCELLED') text = 'No payment was taken for this order.';
   else if (!payment.enabled)
@@ -445,9 +533,13 @@ function PaymentCard({
     text =
       "This merchant can't take payments in Telegram yet. Please arrange payment with the merchant.";
   } else if (order.status === 'PENDING_MERCHANT_CONFIRMATION') {
-    text = `You'll pay when your order arrives: we'll send a payment prompt to ${payment.phone}, and you approve it with your PIN.`;
+    text = choosing
+      ? `You'll pay when your order arrives, from your bank or mobile wallet: we'll send a payment prompt to ${payment.phone}, and you approve it with your PIN.`
+      : `You'll pay when your order arrives: we'll send a payment prompt to ${payment.phone}, and you approve it with your PIN.`;
   } else if (order.status === 'ON_DELIVERY') {
-    text = `Pay when your order arrives. We'll send a payment prompt to ${payment.phone} — approve it with your PIN.`;
+    text = choosing
+      ? `Pay when your order arrives. Choose how to pay below; we'll send a payment prompt to ${payment.phone} — approve it with your PIN.`
+      : `Pay when your order arrives. We'll send a payment prompt to ${payment.phone} — approve it with your PIN.`;
   } else text = 'No payment was taken in Telegram for this order.';
 
   return (
@@ -455,8 +547,62 @@ function PaymentCard({
       <p className="font-medium">Payment</p>
       <p className="tg-hint">{text}</p>
       {payment.message && order.status === 'ON_DELIVERY' && (
-        <p className="tg-destructive">Last attempt: {payment.message}</p>
+        <p className="tg-destructive">
+          Last attempt{wallet ? ` (${wallet})` : ''}: {payment.message}
+        </p>
       )}
+    </div>
+  );
+}
+
+/** How to pay: the NIB USSD prompt or a mobile wallet through YagoutPay. */
+function MethodPicker({
+  methods,
+  selected,
+  phone,
+  onSelect,
+  disabled,
+}: {
+  methods: PaymentOption[];
+  selected: PaymentOption | null;
+  phone: string;
+  onSelect: (id: string) => void;
+  disabled: boolean;
+}) {
+  return (
+    <div className="tg-section space-y-2 p-4 text-sm">
+      <p className="font-medium" id="pay-with">
+        Pay with
+      </p>
+      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-labelledby="pay-with">
+        {methods.map((method) => {
+          const active = method.id === selected?.id;
+          return (
+            <button
+              key={method.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              data-active={active}
+              disabled={disabled}
+              onClick={() => onSelect(method.id)}
+              className="tg-chip flex items-center gap-2 rounded-xl px-3 py-2.5 text-left font-medium"
+            >
+              {method.kind === 'WALLET' ? (
+                <Wallet className="h-4 w-4 shrink-0" />
+              ) : (
+                <Landmark className="h-4 w-4 shrink-0" />
+              )}
+              <span className="truncate">{method.label}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-xs tg-hint">
+        {selected?.kind === 'WALLET'
+          ? `Your ${selected.label} account must be registered to ${phone}.`
+          : `Your number ${phone} must be registered with NIB International Bank.`}
+      </p>
     </div>
   );
 }

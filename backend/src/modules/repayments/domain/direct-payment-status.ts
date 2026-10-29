@@ -3,6 +3,7 @@
  * Direct Payment report and the Pending Payments page. No server
  * dependencies, so client components can import it.
  */
+import { walletLabel, YAGOUT_PUSH_METHOD } from '#modules/yagout-push/domain/wallets.js';
 
 type StatusCopy = { label: string; hint: string };
 
@@ -14,16 +15,34 @@ const STATUS_COPY: Record<string, StatusCopy> = {
   COMPLETED: { label: 'Paid', hint: 'Payment confirmed.' },
 };
 
+/** YagoutPay wallet pushes: the answer to the request is the only result there is. */
+const WALLET_STATUS_COPY: Record<string, StatusCopy> = {
+  PENDING: {
+    label: 'Not confirmed',
+    hint: 'YagoutPay gave no result. Check the YagoutPay portal before marking it paid.',
+  },
+  AWAITING_PIN: {
+    label: 'Awaiting approval',
+    hint: "Request sent to the customer's wallet; waiting for YagoutPay's answer.",
+  },
+  PROCESSING: { label: 'Needs review', hint: 'YagoutPay reported a result that needs checking.' },
+  FAILED: { label: 'Failed', hint: 'Declined by the customer or rejected by YagoutPay.' },
+};
+
 const GATEWAY_PENDING: StatusCopy = { label: 'Pending', hint: 'Sent to the super-app gateway; no confirmation yet.' };
 
 export function directPaymentStatusCopy(status: string, method?: string | null): StatusCopy {
   const normalized = (status || '').toUpperCase();
+  const walletCopy = method === YAGOUT_PUSH_METHOD ? WALLET_STATUS_COPY[normalized] : undefined;
+  if (walletCopy) return walletCopy;
   if (normalized === 'PENDING' && method !== 'USSD_PUSH') return GATEWAY_PENDING;
   return STATUS_COPY[normalized] ?? { label: status, hint: '' };
 }
 
-export function directPaymentMethodLabel(method: string | null | undefined): string {
-  return method === 'USSD_PUSH' ? 'USSD push' : 'Super app';
+export function directPaymentMethodLabel(method: string | null | undefined, walletType?: string | null): string {
+  if (method === 'USSD_PUSH') return 'USSD push';
+  if (method === YAGOUT_PUSH_METHOD) return `${walletLabel(walletType)} (YagoutPay)`;
+  return 'Super app';
 }
 
 /** Statuses whose money was never recorded, so an FT from the bank statement may still settle them. */

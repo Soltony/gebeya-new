@@ -2,9 +2,13 @@
 import { type NextRequest, NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
 import { orderRef } from '#modules/marketplace/domain/order-status.js';
 import { isResolvableDirectPaymentStatus } from '#modules/repayments/domain/direct-payment-status.js';
+import { YAGOUT_PUSH_METHOD } from '#modules/yagout-push/domain/wallets.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
 const FT_PATTERN = /^[A-Z0-9]{6,32}$/;
+
+/** YagoutPay's references, e.g. AG_20250509_70404212C3018F132BAF (pg_ref) or 2058701746715046364 (ag_ref). */
+const YAGOUT_REFERENCE_PATTERN = /^[A-Z0-9][A-Z0-9_-]{5,63}$/;
 
 export function directPendingPaymentsResolveRoute(deps: ScriptDeps) {
   const { prisma, createAuditLog, getUserFromSession } = deps;
@@ -14,7 +18,8 @@ export function directPendingPaymentsResolveRoute(deps: ScriptDeps) {
    * Creates a maker-checker request to mark an order payment as paid, for when
    * the customer was debited but the bank never reported it to us (no callback,
    * no usable status). The payment is only recorded once a second user approves
-   * the request (see the DirectPaymentResolve case in /api/approvals).
+   * the request (see the DirectPaymentResolve case in /api/approvals). For a
+   * YagoutPay wallet payment the reference is YagoutPay's (from its portal).
    *
    * Body: { directPendingPaymentId: string, ftReference: string }
    */
@@ -43,12 +48,6 @@ export function directPendingPaymentsResolveRoute(deps: ScriptDeps) {
         { status: 400 },
       );
     }
-    if (!FT_PATTERN.test(ftReference)) {
-      return NextResponse.json(
-        { error: 'The FT reference should be 6-32 letters and digits, e.g. FT252748HG7N.' },
-        { status: 400 },
-      );
-    }
 
     const payment = await prisma.directPendingPayment.findUnique({
       where: { id: paymentId },
@@ -56,6 +55,7 @@ export function directPendingPaymentsResolveRoute(deps: ScriptDeps) {
         id: true,
         transactionId: true,
         method: true,
+        walletType: true,
         status: true,
         amount: true,
         orderId: true,
@@ -65,6 +65,22 @@ export function directPendingPaymentsResolveRoute(deps: ScriptDeps) {
       },
     });
     if (!payment) return NextResponse.json({ error: 'Payment not found' }, { status: 404 });
+    if (payment.method === YAGOUT_PUSH_METHOD) {
+      if (!YAGOUT_REFERENCE_PATTERN.test(ftReference)) {
+        return NextResponse.json(
+          {
+            error:
+              'The YagoutPay reference should be 6-64 letters, digits, "_" or "-", e.g. AG_20250509_70404212C3018F132BAF.',
+          },
+          { status: 400 },
+        );
+      }
+    } else if (!FT_PATTERN.test(ftReference)) {
+      return NextResponse.json(
+        { error: 'The FT reference should be 6-32 letters and digits, e.g. FT252748HG7N.' },
+        { status: 400 },
+      );
+    }
     if (!isResolvableDirectPaymentStatus(payment.status)) {
       return NextResponse.json({ error: 'This payment is already confirmed.' }, { status: 409 });
     }
@@ -102,6 +118,7 @@ export function directPendingPaymentsResolveRoute(deps: ScriptDeps) {
             directPendingPaymentId: payment.id,
             transactionId: payment.transactionId,
             method: payment.method,
+            walletType: payment.walletType,
             ftReference,
             orderId: payment.orderId,
             orderRef: orderRef(payment.orderId),

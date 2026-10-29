@@ -161,7 +161,15 @@ export interface Storefront {
   cancelOrder(phone: string, orderId: string, reason: string): Promise<void>;
   /** The order after asking the bank about unfinished prompts (in the background). */
   paymentStatus(phone: string, orderId: string): Promise<StorefrontOrder | null>;
-  /** Sends (or resends) the USSD payment prompt to the customer's phone. */
-  pay(phone: string, orderId: string, client: ClientDetails): Promise<StorefrontOrder | null>;
+  /**
+   * Sends (or resends) a payment prompt to the customer's phone: `method` is
+   * "nib" (NIB USSD push, the default) or a YagoutPay wallet such as "telebirr".
+   */
+  pay(
+    phone: string,
+    orderId: string,
+    client: ClientDetails,
+    method?: string,
+  ): Promise<StorefrontOrder | null>;
 }
 export const STOREFRONT = Symbol('Storefront');

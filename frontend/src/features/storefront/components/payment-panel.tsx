@@ -1,9 +1,12 @@
 'use client';
 
-import { CircleCheck, Clock, Info, Loader2, Smartphone, Wallet } from 'lucide-react';
+import { CircleCheck, Clock, Info, Landmark, Loader2, Smartphone, Wallet } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
-import { PAYMENT_PROMPT_ANSWERED_SECONDS } from '@/shared/gebeya/lib/payment-summary';
+import {
+  PAYMENT_PROMPT_ANSWERED_SECONDS,
+  type PaymentOption,
+} from '@/shared/gebeya/lib/payment-summary';
 import { cn } from '@/shared/lib/cn';
 import type { OrderPayment, StoreOrder } from '../types';
 import { buttonClass, cardClass, Money, useMoney } from './ui';
@@ -30,23 +33,55 @@ export function paymentPollInterval(payment: OrderPayment): number | false {
   return false;
 }
 
+/**
+ * The option a new payment uses: the one the customer picked, else the one
+ * they tried last, else the first on offer.
+ */
+export function chosenPaymentOption(
+  payment: OrderPayment,
+  pickedId: string | null,
+): PaymentOption | null {
+  // A backend from before payment methods sends none.
+  const methods = payment.methods ?? [];
+  return (
+    methods.find((m) => m.id === pickedId) ??
+    methods.find((m) => m.id === payment.via?.id) ??
+    methods[0] ??
+    null
+  );
+}
+
+/** A payment option's name; NIB's is translated, wallets keep their brand names. */
+export function usePaymentOptionLabel() {
+  const t = useTranslations('storefront.payment');
+  return (option: PaymentOption) => (option.kind === 'NIB_PUSH' ? t('methodNib') : option.label);
+}
+
 /** Where paying for the order stands, and what the customer does next. */
 export function PaymentPanel({
   order,
   busy,
+  chosen,
+  onChoose,
   onPay,
   onResend,
 }: Readonly<{
   order: StoreOrder;
   busy: boolean;
+  /** The method a new payment uses (see chosenPaymentOption). */
+  chosen: PaymentOption | null;
+  onChoose: (id: string) => void;
   onPay: () => void;
   onResend: () => void;
 }>) {
   const t = useTranslations('storefront.payment');
   const format = useFormatter();
   const money = useMoney();
+  const optionLabel = usePaymentOptionLabel();
   const { payment } = order;
   const amount = money(payment.amount);
+  // A wallet payment is confirmed by YagoutPay, not by the bank.
+  const wallet = payment.via?.kind === 'WALLET' ? payment.via.label : null;
 
   if (payment.state === 'PAID') {
     return (
@@ -56,7 +91,9 @@ export function PaymentPanel({
             <CircleCheck className="h-7 w-7" />
           </span>
           <div>
-            <p className="text-lg font-bold">{t('paid', { amount })}</p>
+            <p className="text-lg font-bold">
+              {wallet ? t('paidWith', { amount, wallet }) : t('paid', { amount })}
+            </p>
             {payment.paidAt ? (
               <p className="text-sm text-white/80">
                 {format.dateTime(new Date(payment.paidAt), {
@@ -69,7 +106,9 @@ export function PaymentPanel({
         </div>
         {payment.cbsReference ? (
           <p className="mt-4 rounded-xl bg-white/15 px-3 py-2 font-mono text-xs tracking-wide">
-            {t('bankReference', { reference: payment.cbsReference })}
+            {wallet
+              ? t('paymentReference', { reference: payment.cbsReference })
+              : t('bankReference', { reference: payment.cbsReference })}
           </p>
         ) : null}
       </section>
@@ -83,7 +122,7 @@ export function PaymentPanel({
         icon={<Clock className="h-5 w-5 animate-pulse" />}
         title={t('processingTitle')}
       >
-        <p>{t('processingText')}</p>
+        <p>{wallet ? t('processingWalletText', { wallet }) : t('processingText')}</p>
       </Panel>
     );
   }
@@ -96,15 +135,27 @@ export function PaymentPanel({
         disabled={busy}
         className={cn(buttonClass.outline, 'mt-3 h-10 w-full text-xs')}
       >
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : t('resend')}
+        {busy ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : wallet ? (
+          t('resendWallet', { wallet })
+        ) : (
+          t('resend')
+        )}
       </button>
     ) : null;
 
     if (promptAnswered(payment)) {
-      // The customer may have paid: only the bank's confirmation can tell.
+      // The customer may have paid: only the confirmation can tell.
       return (
-        <Panel tone="info" icon={<Clock className="h-5 w-5" />} title={t('waitingBankTitle')}>
-          <p>{t('waitingBankText', { amount })}</p>
+        <Panel
+          tone="info"
+          icon={<Clock className="h-5 w-5" />}
+          title={wallet ? t('waitingWalletTitle', { wallet }) : t('waitingBankTitle')}
+        >
+          <p>
+            {wallet ? t('waitingWalletText', { amount, wallet }) : t('waitingBankText', { amount })}
+          </p>
           {payment.message ? <p className="mt-1">{payment.message}</p> : null}
           {resend}
         </Panel>
@@ -123,25 +174,38 @@ export function PaymentPanel({
           </span>
           <p className="mt-4 text-lg font-bold text-stone-900">{t('checkPhoneTitle')}</p>
           <p className="mt-1 text-sm text-stone-600">
-            {t('checkPhoneText', { amount, phone: payment.phone })}
+            {wallet
+              ? t('checkWalletText', { amount, wallet, phone: payment.phone })
+              : t('checkPhoneText', { amount, phone: payment.phone })}
           </p>
           {payment.message ? (
             <p className="mt-2 text-sm text-stone-500">{payment.message}</p>
           ) : null}
         </div>
-        {resend ?? <p className="mt-4 text-center text-xs text-stone-500">{t('resendLater')}</p>}
+        {resend ?? (
+          <p className="mt-4 text-center text-xs text-stone-500">
+            {wallet ? t('walletWaiting') : t('resendLater')}
+          </p>
+        )}
       </section>
     );
   }
 
+  const methods = payment.methods ?? [];
+  const choosing = methods.length > 1;
   let text: string;
   if (order.status === 'CANCELLED') text = t('cancelledText');
   else if (!payment.enabled) text = t('disabledText');
   else if (!payment.merchantCanReceive && order.status !== 'DELIVERED')
     text = t('merchantCantReceive');
   else if (order.status === 'PENDING_MERCHANT_CONFIRMATION')
-    text = t('pendingText', { phone: payment.phone });
-  else if (order.status === 'ON_DELIVERY') text = t('onDeliveryText', { phone: payment.phone });
+    text = choosing
+      ? t('pendingChooseText', { phone: payment.phone })
+      : t('pendingText', { phone: payment.phone });
+  else if (order.status === 'ON_DELIVERY')
+    text = choosing
+      ? t('onDeliveryChooseText', { phone: payment.phone })
+      : t('onDeliveryText', { phone: payment.phone });
   else text = t('deliveredUnpaidText');
 
   const canPay = payment.canPay && payment.state === 'UNPAID';
@@ -157,17 +221,64 @@ export function PaymentPanel({
       <p className="mt-2 text-sm leading-relaxed text-stone-600">{text}</p>
       {payment.message && order.status === 'ON_DELIVERY' ? (
         <p className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
-          {t('lastAttempt', { message: payment.message })}
+          {t('lastAttempt', {
+            message: wallet ? `${payment.message} (${wallet})` : payment.message,
+          })}
         </p>
+      ) : null}
+      {canPay && choosing ? (
+        <fieldset className="mt-4">
+          <legend className="text-xs font-semibold uppercase tracking-wide text-stone-500">
+            {t('methodsTitle')}
+          </legend>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            {methods.map((method) => {
+              const active = method.id === chosen?.id;
+              return (
+                <label
+                  key={method.id}
+                  className={cn(
+                    'flex cursor-pointer items-center gap-2 rounded-2xl px-3 py-2.5 text-sm font-medium ring-1 transition',
+                    active
+                      ? 'bg-shop-soft text-stone-900 ring-2 ring-shop-deep'
+                      : 'bg-white text-stone-700 ring-stone-200 hover:ring-stone-300',
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="payment-method"
+                    value={method.id}
+                    checked={active}
+                    onChange={() => onChoose(method.id)}
+                    disabled={busy}
+                    className="sr-only"
+                  />
+                  {method.kind === 'WALLET' ? (
+                    <Wallet className="h-4 w-4 shrink-0 text-shop-deep" />
+                  ) : (
+                    <Landmark className="h-4 w-4 shrink-0 text-shop-deep" />
+                  )}
+                  <span className="truncate">{optionLabel(method)}</span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
       ) : null}
       {canPay ? (
         <button
           type="button"
           onClick={onPay}
-          disabled={busy}
+          disabled={busy || !chosen}
           className={cn(buttonClass.primary, 'mt-4 h-12 w-full text-base')}
         >
-          {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : t('pay', { amount })}
+          {busy ? (
+            <Loader2 className="h-5 w-5 animate-spin" />
+          ) : chosen && choosing ? (
+            t('payWithMethod', { amount, method: optionLabel(chosen) })
+          ) : (
+            t('pay', { amount })
+          )}
         </button>
       ) : null}
     </section>
@@ -196,7 +307,7 @@ function Panel({
   );
 }
 
-/** Shown under the Pay action: USSD push needs a number registered with NIB. */
+/** Shown under the Pay action: USSD push needs a number registered with NIB; a wallet, one registered to it. */
 export function NibNote({ text }: Readonly<{ text: string }>) {
   return (
     <p className="flex items-start gap-2 text-xs leading-relaxed text-stone-500">

@@ -45,6 +45,10 @@ import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps
  * request may still have been taken (§8.1, §8.2), so only the status endpoint
  * can close it. PROCESSING means the bank reported a failure that may still
  * have moved money (see ./outcome).
+ *
+ * YagoutPay wallet pushes (method YAGOUT_PUSH, yagout-push module) are
+ * settled through applyPushOutcome as well; the status checks and callbacks
+ * here only ever touch USSD_PUSH attempts.
  */
 
 export const PUSH_METHOD = 'USSD_PUSH';
@@ -458,7 +462,8 @@ export function pushPaymentsScript(deps: ScriptDeps) {
   // Applying the bank's result
   // ---------------------------------------------------------------------------
 
-  type ResultSource = 'CALLBACK' | 'STATUS' | 'MANUAL';
+  /** RESPONSE: the answer to a YagoutPay wallet push (yagout-push), which settles its attempts here too. */
+  type ResultSource = 'CALLBACK' | 'STATUS' | 'MANUAL' | 'RESPONSE';
 
   /** Ties an FT to this attempt; an FT can settle only one payment. */
   async function recordFt(tx: Prisma.TransactionClient, cbsReference: string, attemptId: string) {

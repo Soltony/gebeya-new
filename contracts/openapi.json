@@ -76901,6 +76901,24 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "default": {},
+                "properties": {
+                  "method": {
+                    "pattern": "^[a-z][a-z0-9_]{1,29}$",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -77153,7 +77171,7 @@
             "bearer": []
           }
         ],
-        "summary": "Send a NIB USSD payment prompt to the shopper’s phone",
+        "summary": "Send a payment prompt to the shopper’s phone: NIB USSD push, or a YagoutPay wallet push (telebirr, M-PESA, ...)",
         "tags": [
           "Web shop"
         ]
@@ -79714,7 +79732,7 @@
             "description": "Internal error"
           }
         },
-        "summary": "Pay an order with a USSD push",
+        "summary": "Pay an order with a push: body { method } is \"nib\" (NIB USSD, the default) or a YagoutPay wallet",
         "tags": [
           "Telegram Mini App"
         ]

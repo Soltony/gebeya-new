@@ -648,7 +648,7 @@ export default function MerchantOrdersPage() {
                             <Badge
                               className="ml-1 bg-amber-100 text-amber-900 border-amber-300"
                               variant="outline"
-                              title="Placed from the web shop (/store). The customer pays by NIB USSD push when it is delivered."
+                              title="Placed from the web shop (/store). The customer pays by NIB USSD push or a mobile wallet (YagoutPay) when it is delivered."
                             >
                               Website
                             </Badge>

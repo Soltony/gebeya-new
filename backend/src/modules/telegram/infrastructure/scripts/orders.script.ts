@@ -9,11 +9,12 @@ import {
   stockScript,
 } from '#modules/marketplace/infrastructure/scripts/stock.script.js';
 import { CUSTOMER_CANCELLABLE_STATUSES } from '#modules/marketplace/domain/order-status.js';
-import { nibPushConfigScript } from '#modules/nib-push/infrastructure/scripts/config.script.js';
 import {
   PAYMENT_CANCEL_BLOCK_MINUTES,
   summarizeTelegramPayment,
+  type PaymentOption,
 } from '#modules/telegram/domain/payment-summary.js';
+import { paymentOptionsScript } from '#modules/telegram/infrastructure/scripts/payment-options.script.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
 /**
@@ -23,7 +24,8 @@ import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps
  * - Direct (non-credit) orders only, so only DIRECT_ONLY and BOTH items.
  * - One merchant per order, every option group answered, quantities bounded.
  * - Nothing is charged when the order is placed. The customer pays on
- *   delivery with a NIB USSD push (./payments), which marks it DELIVERED.
+ *   delivery with a NIB USSD push or a YagoutPay wallet push (./payments),
+ *   which marks it DELIVERED.
  */
 
 export const TELEGRAM_CHANNEL = 'TELEGRAM';
@@ -100,6 +102,8 @@ const customerOrderSelect = {
       amount: true,
       createdAt: true,
       completedAt: true,
+      method: true,
+      walletType: true,
       ft: { select: { cbsReference: true } },
     },
     orderBy: { createdAt: 'desc' },
@@ -135,7 +139,7 @@ export function telegramOrdersScript(deps: ScriptDeps, channel: string = TELEGRA
   const { priceOrderItems, toOrderItemsCreate } = orderPricingScript(deps);
   const { checkOrderStock, reserveOrderStock, releaseOrderStock, notifyLowStockLater } =
     stockScript(deps);
-  const { isNibPushEnabled } = nibPushConfigScript(deps);
+  const { availablePaymentOptions } = paymentOptionsScript(deps);
   function isTelegramOrderable(item: { sellingOption?: string | null }): boolean {
     return TELEGRAM_ORDERABLE_SELLING_OPTIONS.includes(item.sellingOption || 'BNPL_ONLY');
   }
@@ -296,7 +300,7 @@ export function telegramOrdersScript(deps: ScriptDeps, channel: string = TELEGRA
   /** Replaces the raw payment attempts with what the customer needs to know about paying. */
   function toCustomerOrder(
     { directPendingPayments, borrowerId, merchant, ...order }: CustomerOrderRow,
-    enabled: boolean,
+    methods: PaymentOption[],
   ) {
     const { accountNumber, ...merchantContact } = merchant;
     return {
@@ -306,7 +310,7 @@ export function telegramOrdersScript(deps: ScriptDeps, channel: string = TELEGRA
         { status: order.status, totalAmount: order.totalAmount, borrowerId },
         directPendingPayments,
         {
-          enabled,
+          methods,
           merchantCanReceive: Boolean(accountNumber?.trim()),
         },
       ),
@@ -320,8 +324,8 @@ export function telegramOrdersScript(deps: ScriptDeps, channel: string = TELEGRA
       orderBy: { createdAt: 'desc' },
       take,
     });
-    const enabled = isNibPushEnabled();
-    return orders.map((order) => toCustomerOrder(order, enabled));
+    const methods = availablePaymentOptions();
+    return orders.map((order) => toCustomerOrder(order, methods));
   }
 
   /** The order, or null when it does not exist or is not this customer's Telegram order. */
@@ -330,7 +334,7 @@ export function telegramOrdersScript(deps: ScriptDeps, channel: string = TELEGRA
       where: { id: orderId, borrowerId, channel },
       select: customerOrderSelect,
     });
-    return order ? toCustomerOrder(order, isNibPushEnabled()) : null;
+    return order ? toCustomerOrder(order, availablePaymentOptions()) : null;
   }
 
   async function cancelTelegramOrder(customer: ChannelCustomer, orderId: string, reason: string) {

@@ -44,3 +44,17 @@ export const CancelOrderSchema = z.object({
   reason: z.string().trim().max(500).optional(),
 });
 export type CancelOrderBody = z.infer<typeof CancelOrderSchema>;
+
+/** How to pay: "nib" (NIB USSD push, the default) or a YagoutPay wallet such as "telebirr". */
+export const PayOrderSchema = z
+  .strictObject({
+    method: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[a-z][a-z0-9_]{1,29}$/, 'Unknown payment method')
+      .optional(),
+  })
+  .optional()
+  .default({});
+export type PayOrderBody = z.infer<typeof PayOrderSchema>;

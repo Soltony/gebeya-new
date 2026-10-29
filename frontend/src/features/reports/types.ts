@@ -201,6 +201,8 @@ export interface DirectPaymentRow {
   amount: number;
   status: string;
   method: string | null;
+  /** YAGOUT_PUSH only: telebirr, mpesa, cbebirr, kacha. */
+  walletType?: string;
   cbsReference: string;
   statusDesc: string;
   orderStatus: string;

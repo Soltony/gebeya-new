@@ -26,9 +26,11 @@ import {
   CancelOrderSchema,
   CartSchema,
   CatalogQuerySchema,
+  PayOrderSchema,
   type CancelOrderBody,
   type CartBody,
   type CatalogQuery,
+  type PayOrderBody,
 } from './storefront.schemas.js';
 
 const ORDER_NOT_FOUND = 'Order not found.';
@@ -149,14 +151,19 @@ export class StorefrontController extends BaseController {
   @ShopperAccess()
   @ApiAuth()
   @HttpCode(200)
-  @ApiOperation({ summary: 'Send a NIB USSD payment prompt to the shopper’s phone' })
+  @ApiOperation({
+    summary:
+      'Send a payment prompt to the shopper’s phone: NIB USSD push, or a YagoutPay wallet push (telebirr, M-PESA, ...)',
+  })
+  @ApiZodBody(PayOrderSchema)
   @ApiEnvelope(200, 'Order')
   async pay(
     @Shopper() shopper: ShopperContext,
     @Param('id', zod(EntityIdSchema)) id: string,
     @Client() client: ClientMeta,
+    @Body(zod(PayOrderSchema)) body: PayOrderBody,
   ): Promise<ApiResult<StorefrontOrder>> {
-    const order = await this.shop.pay(shopper.phone, id, client);
+    const order = await this.shop.pay(shopper.phone, id, client, body.method);
     if (!order) throw notFound(ORDER_NOT_FOUND);
     return this.ok(order);
   }

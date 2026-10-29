@@ -12,7 +12,7 @@ export function directPendingPaymentsRoute(deps: ScriptDeps) {
   /**
    * GET /api/pending-payments/direct
    *
-   * Order payments (DirectPendingPayment: NIB USSD push and super-app gateway)
+   * Order payments (DirectPendingPayment: NIB USSD push, YagoutPay wallet push and super-app gateway)
    * for the Pending Payments page, so operators can settle the ones the bank
    * never confirmed. `status` is a filter key: OPEN (default), PROCESSING,
    * FAILED or COMPLETED. Supports pagination, from/to and a search over the
@@ -66,6 +66,7 @@ export function directPendingPaymentsRoute(deps: ScriptDeps) {
           id: true,
           transactionId: true,
           method: true,
+          walletType: true,
           status: true,
           statusDesc: true,
           amount: true,
@@ -103,6 +104,7 @@ export function directPendingPaymentsRoute(deps: ScriptDeps) {
         id: p.id,
         transactionId: p.transactionId,
         method: p.method,
+        walletType: p.walletType,
         status: p.status,
         statusDesc: p.statusDesc,
         amount: p.amount,

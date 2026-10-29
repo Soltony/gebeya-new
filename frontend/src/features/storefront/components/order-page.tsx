@@ -25,7 +25,7 @@ import {
   OrderProgress,
   StatusPill,
 } from './order-status';
-import { NibNote, PaymentPanel, paymentPollInterval } from './payment-panel';
+import { chosenPaymentOption, NibNote, PaymentPanel, paymentPollInterval } from './payment-panel';
 import { SignInGate } from './sign-in-gate';
 import { buttonClass, cardClass, EmptyState, Money, useMoney } from './ui';
 
@@ -76,6 +76,7 @@ function OrderView({ order }: Readonly<{ order: StoreOrder }>) {
   const pay = usePay(order.id);
   const cancel = useCancelOrder(order.id);
   const [asking, setAsking] = useState<'pay' | 'resend' | 'cancel' | null>(null);
+  const [pickedMethod, setPickedMethod] = useState<string | null>(null);
 
   const { payment } = order;
   const paymentBusy = payment.state === 'AWAITING_PIN' || payment.state === 'PROCESSING';
@@ -85,12 +86,23 @@ function OrderView({ order }: Readonly<{ order: StoreOrder }>) {
     !paymentBusy &&
     payment.state !== 'PAID';
   const shop = order.merchant?.name ?? '';
+  const chosen = chosenPaymentOption(payment, pickedMethod);
+  // A resend uses the method of the prompt it replaces.
+  const resendWith = payment.via ?? chosen;
+  const chosenWallet = chosen?.kind === 'WALLET' ? chosen.label : null;
+  const resendWallet = resendWith?.kind === 'WALLET' ? resendWith.label : null;
 
-  const sendPrompt = () =>
-    pay.mutate(undefined, {
-      onSuccess: () => toast.success(t('payment.promptSent')),
+  const sendPrompt = (option: typeof chosen) => {
+    if (!option) return;
+    const wallet = option.kind === 'WALLET' ? option.label : null;
+    pay.mutate(option.id, {
+      onSuccess: () =>
+        toast.success(
+          wallet ? t('payment.walletRequestSent', { wallet }) : t('payment.promptSent'),
+        ),
       onError: (error) => toast.error(storeErrorMessage(error, t)),
     });
+  };
 
   return (
     <div className="mx-auto max-w-5xl px-4 pt-6 sm:px-6 sm:pt-8">
@@ -207,11 +219,19 @@ function OrderView({ order }: Readonly<{ order: StoreOrder }>) {
           <PaymentPanel
             order={order}
             busy={pay.isPending}
+            chosen={chosen}
+            onChoose={setPickedMethod}
             onPay={() => setAsking('pay')}
             onResend={() => setAsking('resend')}
           />
-          {payment.state === 'UNPAID' && payment.canPay ? (
-            <NibNote text={t('checkout.nibNote')} />
+          {payment.state === 'UNPAID' && payment.canPay && chosen ? (
+            <NibNote
+              text={
+                chosenWallet
+                  ? t('checkout.walletNote', { wallet: chosenWallet, phone: payment.phone })
+                  : t('checkout.nibNote')
+              }
+            />
           ) : null}
           {cancellable ? (
             <button
@@ -234,21 +254,37 @@ function OrderView({ order }: Readonly<{ order: StoreOrder }>) {
         open={asking === 'pay'}
         onOpenChange={(open) => setAsking(open ? 'pay' : null)}
         title={t('payment.payTitle', { amount: money(payment.amount), shop })}
-        confirmLabel={t('payment.payConfirm')}
+        confirmLabel={
+          chosenWallet
+            ? t('payment.payWalletConfirm', { wallet: chosenWallet })
+            : t('payment.payConfirm')
+        }
         cancelLabel={t('payment.notNow')}
-        onConfirm={sendPrompt}
+        onConfirm={() => sendPrompt(chosen)}
       >
-        <p>{t('payment.payText', { phone: payment.phone })}</p>
+        <p>
+          {chosenWallet
+            ? t('payment.payWalletText', { wallet: chosenWallet, phone: payment.phone })
+            : t('payment.payText', { phone: payment.phone })}
+        </p>
       </ConfirmDialog>
       <ConfirmDialog
         open={asking === 'resend'}
         onOpenChange={(open) => setAsking(open ? 'resend' : null)}
-        title={t('payment.resendTitle')}
-        confirmLabel={t('payment.resendConfirm')}
+        title={
+          resendWallet
+            ? t('payment.resendWalletTitle', { wallet: resendWallet })
+            : t('payment.resendTitle')
+        }
+        confirmLabel={resendWallet ? t('payment.resendWalletConfirm') : t('payment.resendConfirm')}
         cancelLabel={t('payment.notNow')}
-        onConfirm={sendPrompt}
+        onConfirm={() => sendPrompt(resendWith)}
       >
-        <p>{t('payment.resendText')}</p>
+        <p>
+          {resendWallet
+            ? t('payment.resendWalletText', { wallet: resendWallet })
+            : t('payment.resendText')}
+        </p>
       </ConfirmDialog>
       <ConfirmDialog
         open={asking === 'cancel'}

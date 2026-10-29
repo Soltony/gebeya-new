@@ -64,13 +64,17 @@ export function tgOrderPayRoute(deps: ScriptDeps) {
   }
 
   /**
-   * POST /api/tg/orders/:id/pay — send (or resend) a NIB USSD payment prompt to
-   * the customer's linked phone. The amount is always the order total.
+   * POST /api/tg/orders/:id/pay — send (or resend) a payment prompt to the
+   * customer's linked phone. Body { method }: "nib" (NIB USSD push, the
+   * default) or a YagoutPay wallet such as "telebirr" (see order.payment.methods).
+   * The amount is always the order total.
    */
   async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
     try {
       const { borrowerId, telegramUser } = await requireLinkedTelegramUser(req);
       const { id } = await params;
+      const body = (await req.json().catch(() => null)) as { method?: unknown } | null;
+      const method = typeof body?.method === 'string' ? body.method.slice(0, 40) : undefined;
 
       if (
         !takeRateLimit(
@@ -88,10 +92,15 @@ export function tgOrderPayRoute(deps: ScriptDeps) {
       // Settle what the bank already knows before sending another prompt.
       notifyAfterResponse(await refreshTelegramOrderPayment(borrowerId, id));
 
-      await payTelegramOrder({ borrowerId, telegramUserId: telegramUser.telegramUserId }, id, {
-        ipAddress: req.headers.get('x-forwarded-for') || undefined,
-        userAgent: req.headers.get('user-agent') || undefined,
-      });
+      await payTelegramOrder(
+        { borrowerId, telegramUserId: telegramUser.telegramUserId },
+        id,
+        {
+          ipAddress: req.headers.get('x-forwarded-for') || undefined,
+          userAgent: req.headers.get('user-agent') || undefined,
+        },
+        { method },
+      );
 
       const order = await getTelegramOrder(borrowerId, id);
       return NextResponse.json({ order });

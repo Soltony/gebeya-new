@@ -3,6 +3,7 @@
  * PendingChange payload rules, moved unchanged from the original approval pages
  * and gebeya/src/app/api/settings/pending-changes. Pure functions.
  */
+import { directPaymentMethodLabel } from '#modules/repayments/domain/direct-payment-status.js';
 
 /** Entity types listed on each approval screen. */
 export const REVERSAL_ENTITY_TYPES = [
@@ -317,7 +318,7 @@ export function describePaymentChange(change: ChangeSummaryInput): {
       ]
         .filter(Boolean)
         .join(' • ') || entityName;
-    providerName = created.method === 'USSD_PUSH' ? 'USSD push' : 'Super app';
+    providerName = directPaymentMethodLabel(created.method, created.walletType);
   } else if (created) {
     const borrowerId = created.borrowerId ? String(created.borrowerId) : null;
     const loanId = created.loanId ? String(created.loanId) : null;

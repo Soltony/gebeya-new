@@ -341,6 +341,29 @@ const envFields = z.object({
   NIB_PUSH_CHECKSUM: optionalText.pipe(z.enum(['bytes', 'hex']).optional()),
   NIB_PUSH_BANK_PUBLIC_KEY: optionalText,
   NIB_PUSH_RECONCILE_INTERVAL_MINUTES: optionalNumber(z.coerce.number().min(0)),
+
+  // ── Gebeya: YagoutPay wallet push payments ─────────────────────────────────
+  /** API Integration URL (UAT: https://uatcheckout.yagoutpay.com/ms-transaction-core-1-0/apiRedirection/apiIntegration). */
+  YAGOUTPAY_API_URL: optionalUrl,
+  /** me_id and the base64 AES-256 key YagoutPay issued. All three set = wallet payments offered. */
+  YAGOUTPAY_MERCHANT_ID: optionalText,
+  YAGOUTPAY_ENCRYPTION_KEY: optionalText,
+  /** Default "yagout". */
+  YAGOUTPAY_AGGREGATOR_ID: optionalText,
+  /** Wallets offered, comma separated (default telebirr,mpesa,cbebirr,kacha). */
+  YAGOUTPAY_WALLETS: optionalText,
+  /** pg_details assigned by YagoutPay (defaults: the document's test values). */
+  YAGOUTPAY_PG_ID: optionalText,
+  YAGOUTPAY_PAYMODE: optionalText,
+  YAGOUTPAY_SCHEME_ID: optionalText,
+  /** How long to wait for the customer to approve (default 180, at most 210). */
+  YAGOUTPAY_TIMEOUT_SECONDS: optionalNumber(z.coerce.number().int().min(30).max(210)),
+  /** Sent as the customer's e-mail (customers have none on file); default empty. */
+  YAGOUTPAY_CUSTOMER_EMAIL: optionalText,
+  /** mobileNumber as 9XXXXXXXX (national, default), 09XXXXXXXX (local) or 2519XXXXXXXX (international). */
+  YAGOUTPAY_PHONE_FORMAT: optionalText.pipe(
+    z.enum(['national', 'local', 'international']).optional(),
+  ),
 });
 
 type EnvFields = z.output<typeof envFields>;

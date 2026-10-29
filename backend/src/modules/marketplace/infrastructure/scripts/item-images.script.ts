@@ -7,6 +7,13 @@ export const ITEM_IMAGE_WIDTHS = [200, 400, 960] as const;
 
 const CACHE_MAX_ENTRIES = 300;
 
+/**
+ * Part of every photo URL, since browsers keep each URL for a year: raise it
+ * when an unchanged item's photos are served differently. (2: photos went out
+ * JSON-encoded before; see gebeya-core runRawHandler.)
+ */
+const URL_REVISION = 2;
+
 const SERVABLE_TYPES = new Set([
   'image/png',
   'image/jpeg',
@@ -43,7 +50,7 @@ export function itemImagesScript(deps: ScriptDeps) {
     updatedAt: Date,
     width: ItemImageWidth,
   ): string {
-    return `/api/marketplace/items/${encodeURIComponent(itemId)}/images/${index}?w=${width}&v=${updatedAt.getTime()}`;
+    return `/api/marketplace/items/${encodeURIComponent(itemId)}/images/${index}?w=${width}&v=${updatedAt.getTime()}-${URL_REVISION}`;
   }
 
   // Processed images, keyed by item/index/width/version. Versioned keys never go

@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = 'a43084cadc2036f4';
+export const CONTRACT_HASH = '0bbbea822f100b4c';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -3029,10 +3029,12 @@ export interface ApiOperations {
     paginated: false;
   };
   "POST /storefront/orders/{id}/pay": {
-    /** Send a NIB USSD payment prompt to the shopper’s phone */
+    /** Send a payment prompt to the shopper’s phone: NIB USSD push, or a YagoutPay wallet push (telebirr, M-PESA, ...) */
     params: { id: string };
     query: never;
-    body: never;
+    body: {
+      method?: string;
+    };
     data: Record<string, unknown>;
     paginated: false;
   };
@@ -3126,7 +3128,7 @@ export interface ApiOperations {
     paginated: false;
   };
   "POST /tg/orders/{id}/pay": {
-    /** Pay an order with a USSD push */
+    /** Pay an order with a push: body { method } is "nib" (NIB USSD, the default) or a YagoutPay wallet */
     params: { id: string };
     query: never;
     body: never;

@@ -244,13 +244,15 @@ export function useCancelOrder(id: string) {
   });
 }
 
+/** Sends a payment prompt; `method` is "nib" or a YagoutPay wallet such as "telebirr" (order.payment.methods). */
 export function usePay(id: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async () =>
+    mutationFn: async (method: string) =>
       (
         await apiFetch<StoreOrder>(`${BASE}/orders/${encodeURIComponent(id)}/pay`, {
           method: 'POST',
+          body: { method },
         })
       ).data,
     onSuccess: (order) => qc.setQueryData(storeKeys.order(id), order),

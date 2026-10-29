@@ -46,6 +46,7 @@ import {
   directPaymentMethodLabel,
   directPaymentStatusCopy,
   isResolvableDirectPaymentStatus,
+  isWalletPayment,
 } from '@/shared/gebeya/lib/direct-payment-status';
 import { orderChannelLabel } from '@/shared/gebeya/lib/order-status';
 
@@ -54,6 +55,8 @@ type DirectPaymentRow = {
   id: string;
   transactionId: string;
   method: string;
+  /** YAGOUT_PUSH only: telebirr, mpesa, cbebirr, kacha. */
+  walletType?: string | null;
   status: string;
   statusDesc: string | null;
   amount: number;
@@ -82,9 +85,10 @@ export function StatusBadge({ status, method }: { status: string; method: string
 }
 
 /**
- * Order payments (NIB USSD push and super-app gateway) on the Pending
- * Payments page. A payment the bank never reported can be marked paid with
- * the FT from the bank statement; a second user approves it.
+ * Order payments (NIB USSD push, YagoutPay wallet push and super-app gateway)
+ * on the Pending Payments page. A payment the bank never reported can be
+ * marked paid with the FT from the bank statement (a wallet payment: with
+ * YagoutPay's reference from its portal); a second user approves it.
  */
 export function DirectPaymentsPanel() {
   const { toast } = useToast();
@@ -294,7 +298,7 @@ export function DirectPaymentsPanel() {
                     <TableCell>
                       <div className="font-mono text-xs">{r.transactionId}</div>
                       <div className="text-xs text-muted-foreground">
-                        {directPaymentMethodLabel(r.method)}
+                        {directPaymentMethodLabel(r.method, r.walletType)}
                         {r.cbsReference ? ` · ${r.cbsReference}` : ''}
                       </div>
                     </TableCell>
@@ -355,8 +359,10 @@ export function DirectPaymentsPanel() {
           <DialogHeader>
             <DialogTitle>Mark Order Payment as Paid</DialogTitle>
             <DialogDescription>
-              Only for a payment the customer was debited for: enter the FT reference from the bank
-              statement. After approval the order is marked delivered and the customer is notified.
+              {resolving && isWalletPayment(resolving.method)
+                ? 'Only for a payment YagoutPay shows as successful: enter its reference from the YagoutPay portal (pg_ref, e.g. AG_20250509_70404212C3018F132BAF). '
+                : 'Only for a payment the customer was debited for: enter the FT reference from the bank statement. '}
+              After approval the order is marked delivered and the customer is notified.
             </DialogDescription>
           </DialogHeader>
           {resolving && (
@@ -377,19 +383,25 @@ export function DirectPaymentsPanel() {
                 <div>{fmt(resolving.createdAt)}</div>
                 <div className="text-muted-foreground">Our reference:</div>
                 <div className="font-mono">{resolving.transactionId}</div>
+                <div className="text-muted-foreground">Paid with:</div>
+                <div>{directPaymentMethodLabel(resolving.method, resolving.walletType)}</div>
                 <div className="text-muted-foreground">Current status:</div>
                 <div>{directPaymentStatusCopy(resolving.status, resolving.method).label}</div>
               </div>
               <div className="grid grid-cols-4 items-center gap-4">
                 <Label htmlFor="directFtRef" className="text-right">
-                  FT Reference
+                  {isWalletPayment(resolving.method) ? 'YagoutPay Reference' : 'FT Reference'}
                 </Label>
                 <Input
                   id="directFtRef"
                   value={ftReference}
                   onChange={(e) => setFtReference(e.target.value)}
                   className="col-span-3 font-mono"
-                  placeholder="e.g. FT252748HG7N"
+                  placeholder={
+                    isWalletPayment(resolving.method)
+                      ? 'e.g. AG_20250509_70404212C3018F132BAF'
+                      : 'e.g. FT252748HG7N'
+                  }
                 />
               </div>
             </div>

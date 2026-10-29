@@ -41,8 +41,8 @@ async function refusals<T>(work: () => Promise<T>): Promise<T> {
 /**
  * The web shop on the moved marketplace scripts: the Telegram Mini App's
  * catalogue and order rules under the WEB channel, so web orders are priced,
- * stocked, paid (NIB USSD push on delivery) and managed by merchants exactly
- * like Telegram orders.
+ * stocked, paid (NIB USSD push or a YagoutPay wallet, on delivery) and managed
+ * by merchants exactly like Telegram orders.
  */
 @Injectable()
 export class ScriptStorefront implements Storefront {
@@ -167,13 +167,16 @@ export class ScriptStorefront implements Storefront {
     phone: string,
     orderId: string,
     client: ClientDetails,
+    method?: string,
   ): Promise<StorefrontOrder | null> {
     if (!takeRateLimit(`web-pay:${phone}`, PROMPTS_PER_WINDOW, WINDOW_MS)) {
       throw gebeyaError(429, 'Too many payment attempts. Please try again in a few minutes.');
     }
     // Settle what the bank already knows before sending another prompt.
     await this.settlePayments(phone, orderId);
-    await refusals(() => this.payments.payTelegramOrder({ borrowerId: phone }, orderId, client));
+    await refusals(() =>
+      this.payments.payTelegramOrder({ borrowerId: phone }, orderId, client, { method }),
+    );
     return this.orders.getTelegramOrder(phone, orderId);
   }
 

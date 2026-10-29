@@ -176,7 +176,9 @@ app and the Telegram Mini App. Not in the original application.
   `telegramPaymentsScript` take the channel: direct orders only (items sold
   `DIRECT_ONLY` or `BOTH` — BNPL-only items are not listed), one merchant per
   order (a cart with several shops is placed as one order per shop), nothing
-  charged up front, paid on delivery by NIB USSD push to the verified phone.
+  charged up front, paid on delivery by NIB USSD push to the verified phone
+  (or, once `YAGOUTPAY_*` is set, from the customer's telebirr, M-PESA, CBE
+  Birr or Kacha wallet through YagoutPay: `backend/src/modules/yagout-push`).
   Merchants manage these orders in the same Orders screen ("Website" badge).
 - **Fourth kind of session: shopper.** `backend/src/modules/storefront`:
   `/shopper-auth/otp|verify|token/refresh|logout|me` issue KV sessions with only
@@ -306,6 +308,7 @@ backend/src/modules/
              lending-config  providers, products, tax    scoring        credit score engine
              organization    districts, branches         sms            gateway, templates, campaigns
              nib-push        USSD push payments          telegram       bot + Mini App
+             yagout-push     YagoutPay wallet push
              reports         reports, admin dashboard
              access-control  users, roles, branch staff  data-fixes     operator data fix
 frontend/src/
