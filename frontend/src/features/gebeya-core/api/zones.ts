@@ -6,8 +6,11 @@
  *             Telegram Mini App (initData on every call), the mini-app sign-in
  *   borrower  the mini app (super app users): pages redirect to /loan/connect
  *   either    URLs both a staff screen and the mini app call
+ *   shopper   the web shop (/store): open to everyone; the shopper session (a
+ *             phone verified by a one-time code) is refreshed when present, and
+ *             the routes that need it answer 401 without it
  */
-export type GebeyaZone = 'public' | 'borrower' | 'either';
+export type GebeyaZone = 'public' | 'borrower' | 'either' | 'shopper';
 
 const PUBLIC_PREFIXES = [
   '/tg',
@@ -50,6 +53,9 @@ const BORROWER_API_PREFIXES = [
   '/api/shop',
 ];
 
+/** The web shop's pages and BFF routes. */
+const SHOPPER_PREFIXES = ['/store', '/api/store'];
+
 /** One shop item: the mini app's item page, and the admin item page's preview. */
 const isEither = (path: string) => path.startsWith('/api/shop/');
 
@@ -57,6 +63,7 @@ const under = (path: string, prefix: string) => path === prefix || path.startsWi
 
 export function gebeyaZone(path: string): GebeyaZone | null {
   if (PUBLIC_PREFIXES.some((p) => under(path, p))) return 'public';
+  if (SHOPPER_PREFIXES.some((p) => under(path, p))) return 'shopper';
   if (isEither(path)) return 'either';
   if ([...BORROWER_PAGE_PREFIXES, ...BORROWER_API_PREFIXES].some((p) => under(path, p))) {
     return 'borrower';

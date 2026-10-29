@@ -28,6 +28,12 @@ import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps
 
 export const TELEGRAM_CHANNEL = 'TELEGRAM';
 
+/** Orders placed from the web shop (/store); same rules, the customer verified by a one-time code. */
+export const WEB_CHANNEL = 'WEB';
+
+/** The customer placing or managing an order; Telegram orders also name the Telegram account. */
+export type ChannelCustomer = { borrowerId: string; telegramUserId?: string };
+
 export const TELEGRAM_ORDERABLE_SELLING_OPTIONS = ['DIRECT_ONLY', 'BOTH'];
 
 export const MAX_LINE_QUANTITY = 99;
@@ -120,8 +126,11 @@ export type TelegramCustomerOrder = ReturnType<
   ReturnType<typeof telegramOrdersScript>['toCustomerOrder']
 >;
 
-/** Orders placed from the Telegram Mini App. */
-export function telegramOrdersScript(deps: ScriptDeps) {
+/**
+ * Direct orders of one customer channel: the Telegram Mini App (default) or
+ * the web shop (WEB_CHANNEL). Customers only ever see their orders of that channel.
+ */
+export function telegramOrdersScript(deps: ScriptDeps, channel: string = TELEGRAM_CHANNEL) {
   const { prisma, createAuditLog } = deps;
   const { priceOrderItems, toOrderItemsCreate } = orderPricingScript(deps);
   const { checkOrderStock, reserveOrderStock, releaseOrderStock, notifyLowStockLater } =
@@ -231,10 +240,7 @@ export function telegramOrdersScript(deps: ScriptDeps) {
     };
   }
 
-  async function createTelegramOrder(
-    customer: { borrowerId: string; telegramUserId: string },
-    cart: TelegramCart,
-  ) {
+  async function createTelegramOrder(customer: ChannelCustomer, cart: TelegramCart) {
     const { priced, merchantId } = await priceTelegramCart(cart);
 
     await prisma.borrower.upsert({
@@ -254,7 +260,7 @@ export function telegramOrdersScript(deps: ScriptDeps) {
             totalAmount: priced.totalAmount,
             currency: priced.lines[0]!.item.currency || 'ETB',
             paymentType: 'DIRECT',
-            channel: TELEGRAM_CHANNEL,
+            channel,
             status: priced.requiresConfirmation ? 'PENDING_MERCHANT_CONFIRMATION' : 'ON_DELIVERY',
             orderItems: { create: toOrderItemsCreate(priced) },
           },
@@ -271,7 +277,7 @@ export function telegramOrdersScript(deps: ScriptDeps) {
 
     await createAuditLog({
       actorId: customer.borrowerId,
-      action: 'TELEGRAM_ORDER_CREATED',
+      action: `${channel}_ORDER_CREATED`,
       entity: 'ORDER',
       entityId: order.id,
       details: {
@@ -309,7 +315,7 @@ export function telegramOrdersScript(deps: ScriptDeps) {
 
   async function listTelegramOrders(borrowerId: string, take = 50) {
     const orders = await prisma.order.findMany({
-      where: { borrowerId, channel: TELEGRAM_CHANNEL },
+      where: { borrowerId, channel },
       select: customerOrderSelect,
       orderBy: { createdAt: 'desc' },
       take,
@@ -321,17 +327,13 @@ export function telegramOrdersScript(deps: ScriptDeps) {
   /** The order, or null when it does not exist or is not this customer's Telegram order. */
   async function getTelegramOrder(borrowerId: string, orderId: string) {
     const order = await prisma.order.findFirst({
-      where: { id: orderId, borrowerId, channel: TELEGRAM_CHANNEL },
+      where: { id: orderId, borrowerId, channel },
       select: customerOrderSelect,
     });
     return order ? toCustomerOrder(order, isNibPushEnabled()) : null;
   }
 
-  async function cancelTelegramOrder(
-    customer: { borrowerId: string; telegramUserId: string },
-    orderId: string,
-    reason: string,
-  ) {
+  async function cancelTelegramOrder(customer: ChannelCustomer, orderId: string, reason: string) {
     // A prompt the customer may still approve, or a payment the bank is still
     // confirming, would leave money on a cancelled order.
     const paymentInProgress = await prisma.directPendingPayment.findFirst({
@@ -361,7 +363,7 @@ export function telegramOrdersScript(deps: ScriptDeps) {
         where: {
           id: orderId,
           borrowerId: customer.borrowerId,
-          channel: TELEGRAM_CHANNEL,
+          channel,
           status: { in: CUSTOMER_CANCELLABLE_STATUSES },
         },
         data: { status: 'CANCELLED', cancelReason: reason, cancelledBy: 'BORROWER' },
@@ -381,7 +383,7 @@ export function telegramOrdersScript(deps: ScriptDeps) {
 
     await createAuditLog({
       actorId: customer.borrowerId,
-      action: 'TELEGRAM_ORDER_CANCELLED',
+      action: `${channel}_ORDER_CANCELLED`,
       entity: 'ORDER',
       entityId: orderId,
       details: { telegramUserId: customer.telegramUserId, reason },

@@ -6,6 +6,7 @@ import {
   directPaymentStatusCopy,
   isResolvableDirectPaymentStatus,
 } from '@/shared/gebeya/lib/direct-payment-status';
+import { orderChannelLabel } from '@/shared/gebeya/lib/order-status';
 import { useDirectPaymentsReport } from '../../hooks/use-reports';
 import { formatDay, sumOf } from '../../lib/format';
 import { reportQuery } from '../../lib/report-filters';
@@ -56,7 +57,7 @@ export function DirectPaymentsTab(props: ReportTabProps) {
         <>
           <div className="font-mono">{r.orderRef}</div>
           <div className="text-xs text-muted-foreground">
-            {r.channel === 'TELEGRAM' ? 'Telegram' : 'Super app'} · {r.orderStatus}
+            {orderChannelLabel(r.channel)} · {r.orderStatus}
           </div>
         </>
       ),

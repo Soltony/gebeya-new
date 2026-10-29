@@ -131,8 +131,9 @@ describe('proxy', () => {
     expect(res.status).toBe(401);
     expect((await res.json()).error.code).toBe('UNAUTHENTICATED');
 
+    // The root is the web shop's front door for visitors without a staff session.
     res = await proxy(request('/'));
-    expect(new URL(res.headers.get('location')!).pathname).toBe('/login');
+    expect(new URL(res.headers.get('location')!).pathname).toBe('/store');
   });
 
   it('ends idle and expired sessions and removes their cookies', async () => {

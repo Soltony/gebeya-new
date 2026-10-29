@@ -9,6 +9,7 @@ import {
   directPaymentMethodLabel,
   directPaymentStatusCopy,
 } from '#modules/repayments/domain/direct-payment-status.js';
+import { orderChannelLabel } from '#modules/marketplace/domain/order-status.js';
 import {
   AGING_SORT_COLUMNS,
   DEFAULT_AGING_SORT,
@@ -496,7 +497,7 @@ export function reportExportRoute(deps: ScriptDeps) {
           { header: 'Order', value: (r) => r.orderRef },
           {
             header: 'Channel',
-            value: (r) => (r.channel === 'TELEGRAM' ? 'Telegram' : 'Super app'),
+            value: (r) => orderChannelLabel(r.channel),
           },
           { header: 'Order Status', value: (r) => r.orderStatus },
           { header: 'Customer', value: (r) => r.borrowerName, width: 28 },

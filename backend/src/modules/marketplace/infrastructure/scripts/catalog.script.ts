@@ -72,10 +72,17 @@ export function catalogScript(deps: ScriptDeps) {
         merchantId: true,
         categoryId: true,
         trackInventory: true,
+        createdAt: true,
         updatedAt: true,
         merchant: { select: { id: true, name: true } },
         category: { select: { id: true, name: true } },
         discountRules: { where: { status: 'ACTIVE' } },
+        // Option groups a buyer must answer (the web shop adds the others to the cart in one tap).
+        _count: {
+          select: {
+            optionGroups: { where: { status: 'ACTIVE', values: { some: { status: 'ACTIVE' } } } },
+          },
+        },
       },
       orderBy: { createdAt: 'desc' },
     });

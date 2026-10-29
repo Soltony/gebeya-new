@@ -6,7 +6,7 @@ import {
 } from '#modules/gebeya-core/infrastructure/route-script.js';
 import { nibPushCallbackAuthScript } from '#modules/nib-push/infrastructure/scripts/callback-auth.script.js';
 import { pushPaymentsScript } from '#modules/nib-push/infrastructure/scripts/push-payments.script.js';
-import { telegramNotificationsScript } from '#modules/telegram/infrastructure/scripts/notifications.script.js';
+import { customerNotificationsScript } from '#modules/storefront/infrastructure/scripts/customer-notifications.script.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
 /** POST /api/nib-push/callback — the bank reports a USSD push payment result. */
@@ -14,7 +14,7 @@ export function nibPushCallbackRoute(deps: ScriptDeps) {
   const { console } = deps;
   const { checkCallbackAuth, describeAuthorization } = nibPushCallbackAuthScript(deps);
   const { handlePushCallback } = pushPaymentsScript(deps);
-  const { notifyTelegramPaymentUpdate } = telegramNotificationsScript(deps);
+  const { notifyPaymentUpdate } = customerNotificationsScript(deps);
   /**
    * POST /api/nib-push/callback — the callback URL (resultUrl) registered with
    * the bank (guide §7, §10.1). It cannot be sent per request: the transfer
@@ -45,7 +45,7 @@ export function nibPushCallbackRoute(deps: ScriptDeps) {
       const result = await handlePushCallback(body, { authenticated });
       if (result.transition) {
         const transition = result.transition;
-        after(() => notifyTelegramPaymentUpdate(transition));
+        after(() => notifyPaymentUpdate(transition));
       }
       const headers: Record<string, string> =
         result.status === 401 ? { 'WWW-Authenticate': 'Basic' } : {};

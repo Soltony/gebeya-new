@@ -18,6 +18,8 @@ import { pushPaymentsScript } from '#modules/nib-push/infrastructure/scripts/pus
 import { BRAND_NAME } from '#modules/telegram/infrastructure/scripts/messages.script.js';
 import {
   TELEGRAM_CHANNEL,
+  WEB_CHANNEL,
+  type ChannelCustomer,
   TelegramOrderError,
 } from '#modules/telegram/infrastructure/scripts/orders.script.js';
 import { PAYMENT_RESEND_AFTER_SECONDS } from '#modules/telegram/domain/payment-summary.js';
@@ -28,21 +30,25 @@ import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps
  * Paying for Telegram orders with a NIB USSD push. As with direct payments in
  * the super app, the customer pays when the order arrives (ON_DELIVERY) and
  * the confirmed payment marks the order DELIVERED. The prompt goes to the
- * phone linked to the Telegram account, which Telegram itself verified, and
- * the money goes straight to the merchant's NIB account (guide §10.3,
- * dynamic routing).
+ * phone linked to the Telegram account, which Telegram itself verified (web
+ * shop orders: the phone verified by a one-time code), and the money goes
+ * straight to the merchant's NIB account (guide §10.3, dynamic routing).
  */
 
-const UNAVAILABLE = 'Paying in Telegram is not available right now. Please try again later.';
-
-const MERCHANT_NOT_SET_UP =
-  "This merchant can't take payments in Telegram yet. Please arrange payment with the merchant.";
+/** Where the customer pays, in the messages they see. */
+const PAYING_WHERE: Record<string, string> = {
+  [TELEGRAM_CHANNEL]: 'in Telegram',
+  [WEB_CHANNEL]: 'online',
+};
 
 const inFlight = new Set<string>();
 
-/** Paying Telegram orders with a NIB USSD push. */
-export function telegramPaymentsScript(deps: ScriptDeps) {
+/** Paying Telegram (default) or web shop orders with a NIB USSD push. */
+export function telegramPaymentsScript(deps: ScriptDeps, channel: string = TELEGRAM_CHANNEL) {
   const { prisma, console } = deps;
+  const where = PAYING_WHERE[channel] ?? 'online';
+  const UNAVAILABLE = `Paying ${where} is not available right now. Please try again later.`;
+  const MERCHANT_NOT_SET_UP = `This merchant can't take payments ${where} yet. Please arrange payment with the merchant.`;
   const { isNibPushEnabled } = nibPushConfigScript(deps);
   const { refreshPushStatus, startPushPayment } = pushPaymentsScript(deps);
   // Stops a double-tapped Pay button from sending two prompts. Per process, like
@@ -54,7 +60,7 @@ export function telegramPaymentsScript(deps: ScriptDeps) {
    * prompt that was approved while its callback was late.
    */
   async function payTelegramOrder(
-    customer: { borrowerId: string; telegramUserId: string },
+    customer: ChannelCustomer,
     orderId: string,
     request: { ipAddress?: string; userAgent?: string },
   ): Promise<void> {
@@ -65,7 +71,7 @@ export function telegramPaymentsScript(deps: ScriptDeps) {
 
     try {
       const order = await prisma.order.findFirst({
-        where: { id: orderId, borrowerId: customer.borrowerId, channel: TELEGRAM_CHANNEL },
+        where: { id: orderId, borrowerId: customer.borrowerId, channel },
         select: {
           id: true,
           status: true,
@@ -93,7 +99,7 @@ export function telegramPaymentsScript(deps: ScriptDeps) {
       }
 
       if (order.paymentType !== 'DIRECT')
-        throw new TelegramOrderError(400, 'This order is not paid in Telegram.');
+        throw new TelegramOrderError(400, `This order is not paid ${where}.`);
       if (order.status === 'PENDING_MERCHANT_CONFIRMATION') {
         throw new TelegramOrderError(409, 'You can pay once the merchant confirms your order.');
       }
@@ -191,7 +197,7 @@ export function telegramPaymentsScript(deps: ScriptDeps) {
         borrowerId,
         method: PUSH_METHOD,
         status: { in: [...OPEN_PUSH_STATUSES, PushStatus.PROCESSING] },
-        order: { channel: TELEGRAM_CHANNEL },
+        order: { channel },
       },
       select: PUSH_STATUS_CHECK_SELECT,
       orderBy: { createdAt: 'desc' },

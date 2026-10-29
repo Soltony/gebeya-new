@@ -34,9 +34,12 @@ const routeFiles = (
   }
 ).glob('../../../app/api/**/route.ts', { eager: true });
 
-type Declared = 'borrower' | 'either' | 'public' | 'session';
+type Declared = 'borrower' | 'either' | 'shopper' | 'public' | 'session';
 function declaredZone(handler: unknown): Declared {
-  const h = handler as { gebeyaZone?: 'borrower' | 'either'; selfAuthenticated?: boolean };
+  const h = handler as {
+    gebeyaZone?: 'borrower' | 'either' | 'shopper';
+    selfAuthenticated?: boolean;
+  };
   if (h.selfAuthenticated) return 'public';
   return h.gebeyaZone ?? 'session';
 }
@@ -71,6 +74,13 @@ describe('Gebeya route zones', () => {
     },
   );
 
+  it.each(routes.filter((r) => r.zone === 'shopper'))(
+    '$name (web shop) is in the web shop zone',
+    ({ url }) => {
+      expect(gebeyaZone(url)).toBe('shopper');
+    },
+  );
+
   it.each(routes.filter((r) => r.zone === 'public'))(
     '$name (self-authenticated) is public',
     ({ url }) => {
@@ -79,9 +89,9 @@ describe('Gebeya route zones', () => {
   );
 
   it.each(routes.filter((r) => r.zone === 'session'))(
-    '$name (staff or AppCore route) is outside the mini-app zones',
+    '$name (staff or AppCore route) is outside the mini-app and web shop zones',
     ({ url }) => {
-      expect(['borrower', 'either']).not.toContain(gebeyaZone(url));
+      expect(['borrower', 'either', 'shopper']).not.toContain(gebeyaZone(url));
     },
   );
 
@@ -91,6 +101,11 @@ describe('Gebeya route zones', () => {
     }
     expect(gebeyaZone('/loan/connect')).toBe('public');
     expect(gebeyaZone('/tg/orders/1')).toBe('public');
+    expect(gebeyaZone('/store')).toBe('shopper');
+    expect(gebeyaZone('/store/orders/1')).toBe('shopper');
+    expect(gebeyaZone('/api/store/orders')).toBe('shopper');
+    expect(gebeyaZone('/storefront')).toBeNull();
+    expect(gebeyaZone('/api/shop')).toBe('borrower');
     expect(gebeyaZone('/admin/dashboard')).toBeNull();
     expect(gebeyaZone('/dashboards/crm')).toBeNull();
     expect(gebeyaZone('/api/applicationsX')).toBeNull();

@@ -34,3 +34,14 @@ export { BORROWER_ROLE } from '../domain/permission-catalogue.js';
  */
 export const BorrowerAccess = (): MethodDecorator & ClassDecorator =>
   SetMetadata(BORROWER_ACCESS_KEY, true);
+
+export const SHOPPER_ACCESS_KEY = 'appcore:shopperAccess';
+export { SHOPPER_ROLE } from '../domain/permission-catalogue.js';
+
+/**
+ * Web shop endpoint: ONLY shopper sessions (a phone verified by a one-time
+ * code) may call it, and shopper sessions may call nothing else — not even the
+ * borrower endpoints, which need the super app's stronger identity.
+ */
+export const ShopperAccess = (): MethodDecorator & ClassDecorator =>
+  SetMetadata(SHOPPER_ACCESS_KEY, true);

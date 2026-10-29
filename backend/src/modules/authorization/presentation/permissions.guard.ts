@@ -11,6 +11,8 @@ import {
   BORROWER_ROLE,
   PERMISSIONS_KEY,
   ROLES_KEY,
+  SHOPPER_ACCESS_KEY,
+  SHOPPER_ROLE,
 } from './authorization.decorators.js';
 
 /**
@@ -35,8 +37,22 @@ export class PermissionsGuard implements CanActivate {
     const principal = context.switchToHttp().getRequest<Request>().principal;
     if (!principal) throw new AuthenticationError();
 
-    // Borrowers and staff never share endpoints.
-    const borrowerEndpoint = this.reflector.getAllAndOverride<boolean>(BORROWER_ACCESS_KEY, targets);
+    // Shoppers, borrowers and staff never share endpoints.
+    const shopperEndpoint = this.reflector.getAllAndOverride<boolean>(SHOPPER_ACCESS_KEY, targets);
+    const isShopper = principal.roles.includes(SHOPPER_ROLE);
+    if (shopperEndpoint || isShopper) {
+      if (shopperEndpoint && isShopper) return true;
+      this.authz.recordDenial(
+        principal,
+        shopperEndpoint ? 'shopper-endpoint' : 'non-shopper-endpoint',
+      );
+      throw new ForbiddenError();
+    }
+
+    const borrowerEndpoint = this.reflector.getAllAndOverride<boolean>(
+      BORROWER_ACCESS_KEY,
+      targets,
+    );
     const isBorrower = principal.roles.includes(BORROWER_ROLE);
     if (borrowerEndpoint || isBorrower) {
       if (borrowerEndpoint && isBorrower) return true;

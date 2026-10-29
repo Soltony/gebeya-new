@@ -75,7 +75,9 @@ interface DownloadDto {
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 
-type Caller = { request<T>(req: Omit<BackendRequest, 'accessToken'>): Promise<BackendResult<T>> };
+export type Caller = {
+  request<T>(req: Omit<BackendRequest, 'accessToken'>): Promise<BackendResult<T>>;
+};
 
 /** Marks a body read from a multipart upload. */
 const FORM = Symbol('form-upload');
@@ -153,7 +155,8 @@ function passedHeaders(req: Request, names: string[] = []): Record<string, strin
   return headers;
 }
 
-async function forward<P>(
+/** Forwards the incoming call with `api`: a session's client, or the service identity. */
+export async function forward<P>(
   api: Caller,
   base: BaseContext<P>,
   spec: ForwardSpec<P>,
@@ -190,7 +193,7 @@ export function staffForward<P = Record<string, string>>(
   );
 }
 
-function notAuthenticated(): ApiClientError {
+export function notAuthenticated(): ApiClientError {
   return new ApiClientError({ code: 'UNAUTHENTICATED', message: 'Not authenticated', status: 401 });
 }
 
@@ -198,7 +201,7 @@ function notAuthenticated(): ApiClientError {
  * The session a handler needs, declared on it: proxy.ts lets requests through
  * by URL (zones.ts), and zones.spec.ts checks each route's URL is in its zone.
  */
-function inZone<H extends object>(handler: H, zone: 'borrower' | 'either'): H {
+export function inZone<H extends object>(handler: H, zone: 'borrower' | 'either' | 'shopper'): H {
   return Object.assign(handler, { gebeyaZone: zone });
 }
 

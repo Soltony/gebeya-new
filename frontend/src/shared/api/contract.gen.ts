@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = '72e7e4c4518f17b2';
+export const CONTRACT_HASH = 'a43084cadc2036f4';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -2681,6 +2681,53 @@ export interface ApiOperations {
     data: Record<string, unknown>;
     paginated: false;
   };
+  "POST /shopper-auth/logout": {
+    /** End the shopper session */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /shopper-auth/me": {
+    /** The shopper of the current session */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /shopper-auth/otp": {
+    /** Send a one-time sign-in code to a phone number */
+    params: never;
+    query: never;
+    body: {
+      phone: string;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /shopper-auth/token/refresh": {
+    /** Rotate a shopper refresh token */
+    params: never;
+    query: never;
+    body: {
+      refreshToken: string;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /shopper-auth/verify": {
+    /** Check the code and start a shopper session */
+    params: never;
+    query: never;
+    body: {
+      code: string;
+      phone: string;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
   "GET /sms/campaigns": {
     /**  */
     params: never;
@@ -2911,6 +2958,98 @@ export interface ApiOperations {
     params: { id: string };
     query: never;
     body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /storefront/catalog": {
+    /** Catalogue: items that can be paid for directly, categories, shops */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /storefront/catalog/{id}": {
+    /** One catalogue item with its photos, options and stock */
+    params: { id: string };
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /storefront/orders": {
+    /** The shopper’s web shop orders, newest first */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /storefront/orders": {
+    /** Place an order with one merchant (paid on delivery) */
+    params: never;
+    query: never;
+    body: {
+      items: Array<{
+        itemId: string;
+        optionSelections?: {
+          optionValueId: string;
+        }[];
+        quantity: number;
+        variantId?: string | null;
+      }>;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /storefront/orders/{id}": {
+    /** One of the shopper’s orders */
+    params: { id: string };
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /storefront/orders/{id}/cancel": {
+    /** Cancel an order before it is delivered */
+    params: { id: string };
+    query: never;
+    body: {
+      reason?: string;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /storefront/orders/{id}/pay": {
+    /** The order with its payment state (polled while the PIN is entered) */
+    params: { id: string };
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /storefront/orders/{id}/pay": {
+    /** Send a NIB USSD payment prompt to the shopper’s phone */
+    params: { id: string };
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /storefront/orders/quote": {
+    /** Price one merchant’s items exactly as the order would be placed */
+    params: never;
+    query: never;
+    body: {
+      items: Array<{
+        itemId: string;
+        optionSelections?: {
+          optionValueId: string;
+        }[];
+        quantity: number;
+        variantId?: string | null;
+      }>;
+    };
     data: Record<string, unknown>;
     paginated: false;
   };

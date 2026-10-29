@@ -14,6 +14,7 @@ import {
   BORROWER_ACCESS_KEY,
   PERMISSIONS_KEY,
   ROLES_KEY,
+  SHOPPER_ACCESS_KEY,
 } from '#modules/authorization/presentation/authorization.decorators.js';
 
 export type RouteAccess =
@@ -21,6 +22,8 @@ export type RouteAccess =
   | { kind: 'authenticated' }
   /** @BorrowerAccess(): borrower (mini app) sessions only. */
   | { kind: 'borrower' }
+  /** @ShopperAccess(): web shop sessions only. */
+  | { kind: 'shopper' }
   | { kind: 'restricted'; all: string[]; any: string[]; roles: string[] }
   /** No authorization metadata: PermissionsGuard denies every call. */
   | { kind: 'denied' };
@@ -63,6 +66,7 @@ function metadata<T>(key: string, handler: Handler, controller: Controller): T |
 function accessOf(handler: Handler, controller: Controller): RouteAccess {
   if (metadata<boolean>(IS_PUBLIC_KEY, handler, controller)) return { kind: 'public' };
   if (metadata<boolean>(BORROWER_ACCESS_KEY, handler, controller)) return { kind: 'borrower' };
+  if (metadata<boolean>(SHOPPER_ACCESS_KEY, handler, controller)) return { kind: 'shopper' };
   const all = metadata<string[]>(PERMISSIONS_KEY, handler, controller) ?? [];
   const any = metadata<string[]>(ANY_PERMISSION_KEY, handler, controller) ?? [];
   const roles = metadata<string[]>(ROLES_KEY, handler, controller) ?? [];
@@ -81,6 +85,8 @@ export function describeAccess(access: RouteAccess): string {
       return 'signed in';
     case 'borrower':
       return 'borrower session (mini app)';
+    case 'shopper':
+      return 'shopper session (web shop)';
     case 'denied':
       return 'DENIED (no authorization declared)';
     case 'restricted':

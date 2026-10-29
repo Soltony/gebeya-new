@@ -1,0 +1,259 @@
+'use client';
+
+import {
+  keepPreviousData,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
+import { useEffect } from 'react';
+import { apiFetch } from '@/infrastructure/api/api-fetch';
+import { isSignedOut } from '../lib/store-errors';
+import type {
+  CartRequest,
+  Catalog,
+  CatalogFilters,
+  ItemDetail,
+  OtpSent,
+  Quote,
+  StoreOrder,
+} from '../types';
+
+/** Web shop hooks: component → hook → /api/store → NestJS storefront module. */
+export const storeKeys = {
+  catalog: (filters: CatalogFilters) => ['store', 'catalog', filters] as const,
+  item: (id: string) => ['store', 'item', id] as const,
+  quote: (request: CartRequest | null) => ['store', 'quote', request] as const,
+  session: ['store', 'session'] as const,
+  orders: ['store', 'orders'] as const,
+  order: (id: string) => ['store', 'orders', id] as const,
+  payment: (id: string) => ['store', 'orders', id, 'payment'] as const,
+};
+
+const BASE = '/api/store';
+const quiet = { backgroundErrorToast: false } as const;
+
+export function useCatalog(filters: CatalogFilters = {}) {
+  return useQuery({
+    queryKey: storeKeys.catalog(filters),
+    queryFn: async ({ signal }) =>
+      (
+        await apiFetch<Catalog>(`${BASE}/catalog`, {
+          query: {
+            search: filters.search || undefined,
+            categoryId: filters.categoryId || undefined,
+            merchantId: filters.merchantId || undefined,
+          },
+          signal,
+        })
+      ).data,
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+  });
+}
+
+export function useItem(id: string) {
+  return useQuery({
+    queryKey: storeKeys.item(id),
+    queryFn: async ({ signal }) =>
+      (await apiFetch<ItemDetail>(`${BASE}/catalog/${encodeURIComponent(id)}`, { signal })).data,
+    staleTime: 60_000,
+  });
+}
+
+const fetchQuote = async (request: CartRequest, signal?: AbortSignal) =>
+  (await apiFetch<Quote>(`${BASE}/quote`, { method: 'POST', body: request, signal })).data;
+
+/** The server's price for one merchant's items: what the order will be placed for. */
+export function useQuote(request: CartRequest | null) {
+  return useQuery({
+    queryKey: storeKeys.quote(request),
+    queryFn: ({ signal }) => fetchQuote(request!, signal),
+    enabled: !!request && request.items.length > 0,
+    placeholderData: keepPreviousData,
+    staleTime: 15_000,
+    retry: false,
+    meta: quiet,
+  });
+}
+
+/** One quote per merchant group of the cart. */
+export function useQuotes(requests: CartRequest[], enabled = true) {
+  return useQueries({
+    queries: requests.map((request) => ({
+      enabled,
+      queryKey: storeKeys.quote(request),
+      queryFn: ({ signal }: { signal: AbortSignal }) => fetchQuote(request, signal),
+      placeholderData: keepPreviousData,
+      staleTime: 15_000,
+      retry: false,
+      meta: quiet,
+    })),
+  });
+}
+
+/** Switches the interface language (the preference cookie), then re-renders the page. */
+export function useSetLocale() {
+  const router = useRouter();
+  return useMutation({
+    mutationFn: (locale: string) => apiFetch('/api/locale', { method: 'POST', body: { locale } }),
+    onSuccess: () => router.refresh(),
+  });
+}
+
+// ── The shopper (phone verified by a one-time code) ───────────────────────────
+
+export function useShopper() {
+  return useQuery({
+    queryKey: storeKeys.session,
+    queryFn: async ({ signal }) =>
+      (await apiFetch<{ phone: string | null }>(`${BASE}/auth/session`, { signal })).data,
+    staleTime: 60_000,
+    meta: quiet,
+  });
+}
+
+export function useRequestCode() {
+  return useMutation({
+    mutationFn: async (phone: string) =>
+      (await apiFetch<OtpSent>(`${BASE}/auth/code`, { method: 'POST', body: { phone } })).data,
+  });
+}
+
+export function useVerifyCode() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { phone: string; code: string }) =>
+      (await apiFetch<{ phone: string }>(`${BASE}/auth/verify`, { method: 'POST', body: input }))
+        .data,
+    onSuccess: async ({ phone }) => {
+      qc.setQueryData(storeKeys.session, { phone });
+      await qc.invalidateQueries({ queryKey: storeKeys.orders });
+    },
+  });
+}
+
+export function useSignOut() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiFetch(`${BASE}/auth/session`, { method: 'DELETE' }),
+    onSettled: () => {
+      qc.setQueryData(storeKeys.session, { phone: null });
+      qc.removeQueries({ queryKey: storeKeys.orders });
+    },
+  });
+}
+
+/** A 401 from an order call means the session ended: show the sign-in step again. */
+function useSignedOutOn(error: unknown) {
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (isSignedOut(error)) qc.setQueryData(storeKeys.session, { phone: null });
+  }, [error, qc]);
+}
+
+// ── Orders ────────────────────────────────────────────────────────────────────
+
+export function useOrders(enabled: boolean) {
+  const query = useQuery({
+    queryKey: storeKeys.orders,
+    queryFn: async ({ signal }) =>
+      (await apiFetch<StoreOrder[]>(`${BASE}/orders`, { signal })).data,
+    enabled,
+    refetchInterval: 60_000,
+    meta: quiet,
+  });
+  useSignedOutOn(query.error);
+  return query;
+}
+
+/** Merchants update the status from the admin panel: an open order page stays current. */
+const ORDER_REFRESH_MS = 20_000;
+
+export function useOrder(id: string, enabled: boolean) {
+  const query = useQuery({
+    queryKey: storeKeys.order(id),
+    queryFn: async ({ signal }) =>
+      (await apiFetch<StoreOrder>(`${BASE}/orders/${encodeURIComponent(id)}`, { signal })).data,
+    enabled,
+    refetchInterval: ({ state }) =>
+      state.data?.status === 'DELIVERED' || state.data?.status === 'CANCELLED'
+        ? false
+        : ORDER_REFRESH_MS,
+    meta: quiet,
+  });
+  useSignedOutOn(query.error);
+  return query;
+}
+
+/**
+ * Polls the payment while a prompt is out: the server asks the bank about it
+ * after answering, so each poll shows what the previous one settled.
+ */
+export function usePaymentPoll(id: string, interval: number | false) {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: storeKeys.payment(id),
+    queryFn: async ({ signal }) => {
+      const order = (
+        await apiFetch<StoreOrder>(`${BASE}/orders/${encodeURIComponent(id)}/pay`, {
+          signal,
+          background: true,
+        })
+      ).data;
+      qc.setQueryData(storeKeys.order(id), order);
+      return order;
+    },
+    enabled: interval !== false,
+    refetchInterval: interval,
+    meta: quiet,
+  });
+}
+
+export function usePlaceOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (request: CartRequest) =>
+      (
+        await apiFetch<{ id: string; status: string }>(`${BASE}/orders`, {
+          method: 'POST',
+          body: request,
+        })
+      ).data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: storeKeys.orders, exact: true }),
+    onError: (error) => {
+      if (isSignedOut(error)) qc.setQueryData(storeKeys.session, { phone: null });
+    },
+  });
+}
+
+export function useCancelOrder(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiFetch(`${BASE}/orders/${encodeURIComponent(id)}/cancel`, {
+        method: 'POST',
+        body: { reason: 'Cancelled by customer' },
+      }),
+    onSettled: async () => {
+      await qc.invalidateQueries({ queryKey: storeKeys.order(id) });
+      await qc.invalidateQueries({ queryKey: storeKeys.orders, exact: true });
+    },
+  });
+}
+
+export function usePay(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () =>
+      (
+        await apiFetch<StoreOrder>(`${BASE}/orders/${encodeURIComponent(id)}/pay`, {
+          method: 'POST',
+        })
+      ).data,
+    onSuccess: (order) => qc.setQueryData(storeKeys.order(id), order),
+    onError: () => qc.invalidateQueries({ queryKey: storeKeys.order(id) }),
+  });
+}

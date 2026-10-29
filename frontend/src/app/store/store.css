@@ -1,0 +1,142 @@
+/*
+ * The web shop (/store): touches the Tailwind classes don't cover — the warm
+ * page background, the NIB honeycomb texture and a few small animations.
+ */
+.store-app {
+  background: #fbfaf7;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Overscroll and short pages show the shop's background, not the admin's. */
+body:has(.store-app) {
+  background: #fbfaf7;
+}
+
+.store-honeycomb {
+  background-image: url('/brand/honeycomb.png');
+  background-size: 360px auto;
+  background-repeat: repeat;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes store-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.store-rise {
+  animation: store-rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* The cart count, when something is added. */
+@keyframes store-bump {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.35);
+  }
+  65% {
+    transform: scale(0.9);
+  }
+}
+.store-bump {
+  animation: store-bump 0.5s ease-out;
+}
+
+@keyframes store-pop {
+  0% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.store-pop {
+  animation: store-pop 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* An option the customer still has to choose. */
+@keyframes store-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
+.store-shake {
+  animation: store-shake 0.4s ease-in-out;
+}
+
+/* The order-placed check mark draws itself. */
+@keyframes store-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.store-check path {
+  stroke-dasharray: 40;
+  stroke-dashoffset: 40;
+  animation: store-draw 0.5s 0.3s ease-out forwards;
+}
+
+@keyframes store-confetti {
+  0% {
+    transform: translate(0, 0) rotate(0deg) scale(0.6);
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--x), calc(var(--y) + 160px)) rotate(var(--r)) scale(1);
+    opacity: 0;
+  }
+}
+.store-confetti span {
+  position: absolute;
+  width: 8px;
+  height: 12px;
+  border-radius: 2px;
+  animation: store-confetti 1.4s cubic-bezier(0.15, 0.7, 0.4, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .store-rise,
+  .store-bump,
+  .store-pop,
+  .store-shake {
+    animation: none;
+  }
+  .store-check path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .store-confetti {
+    display: none;
+  }
+}

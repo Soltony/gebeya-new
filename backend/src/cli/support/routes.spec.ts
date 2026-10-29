@@ -148,6 +148,7 @@ describe('describeAccess', () => {
     expect(describeAccess({ kind: 'public' })).toBe('public');
     expect(describeAccess({ kind: 'authenticated' })).toBe('signed in');
     expect(describeAccess({ kind: 'borrower' })).toBe('borrower session (mini app)');
+    expect(describeAccess({ kind: 'shopper' })).toBe('shopper session (web shop)');
     expect(describeAccess({ kind: 'denied' })).toMatch(/DENIED/);
     expect(
       describeAccess({ kind: 'restricted', all: ['a:read', 'b:read'], any: [], roles: [] }),

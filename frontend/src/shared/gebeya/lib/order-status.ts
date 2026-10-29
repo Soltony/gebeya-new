@@ -50,3 +50,10 @@ export function orderRef(orderId: string): string {
 export function formatEtb(amount: number): string {
   return `${new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)} ETB`;
 }
+
+/** Where a customer placed the order (Order.channel), as staff screens name it. */
+export function orderChannelLabel(channel: string | null | undefined): string {
+  if (channel === 'TELEGRAM') return 'Telegram';
+  if (channel === 'WEB') return 'Website';
+  return 'Super app';
+}

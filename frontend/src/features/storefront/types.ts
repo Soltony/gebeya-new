@@ -1,0 +1,111 @@
+/** Response shapes of /api/store/* (the backend's storefront module). */
+import type { TelegramOrderPayment } from '@/shared/gebeya/lib/payment-summary';
+
+export type Discount = { type: string; value: number; name: string };
+
+export type CatalogItem = {
+  id: string;
+  name: string;
+  price: number;
+  currency: string;
+  discountedPrice: number | null;
+  bestDiscount: Discount | null;
+  /** May 404 for items without a photo; cards fall back to a placeholder. */
+  image: string | null;
+  merchant: { id: string; name: string };
+  category: { id: string; name: string } | null;
+  inStock: boolean;
+  /** Options must be chosen on the item page before it can go in the cart. */
+  hasOptions: boolean;
+  createdAt: string;
+};
+
+export type Catalog = {
+  items: CatalogItem[];
+  categories: Array<{ id: string; name: string }>;
+  merchants: Array<{ id: string; name: string }>;
+};
+
+export type CatalogFilters = { search?: string; categoryId?: string; merchantId?: string };
+
+export type OptionGroup = {
+  id: string;
+  name: string;
+  values: Array<{ id: string; label: string; priceDelta: number }>;
+};
+
+export type ItemDetail = {
+  id: string;
+  name: string;
+  description: string | null;
+  price: number;
+  currency: string;
+  images: Array<{ large: string; thumb: string }>;
+  merchant: { id: string; name: string };
+  category: { id: string; name: string } | null;
+  bestDiscount: Discount | null;
+  optionGroups: OptionGroup[];
+  requiresMerchantConfirmation: boolean;
+  /** Tracked items: units available per combination key (option value ids sorted, '|'-joined). */
+  stock: { available: Record<string, number> } | null;
+  inStock: boolean;
+};
+
+/** What is priced or ordered: one merchant's items. */
+export type CartRequest = {
+  items: Array<{
+    itemId: string;
+    quantity: number;
+    optionSelections: Array<{ optionValueId: string }>;
+  }>;
+};
+
+export type Quote = {
+  merchant: { id: string; name: string };
+  lines: Array<{
+    itemId: string;
+    name: string;
+    quantity: number;
+    unitPrice: number;
+    discountAmount: number;
+    lineTotal: number;
+  }>;
+  totalAmount: number;
+  currency: string;
+  requiresMerchantConfirmation: boolean;
+};
+
+export type OrderStatus =
+  'PENDING_MERCHANT_CONFIRMATION' | 'ON_DELIVERY' | 'DELIVERED' | 'CANCELLED';
+
+export type OrderPayment = TelegramOrderPayment;
+
+export type StoreOrder = {
+  id: string;
+  status: OrderStatus | string;
+  paymentType: string;
+  totalAmount: number;
+  currency: string;
+  cancelReason: string | null;
+  cancelledBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+  merchant: {
+    id: string;
+    name: string;
+    contactPersonName: string | null;
+    contactPersonPhone: string | null;
+  } | null;
+  orderItems: Array<{
+    id: string;
+    quantity: number;
+    unitPrice: number;
+    lineTotal: number;
+    item: { id: string; name: string };
+    variant: { name: string } | null;
+    optionSelections: Array<{ optionValue: { label: string; group: { name: string } } }>;
+  }>;
+  payment: OrderPayment;
+};
+
+export type OtpSent = { phone: string; expiresInSeconds: number; resendInSeconds: number };

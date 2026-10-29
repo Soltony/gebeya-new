@@ -98,6 +98,9 @@ export interface SystemRoleDefinition {
 /** Role every borrower session carries (super-app or Telegram customer, never staff). */
 export const BORROWER_ROLE = 'BORROWER';
 
+/** Role of web shop sessions (phone verified by a one-time code): the web shop only. */
+export const SHOPPER_ROLE = 'SHOPPER';
+
 export const SYSTEM_ROLES: Record<string, SystemRoleDefinition> = {
   SUPER_ADMIN: {
     name: 'Super Admin',

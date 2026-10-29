@@ -26,6 +26,12 @@ import {
   type BorrowerOutcome,
 } from '@/features/gebeya-core/api/borrower-proxy';
 import { gebeyaZone, isTelegramMiniApp } from '@/features/gebeya-core/api/zones';
+import {
+  resolveShopperSession,
+  withShopperCookie,
+  writeShopperCookie,
+  type ShopperOutcome,
+} from '@/features/storefront/api/shopper-proxy';
 
 /**
  * The BFF edge (Next.js proxy, Node runtime). For every request it:
@@ -39,7 +45,8 @@ import { gebeyaZone, isTelegramMiniApp } from '@/features/gebeya-core/api/zones'
  *
  * Gebeya routes (features/gebeya-core/api/zones.ts) are public (integration
  * callbacks, Telegram Mini App), or need the borrower session of the mini app
- * instead of the staff session.
+ * instead of the staff session. The web shop (/store) is open to everyone; its
+ * shopper session is refreshed here when present.
  */
 const PUBLIC_PREFIXES = [
   '/login',
@@ -56,12 +63,16 @@ const RATE_LIMITED_PREFIXES = [
   '/api/auth/mfa',
   '/api/auth/password',
   '/api/auth/callback',
+  '/api/store/auth',
 ];
 const CORRELATION_ID = /^[A-Za-z0-9._:-]{8,64}$/;
 const sessionMaxAge = appConfig.auth.sessionMaxAgeHours * 3600;
 /** Telegram Web frames the Telegram Mini App (/tg). */
 const TELEGRAM_WEB_ORIGINS = ['https://web.telegram.org'];
 const NO_BORROWER: BorrowerOutcome = { data: null, cookie: null, clear: false };
+const NO_SHOPPER: ShopperOutcome = { data: null, cookie: null, clear: false };
+/** Where visitors without a staff session land: the web shop. */
+const STORE_PATH = '/store';
 
 /** Permissions required by the deepest navigation item matching the path, if any. */
 function requiredPermissionsFor(path: string): string[] | null {
@@ -273,6 +284,19 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
           e.AUTH_SECRET,
         )
       : NO_BORROWER;
+  // The web shop: the shopper session (its own cookie, see shopper-session.ts), when present.
+  const shopper =
+    zone === 'shopper'
+      ? await resolveShopperSession(
+          req,
+          {
+            correlationId,
+            clientIp: clientIp(req),
+            userAgent: req.headers.get('user-agent') ?? undefined,
+          },
+          e.AUTH_SECRET,
+        )
+      : NO_SHOPPER;
 
   // ── Route protection ───────────────────────────────────────────────────────
   if (zone === 'borrower' && !borrower.data) {
@@ -282,7 +306,11 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
   }
   if (zone === 'either' && !session.data && !borrower.data) return unauthorized(correlationId);
   if (zone === null && !session.data && !isPublic(pathname)) {
-    const res = signInRequired(req, correlationId, session.endReason);
+    // Visitors without a staff session land in the web shop; staff sign in at /login.
+    const res =
+      pathname === '/'
+        ? NextResponse.redirect(new URL(STORE_PATH, req.url))
+        : signInRequired(req, correlationId, session.endReason);
     if (session.clearSession) sessionCookieNames(cookies).forEach((n) => res.cookies.delete(n));
     return res;
   }
@@ -301,12 +329,16 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
   if (borrower.cookie || borrower.clear) {
     headers.set('cookie', withBorrowerCookie(headers.get('cookie') ?? '', borrower));
   }
+  if (shopper.cookie || shopper.clear) {
+    headers.set('cookie', withShopperCookie(headers.get('cookie') ?? '', shopper));
+  }
 
   const res = NextResponse.next({ request: { headers } });
   res.headers.set('content-security-policy', csp);
   res.headers.set('x-correlation-id', correlationId);
   writeSessionCookies(res, cookies, session);
   writeBorrowerCookie(res, borrower);
+  writeShopperCookie(res, shopper);
 
   // CSRF token (double-submit) — readable by our JS on purpose; it is not a credential.
   if (!isValidCsrfToken(req.cookies.get(CSRF_COOKIE)?.value, e.CSRF_SECRET)) {

@@ -6,7 +6,7 @@ import {
 } from '#modules/gebeya-core/infrastructure/route-script.js';
 import { FtConflictError } from '#modules/nib-push/infrastructure/scripts/push-payments.script.js';
 import { pushPaymentsScript } from '#modules/nib-push/infrastructure/scripts/push-payments.script.js';
-import { telegramNotificationsScript } from '#modules/telegram/infrastructure/scripts/notifications.script.js';
+import { customerNotificationsScript } from '#modules/storefront/infrastructure/scripts/customer-notifications.script.js';
 import { z, ZodError } from 'zod';
 import {
   validationErrorResponse,
@@ -63,7 +63,7 @@ const MAX_UPLOAD_FILE_SIZE = 10 * 1024 * 1024;
 export function approvalsApplyScript(deps: ScriptDeps) {
   const { prisma, createAuditLog, getAsOfDate, console, auditLog } = deps;
   const { resolvePushPaymentManually } = pushPaymentsScript(deps);
-  const { notifyTelegramPaymentUpdate } = telegramNotificationsScript(deps);
+  const { notifyPaymentUpdate } = customerNotificationsScript(deps);
   const { applyBnplRepayment } = bnplRepaymentScript(deps);
   const { syncCbsDeletionForBorrower } = cbsNplScript(deps);
   // Server-side file size limit (10MB)
@@ -1991,7 +1991,7 @@ export function approvalsApplyScript(deps: ScriptDeps) {
 
           if (transition) {
             const settled = transition;
-            after(() => notifyTelegramPaymentUpdate(settled));
+            after(() => notifyPaymentUpdate(settled));
           }
         }
         break;

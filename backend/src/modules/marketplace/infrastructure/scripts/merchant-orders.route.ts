@@ -9,7 +9,7 @@ import {
   OutOfStockError,
   stockScript,
 } from '#modules/marketplace/infrastructure/scripts/stock.script.js';
-import { telegramNotificationsScript } from '#modules/telegram/infrastructure/scripts/notifications.script.js';
+import { customerNotificationsScript } from '#modules/storefront/infrastructure/scripts/customer-notifications.script.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -19,7 +19,7 @@ const MAX_PAGE_SIZE = 100;
 /** /api/merchants/orders — orders for merchants and admins; status changes. */
 export function merchantOrdersRoute(deps: ScriptDeps) {
   const { prisma, createAuditLog, console, getUserFromSession } = deps;
-  const { notifyTelegramOrderUpdate } = telegramNotificationsScript(deps);
+  const { notifyOrderUpdate } = customerNotificationsScript(deps);
   const { syncOrderStock, notifyLowStockLater } = stockScript(deps);
   function parsePositiveInt(value: string | null, fallback: number) {
     const parsed = Number.parseInt(value || '', 10);
@@ -235,9 +235,9 @@ export function merchantOrdersRoute(deps: ScriptDeps) {
         details: JSON.stringify({ status, cancelReason }),
       });
 
-      // Customers who ordered from Telegram hear about it in the bot chat.
-      if (order.channel === 'TELEGRAM' && order.status !== status) {
-        after(() => notifyTelegramOrderUpdate(id, 'STATUS_CHANGED'));
+      // Telegram customers hear about it in the bot chat, web shop customers by SMS.
+      if ((order.channel === 'TELEGRAM' || order.channel === 'WEB') && order.status !== status) {
+        after(() => notifyOrderUpdate(id, 'STATUS_CHANGED'));
       }
 
       return NextResponse.json(updated);

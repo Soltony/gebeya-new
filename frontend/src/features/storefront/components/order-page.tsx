@@ -1,0 +1,286 @@
+'use client';
+
+import { ArrowLeft, Phone, SearchX, ShoppingBag, Store } from 'lucide-react';
+import Link from 'next/link';
+import { useFormatter, useTranslations } from 'next-intl';
+import { useEffect, useRef, useState } from 'react';
+import { isApiClientError } from '@/shared/errors/api-client-error';
+import { CUSTOMER_CANCELLABLE_STATUSES } from '@/shared/gebeya/lib/order-status';
+import { cn } from '@/shared/lib/cn';
+import { toast } from '@/shared/ui/toaster';
+import {
+  useCancelOrder,
+  useOrder,
+  usePay,
+  usePaymentPoll,
+  useShopper,
+} from '../hooks/use-storefront';
+import { orderRef } from '../lib/format';
+import { storeErrorMessage } from '../lib/store-errors';
+import type { StoreOrder } from '../types';
+import {
+  CancelledBanner,
+  ConfirmDialog,
+  isOrderStatus,
+  OrderProgress,
+  StatusPill,
+} from './order-status';
+import { NibNote, PaymentPanel, paymentPollInterval } from './payment-panel';
+import { SignInGate } from './sign-in-gate';
+import { buttonClass, cardClass, EmptyState, Money, useMoney } from './ui';
+
+export function OrderPage({ orderId }: Readonly<{ orderId: string }>) {
+  const t = useTranslations('storefront');
+  const shopper = useShopper();
+  const signedIn = !!shopper.data?.phone;
+  const query = useOrder(orderId, signedIn);
+  const order = query.data;
+  usePaymentPoll(orderId, signedIn && order ? paymentPollInterval(order.payment) : false);
+
+  // Tell the customer the moment the bank confirms their payment.
+  const previous = useRef(order?.payment.state);
+  useEffect(() => {
+    const state = order?.payment.state;
+    if (previous.current && previous.current !== 'PAID' && state === 'PAID') {
+      toast.success(t('payment.paidToast'));
+    }
+    previous.current = state;
+  }, [order?.payment.state, t]);
+
+  if (shopper.isLoading) return <OrderSkeleton />;
+  if (!signedIn)
+    return <SignInGate title={t('orders.signInTitle')} text={t('orders.signInText')} />;
+  if (query.error && !order) {
+    const missing = isApiClientError(query.error) && query.error.status === 404;
+    return (
+      <EmptyState
+        icon={<SearchX className="h-9 w-9" />}
+        title={missing ? t('order.notFoundTitle') : t('errors.loadFailed')}
+        text={missing ? t('order.notFoundText') : storeErrorMessage(query.error, t)}
+        action={
+          <Link href="/store/orders" className={buttonClass.dark}>
+            {t('order.back')}
+          </Link>
+        }
+      />
+    );
+  }
+  if (!order) return <OrderSkeleton />;
+  return <OrderView order={order} />;
+}
+
+function OrderView({ order }: Readonly<{ order: StoreOrder }>) {
+  const t = useTranslations('storefront');
+  const format = useFormatter();
+  const money = useMoney();
+  const pay = usePay(order.id);
+  const cancel = useCancelOrder(order.id);
+  const [asking, setAsking] = useState<'pay' | 'resend' | 'cancel' | null>(null);
+
+  const { payment } = order;
+  const paymentBusy = payment.state === 'AWAITING_PIN' || payment.state === 'PROCESSING';
+  const cancellable =
+    isOrderStatus(order.status) &&
+    CUSTOMER_CANCELLABLE_STATUSES.includes(order.status) &&
+    !paymentBusy &&
+    payment.state !== 'PAID';
+  const shop = order.merchant?.name ?? '';
+
+  const sendPrompt = () =>
+    pay.mutate(undefined, {
+      onSuccess: () => toast.success(t('payment.promptSent')),
+      onError: (error) => toast.error(storeErrorMessage(error, t)),
+    });
+
+  return (
+    <div className="mx-auto max-w-5xl px-4 pt-6 sm:px-6 sm:pt-8">
+      <Link
+        href="/store/orders"
+        className="inline-flex items-center gap-1.5 text-sm font-medium text-stone-600 hover:text-stone-900"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        {t('order.back')}
+      </Link>
+
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-stone-900 sm:text-3xl">
+            {t('order.title', { ref: orderRef(order.id) })}
+          </h1>
+          <p className="mt-1 text-sm text-stone-500">
+            {t('order.placedAt', {
+              date: format.dateTime(new Date(order.createdAt), {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              }),
+            })}
+          </p>
+        </div>
+        <StatusPill status={order.status} className="text-sm" />
+      </div>
+
+      <div className="mt-6 grid gap-5 lg:grid-cols-[1.4fr_1fr]">
+        <div className="space-y-5">
+          <section className={cn(cardClass, 'p-5 sm:p-6')}>
+            {order.status === 'CANCELLED' ? (
+              <CancelledBanner
+                byCustomer={order.cancelledBy === 'BORROWER'}
+                reason={order.cancelReason}
+              />
+            ) : (
+              <>
+                <OrderProgress status={order.status} />
+                {isOrderStatus(order.status) ? (
+                  <p className="mt-5 text-center text-sm text-stone-600">
+                    {t(`status.${order.status}_text`)}
+                  </p>
+                ) : null}
+              </>
+            )}
+          </section>
+
+          <section className={cn(cardClass, 'overflow-hidden')}>
+            <h2 className="px-5 pt-5 text-base font-bold text-stone-900">{t('order.items')}</h2>
+            <ul className="divide-y divide-stone-100 px-5">
+              {order.orderItems.map((line) => {
+                const options = [
+                  line.variant?.name,
+                  ...line.optionSelections.map(
+                    (s) => `${s.optionValue.group.name}: ${s.optionValue.label}`,
+                  ),
+                ].filter(Boolean);
+                return (
+                  <li key={line.id} className="flex items-start justify-between gap-4 py-3.5">
+                    <div className="min-w-0">
+                      <Link
+                        href={`/store/items/${encodeURIComponent(line.item.id)}`}
+                        className="text-sm font-medium text-stone-900 hover:underline"
+                      >
+                        {line.quantity} × {line.item.name}
+                      </Link>
+                      {options.length ? (
+                        <p className="mt-0.5 text-xs text-stone-500">{options.join(' · ')}</p>
+                      ) : null}
+                    </div>
+                    <Money
+                      amount={line.lineTotal}
+                      className="shrink-0 text-sm font-semibold text-stone-900"
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="flex items-baseline justify-between border-t border-stone-100 bg-stone-50/70 px-5 py-4">
+              <span className="font-semibold text-stone-800">{t('order.total')}</span>
+              <Money amount={order.totalAmount} className="text-lg font-extrabold text-stone-900" />
+            </div>
+          </section>
+
+          {order.merchant ? (
+            <section className={cn(cardClass, 'flex items-center gap-4 p-5')}>
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-shop-soft text-shop-deep">
+                <Store className="h-5 w-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs text-stone-500">{t('order.seller')}</p>
+                <p className="truncate font-semibold text-stone-900">{shop}</p>
+                {order.merchant.contactPersonName ? (
+                  <p className="truncate text-sm text-stone-600">
+                    {order.merchant.contactPersonName}
+                  </p>
+                ) : null}
+              </div>
+              {order.merchant.contactPersonPhone ? (
+                <a
+                  href={`tel:${order.merchant.contactPersonPhone}`}
+                  className={cn(buttonClass.outline, 'h-10 px-4')}
+                >
+                  <Phone className="h-4 w-4" />
+                  {t('order.call')}
+                </a>
+              ) : null}
+            </section>
+          ) : null}
+        </div>
+
+        <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+          <PaymentPanel
+            order={order}
+            busy={pay.isPending}
+            onPay={() => setAsking('pay')}
+            onResend={() => setAsking('resend')}
+          />
+          {payment.state === 'UNPAID' && payment.canPay ? (
+            <NibNote text={t('checkout.nibNote')} />
+          ) : null}
+          {cancellable ? (
+            <button
+              type="button"
+              onClick={() => setAsking('cancel')}
+              disabled={cancel.isPending}
+              className={cn(buttonClass.danger, 'w-full')}
+            >
+              {t('order.cancel')}
+            </button>
+          ) : null}
+          <Link href="/store" className={cn(buttonClass.ghost, 'w-full')}>
+            <ShoppingBag className="h-4 w-4" />
+            {t('order.continueShopping')}
+          </Link>
+        </aside>
+      </div>
+
+      <ConfirmDialog
+        open={asking === 'pay'}
+        onOpenChange={(open) => setAsking(open ? 'pay' : null)}
+        title={t('payment.payTitle', { amount: money(payment.amount), shop })}
+        confirmLabel={t('payment.payConfirm')}
+        cancelLabel={t('payment.notNow')}
+        onConfirm={sendPrompt}
+      >
+        <p>{t('payment.payText', { phone: payment.phone })}</p>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={asking === 'resend'}
+        onOpenChange={(open) => setAsking(open ? 'resend' : null)}
+        title={t('payment.resendTitle')}
+        confirmLabel={t('payment.resendConfirm')}
+        cancelLabel={t('payment.notNow')}
+        onConfirm={sendPrompt}
+      >
+        <p>{t('payment.resendText')}</p>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={asking === 'cancel'}
+        onOpenChange={(open) => setAsking(open ? 'cancel' : null)}
+        title={t('order.cancelTitle')}
+        confirmLabel={t('order.confirmCancel')}
+        cancelLabel={t('order.keep')}
+        tone="danger"
+        onConfirm={() =>
+          cancel.mutate(undefined, {
+            onSuccess: () => toast.success(t('order.cancelled')),
+            onError: (error) => toast.error(storeErrorMessage(error, t)),
+          })
+        }
+      >
+        <p>{t('order.cancelText')}</p>
+      </ConfirmDialog>
+    </div>
+  );
+}
+
+function OrderSkeleton() {
+  return (
+    <div className="mx-auto max-w-5xl animate-pulse space-y-5 px-4 pt-10 sm:px-6" aria-hidden>
+      <div className="h-8 w-56 rounded-lg bg-stone-200/70" />
+      <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
+        <div className="space-y-5">
+          <div className="h-36 rounded-3xl bg-stone-200/70" />
+          <div className="h-48 rounded-3xl bg-stone-200/70" />
+        </div>
+        <div className="h-48 rounded-3xl bg-stone-200/70" />
+      </div>
+    </div>
+  );
+}

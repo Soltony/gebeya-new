@@ -162,6 +162,38 @@ Access Control is gone from the menu (`/admin/access-control` redirects to
   do not hold themselves (the original only kept Super Admin / Admin for Super
   Admins); a provider admin may need those permissions to hand out a role.
 
+## Web shop (new: `/store`)
+
+The customer side of the marketplace as a public website, next to the super
+app and the Telegram Mini App. Not in the original application.
+
+- **Browse first, verify at checkout.** Catalogue, item pages, search and the
+  cart (kept in the browser) need no account. The phone number is verified by
+  a 6-digit SMS code when the customer places the order (or opens *My orders*);
+  it becomes the borrower id, as a Telegram-shared number does. Visitors
+  without a staff session who open `/` land on `/store`; staff sign in at `/login`.
+- **Same rules as Telegram, channel `WEB`.** `telegramOrdersScript` and
+  `telegramPaymentsScript` take the channel: direct orders only (items sold
+  `DIRECT_ONLY` or `BOTH` — BNPL-only items are not listed), one merchant per
+  order (a cart with several shops is placed as one order per shop), nothing
+  charged up front, paid on delivery by NIB USSD push to the verified phone.
+  Merchants manage these orders in the same Orders screen ("Website" badge).
+- **Fourth kind of session: shopper.** `backend/src/modules/storefront`:
+  `/shopper-auth/otp|verify|token/refresh|logout|me` issue KV sessions with only
+  the `SHOPPER` role; `@ShopperAccess()` endpoints accept nothing else, and
+  shopper sessions reach nothing else (`PermissionsGuard`). The BFF keeps the
+  tokens in their own encrypted cookie (`gebeya.shopper`), refreshed by
+  `proxy.ts` in the `shopper` zone (`/store`, `/api/store`).
+- **Codes.** Salted SHA-256 in the key/value store, 5 minutes, one resend per
+  minute, 5 per hour per number, 5 wrong guesses per code; the BFF and backend
+  rate-limit the endpoints per client IP. The SMS ends with the site's WebOTP
+  line (`@host #code`) so phones offer the code. Without `SMS_URL` outside
+  production, the code is written to the backend log.
+- **Notifications.** Web shop customers get SMS (order placed, confirmed,
+  delivered, cancelled by the merchant, payment received) where Telegram
+  customers get bot messages (`customerNotificationsScript`).
+- **Screens.** `frontend/src/features/storefront`, English and Amharic.
+
 ## Audit Logs merged into Governance › Audit
 
 Configuration › Audit Logs (both tables, combined in memory: only the newest

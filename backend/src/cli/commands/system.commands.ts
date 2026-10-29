@@ -35,7 +35,7 @@ const routesList: CliCommand = {
     {
       name: 'access',
       type: 'string',
-      choices: ['public', 'authenticated', 'borrower', 'restricted', 'denied'],
+      choices: ['public', 'authenticated', 'borrower', 'shopper', 'restricted', 'denied'],
       description: 'Only endpoints with this kind of access',
     },
     { name: 'check', type: 'boolean', description: 'Fail when an endpoint has no authorization' },
