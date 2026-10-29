@@ -25,10 +25,20 @@ describe('combinations', () => {
 
   test('every combination in attribute order; one empty combination without attributes', () => {
     expect(listCombinations([size, color])).toEqual([
-      { key: 'red|s36', optionValueIds: ['red', 's36'], label: 'Size: 36, Color: Red' },
-      { key: 'red|s37', optionValueIds: ['red', 's37'], label: 'Size: 37, Color: Red' },
+      {
+        key: 'red|s36',
+        optionValueIds: ['red', 's36'],
+        label: 'Size: 36, Color: Red',
+        values: ['36', 'Red'],
+      },
+      {
+        key: 'red|s37',
+        optionValueIds: ['red', 's37'],
+        label: 'Size: 37, Color: Red',
+        values: ['37', 'Red'],
+      },
     ]);
-    expect(listCombinations([])).toEqual([{ key: '', optionValueIds: [], label: '' }]);
+    expect(listCombinations([])).toEqual([{ key: '', optionValueIds: [], label: '', values: [] }]);
   });
 });
 

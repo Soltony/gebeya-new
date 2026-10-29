@@ -3,7 +3,7 @@
 /* Moved from gebeya/src/app/admin/merchants/items/new/page.tsx; imports adapted to AppCore. */
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Card, CardContent } from '@/shared/shadcn/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
 import { Button } from '@/shared/shadcn/button';
 import { Input } from '@/shared/shadcn/input';
 import { Label } from '@/shared/shadcn/label';
@@ -14,12 +14,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/shared/shadcn/select';
-import { Checkbox } from '@/shared/shadcn/checkbox';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permission';
 import { useAuth } from '@/shared/gebeya/hooks/use-auth';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { AttributesEditor, SettingCheckbox, type AttributeDraft } from './attributes-editor';
 
 export default function NewItemPage() {
   useRequirePermission('merchants');
@@ -57,9 +57,7 @@ export default function NewItemPage() {
     }
   }, [merchantId, merchants]);
   // Attributes (option groups)
-  const [attributes, setAttributes] = useState<
-    { name: string; values: { label: string; priceDelta: string }[] }[]
-  >([]);
+  const [attributes, setAttributes] = useState<AttributeDraft[]>([]);
 
   // Auto-set merchantId when the logged-in user is a merchant
   useEffect(() => {
@@ -77,10 +75,6 @@ export default function NewItemPage() {
       setCategories(c.filter?.((x: any) => x.status === 'ACTIVE') || []);
     });
   }, []);
-
-  const addAttribute = () => {
-    setAttributes([...attributes, { name: '', values: [{ label: '', priceDelta: '0' }] }]);
-  };
 
   const handleSave = async () => {
     if (!merchantId || !categoryId || !name || !price) {
@@ -165,11 +159,19 @@ export default function NewItemPage() {
 
   return (
     <div className="flex-1 space-y-4 p-8 pt-6">
-      <Card>
-        <CardContent className="pt-6">
-          <h2 className="text-2xl font-bold mb-1">Add Item</h2>
-          <p className="text-muted-foreground mb-6">Item details used by borrowers in the shop.</p>
+      <div>
+        <h2 className="text-3xl font-bold tracking-tight">Add Item</h2>
+        <p className="text-muted-foreground">
+          The item is sent for approval. Its stock is entered from Edit Item once it is approved.
+        </p>
+      </div>
 
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Details</CardTitle>
+          <CardDescription>What borrowers see in the shop.</CardDescription>
+        </CardHeader>
+        <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {!isMerchantUser && (
               <div>
@@ -339,163 +341,43 @@ export default function NewItemPage() {
                 placeholder="https://youtube.com/..."
               />
             </div>
-            <div className="flex items-center space-x-2 pt-8">
-              <Checkbox
-                id="requiresConfirmation"
-                checked={requiresMerchantAvailabilityConfirmation}
-                onCheckedChange={(checked) =>
-                  setRequiresMerchantAvailabilityConfirmation(!!checked)
-                }
-              />
-              <div className="grid gap-1.5 leading-none">
-                <Label
-                  htmlFor="requiresConfirmation"
-                  className="text-sm font-medium leading-none cursor-pointer"
-                >
-                  Require merchant availability confirmation
-                </Label>
-                <p className="text-xs text-muted-foreground">
-                  If enabled, the merchant must confirm the item is in stock before the order
-                  proceeds.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center space-x-2 pt-2">
-              <Checkbox
-                id="trackInventory"
-                checked={trackInventory}
-                onCheckedChange={(checked) => setTrackInventory(!!checked)}
-              />
-              <div className="grid gap-1.5 leading-none">
-                <Label
-                  htmlFor="trackInventory"
-                  className="text-sm font-medium leading-none cursor-pointer"
-                >
-                  Track stock
-                </Label>
-                <p className="text-xs text-muted-foreground">
-                  Orders reserve stock and are refused when it runs out. The item has no stock until
-                  it is entered from Edit Item, after approval.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Attributes section */}
-          <div className="mt-8">
-            <div className="flex items-center justify-between mb-2">
-              <Label className="text-base font-semibold">
-                Attributes (e.g. Color, Size) with price adjustments
-              </Label>
-              <Button variant="outline" onClick={addAttribute}>
-                Add Attribute
-              </Button>
-            </div>
-            {attributes.length === 0 && (
-              <p className="text-sm text-muted-foreground">No attributes added.</p>
-            )}
-            {attributes.map((attr, ai) => (
-              <div key={ai} className="border rounded p-4 mb-3">
-                <div className="flex gap-4 items-end mb-2">
-                  <div className="flex-1">
-                    <Label>Attribute name</Label>
-                    <Input
-                      value={attr.name}
-                      onChange={(e) => {
-                        const copy = [...attributes];
-                        copy[ai]!.name = e.target.value;
-                        setAttributes(copy);
-                      }}
-                      placeholder="e.g. Color"
-                    />
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setAttributes(attributes.filter((_, i) => i !== ai))}
-                  >
-                    Remove
-                  </Button>
-                </div>
-                {attr.values.map((v, vi) => (
-                  <div key={vi} className="flex gap-2 items-end ml-4 mb-1">
-                    <div className="flex-1">
-                      <Label>Value</Label>
-                      <Input
-                        value={v.label}
-                        onChange={(e) => {
-                          const copy = [...attributes];
-                          copy[ai]!.values[vi]!.label = e.target.value;
-                          setAttributes(copy);
-                        }}
-                        placeholder="e.g. Red"
-                      />
-                    </div>
-                    <div className="w-32">
-                      <Label>Price +/-</Label>
-                      <Input
-                        type="number"
-                        value={v.priceDelta}
-                        onChange={(e) => {
-                          const copy = [...attributes];
-                          copy[ai]!.values[vi]!.priceDelta = e.target.value;
-                          setAttributes(copy);
-                        }}
-                      />
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        const copy = [...attributes];
-                        copy[ai]!.values = copy[ai]!.values.filter((_, i) => i !== vi);
-                        setAttributes(copy);
-                      }}
-                    >
-                      ×
-                    </Button>
-                  </div>
-                ))}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="ml-4 mt-1"
-                  onClick={() => {
-                    const copy = [...attributes];
-                    copy[ai]!.values.push({ label: '', priceDelta: '0' });
-                    setAttributes(copy);
-                  }}
-                >
-                  + Add value
-                </Button>
-              </div>
-            ))}
-          </div>
-
-          {/* Inventory by attribute value + location */}
-          <div className="mt-6">
-            <Label className="text-base font-semibold">
-              Inventory by attribute value + location (available quantity)
-            </Label>
-            <p className="text-sm text-muted-foreground mt-2">
-              Stock can be set from Edit Item once this item is approved.
-            </p>
-          </div>
-
-          <div className="flex justify-end gap-3 mt-8">
-            <Button variant="outline" onClick={() => router.push('/admin/merchants')}>
-              Cancel
-            </Button>
-            <Button
-              className="bg-amber-500 hover:bg-amber-600"
-              onClick={handleSave}
-              disabled={loading}
-            >
-              {loading ? 'Saving...' : 'Save'}
-            </Button>
           </div>
         </CardContent>
       </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Ordering</CardTitle>
+          <CardDescription>How orders for this item are handled.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3 md:grid-cols-2">
+          <SettingCheckbox
+            id="requiresConfirmation"
+            checked={requiresMerchantAvailabilityConfirmation}
+            onCheckedChange={setRequiresMerchantAvailabilityConfirmation}
+            title="Require merchant availability confirmation"
+            description="The merchant confirms the item is available before the order goes to delivery."
+          />
+          <SettingCheckbox
+            id="trackInventory"
+            checked={trackInventory}
+            onCheckedChange={setTrackInventory}
+            title="Track stock"
+            description="Orders reserve stock and are refused when it runs out. The item has none until it is entered from Edit Item, after approval."
+          />
+        </CardContent>
+      </Card>
+
+      <AttributesEditor attributes={attributes} onChange={setAttributes} />
+
+      <div className="flex justify-end gap-3">
+        <Button variant="outline" onClick={() => router.push('/admin/merchants')}>
+          Cancel
+        </Button>
+        <Button className="bg-amber-500 hover:bg-amber-600" onClick={handleSave} disabled={loading}>
+          {loading ? 'Submitting…' : 'Submit for approval'}
+        </Button>
+      </div>
     </div>
   );
 }

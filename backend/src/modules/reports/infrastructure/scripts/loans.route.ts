@@ -1,102 +1,167 @@
-/* Moved from gebeya/src/app/api/reports/loans/route.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
-import { type NextRequest, NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
+/* Moved from gebeya/src/app/api/reports/loans/route.ts; filtering, sorting and paging run in the database, borrower names are read in batches. */
 import {
-  startOfDay,
-  endOfDay,
-  startOfWeek,
-  endOfWeek,
-  startOfMonth,
-  endOfMonth,
-  startOfYear,
-  endOfYear,
-  differenceInDays,
-  isValid,
-} from 'date-fns';
+  type NextRequest,
+  NextResponse,
+} from '#modules/gebeya-core/infrastructure/route-script.js';
+import type { Prisma } from '#generated/prisma/client.js';
 import { calculateTotalRepayable } from '#modules/loans/domain/loan-calculator.js';
-import type { Loan, LoanProduct, Payment, ProvisionedData } from '#generated/prisma/client.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
+import {
+  borrowerIdentities,
+  loanReportStatus,
+  loanSearchWhere,
+  loanStatusFilter,
+  loanStatusWhere,
+  type LoanStatusFilter,
+} from './report-borrowers.js';
+import {
+  periodFilter,
+  reportPage,
+  reportPaging,
+  reportPeriod,
+  reportProvider,
+  reportSort,
+  skipOf,
+  type Paging,
+  type ReportPage,
+  type ReportPeriod,
+  type ReportSort,
+} from './report-params.js';
 
-const getDates = (timeframe: string, from?: string, to?: string) => {
-  if (from && to) {
-    const fromDate = new Date(from);
-    const toDate = new Date(to);
-    if (isValid(fromDate) && isValid(toDate)) {
-      return { gte: startOfDay(fromDate), lte: endOfDay(toDate) };
-    }
-  }
-  const now = new Date();
-  switch (timeframe) {
-    case 'daily':
-      return { gte: startOfDay(now), lte: endOfDay(now) };
-    case 'weekly':
-      return {
-        gte: startOfWeek(now, { weekStartsOn: 1 }),
-        lte: endOfWeek(now, { weekStartsOn: 1 }),
-      };
-    case 'monthly':
-      return { gte: startOfMonth(now), lte: endOfMonth(now) };
-    case 'quarterly': {
-      const qStartMonth = Math.floor(now.getMonth() / 3) * 3;
-      const qStart = startOfMonth(new Date(now.getFullYear(), qStartMonth, 1));
-      const qEnd = endOfMonth(new Date(now.getFullYear(), qStartMonth + 2, 1));
-      return { gte: qStart, lte: qEnd };
-    }
-    case 'semiAnnually': {
-      const year = now.getFullYear();
-      if (now.getMonth() < 6) {
-        const s = startOfMonth(new Date(year, 0, 1));
-        const e = endOfMonth(new Date(year, 5, 1));
-        return { gte: s, lte: e };
-      } else {
-        const s = startOfMonth(new Date(year, 6, 1));
-        const e = endOfMonth(new Date(year, 11, 1));
-        return { gte: s, lte: e };
-      }
-    }
-    case 'annually':
-    case 'yearly':
-      return { gte: startOfYear(now), lte: endOfYear(now) };
-    case 'overall':
+export const LOAN_SORT_COLUMNS = [
+  'provider',
+  'disbursedDate',
+  'dueDate',
+  'principalDisbursed',
+] as const;
+export type LoanSortColumn = (typeof LOAN_SORT_COLUMNS)[number];
+export const DEFAULT_LOAN_SORT: ReportSort<LoanSortColumn> = { by: 'disbursedDate', dir: 'desc' };
+
+function loanOrder(sort: ReportSort<LoanSortColumn>): Prisma.LoanOrderByWithRelationInput {
+  switch (sort.by) {
+    case 'provider':
+      return { product: { provider: { name: sort.dir } } };
+    case 'dueDate':
+      return { dueDate: sort.dir };
+    case 'principalDisbursed':
+      return { loanAmount: sort.dir };
     default:
-      return { gte: undefined, lte: undefined };
+      return { disbursedDate: sort.dir };
   }
-};
+}
 
-const getBorrowerName = (borrower: { provisionedData: ProvisionedData[] }): string => {
-  if (!borrower || !borrower.provisionedData || borrower.provisionedData.length === 0) {
-    return 'N/A';
-  }
-  // Find the latest provisioned data that might have a name
-  for (const entry of borrower.provisionedData) {
-    try {
-      const data = JSON.parse(entry.data as string);
-      const fullNameKey = Object.keys(data).find(
-        (k) =>
-          k.toLowerCase() === 'fullname' ||
-          k.toLowerCase() === 'full name' ||
-          k.toLowerCase() === 'customername',
-      );
-      if (fullNameKey && data[fullNameKey]) {
-        return data[fullNameKey];
-      }
-    } catch (e) {
-      // Ignore parsing errors
-    }
-  }
-  return 'N/A';
-};
+export interface LoanReportFilter {
+  /** null = every provider. */
+  providerId: string | null;
+  /** Disbursement date. */
+  period: ReportPeriod;
+  /** Borrower phone, bank account or loan id. */
+  search?: string;
+  status?: LoanStatusFilter | null;
+}
+
+export interface LoanReportRow {
+  provider: string;
+  loanId: string;
+  borrowerId: string;
+  borrowerName: string;
+  borrowerPhone: string;
+  borrowerAccount: string;
+  disbursedDate: Date;
+  dueDate: Date;
+  principalDisbursed: number;
+  principalOutstanding: number;
+  interestOutstanding: number;
+  serviceFeeOutstanding: number;
+  penaltyOutstanding: number;
+  totalOutstanding: number;
+  status: string;
+  daysInArrears: number;
+}
 
 /** GET /api/reports/loans — the loan book. */
 export function reportLoansRoute(deps: ScriptDeps) {
   const { prisma, console, getUserFromSession } = deps;
-  type LoanWithRelations = Loan & {
-    product: LoanProduct & { provider: { name: string } };
-    payments: Payment[];
-    borrower: {
-      id: string;
-      provisionedData: ProvisionedData[];
-    };
-  };
+
+  async function query(
+    filter: LoanReportFilter,
+    paging: Paging,
+    sort: ReportSort<LoanSortColumn> = DEFAULT_LOAN_SORT,
+  ): Promise<ReportPage<LoanReportRow>> {
+    const now = new Date();
+    // Failed external disbursements can be reversed internally; those loans are
+    // marked REVERSED and are not reported.
+    const conditions: Prisma.LoanWhereInput[] = [{ repaymentStatus: { not: 'REVERSED' } }];
+    const disbursed = periodFilter(filter.period);
+    if (disbursed) conditions.push({ disbursedDate: disbursed });
+    if (filter.providerId) conditions.push({ product: { providerId: filter.providerId } });
+    if (filter.status) conditions.push(loanStatusWhere(filter.status, now));
+    if (filter.search) conditions.push(await loanSearchWhere(prisma, filter.search));
+    const where: Prisma.LoanWhereInput = { AND: conditions };
+
+    const [total, loans, taxConfigs] = await Promise.all([
+      prisma.loan.count({ where }),
+      prisma.loan.findMany({
+        where,
+        include: {
+          product: { include: { provider: { select: { name: true } } } },
+          payments: { select: { amount: true, date: true } },
+        },
+        orderBy: [loanOrder(sort), { id: 'desc' }],
+        skip: skipOf(paging),
+        take: paging.pageSize,
+      }),
+      prisma.tax.findMany(),
+    ]);
+    const identities = await borrowerIdentities(
+      prisma,
+      loans.map((loan) => loan.borrowerId),
+    );
+
+    const rows = loans.map((loan): LoanReportRow => {
+      const { total, principal, interest, penalty, serviceFee } = calculateTotalRepayable(
+        loan as any,
+        loan.product as any,
+        taxConfigs as any,
+        now,
+      );
+
+      // Repayments settle penalty, then service fee, then interest, then principal.
+      const totalRepaid = loan.repaidAmount || 0;
+      const penaltyPaid = Math.min(totalRepaid, penalty);
+      const serviceFeePaid = Math.min(Math.max(0, totalRepaid - penalty), serviceFee);
+      const interestPaid = Math.min(Math.max(0, totalRepaid - penalty - serviceFee), interest);
+      // Capped like the other components: anything repaid beyond the total
+      // (refundable overpayment, legacy cent rounding) is not negative principal.
+      const principalPaid = Math.min(
+        Math.max(0, totalRepaid - penalty - serviceFee - interest),
+        principal,
+      );
+
+      const identity = identities.get(loan.borrowerId);
+      const { status, daysInArrears } = loanReportStatus(loan, now);
+      return {
+        provider: loan.product.provider.name,
+        loanId: loan.id,
+        borrowerId: loan.borrowerId,
+        borrowerName: identity?.name ?? '',
+        borrowerPhone: identity?.phone ?? loan.borrowerId,
+        borrowerAccount: identity?.account ?? '',
+        disbursedDate: loan.disbursedDate,
+        dueDate: loan.dueDate,
+        principalDisbursed: loan.loanAmount,
+        principalOutstanding: principal - principalPaid,
+        interestOutstanding: interest - interestPaid,
+        serviceFeeOutstanding: serviceFee - serviceFeePaid,
+        penaltyOutstanding: penalty - penaltyPaid,
+        totalOutstanding: Math.max(0, total - totalRepaid),
+        status,
+        daysInArrears,
+      };
+    });
+
+    return reportPage(rows, total, paging);
+  }
 
   async function GET(req: NextRequest) {
     const user = await getUserFromSession();
@@ -105,183 +170,29 @@ export function reportLoansRoute(deps: ScriptDeps) {
     }
 
     const { searchParams } = new URL(req.url);
-    let providerId = searchParams.get('providerId');
-    const timeframe = searchParams.get('timeframe') || 'overall';
-    const from = searchParams.get('from');
-    const to = searchParams.get('to');
-    const search = searchParams.get('search')?.trim();
-    const dateRange = getDates(timeframe, from ?? undefined, to ?? undefined);
-
-    // Pagination parameters
-    const DEFAULT_PAGE_SIZE = 50;
-    const MAX_PAGE_SIZE = 200;
-    const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
-    const pageSize = Math.min(
-      MAX_PAGE_SIZE,
-      Math.max(1, parseInt(searchParams.get('pageSize') || String(DEFAULT_PAGE_SIZE), 10)),
-    );
-    const skip = (page - 1) * pageSize;
-
-    const whereClause: any = {};
-
-    // Failed external disbursements can be reversed internally; those loans are marked REVERSED
-    // and should not appear in reporting outputs.
-    whereClause.repaymentStatus = { not: 'REVERSED' };
-
-    if (dateRange.gte && dateRange.lte) {
-      whereClause.disbursedDate = {
-        gte: dateRange.gte,
-        lte: dateRange.lte,
-      };
-    }
-
-    const isSuperAdminOrRecon = user.role === 'Super Admin' || user.role === 'Reconciliation';
-
-    // Users with loanProviderId are restricted to their own provider
-    // Users without loanProviderId (and with reports permission) can access all providers
-    if (user.loanProviderId) {
-      providerId = user.loanProviderId;
-    }
-
-    if (providerId && providerId !== 'all' && providerId !== 'none') {
-      whereClause.product = { providerId };
-    }
-
-    if (providerId === 'none') {
-      return NextResponse.json({ data: [], total: 0, page: 1, pageSize, totalPages: 0 });
-    }
-
-    // Search by account number or phone number
-    // SQL Server doesn't support mode: "insensitive", so we use startsWith or contains without mode
-    if (search) {
-      // Find phone accounts matching the search term (by accountNumber or phoneNumber)
-      const matchingPhoneAccounts = await prisma.phoneAccount.findMany({
-        where: {
-          OR: [{ accountNumber: { contains: search } }, { phoneNumber: { contains: search } }],
-        },
-        select: { phoneNumber: true },
-        take: 500,
-      });
-      const matchingBorrowerIds = [...new Set(matchingPhoneAccounts.map((pa) => pa.phoneNumber))];
-
-      if (matchingBorrowerIds.length === 0) {
-        // No matching accounts found, return empty result
-        return NextResponse.json({ data: [], total: 0, page: 1, pageSize, totalPages: 0 });
-      }
-
-      whereClause.borrowerId = { in: matchingBorrowerIds };
-    }
+    const paging = reportPaging(searchParams);
+    const providerId = reportProvider(user, searchParams.get('providerId'));
+    if (providerId === 'none') return NextResponse.json(reportPage([], 0, paging));
 
     try {
-      // Get total count for pagination
-      const totalCount = await prisma.loan.count({ where: whereClause });
-      const totalPages = Math.ceil(totalCount / pageSize);
-
-      const [loans, taxConfigs] = await Promise.all([
-        prisma.loan.findMany({
-          where: whereClause,
-          include: {
-            product: {
-              include: {
-                provider: true,
-              },
-            },
-            payments: true,
-            borrower: {
-              include: {
-                // Include all provisioned data and sort by latest, we'll find the name in code.
-                provisionedData: {
-                  orderBy: {
-                    createdAt: 'desc',
-                  },
-                },
-              },
-            },
-          },
-          orderBy: {
-            disbursedDate: 'desc',
-          },
-          skip,
-          take: pageSize,
-        }),
-        prisma.tax.findMany(),
-      ]);
-
-      const today = new Date();
-      const reportData = loans.map((loan) => {
-        const { total, principal, interest, penalty, serviceFee } = calculateTotalRepayable(
-          loan as any,
-          loan.product as any,
-          taxConfigs as any,
-          today,
-        );
-
-        const totalRepaid = loan.repaidAmount || 0;
-
-        // Correct calculation for outstanding amounts
-        const penaltyPaid = Math.min(totalRepaid, penalty);
-        const penaltyOutstanding = penalty - penaltyPaid;
-
-        const serviceFeePaid = Math.min(Math.max(0, totalRepaid - penalty), serviceFee);
-        const serviceFeeOutstanding = serviceFee - serviceFeePaid;
-
-        const interestPaid = Math.min(Math.max(0, totalRepaid - penalty - serviceFee), interest);
-        const interestOutstanding = interest - interestPaid;
-
-        // Capped like the other components: anything repaid beyond the total
-        // (refundable overpayment, legacy cent rounding) is not negative principal.
-        const principalPaid = Math.min(
-          Math.max(0, totalRepaid - penalty - serviceFee - interest),
-          principal,
-        );
-        const principalOutstanding = principal - principalPaid;
-
-        const totalOutstanding = Math.max(0, total - totalRepaid);
-
-        let status = 'Current';
-        const daysInArrears = differenceInDays(today, loan.dueDate);
-        if (loan.repaymentStatus === 'Unpaid' && daysInArrears > 0) {
-          status = 'Overdue';
-          if (daysInArrears > 60) {
-            // Example for NPL/Defaulted
-            status = 'Defaulted';
-          }
-        } else if (loan.repaymentStatus === 'Paid') {
-          status = 'Paid';
-        }
-
-        const borrowerName = getBorrowerName(loan.borrower);
-
-        return {
-          provider: loan.product.provider.name,
-          loanId: loan.id,
-          borrowerId: loan.borrowerId,
-          borrowerName: borrowerName !== 'N/A' ? borrowerName : `B-${loan.borrowerId.slice(0, 4)}`,
-          principalDisbursed: loan.loanAmount,
-          principalOutstanding,
-          interestOutstanding,
-          serviceFeeOutstanding,
-          penaltyOutstanding,
-          totalOutstanding,
-          status,
-          daysInArrears: status === 'Overdue' ? daysInArrears : 0,
-        };
-      });
-
-      return NextResponse.json({
-        data: reportData,
-        total: totalCount,
-        page,
-        pageSize,
-        totalPages,
-      });
+      const page = await query(
+        {
+          providerId,
+          period: reportPeriod(searchParams),
+          search: searchParams.get('search')?.trim() || undefined,
+          status: loanStatusFilter(searchParams.get('status')),
+        },
+        paging,
+        reportSort(searchParams, LOAN_SORT_COLUMNS, DEFAULT_LOAN_SORT),
+      );
+      return NextResponse.json(page);
     } catch (error) {
       console.error('Failed to fetch loans report:', error);
       return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
     }
   }
 
-  return { GET };
+  return { GET, query };
 }
 
 export type ReportLoansRoute = ReturnType<typeof reportLoansRoute>;

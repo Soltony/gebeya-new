@@ -673,6 +673,10 @@ export function stockScript(deps: ScriptDeps) {
         combinationKey: level.combinationKey,
         optionValueIds: ids,
         label: combination.ok ? combination.label : describeCombination(valueLabels(groups), ids),
+        /** The attribute values, in attribute order, for screens that show one column each. */
+        parts: groups.flatMap((g) =>
+          g.values.filter((v) => ids.includes(v.id)).map((v) => ({ name: g.name, value: v.label })),
+        ),
         /** The combination no longer exists (an attribute value was removed or added). */
         outdated: !combination.ok,
         quantityOnHand: level.quantityOnHand,

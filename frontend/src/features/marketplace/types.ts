@@ -15,6 +15,8 @@ export interface StockLevel {
   optionValueIds: string[];
   /** "Size: 36, Color: Red"; empty for an item without attributes. */
   label: string;
+  /** The same, one entry per attribute in attribute order. */
+  parts: Array<{ name: string; value: string }>;
   /** The combination no longer exists: an attribute value was removed or one was added. */
   outdated: boolean;
   quantityOnHand: number;

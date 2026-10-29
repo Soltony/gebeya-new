@@ -1,91 +1,38 @@
-/* Moved from gebeya/src/app/api/reports/direct-payments/route.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
-import { type NextRequest, NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
+/* Moved from gebeya/src/app/api/reports/direct-payments/route.ts; the period is shared with the other reports (report-params.ts). */
+import {
+  type NextRequest,
+  NextResponse,
+} from '#modules/gebeya-core/infrastructure/route-script.js';
 import { orderRef } from '#modules/marketplace/domain/order-status.js';
 import { directPaymentRowsScript } from '#modules/repayments/infrastructure/scripts/direct-payment-rows.script.js';
-import {
-  startOfDay,
-  endOfDay,
-  startOfWeek,
-  endOfWeek,
-  startOfMonth,
-  endOfMonth,
-  startOfYear,
-  endOfYear,
-  isValid,
-} from 'date-fns';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
+import {
+  periodFilter,
+  reportPage,
+  reportPaging,
+  reportPeriod,
+  skipOf,
+  type Paging,
+  type ReportPeriod,
+} from './report-params.js';
 
-const getDates = (timeframe: string, from?: string, to?: string) => {
-  if (from && to) {
-    const fromDate = new Date(from);
-    const toDate = new Date(to);
-    if (isValid(fromDate) && isValid(toDate)) {
-      return { gte: startOfDay(fromDate), lte: endOfDay(toDate) };
-    }
-  }
-  const now = new Date();
-  switch (timeframe) {
-    case 'daily':
-      return { gte: startOfDay(now), lte: endOfDay(now) };
-    case 'weekly':
-      return {
-        gte: startOfWeek(now, { weekStartsOn: 1 }),
-        lte: endOfWeek(now, { weekStartsOn: 1 }),
-      };
-    case 'monthly':
-      return { gte: startOfMonth(now), lte: endOfMonth(now) };
-    case 'quarterly': {
-      const qStartMonth = Math.floor(now.getMonth() / 3) * 3;
-      return {
-        gte: startOfMonth(new Date(now.getFullYear(), qStartMonth, 1)),
-        lte: endOfMonth(new Date(now.getFullYear(), qStartMonth + 2, 1)),
-      };
-    }
-    case 'semiAnnually': {
-      const year = now.getFullYear();
-      if (now.getMonth() < 6) {
-        return { gte: startOfMonth(new Date(year, 0, 1)), lte: endOfMonth(new Date(year, 5, 1)) };
-      } else {
-        return { gte: startOfMonth(new Date(year, 6, 1)), lte: endOfMonth(new Date(year, 11, 1)) };
-      }
-    }
-    case 'annually':
-    case 'yearly':
-      return { gte: startOfYear(now), lte: endOfYear(now) };
-    case 'overall':
-    default:
-      return { gte: undefined, lte: undefined };
-  }
-};
+export interface DirectPaymentsFilter {
+  /** Payment creation date. */
+  period: ReportPeriod;
+  /** Transaction id, order, borrower phone, merchant or bank reference. */
+  search?: string;
+}
 
 /** GET /api/reports/direct-payments — direct order payments. */
 export function reportDirectPaymentsRoute(deps: ScriptDeps) {
   const { prisma, console, getUserFromSession } = deps;
   const { telegramNamesByBorrower } = directPaymentRowsScript(deps);
-  async function GET(req: NextRequest) {
-    const user = await getUserFromSession();
-    if (!user || !user.permissions?.['reports']?.read) {
-      return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
-    }
-
-    const { searchParams } = new URL(req.url);
-    const timeframe = searchParams.get('timeframe') || 'overall';
-    const from = searchParams.get('from') || undefined;
-    const to = searchParams.get('to') || undefined;
-    const search = searchParams.get('search') || undefined;
-    const page = Math.max(1, Number(searchParams.get('page')) || 1);
-    const pageSize = Math.min(200, Math.max(1, Number(searchParams.get('pageSize')) || 50));
-
-    const dates = getDates(timeframe, from, to);
-
+  async function query(filter: DirectPaymentsFilter, paging: Paging) {
     const where: any = {};
+    const createdAt = periodFilter(filter.period);
+    if (createdAt) where.createdAt = createdAt;
 
-    if (dates.gte || dates.lte) {
-      where.createdAt = {};
-      if (dates.gte) where.createdAt.gte = dates.gte;
-      if (dates.lte) where.createdAt.lte = dates.lte;
-    }
-
+    const search = filter.search;
     if (search) {
       where.OR = [
         { transactionId: { contains: search } },
@@ -96,136 +43,155 @@ export function reportDirectPaymentsRoute(deps: ScriptDeps) {
       ];
     }
 
-    try {
-      const [total, records] = await Promise.all([
-        prisma.directPendingPayment.count({ where }),
-        prisma.directPendingPayment.findMany({
-          where,
-          // An explicit select so the attempt's keys are never loaded.
-          select: {
-            id: true,
-            transactionId: true,
-            orderId: true,
-            borrowerId: true,
-            merchantId: true,
-            customerPhone: true,
-            amount: true,
-            status: true,
-            method: true,
-            statusDesc: true,
-            createdAt: true,
-            updatedAt: true,
-            completedAt: true,
-            order: {
-              select: {
-                id: true,
-                totalAmount: true,
-                status: true,
-                paymentType: true,
-                channel: true,
-                createdAt: true,
-              },
+    const [total, records] = await Promise.all([
+      prisma.directPendingPayment.count({ where }),
+      prisma.directPendingPayment.findMany({
+        where,
+        // An explicit select so the attempt's keys are never loaded.
+        select: {
+          id: true,
+          transactionId: true,
+          orderId: true,
+          borrowerId: true,
+          merchantId: true,
+          customerPhone: true,
+          amount: true,
+          status: true,
+          method: true,
+          statusDesc: true,
+          createdAt: true,
+          updatedAt: true,
+          completedAt: true,
+          order: {
+            select: {
+              id: true,
+              totalAmount: true,
+              status: true,
+              paymentType: true,
+              channel: true,
+              createdAt: true,
             },
-            borrower: {
-              select: {
-                id: true,
-                provisionedData: {
-                  select: { data: true },
-                  take: 1,
-                  orderBy: { createdAt: 'desc' as const },
-                },
-              },
-            },
-            merchant: {
-              select: {
-                id: true,
-                name: true,
-                accountNumber: true,
-              },
-            },
-            ft: { select: { cbsReference: true } },
           },
-          orderBy: { createdAt: 'desc' as const },
-          skip: (page - 1) * pageSize,
-          take: pageSize,
-        }),
-      ]);
-
-      const ids = records.map((r) => r.id);
-      const [telegramNames, approvals] = await Promise.all([
-        telegramNamesByBorrower(records.map((r) => r.borrowerId)),
-        ids.length
-          ? prisma.pendingChange.findMany({
-              where: {
-                status: 'PENDING',
-                entityType: 'DirectPaymentResolve',
-                entityId: { in: ids },
+          borrower: {
+            select: {
+              id: true,
+              provisionedData: {
+                select: { data: true },
+                take: 1,
+                orderBy: { createdAt: 'desc' as const },
               },
-              select: { entityId: true },
-            })
-          : [],
-      ]);
-      const awaitingApproval = new Set(approvals.map((a) => a.entityId));
+            },
+          },
+          merchant: {
+            select: {
+              id: true,
+              name: true,
+              accountNumber: true,
+            },
+          },
+          ft: { select: { cbsReference: true } },
+        },
+        orderBy: { createdAt: 'desc' as const },
+        skip: skipOf(paging),
+        take: paging.pageSize,
+      }),
+    ]);
 
-      const data = records.map((r: any) => {
-        // Telegram customers have no provisioned data: their name comes from
-        // Telegram, and the borrower id is the phone number either way.
-        let borrowerName = telegramNames.get(r.borrowerId) ?? 'N/A';
-        let borrowerPhone = r.customerPhone || r.borrowerId;
-        if (r.borrower?.provisionedData?.[0]?.data) {
-          try {
-            const parsed = JSON.parse(r.borrower.provisionedData[0].data);
-            const nameKey = Object.keys(parsed).find(
-              (k) =>
-                k.toLowerCase() === 'fullname' ||
-                k.toLowerCase() === 'full name' ||
-                k.toLowerCase() === 'customername',
-            );
-            const phoneKey = Object.keys(parsed).find(
-              (k) =>
-                k.toLowerCase() === 'phonenumber' ||
-                k.toLowerCase() === 'phone number' ||
-                k.toLowerCase() === 'mobilenumber',
-            );
-            if (nameKey && parsed[nameKey]) borrowerName = parsed[nameKey];
-            if (phoneKey && parsed[phoneKey]) borrowerPhone = parsed[phoneKey];
-          } catch {}
-        }
+    const ids = records.map((r) => r.id);
+    const [telegramNames, approvals] = await Promise.all([
+      telegramNamesByBorrower(records.map((r) => r.borrowerId)),
+      ids.length
+        ? prisma.pendingChange.findMany({
+            where: {
+              status: 'PENDING',
+              entityType: 'DirectPaymentResolve',
+              entityId: { in: ids },
+            },
+            select: { entityId: true },
+          })
+        : [],
+    ]);
+    const awaitingApproval = new Set(approvals.map((a) => a.entityId));
 
-        return {
-          id: r.id,
-          transactionId: r.transactionId,
-          orderId: r.orderId,
-          orderRef: orderRef(r.orderId),
-          channel: r.order?.channel || 'SUPER_APP',
-          borrowerId: r.borrowerId,
-          borrowerPhone,
-          borrowerName,
-          merchantId: r.merchantId,
-          merchantName: r.merchant?.name || '',
-          merchantAccount: r.merchant?.accountNumber || '',
-          amount: r.amount,
-          status: r.status,
-          method: r.method,
-          cbsReference: r.ft?.cbsReference || '',
-          statusDesc: r.statusDesc || '',
-          orderStatus: r.order?.status || '',
-          awaitingApproval: awaitingApproval.has(r.id),
-          createdAt: r.createdAt,
-          updatedAt: r.updatedAt,
-          completedAt: r.completedAt,
-        };
-      });
+    const data = records.map((r: any) => {
+      // Telegram customers have no provisioned data: their name comes from
+      // Telegram, and the borrower id is the phone number either way.
+      let borrowerName = telegramNames.get(r.borrowerId) ?? 'N/A';
+      let borrowerPhone = r.customerPhone || r.borrowerId;
+      if (r.borrower?.provisionedData?.[0]?.data) {
+        try {
+          const parsed = JSON.parse(r.borrower.provisionedData[0].data);
+          const nameKey = Object.keys(parsed).find(
+            (k) =>
+              k.toLowerCase() === 'fullname' ||
+              k.toLowerCase() === 'full name' ||
+              k.toLowerCase() === 'customername',
+          );
+          const phoneKey = Object.keys(parsed).find(
+            (k) =>
+              k.toLowerCase() === 'phonenumber' ||
+              k.toLowerCase() === 'phone number' ||
+              k.toLowerCase() === 'mobilenumber',
+          );
+          if (nameKey && parsed[nameKey]) borrowerName = parsed[nameKey];
+          if (phoneKey && parsed[phoneKey]) borrowerPhone = parsed[phoneKey];
+        } catch {}
+      }
 
-      const totalPages = Math.ceil(total / pageSize);
-      return NextResponse.json({ data, total, page, pageSize, totalPages });
+      return {
+        id: r.id,
+        transactionId: r.transactionId,
+        orderId: r.orderId,
+        orderRef: orderRef(r.orderId),
+        channel: r.order?.channel || 'SUPER_APP',
+        borrowerId: r.borrowerId,
+        borrowerPhone,
+        borrowerName,
+        merchantId: r.merchantId,
+        merchantName: r.merchant?.name || '',
+        merchantAccount: r.merchant?.accountNumber || '',
+        amount: r.amount,
+        status: r.status,
+        method: r.method,
+        cbsReference: r.ft?.cbsReference || '',
+        statusDesc: r.statusDesc || '',
+        orderStatus: r.order?.status || '',
+        awaitingApproval: awaitingApproval.has(r.id),
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+        completedAt: r.completedAt,
+      };
+    });
+
+    return reportPage(data, total, paging);
+  }
+
+  async function GET(req: NextRequest) {
+    const user = await getUserFromSession();
+    if (!user || !user.permissions?.['reports']?.read) {
+      return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    }
+
+    const { searchParams } = new URL(req.url);
+    try {
+      const page = await query(
+        {
+          period: reportPeriod(searchParams),
+          search: searchParams.get('search')?.trim() || undefined,
+        },
+        reportPaging(searchParams),
+      );
+      return NextResponse.json(page);
     } catch (error) {
       console.error('Error fetching direct payments report:', error);
       return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
     }
   }
 
-  return { GET };
+  return { GET, query };
 }
 
 export type ReportDirectPaymentsRoute = ReturnType<typeof reportDirectPaymentsRoute>;
+export type DirectPaymentRow = Awaited<
+  ReturnType<ReportDirectPaymentsRoute['query']>
+>['data'][number];

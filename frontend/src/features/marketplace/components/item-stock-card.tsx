@@ -1,8 +1,10 @@
 'use client';
 
-import { type Ref, useImperativeHandle, useMemo, useState } from 'react';
+import { type ReactNode, type Ref, useImperativeHandle, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { Badge } from '@/shared/shadcn/badge';
 import { Button } from '@/shared/shadcn/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
 import { Input } from '@/shared/shadcn/input';
 import { Label } from '@/shared/shadcn/label';
 import {
@@ -13,6 +15,7 @@ import {
   SelectValue,
 } from '@/shared/shadcn/select';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
+import { cn } from '@/shared/gebeya/lib/utils';
 import { useSaveStock, useStockLevels, useStockLocations } from '../hooks/use-stock';
 import { listCombinations, STOCK_REASONS } from '../lib/stock';
 import type { StockAttribute, StockLevel } from '../types';
@@ -178,197 +181,302 @@ export function ItemStockCard({
     }
   }
 
-  const header = (
-    <div className="mb-2">
-      <Label className="text-base font-semibold">Stock by attribute and location</Label>
-      <p className="text-sm text-muted-foreground mt-1">
-        Quantities on hand. Saved straight away; not part of the item&apos;s approval.
-        {trackInventory
-          ? ' Orders reserve from these counts and are refused when they run out.'
-          : ' Track stock is off: orders do not use these counts until it is turned on.'}
-      </p>
-    </div>
-  );
+  const attributeColumns = attributes.filter((a) => a.values.length > 0);
+  const anyReserved = levels.some((l) => !l.outdated && l.reservedQuantity > 0);
+  const multiLocation = locations.length > 1;
+  const alertAt = trackInventory && savedThreshold !== '' ? countOf(savedThreshold) : null;
+  const editedSlots = new Set(changed.map(([slot]) => slot));
+  const unsaved = changed.length + removals.size + (thresholdChanged ? 1 : 0);
 
-  if (levelsQuery.isLoading || locationsQuery.isLoading) {
-    return (
-      <div className="mt-8">
-        {header}
-        <p className="text-sm text-muted-foreground">Loading stock…</p>
-      </div>
-    );
+  // Totals across the grid, with unsaved edits applied.
+  const totals = { onHand: 0, reserved: 0, available: 0 };
+  for (const combo of combinations ?? []) {
+    for (const loc of locations) {
+      const slot = slotOf(loc.id, combo.key);
+      const reserved = current.get(slot)?.reservedQuantity ?? 0;
+      totals.onHand += onHandOf(slot);
+      totals.reserved += reserved;
+      totals.available += Math.max(0, onHandOf(slot) - reserved);
+    }
   }
 
-  return (
-    <div className="mt-8" id="stock">
-      {header}
-      {hasUnapprovedValues && (
-        <p className="text-sm text-muted-foreground mb-2">
-          New or renamed attribute values get a row here once this change is approved.
-        </p>
-      )}
-      {locations.length === 0 && (
-        <p className="text-sm text-muted-foreground">
-          No stock locations available for this merchant. Create locations first.
-        </p>
-      )}
-      {combinations === null && (
-        <p className="text-sm text-muted-foreground">
-          This item has too many attribute combinations to show as a grid.
-        </p>
-      )}
+  const loading = levelsQuery.isLoading || locationsQuery.isLoading;
 
-      {locations.length > 0 && combinations && (
-        <div className="overflow-x-auto border rounded">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/50">
-              <tr>
-                <th className="text-left font-medium p-2">
-                  {attributes.some((a) => a.values.length) ? 'Combination' : 'Item'}
-                </th>
-                {locations.map((loc) => (
-                  <th key={loc.id} className="text-left font-medium p-2 whitespace-nowrap">
-                    {loc.name}
-                    {loc.status !== 'ACTIVE' ? ' (inactive)' : ''}
-                  </th>
-                ))}
-                <th className="text-right font-medium p-2 whitespace-nowrap">On hand</th>
-                <th className="text-right font-medium p-2">Available</th>
-              </tr>
-            </thead>
-            <tbody>
-              {combinations.map((combo) => {
-                const slots = locations.map((loc) => slotOf(loc.id, combo.key));
-                const onHand = slots.reduce((sum, slot) => sum + onHandOf(slot), 0);
-                const available = slots.reduce(
-                  (sum, slot) =>
-                    sum + Math.max(0, onHandOf(slot) - (current.get(slot)?.reservedQuantity ?? 0)),
-                  0,
-                );
-                const low =
-                  trackInventory && savedThreshold !== '' && available <= countOf(savedThreshold);
-                return (
-                  <tr key={combo.key} className="border-t">
-                    <td className="p-2">{combo.label || 'All units'}</td>
-                    {locations.map((loc) => {
-                      const slot = slotOf(loc.id, combo.key);
-                      const level = current.get(slot);
-                      return (
-                        <td key={loc.id} className="p-2 align-top">
-                          <Input
-                            type="number"
-                            min="0"
-                            inputMode="numeric"
-                            className="w-24"
-                            aria-label={`${combo.label || 'Stock'} at ${loc.name}`}
-                            placeholder="0"
-                            value={drafts[slot] ?? (level ? String(level.quantityOnHand) : '')}
-                            onChange={(e) => setDrafts((d) => ({ ...d, [slot]: e.target.value }))}
-                          />
-                          {level && level.reservedQuantity > 0 && (
-                            <div className="text-xs text-muted-foreground mt-1">
-                              {level.reservedQuantity} reserved
-                            </div>
-                          )}
-                        </td>
-                      );
-                    })}
-                    <td className="p-2 text-right tabular-nums">{onHand}</td>
-                    <td
-                      className={`p-2 text-right tabular-nums ${low ? 'text-amber-600 font-medium' : ''}`}
-                    >
-                      {available}
-                    </td>
+  return (
+    <Card id="stock" className="scroll-mt-20">
+      <CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
+        <div className="space-y-1.5">
+          <CardTitle className="text-base">Stock</CardTitle>
+          <CardDescription>
+            Units on hand at each location. Saved when you press Save stock; not part of the
+            item&apos;s approval.
+          </CardDescription>
+        </div>
+        <Badge
+          variant="outline"
+          className={cn(
+            'shrink-0',
+            trackInventory
+              ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+              : 'text-muted-foreground',
+          )}
+        >
+          {trackInventory ? 'Tracking on' : 'Tracking off'}
+        </Badge>
+      </CardHeader>
+
+      <CardContent className="space-y-4">
+        {!trackInventory && (
+          <Notice>
+            Orders do not use these counts yet. Once they are right, turn on Track stock under
+            Ordering (needs approval).
+          </Notice>
+        )}
+        {hasUnapprovedValues && (
+          <Notice>
+            New or renamed attribute values get a row here once this change is approved.
+          </Notice>
+        )}
+
+        {loading ? (
+          <p className="text-sm text-muted-foreground">Loading stock…</p>
+        ) : locations.length === 0 ? (
+          <Notice>
+            This merchant has no stock locations yet. Add one under Merchants › Location.
+          </Notice>
+        ) : combinations === null ? (
+          <Notice>This item has too many attribute combinations to show as a grid.</Notice>
+        ) : (
+          <>
+            <p className="text-sm text-muted-foreground">
+              {combinations.length} {combinations.length === 1 ? 'row' : 'rows'} ·{' '}
+              <span className="font-medium text-foreground">{totals.onHand}</span> on hand
+              {anyReserved && (
+                <>
+                  {' '}
+                  · {totals.reserved} reserved for open orders ·{' '}
+                  <span className="font-medium text-foreground">{totals.available}</span> available
+                </>
+              )}
+            </p>
+            <div className="inline-block max-h-[28rem] max-w-full overflow-auto rounded-md border align-top">
+              <table className="text-sm">
+                <thead className="sticky top-0 z-10 bg-muted">
+                  <tr>
+                    {attributeColumns.length > 0 ? (
+                      attributeColumns.map((a) => (
+                        <th key={a.id} className="min-w-[9rem] px-3 py-2 text-left font-medium">
+                          {a.name}
+                        </th>
+                      ))
+                    ) : (
+                      <th className="min-w-[9rem] px-3 py-2 text-left font-medium">Item</th>
+                    )}
+                    {locations.map((loc) => (
+                      <th
+                        key={loc.id}
+                        className="w-32 whitespace-nowrap px-3 py-2 text-right font-medium"
+                      >
+                        {loc.name}
+                        {loc.status !== 'ACTIVE' && (
+                          <span className="font-normal text-muted-foreground"> (inactive)</span>
+                        )}
+                      </th>
+                    ))}
+                    {multiLocation && (
+                      <th className="w-24 px-3 py-2 text-right font-medium">Total</th>
+                    )}
+                    {anyReserved && (
+                      <>
+                        <th className="w-24 px-3 py-2 text-right font-medium">Reserved</th>
+                        <th className="w-24 px-3 py-2 text-right font-medium">Available</th>
+                      </>
+                    )}
+                    {alertAt !== null && <th className="w-20 px-3 py-2" />}
                   </tr>
+                </thead>
+                <tbody>
+                  {combinations.map((combo) => {
+                    const slots = locations.map((loc) => slotOf(loc.id, combo.key));
+                    const onHand = slots.reduce((sum, slot) => sum + onHandOf(slot), 0);
+                    const reserved = slots.reduce(
+                      (sum, slot) => sum + (current.get(slot)?.reservedQuantity ?? 0),
+                      0,
+                    );
+                    const available = slots.reduce(
+                      (sum, slot) =>
+                        sum +
+                        Math.max(0, onHandOf(slot) - (current.get(slot)?.reservedQuantity ?? 0)),
+                      0,
+                    );
+                    return (
+                      <tr key={combo.key} className="border-t hover:bg-muted/30">
+                        {attributeColumns.length > 0 ? (
+                          combo.values.map((value, i) => (
+                            <td key={i} className="whitespace-nowrap px-3 py-1.5">
+                              {value}
+                            </td>
+                          ))
+                        ) : (
+                          <td className="px-3 py-1.5">All units</td>
+                        )}
+                        {locations.map((loc) => {
+                          const slot = slotOf(loc.id, combo.key);
+                          const level = current.get(slot);
+                          return (
+                            <td key={loc.id} className="px-3 py-1.5 text-right">
+                              <Input
+                                type="number"
+                                min="0"
+                                inputMode="numeric"
+                                aria-label={`${combo.label || 'Stock'} at ${loc.name}`}
+                                placeholder="0"
+                                className={cn(
+                                  'ml-auto h-8 w-24 text-right tabular-nums',
+                                  editedSlots.has(slot) && 'border-amber-400 bg-amber-50',
+                                )}
+                                value={drafts[slot] ?? (level ? String(level.quantityOnHand) : '')}
+                                onChange={(e) =>
+                                  setDrafts((d) => ({ ...d, [slot]: e.target.value }))
+                                }
+                              />
+                            </td>
+                          );
+                        })}
+                        {multiLocation && (
+                          <td className="px-3 py-1.5 text-right tabular-nums">{onHand}</td>
+                        )}
+                        {anyReserved && (
+                          <>
+                            <td className="px-3 py-1.5 text-right tabular-nums text-muted-foreground">
+                              {reserved || ''}
+                            </td>
+                            <td className="px-3 py-1.5 text-right font-medium tabular-nums">
+                              {available}
+                            </td>
+                          </>
+                        )}
+                        {alertAt !== null && (
+                          <td className="px-3 py-1.5 text-right">
+                            {available <= alertAt && (
+                              <Badge
+                                variant="outline"
+                                className={
+                                  available === 0
+                                    ? 'border-red-300 bg-red-50 text-red-700'
+                                    : 'border-amber-300 bg-amber-50 text-amber-700'
+                                }
+                              >
+                                {available === 0 ? 'Out' : 'Low'}
+                              </Badge>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        {outdated.length > 0 && (
+          <div className="rounded-md border border-dashed p-3">
+            <p className="text-sm font-medium">Stock for attribute values that no longer exist</p>
+            <p className="mb-2 text-xs text-muted-foreground">
+              Move the count to the right row above, then remove these. A row still reserved for
+              open orders can be removed once those orders are delivered or cancelled.
+            </p>
+            <ul className="divide-y">
+              {outdated.map((level) => {
+                const marked = removals.has(level.id);
+                return (
+                  <li key={level.id} className="flex items-center gap-3 py-1.5 text-sm">
+                    <span className={cn('flex-1', marked && 'text-muted-foreground line-through')}>
+                      {level.label || 'Without attributes'} · {level.locationName}:{' '}
+                      {level.quantityOnHand} on hand
+                      {level.reservedQuantity > 0 ? `, ${level.reservedQuantity} reserved` : ''}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={level.reservedQuantity > 0}
+                      onClick={() =>
+                        setRemovals((prev) => {
+                          const next = new Set(prev);
+                          if (marked) next.delete(level.id);
+                          else next.add(level.id);
+                          return next;
+                        })
+                      }
+                    >
+                      {marked ? 'Undo' : 'Remove'}
+                    </Button>
+                  </li>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
-      )}
+            </ul>
+          </div>
+        )}
 
-      {outdated.length > 0 && (
-        <div className="mt-4">
-          <p className="text-sm font-medium">Stock for attribute values that no longer exist</p>
-          <p className="text-xs text-muted-foreground mb-2">
-            Move the count to the right row above, then remove these. Rows still reserved for open
-            orders can be removed once those orders are delivered or cancelled.
-          </p>
-          <ul className="space-y-1">
-            {outdated.map((level) => {
-              const marked = removals.has(level.id);
-              return (
-                <li key={level.id} className="flex items-center gap-3 text-sm">
-                  <span className={marked ? 'line-through text-muted-foreground' : ''}>
-                    {level.label || 'Without attributes'} at {level.locationName}:{' '}
-                    {level.quantityOnHand} on hand
-                    {level.reservedQuantity > 0 ? `, ${level.reservedQuantity} reserved` : ''}
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={level.reservedQuantity > 0}
-                    onClick={() =>
-                      setRemovals((prev) => {
-                        const next = new Set(prev);
-                        if (marked) next.delete(level.id);
-                        else next.add(level.id);
-                        return next;
-                      })
-                    }
-                  >
-                    {marked ? 'Undo' : 'Remove'}
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
+        <div className="flex flex-wrap items-end gap-3 border-t pt-4">
+          <div className="w-52 space-y-1.5">
+            <Label className="text-xs text-muted-foreground">Reason for this change</Label>
+            <Select value={reason} onValueChange={setReason}>
+              <SelectTrigger className="h-9">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {STOCK_REASONS.map((r) => (
+                  <SelectItem key={r} value={r}>
+                    {r}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="w-44 space-y-1.5">
+            <Label htmlFor="low-stock-alert" className="text-xs text-muted-foreground">
+              Low-stock alert at
+            </Label>
+            <Input
+              id="low-stock-alert"
+              type="number"
+              min="0"
+              inputMode="numeric"
+              className="h-9"
+              value={threshold}
+              placeholder="Off"
+              onChange={(e) => setThreshold(e.target.value)}
+            />
+          </div>
+          <div className="ml-auto flex items-center gap-4">
+            <Link
+              href={`/admin/merchants/inventory?itemId=${encodeURIComponent(itemId)}&tab=history`}
+              className="text-sm text-muted-foreground hover:text-foreground hover:underline"
+            >
+              Stock history
+            </Link>
+            {unsaved > 0 && (
+              <span className="text-sm text-amber-700">
+                {unsaved} unsaved {unsaved === 1 ? 'change' : 'changes'}
+              </span>
+            )}
+            <Button onClick={handleSaveClick} disabled={!dirty || saveStock.isPending}>
+              {saveStock.isPending ? 'Saving…' : 'Save stock'}
+            </Button>
+          </div>
         </div>
-      )}
+      </CardContent>
+    </Card>
+  );
+}
 
-      <div className="flex flex-wrap items-end gap-4 mt-4">
-        <div className="w-56">
-          <Label className="text-xs text-muted-foreground">Reason for this change</Label>
-          <Select value={reason} onValueChange={setReason}>
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {STOCK_REASONS.map((r) => (
-                <SelectItem key={r} value={r}>
-                  {r}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="w-56">
-          <Label className="text-xs text-muted-foreground">
-            Alert when available falls to (empty: off)
-          </Label>
-          <Input
-            type="number"
-            min="0"
-            inputMode="numeric"
-            value={threshold}
-            placeholder="Off"
-            onChange={(e) => setThreshold(e.target.value)}
-          />
-        </div>
-        <Button
-          variant="outline"
-          onClick={handleSaveClick}
-          disabled={!dirty || saveStock.isPending}
-        >
-          {saveStock.isPending ? 'Saving stock…' : 'Save stock'}
-        </Button>
-        <Link
-          href={`/admin/merchants/inventory?itemId=${encodeURIComponent(itemId)}&tab=history`}
-          className="text-sm underline text-muted-foreground"
-        >
-          Stock history
-        </Link>
-      </div>
-    </div>
+function Notice({ children }: { children: ReactNode }) {
+  return (
+    <p className="rounded-md border border-dashed bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
+      {children}
+    </p>
   );
 }

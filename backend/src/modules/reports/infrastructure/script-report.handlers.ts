@@ -7,8 +7,10 @@ import {
 } from '#modules/gebeya-core/infrastructure/script-deps.js';
 import type { AdminOverviewQueries, ReportHandlers } from '../application/report-handlers.port.js';
 import { adminDashboardScript } from './scripts/admin-dashboard.script.js';
+import { reportAgingBorrowersRoute } from './scripts/aging-borrowers.route.js';
 import { reportCollectionsRoute } from './scripts/collections.route.js';
 import { reportDirectPaymentsRoute } from './scripts/direct-payments.route.js';
+import { reportExportRoute } from './scripts/export.route.js';
 import { reportIncomeRoute } from './scripts/income.route.js';
 import { reportLoansRoute } from './scripts/loans.route.js';
 import { reportNationalBankRoute } from './scripts/national-bank.route.js';
@@ -20,8 +22,10 @@ import { reportTransactionsRoute } from './scripts/transactions.route.js';
 /** The moved report route handlers, bound to this backend. */
 @Injectable()
 export class ScriptReportHandlers implements ReportHandlers {
+  readonly agingBorrowers: RouteHandler;
   readonly collections: RouteHandler;
   readonly directPayments: RouteHandler;
+  readonly exportWorkbook: RouteHandler;
   readonly income: RouteHandler;
   readonly loans: RouteHandler;
   readonly nationalBank: RouteHandler;
@@ -31,8 +35,10 @@ export class ScriptReportHandlers implements ReportHandlers {
 
   constructor(scripts: ScriptDepsFactory) {
     const deps = scripts.create('Reports');
+    this.agingBorrowers = reportAgingBorrowersRoute(deps).GET;
     this.collections = reportCollectionsRoute(deps).GET;
     this.directPayments = reportDirectPaymentsRoute(deps).GET;
+    this.exportWorkbook = reportExportRoute(deps).GET;
     this.income = reportIncomeRoute(deps).GET;
     this.loans = reportLoansRoute(deps).GET;
     this.nationalBank = reportNationalBankRoute(deps).GET;

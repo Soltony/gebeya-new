@@ -18,6 +18,8 @@ export interface Combination {
   key: string;
   optionValueIds: string[];
   label: string;
+  /** The value labels, one per attribute that has values, in attribute order. */
+  values: string[];
 }
 
 /** Every combination of the attributes, in display order; null past MAX_COMBINATIONS. */
@@ -34,6 +36,7 @@ export function listCombinations(attributes: readonly StockAttribute[]): Combina
     key: combinationKeyOf(p.map((x) => x.value.id)),
     optionValueIds: p.map((x) => x.value.id).sort(),
     label: p.map((x) => `${x.attribute.name}: ${x.value.label}`).join(', '),
+    values: p.map((x) => x.value.label),
   }));
 }
 

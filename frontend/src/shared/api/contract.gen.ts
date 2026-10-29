@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = '41dd50af1129032b';
+export const CONTRACT_HASH = '72e7e4c4518f17b2';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -2386,6 +2386,14 @@ export interface ApiOperations {
     data: ReferenceDataItem;
     paginated: false;
   };
+  "GET /reports/aging-borrowers": {
+    /** Overdue borrowers by aging class */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
   "GET /reports/collections": {
     /** Collections by provider and period */
     params: never;
@@ -2396,6 +2404,14 @@ export interface ApiOperations {
   };
   "GET /reports/direct-payments": {
     /** Direct order payments */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /reports/export": {
+    /** The reports, or one of them, as an Excel workbook */
     params: never;
     query: never;
     body: never;

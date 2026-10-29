@@ -8,8 +8,11 @@ import type { LoanProvider } from '#modules/gebeya-core/domain/types.js';
  * their own) and its export formats.
  */
 export interface ReportHandlers {
+  agingBorrowers: RouteHandler;
   collections: RouteHandler;
   directPayments: RouteHandler;
+  /** The reports (or one of them) as an Excel workbook. */
+  exportWorkbook: RouteHandler;
   income: RouteHandler;
   loans: RouteHandler;
   nationalBank: RouteHandler;

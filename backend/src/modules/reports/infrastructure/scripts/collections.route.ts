@@ -1,69 +1,162 @@
-/* Moved from gebeya/src/app/api/reports/collections/route.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
-import { type NextRequest, NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
+/* Moved from gebeya/src/app/api/reports/collections/route.ts; collections are summed per provider and day in the database. */
 import {
-  startOfDay,
-  endOfDay,
-  startOfWeek,
-  endOfWeek,
-  startOfMonth,
-  endOfMonth,
-  startOfYear,
-  endOfYear,
-  format,
-  isValid,
-} from 'date-fns';
+  type NextRequest,
+  NextResponse,
+} from '#modules/gebeya-core/infrastructure/route-script.js';
+import { Prisma } from '#generated/prisma/client.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
+import {
+  reportPage,
+  reportPaging,
+  reportPeriod,
+  reportProvider,
+  reportSort,
+  reportTzOffset,
+  skipOf,
+  type Paging,
+  type ReportPage,
+  type ReportPeriod,
+  type ReportSort,
+} from './report-params.js';
 
-const getDates = (timeframe: string, from?: string, to?: string) => {
-  if (from && to) {
-    const fromDate = new Date(from);
-    const toDate = new Date(to);
-    if (isValid(fromDate) && isValid(toDate)) {
-      return { gte: startOfDay(fromDate), lte: endOfDay(toDate) };
-    }
-  }
-
-  const now = new Date();
-  switch (timeframe) {
-    case 'daily':
-      return { gte: startOfDay(now), lte: endOfDay(now) };
-    case 'weekly':
-      return {
-        gte: startOfWeek(now, { weekStartsOn: 1 }),
-        lte: endOfWeek(now, { weekStartsOn: 1 }),
-      };
-    case 'monthly':
-      return { gte: startOfMonth(now), lte: endOfMonth(now) };
-    case 'quarterly': {
-      const qStartMonth = Math.floor(now.getMonth() / 3) * 3;
-      const qStart = startOfMonth(new Date(now.getFullYear(), qStartMonth, 1));
-      const qEnd = endOfMonth(new Date(now.getFullYear(), qStartMonth + 2, 1));
-      return { gte: qStart, lte: qEnd };
-    }
-    case 'semiAnnually': {
-      const year = now.getFullYear();
-      if (now.getMonth() < 6) {
-        const s = startOfMonth(new Date(year, 0, 1));
-        const e = endOfMonth(new Date(year, 5, 1));
-        return { gte: s, lte: e };
-      } else {
-        const s = startOfMonth(new Date(year, 6, 1));
-        const e = endOfMonth(new Date(year, 11, 1));
-        return { gte: s, lte: e };
-      }
-    }
-    case 'annually':
-    case 'yearly':
-      return { gte: startOfYear(now), lte: endOfYear(now) };
-    case 'overall':
-    default:
-      return { gte: undefined, lte: undefined };
-  }
+export const COLLECTION_SORT_COLUMNS = [
+  'date',
+  'provider',
+  'principal',
+  'interest',
+  'serviceFee',
+  'penalty',
+  'tax',
+  'total',
+] as const;
+export type CollectionSortColumn = (typeof COLLECTION_SORT_COLUMNS)[number];
+export const DEFAULT_COLLECTION_SORT: ReportSort<CollectionSortColumn> = {
+  by: 'date',
+  dir: 'desc',
 };
 
-/** GET /api/reports/collections — collections by period. */
+/** Result columns the rows can be ordered by (never user text). */
+const ORDER_COLUMNS: Record<CollectionSortColumn, string> = {
+  date: '[day]',
+  provider: '[provider]',
+  principal: '[principal]',
+  interest: '[interest]',
+  serviceFee: '[serviceFee]',
+  penalty: '[penalty]',
+  tax: '[tax]',
+  total: '[total]',
+};
+
+export interface CollectionReportFilter {
+  /** null = every provider. */
+  providerId: string | null;
+  period: ReportPeriod;
+  /** Minutes east of UTC: rows fall on the user's calendar days. */
+  tzOffset: number;
+}
+
+export interface CollectionAmounts {
+  principal: number;
+  interest: number;
+  serviceFee: number;
+  penalty: number;
+  tax: number;
+  total: number;
+}
+
+export interface CollectionRow extends CollectionAmounts {
+  providerId: string;
+  provider: string;
+  /** yyyy-MM-dd */
+  date: string;
+}
+
+type AmountsRow = { [K in keyof CollectionAmounts]: number | null };
+
+const SUMS = Prisma.sql`
+  SUM(CASE WHEN [r].[category] = 'principal' THEN [r].[amount] ELSE 0 END) AS [principal],
+  SUM(CASE WHEN [r].[category] = 'interest' THEN [r].[amount] ELSE 0 END) AS [interest],
+  SUM(CASE WHEN [r].[category] = 'servicefee' THEN [r].[amount] ELSE 0 END) AS [serviceFee],
+  SUM(CASE WHEN [r].[category] = 'penalty' THEN [r].[amount] ELSE 0 END) AS [penalty],
+  SUM(CASE WHEN [r].[category] = 'tax' THEN [r].[amount] ELSE 0 END) AS [tax],
+  SUM(CASE WHEN [r].[category] IN ('principal', 'interest', 'servicefee', 'penalty', 'tax')
+    THEN [r].[amount] ELSE 0 END) AS [total]`;
+
+const amounts = (row: AmountsRow | undefined): CollectionAmounts => ({
+  principal: Number(row?.principal ?? 0),
+  interest: Number(row?.interest ?? 0),
+  serviceFee: Number(row?.serviceFee ?? 0),
+  penalty: Number(row?.penalty ?? 0),
+  tax: Number(row?.tax ?? 0),
+  total: Number(row?.total ?? 0),
+});
+
+/** GET /api/reports/collections — collections by provider and day. */
 export function reportCollectionsRoute(deps: ScriptDeps) {
   const { prisma, console, getUserFromSession } = deps;
+
+  /** Received (Debit) ledger entries of the period, each on the user's calendar day. */
+  function received(filter: CollectionReportFilter): Prisma.Sql {
+    const conditions = [Prisma.sql`[le].[type] = 'Debit'`, Prisma.sql`[la].[type] = 'Received'`];
+    if (filter.period.gte) conditions.push(Prisma.sql`[je].[date] >= ${filter.period.gte}`);
+    if (filter.period.lte) conditions.push(Prisma.sql`[je].[date] <= ${filter.period.lte}`);
+    if (filter.providerId) conditions.push(Prisma.sql`[je].[providerId] = ${filter.providerId}`);
+    // An integer of minutes (see reportTzOffset), so it is written into the statement.
+    const offset = Prisma.raw(String(Math.trunc(filter.tzOffset)));
+    return Prisma.sql`
+      SELECT [je].[providerId] AS [providerId], [p].[name] AS [provider],
+        CONVERT(char(10), CAST(DATEADD(minute, ${offset}, [je].[date]) AS date), 23) AS [day],
+        LOWER([la].[category]) AS [category], [le].[amount] AS [amount]
+      FROM [dbo].[LedgerEntry] [le]
+      JOIN [dbo].[LedgerAccount] [la] ON [la].[id] = [le].[ledgerAccountId]
+      JOIN [dbo].[JournalEntry] [je] ON [je].[id] = [le].[journalEntryId]
+      JOIN [dbo].[LoanProvider] [p] ON [p].[id] = [je].[providerId]
+      WHERE ${Prisma.join(conditions, ' AND ')}`;
+  }
+
+  async function query(
+    filter: CollectionReportFilter,
+    paging: Paging,
+    sort: ReportSort<CollectionSortColumn> = DEFAULT_COLLECTION_SORT,
+  ): Promise<ReportPage<CollectionRow> & { totals: CollectionAmounts }> {
+    const order = [
+      { column: ORDER_COLUMNS[sort.by], dir: sort.dir },
+      { column: '[day]', dir: 'desc' },
+      { column: '[provider]', dir: 'asc' },
+      { column: '[providerId]', dir: 'asc' },
+    ]
+      // SQL Server refuses a column twice in ORDER BY.
+      .filter((o, i, all) => all.findIndex((x) => x.column === o.column) === i)
+      .map((o) => `${o.column} ${o.dir === 'asc' ? 'ASC' : 'DESC'}`)
+      .join(', ');
+
+    const [rows, summary] = await Promise.all([
+      prisma.$queryRaw<Array<AmountsRow & { providerId: string; provider: string; day: string }>>(
+        Prisma.sql`
+          SELECT [r].[providerId], [r].[provider], [r].[day], ${SUMS}
+          FROM (${received(filter)}) [r]
+          GROUP BY [r].[providerId], [r].[provider], [r].[day]
+          ORDER BY ${Prisma.raw(order)}
+          OFFSET ${Prisma.raw(String(skipOf(paging)))} ROWS
+          FETCH NEXT ${Prisma.raw(String(paging.pageSize))} ROWS ONLY`,
+      ),
+      prisma.$queryRaw<Array<AmountsRow & { groups: number | null }>>(Prisma.sql`
+        SELECT COUNT(DISTINCT CONCAT([r].[providerId], '|', [r].[day])) AS [groups], ${SUMS}
+        FROM (${received(filter)}) [r]`),
+    ]);
+
+    const data = rows.map((row) => ({
+      providerId: row.providerId,
+      provider: row.provider,
+      date: String(row.day),
+      ...amounts(row),
+    }));
+    return {
+      ...reportPage(data, Number(summary[0]?.groups ?? 0), paging),
+      totals: amounts(summary[0]),
+    };
+  }
+
   async function GET(req: NextRequest) {
     const user = await getUserFromSession();
     if (!user || !user.permissions?.['reports']?.read) {
@@ -71,150 +164,26 @@ export function reportCollectionsRoute(deps: ScriptDeps) {
     }
 
     const { searchParams } = new URL(req.url);
-    let providerId = searchParams.get('providerId');
-    const timeframe = searchParams.get('timeframe') || 'overall';
-    const from = searchParams.get('from');
-    const to = searchParams.get('to');
-    const qRaw = searchParams.get('q');
-    const q = qRaw ? qRaw.trim().toLowerCase() : '';
-    const dateRange = getDates(timeframe, from ?? undefined, to ?? undefined);
-
-    // Pagination parameters
-    const DEFAULT_PAGE_SIZE = 50;
-    const MAX_PAGE_SIZE = 200;
-    const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
-    const pageSize = Math.min(
-      MAX_PAGE_SIZE,
-      Math.max(1, parseInt(searchParams.get('pageSize') || String(DEFAULT_PAGE_SIZE), 10)),
-    );
-
-    const whereClause: any = {
-      type: 'Debit',
-      ledgerAccount: {
-        type: 'Received',
-      },
-      journalEntry: {
-        ...(dateRange.gte && { date: { gte: dateRange.gte } }),
-        ...(dateRange.lte && { date: { lte: dateRange.lte } }),
-      },
-    };
-
-    const isSuperAdminOrRecon = user.role === 'Super Admin' || user.role === 'Reconciliation';
-
-    // Users with loanProviderId are restricted to their own provider
-    // Users without loanProviderId (and with reports permission) can access all providers
-    if (user.loanProviderId) {
-      providerId = user.loanProviderId;
-    }
-
-    if (providerId && providerId !== 'all' && providerId !== 'none') {
-      whereClause.journalEntry.providerId = providerId;
-    }
-
+    const paging = reportPaging(searchParams);
+    const providerId = reportProvider(user, searchParams.get('providerId'));
     if (providerId === 'none') {
-      return NextResponse.json({ data: [], total: 0, page: 1, pageSize, totalPages: 0 });
+      return NextResponse.json({ ...reportPage([], 0, paging), totals: amounts(undefined) });
     }
 
     try {
-      const ledgerEntries = await prisma.ledgerEntry.findMany({
-        where: whereClause,
-        select: {
-          amount: true,
-          journalEntry: {
-            select: {
-              date: true,
-              provider: {
-                select: { name: true },
-              },
-            },
-          },
-          ledgerAccount: {
-            select: { category: true },
-          },
-        },
-      });
-
-      const aggregatedData: Record<
-        string,
-        {
-          provider: string;
-          principal: number;
-          interest: number;
-          serviceFee: number;
-          penalty: number;
-          tax: number;
-        }
-      > = {};
-
-      for (const entry of ledgerEntries) {
-        const dateStr = format(new Date(entry.journalEntry.date), 'yyyy-MM-dd');
-        const providerName = entry.journalEntry.provider.name;
-        const key = `${providerName}-${dateStr}`;
-
-        if (!aggregatedData[key]) {
-          aggregatedData[key] = {
-            provider: providerName,
-            principal: 0,
-            interest: 0,
-            serviceFee: 0,
-            penalty: 0,
-            tax: 0,
-          };
-        }
-
-        const category = entry.ledgerAccount.category.toLowerCase();
-        if (category === 'principal') aggregatedData[key].principal += entry.amount;
-        else if (category === 'interest') aggregatedData[key].interest += entry.amount;
-        else if (category === 'servicefee') aggregatedData[key].serviceFee += entry.amount;
-        else if (category === 'penalty') aggregatedData[key].penalty += entry.amount;
-        else if (category === 'tax') aggregatedData[key].tax += entry.amount;
-      }
-
-      let reportData = Object.entries(aggregatedData).map(([key, value]) => {
-        const [provider, date] = key.split(/-(?=\d{4})/); // Split on hyphen only if followed by 4 digits (a year)
-        return {
-          provider,
-          date,
-          ...(value as any),
-          total: value.principal + value.interest + value.serviceFee + value.penalty + value.tax,
-        };
-      });
-
-      if (q) {
-        reportData = reportData.filter((r) => {
-          return (
-            String(r.provider || '')
-              .toLowerCase()
-              .includes(q) ||
-            String(r.date || '')
-              .toLowerCase()
-              .includes(q)
-          );
-        });
-      }
-
-      reportData.sort((a, b) => new Date(b.date!).getTime() - new Date(a.date!).getTime());
-
-      // Apply pagination on aggregated data
-      const total = reportData.length;
-      const totalPages = Math.ceil(total / pageSize);
-      const skip = (page - 1) * pageSize;
-      const paginatedData = reportData.slice(skip, skip + pageSize);
-
-      return NextResponse.json({
-        data: paginatedData,
-        total,
-        page,
-        pageSize,
-        totalPages,
-      });
+      const page = await query(
+        { providerId, period: reportPeriod(searchParams), tzOffset: reportTzOffset(searchParams) },
+        paging,
+        reportSort(searchParams, COLLECTION_SORT_COLUMNS, DEFAULT_COLLECTION_SORT),
+      );
+      return NextResponse.json(page);
     } catch (error) {
       console.error('Failed to fetch collections report:', error);
       return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
     }
   }
 
-  return { GET };
+  return { GET, query };
 }
 
 export type ReportCollectionsRoute = ReturnType<typeof reportCollectionsRoute>;

@@ -45,6 +45,13 @@ export class ReportsController extends BaseController {
     return this.ok(await this.overview.reportProviders(principal.userId));
   }
 
+  @Get('aging-borrowers')
+  @ApiOperation({ summary: 'Overdue borrowers by aging class' })
+  @ApiEnvelope(200, 'Report rows')
+  agingBorrowers(@Req() req: Request): R {
+    return runHandler(this.h.agingBorrowers, req, {});
+  }
+
   @Get('collections')
   @ApiOperation({ summary: 'Collections by provider and period' })
   @ApiEnvelope(200, 'Report rows (or an export file)')
@@ -57,6 +64,13 @@ export class ReportsController extends BaseController {
   @ApiEnvelope(200, 'Report rows (or an export file)')
   directPayments(@Req() req: Request): R {
     return runHandler(this.h.directPayments, req, {});
+  }
+
+  @Get('export')
+  @ApiOperation({ summary: 'The reports, or one of them, as an Excel workbook' })
+  @ApiEnvelope(200, '{ filename, contentType, content (base64), size }')
+  exportWorkbook(@Req() req: Request): R {
+    return runHandler(this.h.exportWorkbook, req, {});
   }
 
   @Get('income')
