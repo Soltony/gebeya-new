@@ -108,4 +108,10 @@ export type StoreOrder = {
   payment: OrderPayment;
 };
 
-export type OtpSent = { phone: string; expiresInSeconds: number; resendInSeconds: number };
+export type OtpSent = {
+  phone: string;
+  expiresInSeconds: number;
+  resendInSeconds: number;
+  /** Development SMS bypass only (backend ALLOW_SMS_BYPASS): the code, since no SMS went out. */
+  devCode?: string;
+};

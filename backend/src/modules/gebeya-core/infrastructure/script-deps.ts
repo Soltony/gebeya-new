@@ -175,6 +175,8 @@ export interface ScriptDeps extends ScriptSessionApi {
   areDisbursementsEnabled: DisbursementSwitch['isEnabled'];
   /** `prisma.auditLog` reads over both audit stores (see audit-log.facade.ts). */
   auditLog: AuditLogFacade;
+  /** Development SMS bypass (ALLOW_SMS_BYPASS, never in production): no SMS is sent, codes go back to the screen. */
+  isSmsBypassEnabled(): boolean;
 }
 
 function format(args: LogArgs): { message: string; err?: unknown } {
@@ -264,6 +266,7 @@ export class ScriptDepsFactory {
       },
       getDisbursementControl: () => this.disbursements.get(),
       areDisbursementsEnabled: () => this.disbursements.isEnabled(),
+      isSmsBypassEnabled: () => this.config.gebeya.smsBypass,
       fetch: (input, init) =>
         fetch(input, {
           ...init,

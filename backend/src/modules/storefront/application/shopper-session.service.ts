@@ -48,6 +48,8 @@ export interface OtpSent {
   phone: string;
   expiresInSeconds: number;
   resendInSeconds: number;
+  /** Development SMS bypass only (ALLOW_SMS_BYPASS): the code, since no SMS went out. */
+  devCode?: string;
 }
 
 export interface ShopperConnection {
@@ -129,7 +131,10 @@ export class ShopperSessionService {
       action: 'SHOPPER_OTP_SENT',
       entity: 'BORROWER',
       entityId: phone,
-      details: { delivered: result.ok },
+      details: {
+        delivered: result.ok && !result.bypassed,
+        ...(result.bypassed && { smsBypass: true }),
+      },
       ipAddress: client.ipAddress,
       userAgent: client.userAgent,
     });
@@ -137,6 +142,9 @@ export class ShopperSessionService {
       phone: maskPhone(phone),
       expiresInSeconds: OTP_TTL_SECONDS,
       resendInSeconds: OTP_RESEND_AFTER_SECONDS,
+      // DEV ONLY (ALLOW_SMS_BYPASS, refused in production): no SMS went out, so
+      // the code is handed to the screen. Verification itself is unchanged.
+      ...(this.config.gebeya.smsBypass && { devCode: code }),
     };
   }
 

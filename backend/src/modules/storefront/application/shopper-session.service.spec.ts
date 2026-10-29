@@ -35,7 +35,7 @@ function memoryCodes(): ShopperOtpStore & { challenges: Map<string, OtpChallenge
   };
 }
 
-function setup({ production = false, smsOk = true } = {}) {
+function setup({ production = false, smsOk = true, smsBypass = false } = {}) {
   const codes = memoryCodes();
   const sent: string[] = [];
   const sms: SmsSender = {
@@ -79,6 +79,7 @@ function setup({ production = false, smsOk = true } = {}) {
   } as AuthSettings;
   const config = {
     app: { isProduction: production, publicUrl: 'https://shop.example.com' },
+    gebeya: { smsBypass },
   } as AppConfig;
   const audit = { log: vi.fn(() => Promise.resolve()) } as unknown as BusinessAudit;
   const service = new ShopperSessionService(
@@ -167,5 +168,25 @@ describe('ShopperSessionService', () => {
     await expect(t.service.verifyCode(PHONE, t.lastCode(), client)).resolves.toMatchObject({
       phone: PHONE,
     });
+  });
+
+  it('hands the code to the screen under the development SMS bypass, and still checks it', async () => {
+    t = setup({ smsBypass: true });
+    const sent = await t.service.requestCode(PHONE, client);
+    expect(sent.devCode).toMatch(/^\d{6}$/);
+    expect(sent.devCode).toBe(t.lastCode());
+
+    const wrong = sent.devCode === '000000' ? '111111' : '000000';
+    await expect(t.service.verifyCode(PHONE, wrong, client)).rejects.toMatchObject({
+      details: { reason: 'MISMATCH' },
+    });
+    await expect(t.service.verifyCode(PHONE, sent.devCode!, client)).resolves.toMatchObject({
+      phone: PHONE,
+    });
+  });
+
+  it('never hands out the code without the bypass', async () => {
+    const sent = await t.service.requestCode(PHONE, client);
+    expect(sent).not.toHaveProperty('devCode');
   });
 });

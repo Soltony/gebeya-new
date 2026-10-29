@@ -130,6 +130,8 @@ export interface AppConfig {
     tokenValidationUrl?: string;
     /** Development only: mini app without a super-app token. */
     miniAppBypass: { enabled: boolean; borrowerId: string };
+    /** Development only: SMS are logged, not sent, and one-time codes are shown on screen. */
+    smsBypass: boolean;
     dataFixToken?: string;
     /** Shared secret of the USSD gateway (unset = USSD endpoints open). */
     ussdApiToken?: string;
@@ -290,6 +292,7 @@ export function buildAppConfig(env: Env): AppConfig {
         enabled: env.ALLOW_MINIAPP_BYPASS && env.NODE_ENV !== 'production',
         borrowerId: env.DEV_BORROWER_ID,
       },
+      smsBypass: env.ALLOW_SMS_BYPASS && env.NODE_ENV !== 'production',
       dataFixToken: env.DATA_FIX_TOKEN,
       ussdApiToken: env.USSD_API_TOKEN,
       jobs: env.GEBEYA_JOBS,

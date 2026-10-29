@@ -190,7 +190,8 @@ app and the Telegram Mini App. Not in the original application.
   minute, 5 per hour per number, 5 wrong guesses per code; the BFF and backend
   rate-limit the endpoints per client IP. The SMS ends with the site's WebOTP
   line (`@host #code`) so phones offer the code. Without `SMS_URL` outside
-  production, the code is written to the backend log.
+  production, the code is written to the backend log; with `ALLOW_SMS_BYPASS`
+  (development only) it is also shown and filled in on the code screen.
 - **Notifications.** Web shop customers get SMS (order placed, confirmed,
   delivered, cancelled by the merchant, payment received) where Telegram
   customers get bot messages (`customerNotificationsScript`).
@@ -328,6 +329,7 @@ frontend/src/
 | `CBS_NPL_INBOUND_TOKEN`, `USSD_API_TOKEN`, `TELEGRAM_*`, `DATA_FIX_TOKEN` | backend | The integrations' own authentication (see above) |
 | `TELEGRAM_BOT_USERNAME` | frontend | Link shown when `/tg` opens outside Telegram |
 | `ALLOW_MINIAPP_BYPASS` (+ backend `DEV_BORROWER_ID`) | both | Development only: the mini app without the super app. The frontend follows the flag (as the original); the backend refuses it in production |
+| `ALLOW_SMS_BYPASS` | backend | Development only, for environments without an SMS gateway: no SMS is sent, each message goes to the backend log, and the codes of the web shop sign-in, delivery confirmation and staff SMS MFA are shown on screen. Refused in production |
 
 ## Deployment and tooling (SQL Server)
 

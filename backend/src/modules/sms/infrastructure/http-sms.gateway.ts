@@ -11,15 +11,20 @@ const mask = (phone: string): string => `••••${phone.replace(/\D/g, '').
 /**
  * The bank's SMS gateway (SMS_URL): form-encoded POST with `to` and `text`
  * (moved from gebeya/src/lib/sms.ts). Without SMS_URL nothing is sent and the
- * result says so, as before. Message texts and one-time codes are never logged.
+ * result says so, as before. Message texts and one-time codes are never logged,
+ * except under the development SMS bypass (ALLOW_SMS_BYPASS, refused in
+ * production): then nothing is sent, even with SMS_URL set, and each message
+ * is written to the log in full so its codes and passwords can be used.
  */
 @Injectable()
 export class HttpSmsGateway implements SmsSender {
   private readonly logger = new Logger('SmsGateway');
   private readonly client: ExternalApiClient | null;
+  private readonly bypass: boolean;
 
   constructor(@Inject(APP_CONFIG) config: AppConfig, factory: ExternalApiClientFactory) {
     const url = config.gebeya.smsUrl;
+    this.bypass = config.gebeya.smsBypass;
     this.client = url
       ? factory.create({
           name: 'sms-gateway',
@@ -36,6 +41,11 @@ export class HttpSmsGateway implements SmsSender {
     logMetadata: Record<string, unknown> = {},
   ): Promise<SmsSendResult> {
     const { otp: _otp, ...safeMetadata } = logMetadata;
+    if (this.bypass) {
+      // DEV ONLY (ALLOW_SMS_BYPASS): the message is shown in the log instead of being sent.
+      this.logger.warn({ to: mask(to), ...safeMetadata }, `[DEV SMS] not sent: ${text}`);
+      return { ok: true, bypassed: true };
+    }
     if (!this.client) {
       this.logger.error('[sms] SMS_URL env var not set');
       return { ok: false, error: 'SMS_URL env var not set' };

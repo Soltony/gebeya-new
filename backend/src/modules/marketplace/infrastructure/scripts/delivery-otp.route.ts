@@ -12,6 +12,7 @@ export function deliveryOtpRoute(deps: ScriptDeps) {
     getPhoneNumbersForAccount,
     requireMiniAppAuthContext,
     isMiniAppBypassEnabled,
+    isSmsBypassEnabled,
   } = deps;
   // POST: Generate and send OTP for delivery confirmation
   async function POST(req: NextRequest) {
@@ -76,6 +77,11 @@ export function deliveryOtpRoute(deps: ScriptDeps) {
         console.error('[delivery-otp] Failed to send SMS:', smsResult);
       }
 
+      // DEV ONLY (ALLOW_SMS_BYPASS, refused in production): no SMS went out, so
+      // the code goes back to the screen. Verification below is unchanged.
+      if (isSmsBypassEnabled()) {
+        return NextResponse.json({ success: true, message: 'OTP sent successfully', devCode: code });
+      }
       return NextResponse.json({ success: true, message: 'OTP sent successfully' });
     } catch (error) {
       console.error('Error generating delivery OTP:', error);

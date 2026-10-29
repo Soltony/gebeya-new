@@ -242,6 +242,12 @@ const envFields = z.object({
   TOKEN_VALIDATION_API_URL: optionalUrl,
   /** Development only: open the mini app without a super-app token, as DEV_BORROWER_ID. */
   ALLOW_MINIAPP_BYPASS: bool.default(false),
+  /**
+   * Development only (no SMS gateway): no SMS leaves the system. Each message
+   * is written to the backend log instead, and one-time codes (web shop
+   * sign-in, delivery confirmation, staff SMS MFA) are shown on screen.
+   */
+  ALLOW_SMS_BYPASS: bool.default(false),
   DEV_BORROWER_ID: z.string().default('251962206017'),
   /** Token of the operator data-fix endpoint (16+ characters; unset = endpoint disabled). */
   DATA_FIX_TOKEN: optionalText.pipe(z.string().min(16).optional()),
@@ -450,6 +456,13 @@ function checkProduction(env: EnvFields, ctx: EnvContext): void {
       code: 'custom',
       path: ['ALLOW_MINIAPP_BYPASS'],
       message: 'must be false in production (it skips borrower authentication)',
+    });
+  }
+  if (env.ALLOW_SMS_BYPASS) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['ALLOW_SMS_BYPASS'],
+      message: 'must be false in production (it shows one-time codes and sends no SMS)',
     });
   }
   if (env.LOG_PRETTY) {

@@ -119,6 +119,20 @@ describe('envSchema', () => {
     ).toEqual([]);
   });
 
+  it('allows the development bypasses only outside production', () => {
+    const prod = {
+      ...base,
+      NODE_ENV: 'production',
+      KV_STORE: 'redis',
+      REDIS_URL: 'rediss://cache:6380',
+      CORS_ORIGINS: 'https://app.example.com',
+      AUDIT_CHAIN_KEY: secret,
+    };
+    expect(validateEnv({ ...base, ALLOW_SMS_BYPASS: 'true' }).ALLOW_SMS_BYPASS).toBe(true);
+    expect(problems({ ...prod, ALLOW_SMS_BYPASS: 'true' })).toEqual(['ALLOW_SMS_BYPASS']);
+    expect(problems({ ...prod, ALLOW_MINIAPP_BYPASS: 'true' })).toEqual(['ALLOW_MINIAPP_BYPASS']);
+  });
+
   it('lists every problem in one readable error', () => {
     expect(() => validateEnv({})).toThrow(
       /Invalid AppCore backend configuration:\n {2}• DATABASE_URL/,

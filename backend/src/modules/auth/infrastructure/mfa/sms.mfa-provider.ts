@@ -1,5 +1,7 @@
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import type { AppConfig } from '#config/app-config.js';
+import { APP_CONFIG } from '#config/config.module.js';
 import type { User } from '#modules/users/domain/user.entity.js';
 import type {
   MfaChallenge,
@@ -35,7 +37,10 @@ const hash = (code: string, challengeId: string): string =>
 export class SmsMfaProvider implements MfaProvider {
   readonly method = 'SMS' as const;
 
-  constructor(private readonly gateway: ConsoleSmsGateway) {}
+  constructor(
+    private readonly gateway: ConsoleSmsGateway,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
 
   async initiate(user: User, challengeId: string): Promise<MfaInitiation> {
     if (!user.phoneNumber) throw new Error('User has no phone number for SMS MFA');
@@ -44,8 +49,12 @@ export class SmsMfaProvider implements MfaProvider {
       user.phoneNumber,
       `Your NIB verification code is ${code}. It expires in 5 minutes.`,
     );
+    const hint = `Code sent by SMS to ${mask(user.phoneNumber)}`;
     return {
-      deliveryHint: `Code sent by SMS to ${mask(user.phoneNumber)}`,
+      // DEV ONLY (ALLOW_SMS_BYPASS, refused in production): the code is shown on the sign-in screen.
+      deliveryHint: this.config.gebeya.smsBypass
+        ? `${hint}. Development code (no SMS sent): ${code}`
+        : hint,
       state: { codeHash: hash(code, challengeId) },
     };
   }

@@ -12,6 +12,8 @@ export interface SmsSendResult {
   status?: number;
   body?: string | null;
   error?: string;
+  /** Development SMS bypass (ALLOW_SMS_BYPASS): logged, not sent. */
+  bypassed?: boolean;
 }
 
 export interface SmsSender {

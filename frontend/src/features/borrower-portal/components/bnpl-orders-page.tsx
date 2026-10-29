@@ -95,6 +95,8 @@ function BnplOrdersPageInner() {
   const [agreementAccepted, setAgreementAccepted] = useState(false);
   const [loadingAgreement, setLoadingAgreement] = useState(false);
   const [otpCode, setOtpCode] = useState('');
+  // Development SMS bypass (backend ALLOW_SMS_BYPASS): the code, since no SMS went out.
+  const [devOtp, setDevOtp] = useState<string | null>(null);
   const [otpSending, setOtpSending] = useState(false);
   const [otpVerifying, setOtpVerifying] = useState(false);
   const [paymentProcessing, setPaymentProcessing] = useState(false);
@@ -242,7 +244,16 @@ function BnplOrdersPageInner() {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error || 'Failed to send OTP');
       }
-      toast({ title: 'OTP Sent', description: 'A verification code has been sent to your phone.' });
+      const sent: { devCode?: string } = await res.json().catch(() => ({}));
+      const devCode = typeof sent.devCode === 'string' ? sent.devCode : null;
+      setDevOtp(devCode);
+      if (devCode) setOtpCode(devCode);
+      toast({
+        title: 'OTP Sent',
+        description: devCode
+          ? 'Test mode: no SMS was sent. The code is filled in for you.'
+          : 'A verification code has been sent to your phone.',
+      });
       setDeliveryStep('otp');
     } catch (e: any) {
       toast({ title: 'Error', description: e.message, variant: 'destructive' });
@@ -334,6 +345,7 @@ function BnplOrdersPageInner() {
     setAgreementContent('');
     setAgreementAccepted(false);
     setOtpCode('');
+    setDevOtp(null);
   };
 
   const openCancelDialog = (orderId: string) => {
@@ -748,6 +760,15 @@ function BnplOrdersPageInner() {
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-2">
+              {devOtp && (
+                <p
+                  role="note"
+                  className="rounded-md border border-dashed border-amber-400 bg-amber-50 p-2 text-xs text-amber-900"
+                >
+                  Test mode: no SMS was sent. Your code is{' '}
+                  <span className="font-mono font-bold tracking-widest">{devOtp}</span>
+                </p>
+              )}
               <Input
                 placeholder="Enter 6-digit OTP"
                 value={otpCode}

@@ -1,6 +1,6 @@
 'use client';
 
-import { Loader2, MessageSquareText } from 'lucide-react';
+import { FlaskConical, Loader2, MessageSquareText } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { isApiClientError } from '@/shared/errors/api-client-error';
@@ -82,6 +82,8 @@ export function PhoneVerification({
   const [local, setLocal] = useState('');
   const [touched, setTouched] = useState(false);
   const [code, setCode] = useState('');
+  // Development SMS bypass: the backend hands the code over because no SMS went out.
+  const [devCode, setDevCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [resendAt, setResendAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
@@ -111,7 +113,8 @@ export function PhoneVerification({
       const sent = await requestCode.mutateAsync(phone);
       setResendAt(Date.now() + sent.resendInSeconds * 1000);
       setNow(Date.now());
-      setCode('');
+      setDevCode(sent.devCode ?? null);
+      setCode(sent.devCode ?? '');
       setStep('code');
     } catch (err) {
       const wait = retryAfter(err);
@@ -169,6 +172,21 @@ export function PhoneVerification({
             </button>
           </p>
         </div>
+
+        {devCode ? (
+          <p
+            role="note"
+            className="flex items-start gap-2 rounded-2xl border border-dashed border-amber-400 bg-amber-50 p-3 text-sm text-amber-900"
+          >
+            <FlaskConical className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              {t('auth.devCode')}{' '}
+              <span className="font-mono font-bold tracking-widest" dir="ltr">
+                {devCode}
+              </span>
+            </span>
+          </p>
+        ) : null}
 
         <div className="flex justify-center" dir="ltr">
           <OtpInput

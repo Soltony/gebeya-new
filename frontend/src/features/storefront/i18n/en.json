@@ -188,7 +188,8 @@
       "verified": "Phone verified",
       "welcome": "Signed in as {phone}",
       "signedOut": "You’re signed out",
-      "smsNote": "We only use your number for your orders. Standard SMS rates may apply."
+      "smsNote": "We only use your number for your orders. Standard SMS rates may apply.",
+      "devCode": "Test mode: no SMS was sent. Your code is"
     },
     "orders": {
       "title": "My orders",

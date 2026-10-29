@@ -42,6 +42,7 @@ export function fakeScriptDeps(overrides: Partial<ScriptDeps> = {}): ScriptDeps 
     revokeAllUserSessions: vi.fn(() => Promise.resolve()),
     getDisbursementControl: () => Promise.resolve({ enabled: true, updatedAt: null }),
     areDisbursementsEnabled: () => Promise.resolve(true),
+    isSmsBypassEnabled: () => false,
     getSession: () => Promise.resolve(null),
     getUserFromSession: () => Promise.resolve(null),
     requireMiniAppAuthContext: () =>
