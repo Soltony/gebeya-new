@@ -347,6 +347,10 @@ const envFields = z.object({
   NIB_PUSH_CHECKSUM: optionalText.pipe(z.enum(['bytes', 'hex']).optional()),
   NIB_PUSH_BANK_PUBLIC_KEY: optionalText,
   NIB_PUSH_RECONCILE_INTERVAL_MINUTES: optionalNumber(z.coerce.number().min(0)),
+  /** Seconds the transfer (PIN prompt) request may take (default 60): the bank can be slow to answer. */
+  NIB_PUSH_TRANSFER_TIMEOUT_SECONDS: optionalNumber(z.coerce.number().int().min(10).max(110)),
+  /** Seconds a status check may take (default 20). */
+  NIB_PUSH_STATUS_TIMEOUT_SECONDS: optionalNumber(z.coerce.number().int().min(5).max(60)),
 
   // ── Gebeya: YagoutPay wallet push payments ─────────────────────────────────
   /** API Integration URL (UAT: https://uatcheckout.yagoutpay.com/ms-transaction-core-1-0/apiRedirection/apiIntegration). */

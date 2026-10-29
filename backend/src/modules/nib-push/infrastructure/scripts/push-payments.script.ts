@@ -113,7 +113,7 @@ const CALLBACK_SCAN_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 const CALLBACK_SCAN_LIMIT = 500;
 
-const unusableStatusReplies = new Map<string, number | 'timeout'>();
+const unusableStatusReplies = new Map<string, number | 'timeout' | 'undecryptable'>();
 
 export type StartPushInput = {
   orderId: string;
@@ -766,14 +766,44 @@ export function pushPaymentsScript(deps: ScriptDeps) {
 
   type CheckableAttempt = Pick<DirectPendingPayment, keyof typeof checkableSelect>;
 
+  /**
+   * Keys that may open a status reply. The guide (§6.2) has the bank encrypt
+   * replies to the request's one-time key (attemptKeys), but its status
+   * endpoint has answered with payloads those keys do not open. Its callbacks
+   * are encrypted to the server key we registered with it (§7.3, §10.2), so
+   * that key is tried too: with the reply's `pubkey`, then with the bank keys
+   * we know. A reply to our own request, so which key opens it is all that
+   * matters.
+   */
+  /** The server key, or null when it is unset or unusable (for diagnostics). */
+  function readServerKey(): Buffer | null {
+    try {
+      return getServerPrivateKey();
+    } catch {
+      return null;
+    }
+  }
+
+  function statusReplyKeys(attempt: AttemptKeys, peerPublicKey: string | null): Buffer[] {
+    const keys = attemptKeys(attempt, peerPublicKey, []).map((c) => c.key);
+    const serverKey = getServerPrivateKey();
+    if (serverKey) {
+      for (const peer of [peerPublicKey, ...knownBankPublicKeys()]) {
+        const key = peer ? derive(serverKey, peer) : null;
+        if (key) keys.push(key);
+      }
+    }
+    return keys;
+  }
+
   // Last unusable status-check outcome per attempt (in this process): an HTTP
-  // status, or "timeout". UAT's status endpoint answers 401 for every reference
-  // and its gateway has had long outages, so a repeated outcome is logged once
-  // and the attempt is asked about less often.
+  // status, "timeout", or "undecryptable". UAT's status endpoint answers 401
+  // for every reference and its gateway has had long outages, so a repeated
+  // outcome is logged once and the attempt is asked about less often.
 
   function noteUnusableStatusCheck(
     transactionRef: string,
-    outcome: number | 'timeout',
+    outcome: number | 'timeout' | 'undecryptable',
     details: Record<string, unknown>,
   ) {
     if (unusableStatusReplies.get(transactionRef) === outcome) return;
@@ -825,8 +855,10 @@ export function pushPaymentsScript(deps: ScriptDeps) {
     });
     if (claim.count === 0) return null;
 
+    let reply: NibPushResponse | null = null;
     try {
       const res = await getTransferStatus(attempt.transactionId);
+      reply = res;
       if (isNoRecordReply(res)) {
         // A request we never saw accepted never reached the bank, so the
         // customer can try again. An accepted one is left for the bank to settle.
@@ -842,13 +874,9 @@ export function pushPaymentsScript(deps: ScriptDeps) {
         noteUnusableStatusReply(attempt.transactionId, res);
         return null;
       }
-      unusableStatusReplies.delete(attempt.transactionId);
-      // A reply to our own request: which key opens it is all that matters.
       const envelope = res.body as Record<string, unknown>;
-      const { body } = openEnvelope(
-        envelope,
-        attemptKeys(attempt, str(envelope.pubkey), []).map((c) => c.key),
-      );
+      const { body } = openEnvelope(envelope, statusReplyKeys(attempt, str(envelope.pubkey)));
+      unusableStatusReplies.delete(attempt.transactionId);
       const result = readStatusResult(body);
       if (result.transactionRef && result.transactionRef !== attempt.transactionId) {
         console.warn('[nib-push] status reply is for a different transaction', {
@@ -862,6 +890,18 @@ export function pushPaymentsScript(deps: ScriptDeps) {
       if (error instanceof NibPushUnavailableError) return null;
       if (error instanceof NibPushNetworkError) {
         noteUnusableStatusCheck(attempt.transactionId, 'timeout', { error: error.message });
+        return null;
+      }
+      if (error instanceof NibPushCryptoError && reply) {
+        // What the bank sent, without its values: which fields, and whether
+        // a server key was there to try. Logged once per attempt.
+        noteUnusableStatusCheck(attempt.transactionId, 'undecryptable', {
+          error: error.message,
+          reason: error.reason,
+          serverKeyConfigured: Boolean(readServerKey()),
+          knownBankKeys: knownBankPublicKeys().length,
+          shape: describeCallbackShape(reply.body),
+        });
         return null;
       }
       if (

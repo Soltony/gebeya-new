@@ -24,7 +24,15 @@ export type NibPushConfig = {
   /** Our company identifier code, which we register with the bank (§10.3): short, ALL CAPS, e.g. NIBBANK. */
   company: string;
   checksum: ChecksumMode;
+  /** How long the transfer (PIN prompt) request may take before it counts as unanswered. */
+  transferTimeoutMs: number;
+  /** How long a status check may take. */
+  statusTimeoutMs: number;
 };
+
+/** The bank has taken over 20 s to answer a transfer whose prompt it did send. */
+const DEFAULT_TRANSFER_TIMEOUT_SECONDS = 60;
+const DEFAULT_STATUS_TIMEOUT_SECONDS = 20;
 
 /** NIB push-payment settings (NIB_PUSH_*). */
 export function nibPushConfigScript(deps: ScriptDeps) {
@@ -54,7 +62,29 @@ export function nibPushConfigScript(deps: ScriptDeps) {
       password: readEnv('NIB_PUSH_PASSWORD')!,
       company: readEnv('NIB_PUSH_COMPANY')!,
       checksum,
+      transferTimeoutMs: seconds(
+        'NIB_PUSH_TRANSFER_TIMEOUT_SECONDS',
+        DEFAULT_TRANSFER_TIMEOUT_SECONDS,
+        10,
+        110,
+      ),
+      statusTimeoutMs: seconds(
+        'NIB_PUSH_STATUS_TIMEOUT_SECONDS',
+        DEFAULT_STATUS_TIMEOUT_SECONDS,
+        5,
+        60,
+      ),
     };
+  }
+
+  /** A whole number of seconds from `name` (or the default), in milliseconds. */
+  function seconds(name: string, fallback: number, min: number, max: number): number {
+    const raw = readEnv(name);
+    const value = raw === null ? fallback : Number(raw);
+    if (!Number.isInteger(value) || value < min || value > max) {
+      throw new NibPushConfigError(`${name} must be a whole number from ${min} to ${max}.`);
+    }
+    return value * 1000;
   }
 
   /** The bank's public key (base64), used only when get-pub-key does not answer. */

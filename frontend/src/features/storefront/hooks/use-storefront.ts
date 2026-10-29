@@ -253,6 +253,8 @@ export function usePay(id: string) {
         await apiFetch<StoreOrder>(`${BASE}/orders/${encodeURIComponent(id)}/pay`, {
           method: 'POST',
           body: { method },
+          // The bank can take up to a minute to accept the prompt (NIB_PUSH_TRANSFER_TIMEOUT_SECONDS).
+          timeoutMs: 120_000,
         })
       ).data,
     onSuccess: (order) => qc.setQueryData(storeKeys.order(id), order),

@@ -19,9 +19,9 @@ const PUBLIC_KEY_TTL_MS = 12 * 60 * 60 * 1000;
 
 const PUBLIC_KEY_TIMEOUT_MS = 8_000;
 
-const TRANSFER_TIMEOUT_MS = 20_000;
-
-const STATUS_TIMEOUT_MS = 10_000;
+// The transfer and status timeouts are settings (NIB_PUSH_TRANSFER_TIMEOUT_SECONDS,
+// NIB_PUSH_STATUS_TIMEOUT_SECONDS): the bank has taken over 20 s to answer a
+// transfer whose prompt it did send.
 
 const MAX_ATTEMPTS = 2;
 
@@ -208,7 +208,7 @@ export function nibPushClientScript(deps: ScriptDeps) {
   function postTransfer(envelope: RequestEnvelope): Promise<NibPushResponse> {
     return call('POST', NIB_PUSH_PATHS.transfer, {
       body: envelope,
-      timeoutMs: TRANSFER_TIMEOUT_MS,
+      timeoutMs: getNibPushConfig().transferTimeoutMs,
     });
   }
 
@@ -219,8 +219,9 @@ export function nibPushClientScript(deps: ScriptDeps) {
   async function getTransferStatus(transactionRef: string): Promise<NibPushResponse> {
     if (isNibPushServiceDown('push'))
       throw new NibPushUnavailableError('The push service did not answer a recent call.');
+    const timeoutMs = getNibPushConfig().statusTimeoutMs;
     return withRetry(
-      () => call('GET', NIB_PUSH_PATHS.status(transactionRef), { timeoutMs: STATUS_TIMEOUT_MS }),
+      () => call('GET', NIB_PUSH_PATHS.status(transactionRef), { timeoutMs }),
       (r) => r.status >= 500,
       {
         retryNetworkErrors: false,

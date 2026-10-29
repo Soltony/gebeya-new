@@ -12,10 +12,13 @@ const { db, fakePrisma } = vi.hoisted(() => {
 
   const matches = (row: Row, where: Row = {}): boolean =>
     Object.entries(where).every(([key, cond]) => {
+      if (key === 'OR') return (cond as Row[]).some((c) => matches(row, c));
+      if (cond === null) return row[key] == null;
       if (cond && typeof cond === 'object' && !(cond instanceof Date)) {
         if ('in' in cond) return cond.in.includes(row[key]);
         if ('not' in cond) return row[key] !== cond.not;
         if ('gte' in cond) return row[key] >= cond.gte;
+        if ('lt' in cond) return row[key] < cond.lt;
       }
       return row[key] === cond;
     });
@@ -439,6 +442,120 @@ describe('handlePushCallback', () => {
       // The same message with valid credentials is the bank's word (Basic auth).
       expect((await handlePushCallback(forged, withAuth)).status).toBe(200);
     });
+  });
+});
+
+// Before startPushPayment: its last test leaves the push service marked as down.
+describe('refreshPushStatus', () => {
+  const keyPair = () => {
+    const ecdh = createECDH('secp256k1');
+    ecdh.generateKeys();
+    return { privateKey: ecdh.getPrivateKey(), publicKey: ecdh.getPublicKey('base64') };
+  };
+  const bank = keyPair();
+  const server = keyPair(); // our long-term key; the bank holds its public half (§10.2)
+  const { refreshPushStatus } = pushPaymentsScript(deps);
+
+  const paid = (transactionRef: string) => ({
+    transactionId: transactionRef,
+    paymentStatus: 'PAID',
+    message: 'Payment successful',
+    cbsreference: 'FT25274J1HTB',
+    amount: 250,
+  });
+
+  /** An attempt whose transfer got no answer (PENDING), a minute old, with its one-time key. */
+  function addOpenAttempt(id: string) {
+    const client = keyPair();
+    addAttempt(id, 'PENDING');
+    Object.assign(attempt(id), {
+      createdAt: new Date(Date.now() - 60_000),
+      statusCheckedAt: null,
+      clientPrivateKey: client.privateKey.toString('base64'),
+      sharedSecret: deriveSharedSecret(client.privateKey, bank.publicKey).toString('base64'),
+    });
+    return client;
+  }
+
+  /** The bank's status endpoint answers with `envelope`. */
+  function stubStatus(envelope: unknown) {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify(envelope), { status: 200 }));
+  }
+
+  const check = (id: string) => refreshPushStatus({ ...attempt(id) } as never);
+
+  beforeEach(() => {
+    Object.assign(process.env, {
+      NIB_PUSH_BASE_URL: 'http://bank.test',
+      NIB_PUSH_USERNAME: 'nib',
+      NIB_PUSH_PASSWORD: 'secret',
+      NIB_PUSH_COMPANY: 'GEBEYA',
+      NIB_PUSH_SERVER_PRIVATE_KEY: server.privateKey.toString('hex'),
+      NIB_PUSH_BANK_PUBLIC_KEY: bank.publicKey,
+    });
+  });
+
+  test('a reply encrypted to the attempt’s one-time key settles it (guide §6.2)', async () => {
+    const client = addOpenAttempt('s1');
+    stubStatus({
+      ...seal(deriveSharedSecret(bank.privateKey, client.publicKey), paid('refs1')),
+      pubkey: bank.publicKey,
+    });
+
+    expect(await check('s1')).toMatchObject({ from: 'PENDING', to: 'COMPLETED' });
+  });
+
+  test('a reply encrypted to our registered server key settles it, as callbacks are', async () => {
+    addOpenAttempt('s2');
+    const ephemeral = keyPair();
+    stubStatus({
+      ...seal(deriveSharedSecret(ephemeral.privateKey, server.publicKey), paid('refs2')),
+      pubkey: ephemeral.publicKey,
+    });
+
+    expect(await check('s2')).toMatchObject({
+      from: 'PENDING',
+      to: 'COMPLETED',
+      cbsReference: 'FT25274J1HTB',
+      orderDelivered: true,
+    });
+    expect(order().status).toBe('DELIVERED');
+  });
+
+  test('a server-key reply without a pubkey opens with the bank key we know', async () => {
+    addOpenAttempt('s3');
+    stubStatus(seal(deriveSharedSecret(bank.privateKey, server.publicKey), paid('refs3')));
+
+    expect(await check('s3')).toMatchObject({ to: 'COMPLETED' });
+  });
+
+  test('a reply no key opens changes nothing and is described once, without its values', async () => {
+    addOpenAttempt('s4');
+    const stranger = keyPair();
+    stubStatus({
+      ...seal(deriveSharedSecret(stranger.privateKey, keyPair().publicKey), paid('refs4')),
+      pubkey: stranger.publicKey,
+    });
+    const warn = vi.spyOn(deps.console, 'warn');
+
+    expect(await check('s4')).toBeNull();
+    expect(attempt('s4').status).toBe('PENDING');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]![1]).toMatchObject({
+      transactionRef: 'refs4',
+      reason: 'DECRYPT',
+      serverKeyConfigured: true,
+      shape: {
+        payload: expect.stringMatching(/^string\(\d+\) "[0-9a-f]{8}…"$/),
+        pubkey: expect.stringMatching(/^string\(88\)/),
+      },
+    });
+
+    // Asked again later: the same outcome is not logged again.
+    attempt('s4').statusCheckedAt = new Date(Date.now() - 120_000);
+    expect(await check('s4')).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 });
 
