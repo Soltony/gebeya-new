@@ -351,4 +351,23 @@ describe('proxy — Gebeya zones', () => {
     res = await proxy(request('/login'));
     expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
   });
+
+  it('lets only the YagoutPay hand-off pages post forms to YagoutPay, without a session', async () => {
+    for (const path of ['/pay/yagout/refabc123xyz', '/pay/yagout/result']) {
+      const res = await proxy(request(path));
+      expect(res.status, path).toBe(200);
+      expect(res.headers.get('content-security-policy')).toContain(
+        "form-action 'self' https://*.yagoutpay.com;",
+      );
+    }
+    for (const path of ['/login', '/store/orders/1', '/tg/orders']) {
+      const res = await proxy(request(path));
+      expect(res.headers.get('content-security-policy'), path).toContain("form-action 'self';");
+    }
+  });
+
+  it('takes the return from YagoutPay without a session or CSRF token', async () => {
+    const res = await proxy(request('/api/payments/yagout/return/success', { method: 'POST' }));
+    expect(res.status).toBe(200);
+  });
 });

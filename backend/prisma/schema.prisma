@@ -1523,15 +1523,16 @@ model DirectPendingPayment {
   merchantId      String
   merchant        Merchant         @relation(fields: [merchantId], references: [id], onUpdate: NoAction, onDelete: NoAction)
   amount          Float
-  // PENDING, COMPLETED, FAILED; USSD_PUSH and YAGOUT_PUSH also use AWAITING_PIN
-  // (prompt sent) and PROCESSING (a reported result that needs an operator).
+  // PENDING, COMPLETED, FAILED; USSD_PUSH and YAGOUT_CHECKOUT also use AWAITING_PIN
+  // (prompt sent, or customer at YagoutPay) and PROCESSING (a reported result that
+  // needs an operator).
   status          String           @default("PENDING")
   // GATEWAY (super-app payment token), USSD_PUSH (NIB push to the customer's
-  // phone) or YAGOUT_PUSH (YagoutPay push to the customer's mobile wallet).
+  // phone) or YAGOUT_CHECKOUT (the customer pays on YagoutPay's own page).
   method          String           @default("GATEWAY")
-  // YAGOUT_PUSH only. The wallet asked to pay: telebirr, mpesa, cbebirr, kacha.
+  // YAGOUT_CHECKOUT, only on attempts from when the wallet was chosen on our page.
   walletType      String?          @db.NVarChar(50)
-  // USSD_PUSH and YAGOUT_PUSH. Phone that received the prompt.
+  // USSD_PUSH and YAGOUT_CHECKOUT. Phone that received the prompt / went to YagoutPay.
   customerPhone   String?
   // USSD_PUSH only. The attempt's one-time ECDH private key and the secret it
   // agreed with the bank (both base64); they decrypt the bank's replies for

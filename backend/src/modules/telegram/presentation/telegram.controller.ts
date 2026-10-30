@@ -102,7 +102,7 @@ export class TelegramMiniAppController {
   @HttpCode(200)
   @ApiOperation({
     summary:
-      'Pay an order with a push: body { method } is "nib" (NIB USSD, the default) or a YagoutPay wallet',
+      'Pay an order: body { method } is "nib" (NIB USSD push, the default) or "yagout" (YagoutPay’s page)',
   })
   pay(@Req() req: Request, @Param('id', zod(EntityIdSchema)) id: string): R {
     return runHandler(this.h.pay, req, { id });

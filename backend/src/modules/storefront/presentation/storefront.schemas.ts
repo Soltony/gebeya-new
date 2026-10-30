@@ -45,7 +45,7 @@ export const CancelOrderSchema = z.object({
 });
 export type CancelOrderBody = z.infer<typeof CancelOrderSchema>;
 
-/** How to pay: "nib" (NIB USSD push, the default) or a YagoutPay wallet such as "telebirr". */
+/** How to pay: "nib" (NIB USSD push, the default) or "yagout" (YagoutPay's page). */
 export const PayOrderSchema = z
   .strictObject({
     method: z

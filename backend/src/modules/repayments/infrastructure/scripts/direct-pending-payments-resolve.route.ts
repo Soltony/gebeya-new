@@ -2,7 +2,7 @@
 import { type NextRequest, NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
 import { orderRef } from '#modules/marketplace/domain/order-status.js';
 import { isResolvableDirectPaymentStatus } from '#modules/repayments/domain/direct-payment-status.js';
-import { YAGOUT_PUSH_METHOD } from '#modules/yagout-push/domain/wallets.js';
+import { YAGOUT_CHECKOUT_METHOD } from '#modules/yagout-checkout/domain/checkout.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
 const FT_PATTERN = /^[A-Z0-9]{6,32}$/;
@@ -19,7 +19,7 @@ export function directPendingPaymentsResolveRoute(deps: ScriptDeps) {
    * the customer was debited but the bank never reported it to us (no callback,
    * no usable status). The payment is only recorded once a second user approves
    * the request (see the DirectPaymentResolve case in /api/approvals). For a
-   * YagoutPay wallet payment the reference is YagoutPay's (from its portal).
+   * YagoutPay payment the reference is YagoutPay's (from its portal).
    *
    * Body: { directPendingPaymentId: string, ftReference: string }
    */
@@ -65,7 +65,7 @@ export function directPendingPaymentsResolveRoute(deps: ScriptDeps) {
       },
     });
     if (!payment) return NextResponse.json({ error: 'Payment not found' }, { status: 404 });
-    if (payment.method === YAGOUT_PUSH_METHOD) {
+    if (payment.method === YAGOUT_CHECKOUT_METHOD) {
       if (!YAGOUT_REFERENCE_PATTERN.test(ftReference)) {
         return NextResponse.json(
           {

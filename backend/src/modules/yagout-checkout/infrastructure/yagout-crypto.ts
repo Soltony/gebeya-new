@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash } from 'node:crypto';
 
 /**
  * AES-256-CBC as the YagoutPay integration document specifies (section 3):
@@ -42,7 +42,7 @@ export function isValidYagoutKey(encryptionKeyB64: string): boolean {
   }
 }
 
-/** Plaintext → the base64 ciphertext YagoutPay expects (e.g. in merchantRequest). */
+/** Plaintext → the base64 ciphertext YagoutPay expects (e.g. in merchant_request). */
 export function encryptYagout(plaintext: string, encryptionKeyB64: string): string {
   const cipher = createCipheriv(ALGORITHM, cipherKey(encryptionKeyB64), IV);
   return Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]).toString('base64');
@@ -60,4 +60,31 @@ export function decryptYagout(ciphertextB64: string, encryptionKeyB64: string): 
       `Could not decrypt the YagoutPay message: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
+}
+
+export type YagoutHashInput = {
+  meId: string;
+  orderNo: string;
+  /** The very text in the request: a hash over "1" does not match a request carrying "1.00". */
+  amount: string;
+  country: string;
+  currency: string;
+};
+
+/**
+ * The form's hash field: me_id~order_no~amount~country~currency hashed with
+ * SHA-256, then encrypted. The document calls it "sha256", but its samples are
+ * 80 bytes once decoded: a 64-character hex digest under PKCS#7, so it is the
+ * hex digest that is encrypted, not the raw 32 bytes.
+ */
+export function yagoutHash(values: YagoutHashInput, encryptionKeyB64: string): string {
+  const canonical = [
+    values.meId,
+    values.orderNo,
+    values.amount,
+    values.country,
+    values.currency,
+  ].join('~');
+  const digest = createHash('sha256').update(canonical, 'utf8').digest('hex');
+  return encryptYagout(digest, encryptionKeyB64);
 }

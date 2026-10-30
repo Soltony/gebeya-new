@@ -65,9 +65,10 @@ export function tgOrderPayRoute(deps: ScriptDeps) {
 
   /**
    * POST /api/tg/orders/:id/pay — send (or resend) a payment prompt to the
-   * customer's linked phone. Body { method }: "nib" (NIB USSD push, the
-   * default) or a YagoutPay wallet such as "telebirr" (see order.payment.methods).
-   * The amount is always the order total.
+   * customer's linked phone, or start paying on YagoutPay's page. Body { method }:
+   * "nib" (NIB USSD push, the default) or "yagout" (see order.payment.methods;
+   * order.payment.checkoutUrl then takes the customer to YagoutPay). The amount
+   * is always the order total.
    */
   async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
     try {

@@ -1,10 +1,10 @@
 /* Moved from gebeya/src/lib/telegram/payment-summary.test.ts. */
 import { describe, expect, test } from 'vitest';
 import {
-  isWalletRequestInFlight,
+  isCheckoutInFlight,
   NIB_PAYMENT_OPTION,
   summarizeTelegramPayment,
-  walletPaymentOption,
+  YAGOUT_PAYMENT_OPTION,
   type PaymentAttemptForSummary,
   type PaymentOption,
 } from './payment-summary.js';
@@ -28,8 +28,6 @@ function attempt(
   };
 }
 
-const telebirr = walletPaymentOption('telebirr');
-
 const summarize = (
   attempts: PaymentAttemptForSummary[],
   o = order,
@@ -38,12 +36,16 @@ const summarize = (
   methods: PaymentOption[] = enabled ? [NIB_PAYMENT_OPTION] : [],
 ) => summarizeTelegramPayment(o, attempts, { methods, merchantCanReceive, now });
 
-function walletAttempt(
+function yagoutAttempt(
   status: string,
   secondsAgo: number,
   extra: Partial<PaymentAttemptForSummary> = {},
 ): PaymentAttemptForSummary {
-  return attempt(status, secondsAgo, { method: 'YAGOUT_PUSH', walletType: 'telebirr', ...extra });
+  return attempt(status, secondsAgo, {
+    method: 'YAGOUT_CHECKOUT',
+    transactionId: 'refabc123xyz',
+    ...extra,
+  });
 }
 
 describe('summarizeTelegramPayment', () => {
@@ -135,55 +137,65 @@ describe('summarizeTelegramPayment', () => {
   });
 });
 
-describe('summarizeTelegramPayment with YagoutPay wallets', () => {
-  const both = [NIB_PAYMENT_OPTION, telebirr];
+describe('summarizeTelegramPayment with YagoutPay', () => {
+  const both = [NIB_PAYMENT_OPTION, YAGOUT_PAYMENT_OPTION];
+  const url = '/pay/yagout/refabc123xyz';
 
-  test('lists the configured methods, NIB first; wallets alone still enable paying', () => {
+  test('lists the configured methods, NIB first; YagoutPay alone still enables paying', () => {
     expect(summarize([], order, true, true, both)).toMatchObject({
       enabled: true,
       canPay: true,
       methods: [
         { id: 'nib', kind: 'NIB_PUSH', label: 'NIB Bank' },
-        { id: 'telebirr', kind: 'WALLET', label: 'telebirr' },
+        { id: 'yagout', kind: 'YAGOUT_CHECKOUT', label: 'YagoutPay' },
       ],
       via: null,
+      checkoutUrl: null,
     });
-    expect(summarize([], order, true, true, [telebirr])).toMatchObject({
+    expect(summarize([], order, true, true, [YAGOUT_PAYMENT_OPTION])).toMatchObject({
       enabled: true,
       canPay: true,
     });
   });
 
-  test('nothing new can start while a wallet request waits for the customer, however old', () => {
-    for (const secondsAgo of [5, 90, 200]) {
+  test('while the customer may be paying on its page nothing new can start, and the page can be reopened', () => {
+    for (const secondsAgo of [5, 90, 899]) {
       expect(
-        summarize([walletAttempt('AWAITING_PIN', secondsAgo)], order, true, true, both),
+        summarize([yagoutAttempt('AWAITING_PIN', secondsAgo)], order, true, true, both),
       ).toMatchObject({
         state: 'AWAITING_PIN',
         canPay: false,
         message: null,
-        via: { id: 'telebirr', kind: 'WALLET' },
+        via: { id: 'yagout', kind: 'YAGOUT_CHECKOUT' },
+        checkoutUrl: url,
       });
     }
   });
 
-  test('a wallet request whose answer was lost no longer blocks, and says so', () => {
-    const summary = summarize([walletAttempt('AWAITING_PIN', 300)], order, true, true, both);
-    expect(summary).toMatchObject({ state: 'AWAITING_PIN', canPay: true });
-    expect(summary.message).toMatch(/didn't get a result for your telebirr payment/);
+  test('past the window the page cannot be reopened; it no longer blocks, and says so', () => {
+    const summary = summarize([yagoutAttempt('AWAITING_PIN', 901)], order, true, true, both);
+    expect(summary).toMatchObject({ state: 'AWAITING_PIN', canPay: true, checkoutUrl: null });
+    expect(summary.message).toMatch(/didn't get a result for your YagoutPay payment/);
   });
 
-  test('a wallet request without a result may be retried after the resend wait', () => {
-    expect(summarize([walletAttempt('PENDING', 30)], order, true, true, both).canPay).toBe(false);
-    const later = summarize([walletAttempt('PENDING', 61)], order, true, true, both);
-    expect(later).toMatchObject({ state: 'AWAITING_PIN', canPay: true });
+  test('an order no longer on delivery has no page to go back to', () => {
+    const delivered = { ...order, status: 'DELIVERED' };
+    expect(
+      summarize([yagoutAttempt('AWAITING_PIN', 60)], delivered, true, true, both),
+    ).toMatchObject({ checkoutUrl: null, canPay: false });
+  });
+
+  test('an attempt without a result may be retried after the resend wait', () => {
+    expect(summarize([yagoutAttempt('PENDING', 30)], order, true, true, both).canPay).toBe(false);
+    const later = summarize([yagoutAttempt('PENDING', 61)], order, true, true, both);
+    expect(later).toMatchObject({ state: 'AWAITING_PIN', canPay: true, checkoutUrl: null });
     expect(later.message).toMatch(/If money left your account, don't pay again/);
   });
 
-  test('a declined wallet payment shows why and which wallet', () => {
+  test('a declined payment shows why and how it was paid', () => {
     expect(
       summarize(
-        [walletAttempt('FAILED', 30, { statusDesc: 'Insufficient balance' })],
+        [yagoutAttempt('FAILED', 30, { statusDesc: 'Insufficient balance' })],
         order,
         true,
         true,
@@ -193,35 +205,34 @@ describe('summarizeTelegramPayment with YagoutPay wallets', () => {
       state: 'UNPAID',
       canPay: true,
       message: 'Insufficient balance',
-      via: { id: 'telebirr' },
+      via: { id: 'yagout' },
+      checkoutUrl: null,
     });
   });
 
-  test('a wallet payment shows its YagoutPay reference', () => {
-    const paid = walletAttempt('COMPLETED', 60, {
+  test('a paid one shows its YagoutPay reference', () => {
+    const paid = yagoutAttempt('COMPLETED', 60, {
       completedAt: new Date(now.getTime() - 50_000),
       ft: { cbsReference: 'AG_20251021_abc123' },
     });
     expect(summarize([paid], order, true, true, both)).toMatchObject({
       state: 'PAID',
       cbsReference: 'AG_20251021_abc123',
-      via: { id: 'telebirr', kind: 'WALLET' },
+      via: { id: 'yagout', kind: 'YAGOUT_CHECKOUT' },
+      checkoutUrl: null,
     });
   });
 
-  test('isWalletRequestInFlight only holds for waiting wallet requests younger than the window', () => {
+  test('isCheckoutInFlight only holds for waiting checkouts younger than the window', () => {
     const at = (secondsAgo: number) => new Date(now.getTime() - secondsAgo * 1000);
-    const wallet = { method: 'YAGOUT_PUSH', status: 'AWAITING_PIN' };
-    expect(isWalletRequestInFlight({ ...wallet, createdAt: at(239) }, now)).toBe(true);
-    expect(isWalletRequestInFlight({ ...wallet, createdAt: at(241) }, now)).toBe(false);
-    expect(isWalletRequestInFlight({ ...wallet, status: 'PENDING', createdAt: at(5) }, now)).toBe(
+    const checkout = { method: 'YAGOUT_CHECKOUT', status: 'AWAITING_PIN' };
+    expect(isCheckoutInFlight({ ...checkout, createdAt: at(899) }, now)).toBe(true);
+    expect(isCheckoutInFlight({ ...checkout, createdAt: at(901) }, now)).toBe(false);
+    expect(isCheckoutInFlight({ ...checkout, status: 'PENDING', createdAt: at(5) }, now)).toBe(
       false,
     );
     expect(
-      isWalletRequestInFlight(
-        { method: 'USSD_PUSH', status: 'AWAITING_PIN', createdAt: at(5) },
-        now,
-      ),
+      isCheckoutInFlight({ method: 'USSD_PUSH', status: 'AWAITING_PIN', createdAt: at(5) }, now),
     ).toBe(false);
   });
 });

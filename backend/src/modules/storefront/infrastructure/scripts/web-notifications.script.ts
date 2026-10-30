@@ -2,7 +2,7 @@ import { formatEtb, orderRef } from '#modules/marketplace/domain/order-status.js
 import type { PushTransition } from '#modules/nib-push/infrastructure/scripts/push-payments.script.js';
 import { BRAND_NAME } from '#modules/telegram/infrastructure/scripts/messages.script.js';
 import { WEB_CHANNEL } from '#modules/telegram/infrastructure/scripts/orders.script.js';
-import { YAGOUT_PUSH_METHOD } from '#modules/yagout-push/domain/wallets.js';
+import { YAGOUT_CHECKOUT_METHOD } from '#modules/yagout-checkout/domain/checkout.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
 const orderSelect = {
@@ -88,7 +88,7 @@ export function webNotificationsScript(deps: ScriptDeps) {
     }
   }
 
-  /** Confirms a completed push payment, NIB or wallet (failures are shown on the order page). */
+  /** Confirms a completed payment, NIB or YagoutPay (failures are shown on the order page). */
   async function notifyWebPaymentUpdate(transition: PushTransition) {
     if (transition.to !== 'COMPLETED' || transition.needsRefund) return;
     try {
@@ -97,7 +97,7 @@ export function webNotificationsScript(deps: ScriptDeps) {
         select: orderSelect,
       });
       if (order?.channel !== WEB_CHANNEL) return;
-      const kind = transition.method === YAGOUT_PUSH_METHOD ? 'Payment' : 'Bank';
+      const kind = transition.method === YAGOUT_CHECKOUT_METHOD ? 'Payment' : 'Bank';
       const reference = transition.cbsReference
         ? ` ${kind} reference ${transition.cbsReference}.`
         : '';

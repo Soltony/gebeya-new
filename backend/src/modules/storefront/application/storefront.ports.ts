@@ -109,6 +109,8 @@ export interface StorefrontOrderPayment {
   promptSentAt: string | null;
   cbsReference: string | null;
   paidAt: string | null;
+  /** The page that takes the customer to YagoutPay, while they can still pay there. */
+  checkoutUrl: string | null;
 }
 
 export interface StorefrontOrder {
@@ -162,8 +164,8 @@ export interface Storefront {
   /** The order after asking the bank about unfinished prompts (in the background). */
   paymentStatus(phone: string, orderId: string): Promise<StorefrontOrder | null>;
   /**
-   * Sends (or resends) a payment prompt to the customer's phone: `method` is
-   * "nib" (NIB USSD push, the default) or a YagoutPay wallet such as "telebirr".
+   * Starts paying: `method` is "nib" (a USSD prompt to the customer's phone, the
+   * default) or "yagout" (the order's payment.checkoutUrl takes them to YagoutPay).
    */
   pay(
     phone: string,

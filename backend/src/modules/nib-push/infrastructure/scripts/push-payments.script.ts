@@ -46,7 +46,7 @@ import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps
  * can close it. PROCESSING means the bank reported a failure that may still
  * have moved money (see ./outcome).
  *
- * YagoutPay wallet pushes (method YAGOUT_PUSH, yagout-push module) are
+ * YagoutPay checkouts (method YAGOUT_CHECKOUT, yagout-checkout module) are
  * settled through applyPushOutcome as well; the status checks and callbacks
  * here only ever touch USSD_PUSH attempts.
  */
@@ -462,7 +462,7 @@ export function pushPaymentsScript(deps: ScriptDeps) {
   // Applying the bank's result
   // ---------------------------------------------------------------------------
 
-  /** RESPONSE: the answer to a YagoutPay wallet push (yagout-push), which settles its attempts here too. */
+  /** RESPONSE: what YagoutPay's page sent back for a checkout (yagout-checkout), settled here too. */
   type ResultSource = 'CALLBACK' | 'STATUS' | 'MANUAL' | 'RESPONSE';
 
   /** Ties an FT to this attempt; an FT can settle only one payment. */

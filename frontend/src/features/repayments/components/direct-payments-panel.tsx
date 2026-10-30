@@ -46,7 +46,7 @@ import {
   directPaymentMethodLabel,
   directPaymentStatusCopy,
   isResolvableDirectPaymentStatus,
-  isWalletPayment,
+  isYagoutPayment,
 } from '@/shared/gebeya/lib/direct-payment-status';
 import { orderChannelLabel } from '@/shared/gebeya/lib/order-status';
 
@@ -55,7 +55,7 @@ type DirectPaymentRow = {
   id: string;
   transactionId: string;
   method: string;
-  /** YAGOUT_PUSH only: telebirr, mpesa, cbebirr, kacha. */
+  /** YagoutPay attempts from when the wallet was chosen on our page. */
   walletType?: string | null;
   status: string;
   statusDesc: string | null;
@@ -85,9 +85,9 @@ export function StatusBadge({ status, method }: { status: string; method: string
 }
 
 /**
- * Order payments (NIB USSD push, YagoutPay wallet push and super-app gateway)
+ * Order payments (NIB USSD push, YagoutPay checkout and super-app gateway)
  * on the Pending Payments page. A payment the bank never reported can be
- * marked paid with the FT from the bank statement (a wallet payment: with
+ * marked paid with the FT from the bank statement (a YagoutPay payment: with
  * YagoutPay's reference from its portal); a second user approves it.
  */
 export function DirectPaymentsPanel() {
@@ -359,7 +359,7 @@ export function DirectPaymentsPanel() {
           <DialogHeader>
             <DialogTitle>Mark Order Payment as Paid</DialogTitle>
             <DialogDescription>
-              {resolving && isWalletPayment(resolving.method)
+              {resolving && isYagoutPayment(resolving.method)
                 ? 'Only for a payment YagoutPay shows as successful: enter its reference from the YagoutPay portal (pg_ref, e.g. AG_20250509_70404212C3018F132BAF). '
                 : 'Only for a payment the customer was debited for: enter the FT reference from the bank statement. '}
               After approval the order is marked delivered and the customer is notified.
@@ -390,7 +390,7 @@ export function DirectPaymentsPanel() {
               </div>
               <div className="grid grid-cols-4 items-center gap-4">
                 <Label htmlFor="directFtRef" className="text-right">
-                  {isWalletPayment(resolving.method) ? 'YagoutPay Reference' : 'FT Reference'}
+                  {isYagoutPayment(resolving.method) ? 'YagoutPay Reference' : 'FT Reference'}
                 </Label>
                 <Input
                   id="directFtRef"
@@ -398,7 +398,7 @@ export function DirectPaymentsPanel() {
                   onChange={(e) => setFtReference(e.target.value)}
                   className="col-span-3 font-mono"
                   placeholder={
-                    isWalletPayment(resolving.method)
+                    isYagoutPayment(resolving.method)
                       ? 'e.g. AG_20250509_70404212C3018F132BAF'
                       : 'e.g. FT252748HG7N'
                   }

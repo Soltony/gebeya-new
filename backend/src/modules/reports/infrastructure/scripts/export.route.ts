@@ -506,7 +506,7 @@ export function reportExportRoute(deps: ScriptDeps) {
           { header: 'Merchant Account', value: (r) => r.merchantAccount, width: 18 },
           { header: 'Amount', value: (r) => r.amount, money: true },
           { header: 'Method', value: (r) => directPaymentMethodLabel(r.method, r.walletType) },
-          // A wallet payment's reference is YagoutPay's (pg_ref), not a bank FT.
+          // A YagoutPay payment's reference is YagoutPay's (pg_ref), not a bank FT.
           { header: 'Bank Ref (FT) / YagoutPay Ref', value: (r) => r.cbsReference },
           { header: 'Paid At', value: (r) => local(r.completedAt, true) },
           { header: 'Transaction ID', value: (r) => r.transactionId, width: 28 },

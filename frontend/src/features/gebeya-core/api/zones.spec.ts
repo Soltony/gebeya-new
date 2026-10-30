@@ -101,6 +101,9 @@ describe('Gebeya route zones', () => {
     }
     expect(gebeyaZone('/loan/connect')).toBe('public');
     expect(gebeyaZone('/tg/orders/1')).toBe('public');
+    expect(gebeyaZone('/pay/yagout/ref123')).toBe('public');
+    expect(gebeyaZone('/pay/yagout/result')).toBe('public');
+    expect(gebeyaZone('/pay')).toBeNull();
     expect(gebeyaZone('/store')).toBe('shopper');
     expect(gebeyaZone('/store/orders/1')).toBe('shopper');
     expect(gebeyaZone('/api/store/orders')).toBe('shopper');

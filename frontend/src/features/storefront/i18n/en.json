@@ -167,7 +167,7 @@
       "failedGroup": "{shop}: {message}",
       "retryFailed": "Try again",
       "failedKept": "Those items are still in your cart.",
-      "walletNote": "Your {wallet} account needs to be registered to {phone}. Otherwise, choose another way to pay."
+      "yagoutNote": "On YagoutPay’s page you can pay with telebirr, M-PESA, CBE Birr, Kacha or another option it offers."
     },
     "auth": {
       "title": "Sign in with your phone",
@@ -274,22 +274,23 @@
       "methodsTitle": "Pay with",
       "methodNib": "NIB Bank",
       "payWithMethod": "Pay {amount} with {method}",
-      "paidWith": "Paid {amount} with {wallet}",
       "paymentReference": "Payment reference {reference}",
-      "processingWalletText": "We’re confirming your {wallet} payment. This can take a few minutes — please don’t pay again.",
-      "checkWalletText": "Approve the {amount} {wallet} payment request sent to {phone} with your {wallet} PIN.",
-      "walletWaiting": "It ends when you approve or decline it, or when it times out.",
-      "waitingWalletTitle": "Waiting for {wallet} to confirm",
-      "waitingWalletText": "If you approved the {amount} payment, it will show here as soon as {wallet} confirms it. Please don’t pay again.",
-      "resendWallet": "Send a new {wallet} request",
-      "resendWalletTitle": "Send a new {wallet} request?",
-      "resendWalletText": "We didn’t get a result for your last {wallet} payment. If money left your account, don’t pay again — we’ll confirm it, or you may pay twice.",
-      "resendWalletConfirm": "Send new request",
-      "payWalletText": "We’ll send a {wallet} payment request to {phone}. Approve it with your {wallet} PIN. Only pay once you have your items.",
-      "payWalletConfirm": "Send {wallet} request",
-      "walletRequestSent": "{wallet} payment request sent — check your phone",
-      "pendingChooseText": "You’ll pay when your order arrives, from your bank or mobile wallet: we’ll send a payment prompt to {phone}, and you approve it with your PIN.",
-      "onDeliveryChooseText": "Pay once your order arrives. Choose how to pay, tap Pay and approve the prompt sent to {phone} with your PIN."
+      "pendingChooseText": "You’ll pay when your order arrives: by a payment prompt to {phone}, or on YagoutPay’s page from your mobile wallet.",
+      "onDeliveryChooseText": "Pay once your order arrives. Choose how to pay, then tap Pay.",
+      "pendingYagoutText": "You’ll pay when your order arrives, on YagoutPay’s page from your mobile wallet.",
+      "onDeliveryYagoutText": "Pay once your order arrives. Tap Pay to go to YagoutPay’s page.",
+      "paidWithYagout": "Paid {amount} with YagoutPay",
+      "processingYagoutText": "We’re confirming your YagoutPay payment. This can take a few minutes — please don’t pay again.",
+      "yagoutOpenTitle": "Finish paying on YagoutPay",
+      "yagoutOpenText": "Pay {amount} on YagoutPay’s page, and you’ll come back here. If you closed the page, you can open it again.",
+      "yagoutContinue": "Continue to YagoutPay",
+      "yagoutWaitingTitle": "Waiting for YagoutPay to confirm",
+      "yagoutWaitingText": "If you paid the {amount}, it will show here as soon as YagoutPay confirms it. Please don’t pay again.",
+      "yagoutRetry": "Start a new YagoutPay payment",
+      "yagoutRetryTitle": "Start a new YagoutPay payment?",
+      "yagoutRetryText": "We didn’t get a result for your last YagoutPay payment. If money left your account, don’t pay again — we’ll confirm it, or you may pay twice.",
+      "yagoutRetryConfirm": "Start new payment",
+      "payYagoutText": "You’ll go to YagoutPay’s secure page to pay with telebirr, M-PESA, CBE Birr, Kacha or another option it offers. It may add a small fee, shown on its page. Only pay once you have your items."
     },
     "footer": {
       "about": "Gebeya is the marketplace of Nib International Bank: shop from verified merchants and pay from your phone when your order arrives.",
@@ -315,6 +316,24 @@
       "signInAgain": "Please verify your phone again to continue.",
       "retry": "Try again",
       "loadFailed": "We couldn’t load this page."
+    },
+    "yagout": {
+      "handoffTitle": "Going to YagoutPay",
+      "handoffText": "Taking you to YagoutPay to complete this payment securely.",
+      "handoffStalled": "Not moved on automatically? Use the button below.",
+      "continue": "Continue to YagoutPay",
+      "resultTitle": "Payment result",
+      "paidTitle": "Payment received",
+      "paidText": "We received your payment of {amount} for order {order}.",
+      "failedTitle": "Payment not completed",
+      "failedText": "YagoutPay did not complete this payment. You can try again from your order.",
+      "waitingTitle": "We’re confirming your payment",
+      "waitingText": "We don’t have a final result from YagoutPay yet. If money left your account, please don’t pay again — we’ll confirm it.",
+      "unknownTitle": "We couldn’t confirm this payment",
+      "unknownText": "If money left your account, please don’t pay again. Check your order in the shop or in Telegram, where you placed it.",
+      "backToOrder": "Back to your order",
+      "backToTelegram": "Back to Telegram",
+      "closePage": "You can close this page and go back to Telegram."
     }
   }
 }

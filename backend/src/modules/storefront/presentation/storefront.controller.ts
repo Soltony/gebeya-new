@@ -153,7 +153,7 @@ export class StorefrontController extends BaseController {
   @HttpCode(200)
   @ApiOperation({
     summary:
-      'Send a payment prompt to the shopper’s phone: NIB USSD push, or a YagoutPay wallet push (telebirr, M-PESA, ...)',
+      'Start paying: a NIB USSD prompt to the shopper’s phone, or an attempt paid on YagoutPay’s page',
   })
   @ApiZodBody(PayOrderSchema)
   @ApiEnvelope(200, 'Order')

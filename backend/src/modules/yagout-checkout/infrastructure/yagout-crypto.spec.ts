@@ -1,9 +1,10 @@
-import { createCipheriv, createDecipheriv } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash } from 'node:crypto';
 import { describe, expect, test } from 'vitest';
 import {
   decryptYagout,
   encryptYagout,
   isValidYagoutKey,
+  yagoutHash,
   YagoutCryptoError,
 } from './yagout-crypto.js';
 
@@ -37,7 +38,7 @@ const SAMPLES = [
   '0123456789abcdef',
   '0123456789abcdef0',
   'ቴሌብር ክፍያ', // multi-byte: the pad is counted in bytes, not characters
-  JSON.stringify({ txn_details: { agId: 'yagout', meId: '202505060003', amount: '1.00' } }),
+  'yagout|202505060003|56212|1.00|ETH|ETB|2025-04-30|09:56:23|2058501746006825776|AG_20250430_70701b7a0bffdb44a880|Successful|0|Successful',
 ];
 
 describe('YagoutPay AES-256-CBC', () => {
@@ -69,8 +70,31 @@ describe('YagoutPay AES-256-CBC', () => {
   });
 
   test('another key does not open a message', () => {
-    const message = encryptYagout('{"txn_response":{"status":"Successful"}}', DOC_KEY);
+    const message = encryptYagout('yagout|202505060003|56212|1.00|Successful|0', DOC_KEY);
     const otherKey = Buffer.alloc(32, 7).toString('base64');
     expect(() => decryptYagout(message, otherKey)).toThrow(YagoutCryptoError);
+  });
+});
+
+describe('yagoutHash', () => {
+  const values = {
+    meId: '202505060003',
+    orderNo: '49340',
+    amount: '1.00',
+    country: 'ETH',
+    currency: 'ETB',
+  };
+
+  test('encrypts the hex SHA-256 of the tilde-joined values, as the document says', () => {
+    const digest = createHash('sha256').update('202505060003~49340~1.00~ETH~ETB').digest('hex');
+    expect(decryptYagout(yagoutHash(values, DOC_KEY), DOC_KEY)).toBe(digest);
+  });
+
+  test('is 80 bytes once decoded, like every sample in the document', () => {
+    expect(Buffer.from(yagoutHash(values, DOC_KEY), 'base64')).toHaveLength(80);
+  });
+
+  test('covers the very text of the amount: "1" is not "1.00"', () => {
+    expect(yagoutHash({ ...values, amount: '1' }, DOC_KEY)).not.toBe(yagoutHash(values, DOC_KEY));
   });
 });

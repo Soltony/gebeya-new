@@ -89,17 +89,17 @@ function OrderView({ order }: Readonly<{ order: StoreOrder }>) {
   const chosen = chosenPaymentOption(payment, pickedMethod);
   // A resend uses the method of the prompt it replaces.
   const resendWith = payment.via ?? chosen;
-  const chosenWallet = chosen?.kind === 'WALLET' ? chosen.label : null;
-  const resendWallet = resendWith?.kind === 'WALLET' ? resendWith.label : null;
+  const chosenYagout = chosen?.kind === 'YAGOUT_CHECKOUT';
+  const resendYagout = resendWith?.kind === 'YAGOUT_CHECKOUT';
 
-  const sendPrompt = (option: typeof chosen) => {
+  const startPayment = (option: typeof chosen) => {
     if (!option) return;
-    const wallet = option.kind === 'WALLET' ? option.label : null;
     pay.mutate(option.id, {
-      onSuccess: () =>
-        toast.success(
-          wallet ? t('payment.walletRequestSent', { wallet }) : t('payment.promptSent'),
-        ),
+      onSuccess: (updated) => {
+        // YagoutPay's page, by way of our hand-off page; the panel links there too.
+        if (updated.payment.checkoutUrl) window.location.assign(updated.payment.checkoutUrl);
+        else toast.success(t('payment.promptSent'));
+      },
       onError: (error) => toast.error(storeErrorMessage(error, t)),
     });
   };
@@ -225,13 +225,7 @@ function OrderView({ order }: Readonly<{ order: StoreOrder }>) {
             onResend={() => setAsking('resend')}
           />
           {payment.state === 'UNPAID' && payment.canPay && chosen ? (
-            <NibNote
-              text={
-                chosenWallet
-                  ? t('checkout.walletNote', { wallet: chosenWallet, phone: payment.phone })
-                  : t('checkout.nibNote')
-              }
-            />
+            <NibNote text={chosenYagout ? t('checkout.yagoutNote') : t('checkout.nibNote')} />
           ) : null}
           {cancellable ? (
             <button
@@ -254,37 +248,25 @@ function OrderView({ order }: Readonly<{ order: StoreOrder }>) {
         open={asking === 'pay'}
         onOpenChange={(open) => setAsking(open ? 'pay' : null)}
         title={t('payment.payTitle', { amount: money(payment.amount), shop })}
-        confirmLabel={
-          chosenWallet
-            ? t('payment.payWalletConfirm', { wallet: chosenWallet })
-            : t('payment.payConfirm')
-        }
+        confirmLabel={chosenYagout ? t('payment.yagoutContinue') : t('payment.payConfirm')}
         cancelLabel={t('payment.notNow')}
-        onConfirm={() => sendPrompt(chosen)}
+        onConfirm={() => startPayment(chosen)}
       >
         <p>
-          {chosenWallet
-            ? t('payment.payWalletText', { wallet: chosenWallet, phone: payment.phone })
+          {chosenYagout
+            ? t('payment.payYagoutText')
             : t('payment.payText', { phone: payment.phone })}
         </p>
       </ConfirmDialog>
       <ConfirmDialog
         open={asking === 'resend'}
         onOpenChange={(open) => setAsking(open ? 'resend' : null)}
-        title={
-          resendWallet
-            ? t('payment.resendWalletTitle', { wallet: resendWallet })
-            : t('payment.resendTitle')
-        }
-        confirmLabel={resendWallet ? t('payment.resendWalletConfirm') : t('payment.resendConfirm')}
+        title={resendYagout ? t('payment.yagoutRetryTitle') : t('payment.resendTitle')}
+        confirmLabel={resendYagout ? t('payment.yagoutRetryConfirm') : t('payment.resendConfirm')}
         cancelLabel={t('payment.notNow')}
-        onConfirm={() => sendPrompt(resendWith)}
+        onConfirm={() => startPayment(resendWith)}
       >
-        <p>
-          {resendWallet
-            ? t('payment.resendWalletText', { wallet: resendWallet })
-            : t('payment.resendText')}
-        </p>
+        <p>{resendYagout ? t('payment.yagoutRetryText') : t('payment.resendText')}</p>
       </ConfirmDialog>
       <ConfirmDialog
         open={asking === 'cancel'}

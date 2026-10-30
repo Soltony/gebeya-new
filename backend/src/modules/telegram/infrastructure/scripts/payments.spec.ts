@@ -40,9 +40,11 @@ const { payTelegramOrder } = telegramPaymentsScript(
 );
 
 const YAGOUT_ENV = {
-  YAGOUTPAY_API_URL: 'https://uat.example.test/apiIntegration',
+  YAGOUTPAY_POST_URL: 'https://uatcheckout.yagoutpay.com/checksumGatewayPage',
   YAGOUTPAY_MERCHANT_ID: '202505060003',
   YAGOUTPAY_ENCRYPTION_KEY: 'SjgTPThS1TWrD06ElFjRC3BoIgOXEh/xJ2IC+k+tVVM=',
+  YAGOUTPAY_CUSTOMER_EMAIL: 'payments@example.et',
+  NEXT_PUBLIC_APP_URL: 'https://shop.example.et',
 };
 const NIB_ENV = ['NIB_PUSH_BASE_URL', 'NIB_PUSH_USERNAME', 'NIB_PUSH_PASSWORD', 'NIB_PUSH_COMPANY'];
 
@@ -72,24 +74,20 @@ beforeEach(() => {
   });
   for (const name of NIB_ENV) delete process.env[name];
   Object.assign(process.env, YAGOUT_ENV);
-  // The wallet request waits for the customer; these tests only look at what starts it.
-  vi.stubGlobal('fetch', () => new Promise(() => {}));
 });
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   for (const name of Object.keys(YAGOUT_ENV)) delete process.env[name];
 });
 
 describe('payTelegramOrder: choosing how to pay', () => {
-  test('a chosen wallet sends a YagoutPay request for the order total', async () => {
-    await pay('telebirr');
+  test('choosing YagoutPay records an attempt for the order total, to pay on its page', async () => {
+    await pay('yagout');
 
     expect(db.attempts).toHaveLength(1);
     expect(db.attempts[0]).toMatchObject({
       orderId: 'order1',
-      method: 'YAGOUT_PUSH',
-      walletType: 'telebirr',
+      method: 'YAGOUT_CHECKOUT',
       status: 'AWAITING_PIN',
       amount: 250,
     });
@@ -101,9 +99,11 @@ describe('payTelegramOrder: choosing how to pay', () => {
       message: 'This way of paying is not available. Please choose another one.',
     });
     expect(await refusal(pay('paypal'))).toMatchObject({ status: 400 });
+    // Clients from when the wallet was chosen on our page.
+    expect(await refusal(pay('telebirr'))).toMatchObject({ status: 400 });
   });
 
-  test('without a method, NIB is assumed; when only wallets exist the customer must choose', async () => {
+  test('without a method, NIB is assumed; when only YagoutPay exists the customer must choose', async () => {
     expect(await refusal(pay())).toEqual({
       status: 400,
       message: 'Please choose how you want to pay.',
@@ -112,51 +112,59 @@ describe('payTelegramOrder: choosing how to pay', () => {
 
   test('nothing configured means paying online is unavailable', async () => {
     for (const name of Object.keys(YAGOUT_ENV)) delete process.env[name];
-    expect(await refusal(pay('telebirr'))).toMatchObject({ status: 503 });
+    expect(await refusal(pay('yagout'))).toMatchObject({ status: 503 });
   });
 
-  test('while a wallet request waits for the customer, no other payment starts', async () => {
+  test('without the e-mail YagoutPay requires, it is not on offer', async () => {
+    delete process.env.YAGOUTPAY_CUSTOMER_EMAIL;
+    expect(await refusal(pay('yagout'))).toMatchObject({ status: 503 });
+  });
+
+  test('settings YagoutPay cannot work with mean it is not on offer, and nothing is recorded', async () => {
+    process.env.YAGOUTPAY_POST_URL = 'https://evil.example.test/checksumGatewayPage';
+    expect(await refusal(pay('yagout'))).toMatchObject({ status: 503 });
+    expect(db.attempts).toHaveLength(0);
+  });
+
+  test('while the customer may be paying on YagoutPay’s page, no other payment starts', async () => {
     db.attempts.push({
       orderId: 'order1',
-      method: 'YAGOUT_PUSH',
-      walletType: 'mpesa',
+      method: 'YAGOUT_CHECKOUT',
       status: 'AWAITING_PIN',
-      createdAt: new Date(Date.now() - 150_000),
+      createdAt: new Date(Date.now() - 600_000),
     });
 
-    expect(await refusal(pay('telebirr'))).toEqual({
+    expect(await refusal(pay('yagout'))).toEqual({
       status: 409,
       message:
-        'Your M-PESA payment request is waiting for your approval. Approve it on your phone, or wait until it ends before paying again.',
+        "Your YagoutPay payment is still open. Finish it on YagoutPay's page, or wait until it ends before paying again.",
     });
     expect(db.attempts).toHaveLength(1);
   });
 
-  test('a wallet payment under review blocks paying again, without blaming the bank', async () => {
+  test('a YagoutPay payment under review blocks paying again, without blaming the bank', async () => {
     db.attempts.push({
       orderId: 'order1',
-      method: 'YAGOUT_PUSH',
-      walletType: 'telebirr',
+      method: 'YAGOUT_CHECKOUT',
       status: 'PROCESSING',
       createdAt: new Date(Date.now() - 600_000),
     });
 
-    expect(await refusal(pay('telebirr'))).toEqual({
+    expect(await refusal(pay('yagout'))).toEqual({
       status: 409,
       message: "Your last payment is still being confirmed. Please don't pay again.",
     });
   });
 
-  test('a wallet request without a result can be retried once the resend wait is over', async () => {
+  test('an attempt without a result can be retried once the resend wait is over', async () => {
     db.attempts.push({
       orderId: 'order1',
-      method: 'YAGOUT_PUSH',
-      walletType: 'telebirr',
+      method: 'YAGOUT_CHECKOUT',
       status: 'PENDING',
       createdAt: new Date(Date.now() - 300_000),
     });
 
-    await pay('telebirr');
+    await pay('yagout');
     expect(db.attempts.filter((a) => a.status === 'AWAITING_PIN')).toHaveLength(1);
   });
 });

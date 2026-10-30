@@ -47,6 +47,7 @@ import { CbsNplModule } from '#modules/cbs-npl/cbs-npl.module.js';
 import { ReversalsModule } from '#modules/reversals/reversals.module.js';
 import { MarketplaceModule } from '#modules/marketplace/marketplace.module.js';
 import { NibPushModule } from '#modules/nib-push/nib-push.module.js';
+import { YagoutCheckoutModule } from '#modules/yagout-checkout/yagout-checkout.module.js';
 import { TelegramModule } from '#modules/telegram/telegram.module.js';
 import { StorefrontModule } from '#modules/storefront/storefront.module.js';
 import { DataFixesModule } from '#modules/data-fixes/data-fixes.module.js';
@@ -116,6 +117,7 @@ import { AccessControlModule } from '#modules/access-control/access-control.modu
     ReversalsModule,
     MarketplaceModule,
     NibPushModule,
+    YagoutCheckoutModule,
     TelegramModule,
     StorefrontModule,
     DataFixesModule,

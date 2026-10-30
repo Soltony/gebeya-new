@@ -244,7 +244,7 @@ export function useCancelOrder(id: string) {
   });
 }
 
-/** Sends a payment prompt; `method` is "nib" or a YagoutPay wallet such as "telebirr" (order.payment.methods). */
+/** Starts paying; `method` is "nib" or "yagout" (order.payment.methods). YagoutPay's page is then at order.payment.checkoutUrl. */
 export function usePay(id: string) {
   const qc = useQueryClient();
   return useMutation({

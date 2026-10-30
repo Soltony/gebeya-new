@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = '0bbbea822f100b4c';
+export const CONTRACT_HASH = '8bd6b146901bc9b9';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -3029,7 +3029,7 @@ export interface ApiOperations {
     paginated: false;
   };
   "POST /storefront/orders/{id}/pay": {
-    /** Send a payment prompt to the shopper’s phone: NIB USSD push, or a YagoutPay wallet push (telebirr, M-PESA, ...) */
+    /** Start paying: a NIB USSD prompt to the shopper’s phone, or an attempt paid on YagoutPay’s page */
     params: { id: string };
     query: never;
     body: {
@@ -3128,7 +3128,7 @@ export interface ApiOperations {
     paginated: false;
   };
   "POST /tg/orders/{id}/pay": {
-    /** Pay an order with a push: body { method } is "nib" (NIB USSD, the default) or a YagoutPay wallet */
+    /** Pay an order: body { method } is "nib" (NIB USSD push, the default) or "yagout" (YagoutPay’s page) */
     params: { id: string };
     query: never;
     body: never;
@@ -3295,6 +3295,30 @@ export interface ApiOperations {
     query: never;
     body: never;
     data: unknown;
+    paginated: false;
+  };
+  "GET /yagout-checkout/{ref}": {
+    /** One payment attempt, with the form to post to YagoutPay while open */
+    params: { ref: string };
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /yagout-checkout/return": {
+    /** YagoutPay’s page returns a customer with the encrypted result */
+    params: never;
+    query: never;
+    body: {
+      fraud_details?: string;
+      me_id?: string;
+      other_details?: string;
+      outcome: string;
+      pg_details?: string;
+      txn_details?: string;
+      txn_response?: string;
+    };
+    data: Record<string, unknown>;
     paginated: false;
   };
   "GET /health/live": {

@@ -167,7 +167,7 @@
       "failedGroup": "{shop}፦ {message}",
       "retryFailed": "እንደገና ይሞክሩ",
       "failedKept": "እነዚያ ዕቃዎች አሁንም በቅርጫትዎ ውስጥ አሉ።",
-      "walletNote": "የ{wallet} ሂሳብዎ በ{phone} የተመዘገበ መሆን አለበት። ካልሆነ ሌላ የመክፈያ ዘዴ ይምረጡ።"
+      "yagoutNote": "በYagoutPay ገጽ በቴሌብር፣ በኤም-ፔሳ፣ በሲቢኢ ብር፣ በካቻ ወይም በሚያቀርበው ሌላ አማራጭ መክፈል ይችላሉ።"
     },
     "auth": {
       "title": "በስልክዎ ይግቡ",
@@ -274,22 +274,23 @@
       "methodsTitle": "የመክፈያ ዘዴ",
       "methodNib": "ንብ ባንክ",
       "payWithMethod": "{amount} በ{method} ይክፈሉ",
-      "paidWith": "{amount} በ{wallet} ተከፍሏል",
       "paymentReference": "የክፍያ ማጣቀሻ {reference}",
-      "processingWalletText": "የ{wallet} ክፍያዎ እየተረጋገጠ ነው። ጥቂት ደቂቃዎች ሊወስድ ይችላል — እባክዎ እንደገና አይክፈሉ።",
-      "checkWalletText": "ወደ {phone} የተላከውን የ{amount} የ{wallet} የክፍያ ጥያቄ በ{wallet} ሚስጥር ቁጥርዎ ያጽድቁ።",
-      "walletWaiting": "ጥያቄው ሲያጸድቁት፣ ሲከለክሉት ወይም ጊዜው ሲያልፍ ይጠናቀቃል።",
-      "waitingWalletTitle": "የ{wallet} ማረጋገጫ በመጠባበቅ ላይ",
-      "waitingWalletText": "የ{amount} ክፍያውን አጽድቀው ከሆነ {wallet} እንዳረጋገጠ እዚህ ይታያል። እባክዎ እንደገና አይክፈሉ።",
-      "resendWallet": "አዲስ የ{wallet} ጥያቄ ላክ",
-      "resendWalletTitle": "አዲስ የ{wallet} ጥያቄ ይላክ?",
-      "resendWalletText": "ለመጨረሻው የ{wallet} ክፍያዎ ውጤት አላገኘንም። ገንዘብ ከሂሳብዎ ወጥቶ ከሆነ እንደገና አይክፈሉ — እኛ እናረጋግጠዋለን፤ ያለበለዚያ ሁለት ጊዜ ሊከፍሉ ይችላሉ።",
-      "resendWalletConfirm": "አዲስ ጥያቄ ላክ",
-      "payWalletText": "ወደ {phone} የ{wallet} የክፍያ ጥያቄ እንልካለን። በ{wallet} ሚስጥር ቁጥርዎ ያጽድቁት። የሚከፍሉት ዕቃዎችዎ ከደረሱ በኋላ ብቻ ይሁን።",
-      "payWalletConfirm": "የ{wallet} ጥያቄ ላክ",
-      "walletRequestSent": "የ{wallet} የክፍያ ጥያቄ ተልኳል — ስልክዎን ይመልከቱ",
-      "pendingChooseText": "ትዕዛዝዎ ሲደርስ ከባንክዎ ወይም ከሞባይል ዋሌትዎ ይከፍላሉ፦ ወደ {phone} የክፍያ ጥያቄ እንልካለን፤ በሚስጥር ቁጥርዎ ያጽድቁታል።",
-      "onDeliveryChooseText": "ትዕዛዝዎ ሲደርስ ይክፈሉ። የመክፈያ ዘዴ ይምረጡ፣ «ይክፈሉ»ን ይጫኑና ወደ {phone} የሚላከውን ጥያቄ በሚስጥር ቁጥርዎ ያጽድቁ።"
+      "pendingChooseText": "ትዕዛዝዎ ሲደርስ ይከፍላሉ፦ ወደ {phone} በሚላክ የክፍያ ጥያቄ ወይም በYagoutPay ገጽ ከሞባይል ዋሌትዎ።",
+      "onDeliveryChooseText": "ትዕዛዝዎ ሲደርስ ይክፈሉ። የመክፈያ ዘዴ ይምረጡና «ይክፈሉ»ን ይጫኑ።",
+      "pendingYagoutText": "ትዕዛዝዎ ሲደርስ በYagoutPay ገጽ ከሞባይል ዋሌትዎ ይከፍላሉ።",
+      "onDeliveryYagoutText": "ትዕዛዝዎ ሲደርስ ይክፈሉ። ወደ YagoutPay ገጽ ለመሄድ «ይክፈሉ»ን ይጫኑ።",
+      "paidWithYagout": "{amount} በYagoutPay ተከፍሏል",
+      "processingYagoutText": "የYagoutPay ክፍያዎ እየተረጋገጠ ነው። ጥቂት ደቂቃዎች ሊወስድ ይችላል — እባክዎ እንደገና አይክፈሉ።",
+      "yagoutOpenTitle": "ክፍያውን በYagoutPay ያጠናቅቁ",
+      "yagoutOpenText": "{amount}ን በYagoutPay ገጽ ይክፈሉ፤ ከዚያ ወደዚህ ይመለሳሉ። ገጹን ዘግተውት ከሆነ እንደገና መክፈት ይችላሉ።",
+      "yagoutContinue": "ወደ YagoutPay ይቀጥሉ",
+      "yagoutWaitingTitle": "የYagoutPay ማረጋገጫ በመጠባበቅ ላይ",
+      "yagoutWaitingText": "የ{amount} ክፍያውን ፈጽመው ከሆነ YagoutPay እንዳረጋገጠ እዚህ ይታያል። እባክዎ እንደገና አይክፈሉ።",
+      "yagoutRetry": "አዲስ የYagoutPay ክፍያ ጀምር",
+      "yagoutRetryTitle": "አዲስ የYagoutPay ክፍያ ይጀመር?",
+      "yagoutRetryText": "ለመጨረሻው የYagoutPay ክፍያዎ ውጤት አላገኘንም። ገንዘብ ከሂሳብዎ ወጥቶ ከሆነ እንደገና አይክፈሉ — እኛ እናረጋግጠዋለን፤ ያለበለዚያ ሁለት ጊዜ ሊከፍሉ ይችላሉ።",
+      "yagoutRetryConfirm": "አዲስ ክፍያ ጀምር",
+      "payYagoutText": "ወደ YagoutPay ደህንነቱ የተጠበቀ ገጽ ሄደው በቴሌብር፣ በኤም-ፔሳ፣ በሲቢኢ ብር፣ በካቻ ወይም በሚያቀርበው ሌላ አማራጭ ይከፍላሉ። በገጹ ላይ የሚታይ አነስተኛ ክፍያ ሊጨምር ይችላል። የሚከፍሉት ዕቃዎችዎ ከደረሱ በኋላ ብቻ ይሁን።"
     },
     "footer": {
       "about": "ገበያ የንብ ኢንተርናሽናል ባንክ የገበያ መድረክ ነው፦ ከተረጋገጡ ነጋዴዎች ይግዙ፤ ትዕዛዝዎ ሲደርስ በስልክዎ ይክፈሉ።",
@@ -315,6 +316,24 @@
       "signInAgain": "ለመቀጠል እባክዎ ስልክዎን እንደገና ያረጋግጡ።",
       "retry": "እንደገና ይሞክሩ",
       "loadFailed": "ይህን ገጽ መጫን አልቻልንም።"
+    },
+    "yagout": {
+      "handoffTitle": "ወደ YagoutPay በመሄድ ላይ",
+      "handoffText": "ክፍያውን ደህንነቱ በተጠበቀ ሁኔታ ለማጠናቀቅ ወደ YagoutPay እየወሰድንዎት ነው።",
+      "handoffStalled": "በራሱ አልተሻገረም? ከታች ያለውን ቁልፍ ይጠቀሙ።",
+      "continue": "ወደ YagoutPay ይቀጥሉ",
+      "resultTitle": "የክፍያ ውጤት",
+      "paidTitle": "ክፍያው ደርሷል",
+      "paidText": "ለትዕዛዝ {order} የከፈሉት {amount} ደርሶናል።",
+      "failedTitle": "ክፍያው አልተጠናቀቀም",
+      "failedText": "YagoutPay ይህን ክፍያ አላጠናቀቀም። ከትዕዛዝዎ እንደገና መሞከር ይችላሉ።",
+      "waitingTitle": "ክፍያዎን እያረጋገጥን ነው",
+      "waitingText": "ከYagoutPay የመጨረሻ ውጤት ገና አላገኘንም። ገንዘብ ከሂሳብዎ ወጥቶ ከሆነ እባክዎ እንደገና አይክፈሉ — እኛ እናረጋግጠዋለን።",
+      "unknownTitle": "ይህን ክፍያ ማረጋገጥ አልቻልንም",
+      "unknownText": "ገንዘብ ከሂሳብዎ ወጥቶ ከሆነ እባክዎ እንደገና አይክፈሉ። ትዕዛዝዎን ባዘዙበት ሱቅ ወይም ቴሌግራም ላይ ይመልከቱ።",
+      "backToOrder": "ወደ ትዕዛዝዎ ይመለሱ",
+      "backToTelegram": "ወደ ቴሌግራም ይመለሱ",
+      "closePage": "ይህን ገጽ ዘግተው ወደ ቴሌግራም መመለስ ይችላሉ።"
     }
   }
 }

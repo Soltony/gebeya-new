@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import {
   Check,
   Clock,
+  ExternalLink,
   Landmark,
   Loader2,
   Package,
@@ -54,10 +55,10 @@ function promptAnswered(promptSentAt: string | null): boolean {
 function payQuestion(order: CustomerOrder, option: PaymentOption): string {
   const { payment } = order;
   const head = `Pay ${formatEtb(payment.amount)} to ${order.merchant?.name ?? 'the merchant'} for order ${orderRef(order.id)}`;
-  if (option.kind === 'WALLET') {
+  if (option.kind === 'YAGOUT_CHECKOUT') {
     return (
       `${head} with ${option.label}?\n\n` +
-      `We'll send a ${option.label} payment request to ${payment.phone} — approve it with your ${option.label} PIN. Only pay once you have your items.`
+      `You'll go to ${option.label}'s secure page to pay with telebirr, M-PESA, CBE Birr, Kacha or another option it offers. It may add a small fee, shown on its page. Only pay once you have your items.`
     );
   }
   return (
@@ -68,11 +69,11 @@ function payQuestion(order: CustomerOrder, option: PaymentOption): string {
 
 /** The confirmation before replacing a prompt that has no result. */
 function resendQuestion(payment: TelegramOrderPayment, option: PaymentOption): string {
-  if (option.kind === 'WALLET') {
+  if (option.kind === 'YAGOUT_CHECKOUT') {
     return (
       `We didn't get a result for your last ${option.label} payment.\n\n` +
       `If money left your account, don't pay again — we'll confirm it, or you may pay twice.\n\n` +
-      `Send a new ${option.label} request to ${payment.phone}?`
+      `Start a new ${option.label} payment?`
     );
   }
   return (
@@ -93,7 +94,7 @@ const STEPS: Array<{ label: string; reachedAt: OrderStatus[] }> = [
 
 export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlaced: boolean }) {
   const router = useRouter();
-  const { api, alert, confirm, haptic } = useTelegram();
+  const { api, alert, confirm, haptic, webApp } = useTelegram();
   const [order, setOrder] = useState<CustomerOrder | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -164,6 +165,16 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
     previousPaymentState.current = paymentState;
   }, [paymentState, haptic]);
 
+  // A browser outside Telegram: the Mini App stays open and shows the result when it comes.
+  const openCheckout = useCallback(
+    (url: string) => {
+      const absolute = new URL(url, window.location.origin).href;
+      if (webApp) webApp.openLink(absolute);
+      else window.open(absolute, '_blank', 'noopener');
+    },
+    [webApp],
+  );
+
   const pay = useCallback(async () => {
     if (!order || paying) return;
     const { payment } = order;
@@ -186,6 +197,8 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
       );
       setOrder(updated);
       haptic('success');
+      // Telegram may want a tap of its own for this; the card's button is there for that.
+      if (updated.payment.checkoutUrl) openCheckout(updated.payment.checkoutUrl);
     } catch (e: any) {
       haptic('error');
       await alert(e?.message || 'Could not start the payment.');
@@ -193,7 +206,7 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
     } finally {
       setPaying(false);
     }
-  }, [order, paying, chosen, confirm, api, haptic, alert, load]);
+  }, [order, paying, chosen, confirm, api, haptic, alert, load, openCheckout]);
 
   // The big bottom button is only for paying; resending a prompt is a small
   // action on the payment card, so a customer who already paid is not urged
@@ -345,6 +358,7 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
           answered={answered}
           onResend={canResend ? pay : null}
           resending={paying}
+          onOpenCheckout={openCheckout}
         />
 
         {canPay && methods.length > 1 && (
@@ -411,17 +425,19 @@ function PaymentCard({
   answered,
   onResend,
   resending,
+  onOpenCheckout,
 }: {
   order: CustomerOrder;
   /** The prompt has been out long enough to have been answered. */
   answered: boolean;
   onResend: (() => void) | null;
   resending: boolean;
+  onOpenCheckout: (url: string) => void;
 }) {
   const { payment } = order;
-  // A wallet payment is confirmed by YagoutPay, not by the bank.
-  const wallet = payment.via?.kind === 'WALLET' ? payment.via.label : null;
-  const confirmer = wallet ?? 'the bank';
+  // A YagoutPay payment is confirmed by YagoutPay, not by the bank.
+  const yagout = payment.via?.kind === 'YAGOUT_CHECKOUT' ? payment.via.label : null;
+  const confirmer = yagout ?? 'the bank';
 
   if (payment.state === 'PAID') {
     return (
@@ -429,11 +445,11 @@ function PaymentCard({
         <p className="flex items-center gap-1.5 font-medium text-green-700">
           <Check className="h-4 w-4" />
           Paid {formatEtb(payment.amount)}
-          {wallet ? ` with ${wallet}` : ''}
+          {yagout ? ` with ${yagout}` : ''}
         </p>
         {payment.cbsReference && (
           <p className="tg-hint">
-            {wallet ? 'Payment' : 'Bank'} reference {payment.cbsReference}
+            {yagout ? 'Payment' : 'Bank'} reference {payment.cbsReference}
           </p>
         )}
         {payment.paidAt && (
@@ -451,8 +467,8 @@ function PaymentCard({
           Confirming your payment
         </p>
         <p className="tg-hint">
-          {wallet
-            ? `We're confirming your ${wallet} payment.`
+          {yagout
+            ? `We're confirming your ${yagout} payment.`
             : 'The bank is confirming your payment.'}{' '}
           This can take a few minutes — please don't pay again.
         </p>
@@ -461,6 +477,32 @@ function PaymentCard({
   }
 
   if (payment.state === 'AWAITING_PIN') {
+    // The customer may still be paying on YagoutPay's page, or may have closed it.
+    if (payment.checkoutUrl) {
+      const checkoutUrl = payment.checkoutUrl;
+      return (
+        <div className="tg-section space-y-1 p-4 text-sm">
+          <p className="flex items-center gap-1.5 font-medium">
+            <ExternalLink className="h-4 w-4" />
+            Finish paying on {yagout}
+            <Loader2 className="h-3.5 w-3.5 animate-spin tg-hint" />
+          </p>
+          <p className="tg-hint">
+            Pay {formatEtb(payment.amount)} on {yagout}'s page. We'll message you in this chat once
+            it's confirmed. If you closed the page, you can open it again.
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-2 w-full rounded-xl"
+            onClick={() => onOpenCheckout(checkoutUrl)}
+          >
+            Continue to {yagout}
+          </Button>
+        </div>
+      );
+    }
+
     const resend = onResend && (
       <Button
         variant="outline"
@@ -471,15 +513,15 @@ function PaymentCard({
       >
         {resending ? (
           <Loader2 className="h-4 w-4 animate-spin" />
-        ) : wallet ? (
-          `Send a new ${wallet} request`
+        ) : yagout ? (
+          `Start a new ${yagout} payment`
         ) : (
           'I did not get a prompt, send a new one'
         )}
       </Button>
     );
 
-    if (answered) {
+    if (yagout || answered) {
       // The customer may have paid; only the confirmation can tell.
       return (
         <div className="tg-section space-y-1 p-4 text-sm">
@@ -505,25 +547,21 @@ function PaymentCard({
           <Loader2 className="h-3.5 w-3.5 animate-spin tg-hint" />
         </p>
         <p className="tg-hint">
-          {wallet
-            ? `Approve the ${formatEtb(payment.amount)} ${wallet} payment request sent to ${payment.phone} with your ${wallet} PIN.`
-            : `Approve the ${formatEtb(payment.amount)} payment prompt sent to ${payment.phone} with your PIN.`}
+          Approve the {formatEtb(payment.amount)} payment prompt sent to {payment.phone} with your
+          PIN.
         </p>
         {payment.message && <p className="tg-hint">{payment.message}</p>}
-        {resend ??
-          (wallet ? (
-            <p className="text-xs tg-hint">
-              It ends when you approve or decline it, or when it times out.
-            </p>
-          ) : (
-            <p className="text-xs tg-hint">Didn't get it? You can send a new one after a minute.</p>
-          ))}
+        {resend ?? (
+          <p className="text-xs tg-hint">Didn't get it? You can send a new one after a minute.</p>
+        )}
       </div>
     );
   }
 
   // A backend from before payment methods sends none.
-  const choosing = (payment.methods ?? []).length > 1;
+  const methods = payment.methods ?? [];
+  const choosing = methods.length > 1;
+  const onlyYagout = !choosing && methods[0]?.kind === 'YAGOUT_CHECKOUT';
   let text: string;
   if (order.status === 'CANCELLED') text = 'No payment was taken for this order.';
   else if (!payment.enabled)
@@ -534,12 +572,16 @@ function PaymentCard({
       "This merchant can't take payments in Telegram yet. Please arrange payment with the merchant.";
   } else if (order.status === 'PENDING_MERCHANT_CONFIRMATION') {
     text = choosing
-      ? `You'll pay when your order arrives, from your bank or mobile wallet: we'll send a payment prompt to ${payment.phone}, and you approve it with your PIN.`
-      : `You'll pay when your order arrives: we'll send a payment prompt to ${payment.phone}, and you approve it with your PIN.`;
+      ? `You'll pay when your order arrives: by a payment prompt to ${payment.phone}, or on YagoutPay's page from your mobile wallet.`
+      : onlyYagout
+        ? "You'll pay when your order arrives, on YagoutPay's page from your mobile wallet."
+        : `You'll pay when your order arrives: we'll send a payment prompt to ${payment.phone}, and you approve it with your PIN.`;
   } else if (order.status === 'ON_DELIVERY') {
     text = choosing
-      ? `Pay when your order arrives. Choose how to pay below; we'll send a payment prompt to ${payment.phone} — approve it with your PIN.`
-      : `Pay when your order arrives. We'll send a payment prompt to ${payment.phone} — approve it with your PIN.`;
+      ? 'Pay when your order arrives. Choose how to pay below.'
+      : onlyYagout
+        ? "Pay when your order arrives, on YagoutPay's page from your mobile wallet."
+        : `Pay when your order arrives. We'll send a payment prompt to ${payment.phone} — approve it with your PIN.`;
   } else text = 'No payment was taken in Telegram for this order.';
 
   return (
@@ -548,14 +590,14 @@ function PaymentCard({
       <p className="tg-hint">{text}</p>
       {payment.message && order.status === 'ON_DELIVERY' && (
         <p className="tg-destructive">
-          Last attempt{wallet ? ` (${wallet})` : ''}: {payment.message}
+          Last attempt{yagout ? ` (${yagout})` : ''}: {payment.message}
         </p>
       )}
     </div>
   );
 }
 
-/** How to pay: the NIB USSD prompt or a mobile wallet through YagoutPay. */
+/** How to pay: the NIB USSD prompt or YagoutPay's page. */
 function MethodPicker({
   methods,
   selected,
@@ -588,7 +630,7 @@ function MethodPicker({
               onClick={() => onSelect(method.id)}
               className="tg-chip flex items-center gap-2 rounded-xl px-3 py-2.5 text-left font-medium"
             >
-              {method.kind === 'WALLET' ? (
+              {method.kind === 'YAGOUT_CHECKOUT' ? (
                 <Wallet className="h-4 w-4 shrink-0" />
               ) : (
                 <Landmark className="h-4 w-4 shrink-0" />
@@ -599,8 +641,8 @@ function MethodPicker({
         })}
       </div>
       <p className="text-xs tg-hint">
-        {selected?.kind === 'WALLET'
-          ? `Your ${selected.label} account must be registered to ${phone}.`
+        {selected?.kind === 'YAGOUT_CHECKOUT'
+          ? `On ${selected.label}'s page you can pay with telebirr, M-PESA, CBE Birr, Kacha or another option it offers.`
           : `Your number ${phone} must be registered with NIB International Bank.`}
       </p>
     </div>

@@ -156,6 +156,7 @@ describe('BFF routes', () => {
       'nib-push/api/nib-push.routes.ts',
       'repayments/api/repayments.routes.ts',
       'telegram/api/telegram.routes.ts',
+      'yagout-checkout/api/yagout-checkout.routes.ts',
     ]);
   });
 });

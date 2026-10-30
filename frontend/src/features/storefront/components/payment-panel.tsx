@@ -1,6 +1,15 @@
 'use client';
 
-import { CircleCheck, Clock, Info, Landmark, Loader2, Smartphone, Wallet } from 'lucide-react';
+import {
+  CircleCheck,
+  Clock,
+  ExternalLink,
+  Info,
+  Landmark,
+  Loader2,
+  Smartphone,
+  Wallet,
+} from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import {
@@ -51,7 +60,7 @@ export function chosenPaymentOption(
   );
 }
 
-/** A payment option's name; NIB's is translated, wallets keep their brand names. */
+/** A payment option's name; NIB's is translated, YagoutPay keeps its brand name. */
 export function usePaymentOptionLabel() {
   const t = useTranslations('storefront.payment');
   return (option: PaymentOption) => (option.kind === 'NIB_PUSH' ? t('methodNib') : option.label);
@@ -80,8 +89,8 @@ export function PaymentPanel({
   const optionLabel = usePaymentOptionLabel();
   const { payment } = order;
   const amount = money(payment.amount);
-  // A wallet payment is confirmed by YagoutPay, not by the bank.
-  const wallet = payment.via?.kind === 'WALLET' ? payment.via.label : null;
+  // A YagoutPay payment is confirmed by YagoutPay, not by the bank.
+  const yagout = payment.via?.kind === 'YAGOUT_CHECKOUT';
 
   if (payment.state === 'PAID') {
     return (
@@ -92,7 +101,7 @@ export function PaymentPanel({
           </span>
           <div>
             <p className="text-lg font-bold">
-              {wallet ? t('paidWith', { amount, wallet }) : t('paid', { amount })}
+              {yagout ? t('paidWithYagout', { amount }) : t('paid', { amount })}
             </p>
             {payment.paidAt ? (
               <p className="text-sm text-white/80">
@@ -106,7 +115,7 @@ export function PaymentPanel({
         </div>
         {payment.cbsReference ? (
           <p className="mt-4 rounded-xl bg-white/15 px-3 py-2 font-mono text-xs tracking-wide">
-            {wallet
+            {yagout
               ? t('paymentReference', { reference: payment.cbsReference })
               : t('bankReference', { reference: payment.cbsReference })}
           </p>
@@ -122,12 +131,33 @@ export function PaymentPanel({
         icon={<Clock className="h-5 w-5 animate-pulse" />}
         title={t('processingTitle')}
       >
-        <p>{wallet ? t('processingWalletText', { wallet }) : t('processingText')}</p>
+        <p>{yagout ? t('processingYagoutText') : t('processingText')}</p>
       </Panel>
     );
   }
 
   if (payment.state === 'AWAITING_PIN') {
+    // The customer may still be paying on YagoutPay's page, or may have closed it.
+    if (payment.checkoutUrl) {
+      return (
+        <section className={cn(cardClass, 'p-5')}>
+          <div className="flex flex-col items-center text-center">
+            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-shop text-stone-900">
+              <ExternalLink className="h-7 w-7" />
+            </span>
+            <p className="mt-4 text-lg font-bold text-stone-900">{t('yagoutOpenTitle')}</p>
+            <p className="mt-1 text-sm text-stone-600">{t('yagoutOpenText', { amount })}</p>
+          </div>
+          <a
+            href={payment.checkoutUrl}
+            className={cn(buttonClass.primary, 'mt-4 h-12 w-full text-base')}
+          >
+            {t('yagoutContinue')}
+          </a>
+        </section>
+      );
+    }
+
     const resend = payment.canPay ? (
       <button
         type="button"
@@ -137,25 +167,23 @@ export function PaymentPanel({
       >
         {busy ? (
           <Loader2 className="h-4 w-4 animate-spin" />
-        ) : wallet ? (
-          t('resendWallet', { wallet })
+        ) : yagout ? (
+          t('yagoutRetry')
         ) : (
           t('resend')
         )}
       </button>
     ) : null;
 
-    if (promptAnswered(payment)) {
+    if (yagout || promptAnswered(payment)) {
       // The customer may have paid: only the confirmation can tell.
       return (
         <Panel
           tone="info"
           icon={<Clock className="h-5 w-5" />}
-          title={wallet ? t('waitingWalletTitle', { wallet }) : t('waitingBankTitle')}
+          title={yagout ? t('yagoutWaitingTitle') : t('waitingBankTitle')}
         >
-          <p>
-            {wallet ? t('waitingWalletText', { amount, wallet }) : t('waitingBankText', { amount })}
-          </p>
+          <p>{yagout ? t('yagoutWaitingText', { amount }) : t('waitingBankText', { amount })}</p>
           {payment.message ? <p className="mt-1">{payment.message}</p> : null}
           {resend}
         </Panel>
@@ -174,25 +202,20 @@ export function PaymentPanel({
           </span>
           <p className="mt-4 text-lg font-bold text-stone-900">{t('checkPhoneTitle')}</p>
           <p className="mt-1 text-sm text-stone-600">
-            {wallet
-              ? t('checkWalletText', { amount, wallet, phone: payment.phone })
-              : t('checkPhoneText', { amount, phone: payment.phone })}
+            {t('checkPhoneText', { amount, phone: payment.phone })}
           </p>
           {payment.message ? (
             <p className="mt-2 text-sm text-stone-500">{payment.message}</p>
           ) : null}
         </div>
-        {resend ?? (
-          <p className="mt-4 text-center text-xs text-stone-500">
-            {wallet ? t('walletWaiting') : t('resendLater')}
-          </p>
-        )}
+        {resend ?? <p className="mt-4 text-center text-xs text-stone-500">{t('resendLater')}</p>}
       </section>
     );
   }
 
   const methods = payment.methods ?? [];
   const choosing = methods.length > 1;
+  const onlyYagout = !choosing && methods[0]?.kind === 'YAGOUT_CHECKOUT';
   let text: string;
   if (order.status === 'CANCELLED') text = t('cancelledText');
   else if (!payment.enabled) text = t('disabledText');
@@ -201,11 +224,15 @@ export function PaymentPanel({
   else if (order.status === 'PENDING_MERCHANT_CONFIRMATION')
     text = choosing
       ? t('pendingChooseText', { phone: payment.phone })
-      : t('pendingText', { phone: payment.phone });
+      : onlyYagout
+        ? t('pendingYagoutText')
+        : t('pendingText', { phone: payment.phone });
   else if (order.status === 'ON_DELIVERY')
     text = choosing
-      ? t('onDeliveryChooseText', { phone: payment.phone })
-      : t('onDeliveryText', { phone: payment.phone });
+      ? t('onDeliveryChooseText')
+      : onlyYagout
+        ? t('onDeliveryYagoutText')
+        : t('onDeliveryText', { phone: payment.phone });
   else text = t('deliveredUnpaidText');
 
   const canPay = payment.canPay && payment.state === 'UNPAID';
@@ -222,7 +249,7 @@ export function PaymentPanel({
       {payment.message && order.status === 'ON_DELIVERY' ? (
         <p className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
           {t('lastAttempt', {
-            message: wallet ? `${payment.message} (${wallet})` : payment.message,
+            message: yagout ? `${payment.message} (${payment.via?.label})` : payment.message,
           })}
         </p>
       ) : null}
@@ -253,7 +280,7 @@ export function PaymentPanel({
                     disabled={busy}
                     className="sr-only"
                   />
-                  {method.kind === 'WALLET' ? (
+                  {method.kind === 'YAGOUT_CHECKOUT' ? (
                     <Wallet className="h-4 w-4 shrink-0 text-shop-deep" />
                   ) : (
                     <Landmark className="h-4 w-4 shrink-0 text-shop-deep" />
@@ -307,7 +334,7 @@ function Panel({
   );
 }
 
-/** Shown under the Pay action: USSD push needs a number registered with NIB; a wallet, one registered to it. */
+/** Shown under the Pay action: USSD push needs a number registered with NIB; YagoutPay's page offers wallets. */
 export function NibNote({ text }: Readonly<{ text: string }>) {
   return (
     <p className="flex items-start gap-2 text-xs leading-relaxed text-stone-500">

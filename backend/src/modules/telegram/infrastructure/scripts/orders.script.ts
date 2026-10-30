@@ -15,6 +15,10 @@ import {
   type PaymentOption,
 } from '#modules/telegram/domain/payment-summary.js';
 import { paymentOptionsScript } from '#modules/telegram/infrastructure/scripts/payment-options.script.js';
+import {
+  CHECKOUT_IN_FLIGHT_SECONDS,
+  YAGOUT_CHECKOUT_METHOD,
+} from '#modules/yagout-checkout/domain/checkout.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
 /**
@@ -24,7 +28,7 @@ import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps
  * - Direct (non-credit) orders only, so only DIRECT_ONLY and BOTH items.
  * - One merchant per order, every option group answered, quantities bounded.
  * - Nothing is charged when the order is placed. The customer pays on
- *   delivery with a NIB USSD push or a YagoutPay wallet push (./payments),
+ *   delivery with a NIB USSD push or on YagoutPay's own page (./payments),
  *   which marks it DELIVERED.
  */
 
@@ -97,13 +101,13 @@ const customerOrderSelect = {
   // Never the attempt's sharedSecret.
   directPendingPayments: {
     select: {
+      transactionId: true,
       status: true,
       statusDesc: true,
       amount: true,
       createdAt: true,
       completedAt: true,
       method: true,
-      walletType: true,
       ft: { select: { cbsReference: true } },
     },
     orderBy: { createdAt: 'desc' },
@@ -349,6 +353,12 @@ export function telegramOrdersScript(deps: ScriptDeps, channel: string = TELEGRA
           {
             status: { in: ['PENDING', 'AWAITING_PIN'] },
             createdAt: { gt: new Date(Date.now() - PAYMENT_CANCEL_BLOCK_MINUTES * 60 * 1000) },
+          },
+          // YagoutPay's page stays open longer than a phone prompt does.
+          {
+            method: YAGOUT_CHECKOUT_METHOD,
+            status: 'AWAITING_PIN',
+            createdAt: { gt: new Date(Date.now() - CHECKOUT_IN_FLIGHT_SECONDS * 1000) },
           },
         ],
       },

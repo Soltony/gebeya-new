@@ -44,6 +44,8 @@ export type TelegramWebApp = {
   showConfirm(message: string, callback?: (confirmed: boolean) => void): void;
   requestContact?(callback?: (shared: boolean) => void): void;
   openTelegramLink(url: string): void;
+  /** Opens a browser outside Telegram; the Mini App stays open. Needs a user's tap. */
+  openLink(url: string): void;
 };
 
 declare global {

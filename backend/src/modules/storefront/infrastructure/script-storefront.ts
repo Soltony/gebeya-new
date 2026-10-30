@@ -41,7 +41,7 @@ async function refusals<T>(work: () => Promise<T>): Promise<T> {
 /**
  * The web shop on the moved marketplace scripts: the Telegram Mini App's
  * catalogue and order rules under the WEB channel, so web orders are priced,
- * stocked, paid (NIB USSD push or a YagoutPay wallet, on delivery) and managed
+ * stocked, paid (NIB USSD push or on YagoutPay's page, on delivery) and managed
  * by merchants exactly like Telegram orders.
  */
 @Injectable()

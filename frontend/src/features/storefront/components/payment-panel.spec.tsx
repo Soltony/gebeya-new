@@ -3,15 +3,14 @@ import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import {
   NIB_PAYMENT_OPTION,
-  walletPaymentOption,
+  YAGOUT_PAYMENT_OPTION,
   type PaymentOption,
 } from '@/shared/gebeya/lib/payment-summary';
 import { renderApp } from '@/testing/render';
 import type { OrderPayment, StoreOrder } from '../types';
 import { chosenPaymentOption, PaymentPanel } from './payment-panel';
 
-const telebirr = walletPaymentOption('telebirr');
-const mpesa = walletPaymentOption('mpesa');
+const yagout = YAGOUT_PAYMENT_OPTION;
 
 function payment(overrides: Partial<OrderPayment> = {}): OrderPayment {
   return {
@@ -25,8 +24,9 @@ function payment(overrides: Partial<OrderPayment> = {}): OrderPayment {
     promptSentAt: null,
     cbsReference: null,
     paidAt: null,
-    methods: [NIB_PAYMENT_OPTION, telebirr, mpesa],
+    methods: [NIB_PAYMENT_OPTION, yagout],
     via: null,
+    checkoutUrl: null,
     ...overrides,
   };
 }
@@ -66,19 +66,18 @@ function renderPanel(p: OrderPayment, chosen: PaymentOption | null = chosenPayme
 }
 
 describe('PaymentPanel payment methods', () => {
-  it('offers NIB and the YagoutPay wallets, and pays with the chosen one', () => {
-    const { onChoose, onPay } = renderPanel(payment(), telebirr);
+  it('offers NIB and YagoutPay, and pays with the chosen one', () => {
+    const { onChoose, onPay } = renderPanel(payment(), yagout);
 
     expect(screen.getByRole('radio', { name: 'NIB Bank' })).toBeTruthy();
-    expect(screen.getByRole('radio', { name: 'M-PESA' })).toBeTruthy();
-    expect((screen.getByRole('radio', { name: 'telebirr' }) as HTMLInputElement).checked).toBe(
+    expect((screen.getByRole('radio', { name: 'YagoutPay' }) as HTMLInputElement).checked).toBe(
       true,
     );
 
-    fireEvent.click(screen.getByRole('radio', { name: 'M-PESA' }));
-    expect(onChoose).toHaveBeenCalledWith('mpesa');
+    fireEvent.click(screen.getByRole('radio', { name: 'NIB Bank' }));
+    expect(onChoose).toHaveBeenCalledWith('nib');
 
-    fireEvent.click(screen.getByRole('button', { name: /with telebirr/ }));
+    fireEvent.click(screen.getByRole('button', { name: /with YagoutPay/ }));
     expect(onPay).toHaveBeenCalledTimes(1);
   });
 
@@ -88,55 +87,95 @@ describe('PaymentPanel payment methods', () => {
     expect(screen.getByRole('button', { name: /^Pay / })).toBeTruthy();
   });
 
-  it('asks the customer to approve in their wallet while the request waits, with no resend', () => {
+  it('does not talk about a phone prompt when YagoutPay is the only method', () => {
+    renderPanel(payment({ methods: [yagout] }));
+    expect(screen.getByText(/go to YagoutPay’s page/)).toBeTruthy();
+    expect(screen.queryByText(/prompt sent to/)).toBeNull();
+  });
+
+  it('while the customer may be paying on YagoutPay’s page, links back there and offers no new payment', () => {
     renderPanel(
       payment({
         state: 'AWAITING_PIN',
         canPay: false,
         promptSentAt: new Date().toISOString(),
-        via: telebirr,
+        via: yagout,
+        checkoutUrl: '/pay/yagout/refabc123xyz',
       }),
     );
-    expect(screen.getByText(/telebirr payment request sent to 2519\*\*\*\*3344/)).toBeTruthy();
-    expect(screen.getByText(/It ends when you approve or decline it/)).toBeTruthy();
+    expect(screen.getByText('Finish paying on YagoutPay')).toBeTruthy();
+    const link = screen.getByRole('link', { name: 'Continue to YagoutPay' });
+    expect(link.getAttribute('href')).toBe('/pay/yagout/refabc123xyz');
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('a wallet request without a result can be sent again', () => {
+  it('an attempt without a result can be started again', () => {
     const { onResend } = renderPanel(
       payment({
         state: 'AWAITING_PIN',
         canPay: true,
-        promptSentAt: new Date(Date.now() - 300_000).toISOString(),
-        via: telebirr,
-        message: "We didn't get a result for your telebirr payment.",
+        promptSentAt: new Date(Date.now() - 1_000_000).toISOString(),
+        via: yagout,
+        message: "We didn't get a result for your YagoutPay payment.",
       }),
     );
-    expect(screen.getByText('Waiting for telebirr to confirm')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Send a new telebirr request' }));
+    expect(screen.getByText('Waiting for YagoutPay to confirm')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Start a new YagoutPay payment' }));
     expect(onResend).toHaveBeenCalledTimes(1);
   });
 
-  it('a paid wallet payment shows its YagoutPay reference', () => {
+  it('a fresh attempt without a result has nothing to do yet, and does not say to check the phone', () => {
+    renderPanel(
+      payment({
+        state: 'AWAITING_PIN',
+        canPay: false,
+        promptSentAt: new Date(Date.now() - 30_000).toISOString(),
+        via: yagout,
+      }),
+    );
+    expect(screen.getByText('Waiting for YagoutPay to confirm')).toBeTruthy();
+    expect(screen.queryByText('Check your phone')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('an NIB prompt still asks the customer to check their phone', () => {
+    renderPanel(
+      payment({
+        state: 'AWAITING_PIN',
+        canPay: false,
+        promptSentAt: new Date().toISOString(),
+        via: NIB_PAYMENT_OPTION,
+      }),
+    );
+    expect(screen.getByText('Check your phone')).toBeTruthy();
+    expect(screen.getByText(/payment prompt sent to 2519\*\*\*\*3344/)).toBeTruthy();
+  });
+
+  it('a failed YagoutPay attempt says why and how', () => {
+    renderPanel(payment({ via: yagout, message: 'Insufficient balance' }));
+    expect(screen.getByText('Last attempt: Insufficient balance (YagoutPay)')).toBeTruthy();
+  });
+
+  it('a paid YagoutPay payment shows its reference', () => {
     renderPanel(
       payment({
         state: 'PAID',
         canPay: false,
-        via: telebirr,
+        via: yagout,
         cbsReference: 'AG_20261029_70404212c3018f132baf',
         paidAt: '2026-10-29T10:05:00Z',
       }),
     );
-    expect(screen.getByText(/with telebirr/)).toBeTruthy();
+    expect(screen.getByText(/with YagoutPay/)).toBeTruthy();
     expect(screen.getByText('Payment reference AG_20261029_70404212c3018f132baf')).toBeTruthy();
   });
 });
 
 describe('chosenPaymentOption', () => {
   it('prefers the pick, then the method tried last, then the first one', () => {
-    const p = payment({ via: mpesa });
-    expect(chosenPaymentOption(p, 'telebirr')?.id).toBe('telebirr');
-    expect(chosenPaymentOption(p, null)?.id).toBe('mpesa');
+    const p = payment({ via: yagout });
+    expect(chosenPaymentOption(p, 'nib')?.id).toBe('nib');
+    expect(chosenPaymentOption(p, null)?.id).toBe('yagout');
     expect(chosenPaymentOption(payment(), null)?.id).toBe('nib');
     expect(chosenPaymentOption(payment({ methods: [] }), null)).toBeNull();
   });

@@ -3,7 +3,7 @@ import type { ReplyMarkup } from '#modules/telegram/infrastructure/scripts/bot-a
 import { telegramBotApiScript } from '#modules/telegram/infrastructure/scripts/bot-api.script.js';
 import { telegramConfigScript } from '#modules/telegram/infrastructure/scripts/config.script.js';
 import { formatEtb, orderRef, orderStatusCopy } from '#modules/marketplace/domain/order-status.js';
-import { YAGOUT_PUSH_METHOD } from '#modules/yagout-push/domain/wallets.js';
+import { YAGOUT_CHECKOUT_METHOD } from '#modules/yagout-checkout/domain/checkout.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
 /**
@@ -111,13 +111,13 @@ export function telegramMessagesScript(deps: ScriptDeps) {
     statusDesc: string | null;
     cbsReference: string | null;
     orderDelivered: boolean;
-    /** USSD_PUSH (NIB) or YAGOUT_PUSH (a mobile wallet through YagoutPay). */
+    /** USSD_PUSH (NIB) or YAGOUT_CHECKOUT (paid on YagoutPay's page). */
     method?: string;
   };
 
   function paymentNotificationText(order: OrderSummary, payment: PaymentNotice): string {
     const heading = `${orderRef(order.id)} · ${escapeHtml(order.merchant?.name ?? '')}`;
-    const viaWallet = payment.method === YAGOUT_PUSH_METHOD;
+    const viaYagout = payment.method === YAGOUT_CHECKOUT_METHOD;
     switch (payment.to) {
       case 'COMPLETED':
         return [
@@ -127,7 +127,7 @@ export function telegramMessagesScript(deps: ScriptDeps) {
           `Paid: <b>${formatEtb(payment.amount)}</b>`,
           ...(payment.cbsReference
             ? [
-                `${viaWallet ? 'Payment' : 'Bank'} reference: <code>${escapeHtml(payment.cbsReference)}</code>`,
+                `${viaYagout ? 'Payment' : 'Bank'} reference: <code>${escapeHtml(payment.cbsReference)}</code>`,
               ]
             : []),
           '',
@@ -149,7 +149,7 @@ export function telegramMessagesScript(deps: ScriptDeps) {
           '🕒 <b>Confirming your payment</b>',
           heading,
           '',
-          viaWallet
+          viaYagout
             ? "We're confirming your payment. Please don't pay again — we'll update the order once it's confirmed."
             : "The bank is confirming your payment. Please don't pay again — we'll update the order once it's confirmed.",
         ].join('\n');
