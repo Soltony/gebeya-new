@@ -26,13 +26,15 @@ describe('parseTxnResponse', () => {
       status: 'Successful',
       resCode: '0',
       resMessage: 'Successful',
+      extra: [],
     });
   });
 
-  test('keeps a message that holds the separator whole', () => {
-    expect(parseTxnResponse(`${DOC_RESPONSE}|with a pipe`)?.resMessage).toBe(
-      'Successful|with a pipe',
-    );
+  test('keeps what real returns add after the message out of the message', () => {
+    expect(parseTxnResponse(`${DOC_RESPONSE}|2.01`)).toMatchObject({
+      resMessage: 'Successful',
+      extra: ['2.01'],
+    });
   });
 
   test('is null for anything shorter than a result', () => {

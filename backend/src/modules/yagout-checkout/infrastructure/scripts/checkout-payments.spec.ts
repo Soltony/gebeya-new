@@ -372,6 +372,15 @@ describe('handleReturn', () => {
     expect(path).toBe(`/pay/yagout/result?ref=${REF}`);
   });
 
+  test('a real return’s extra field stays out of what people see, and in the log', async () => {
+    waitingAttempt();
+
+    await handleReturn(returned({ message: 'Successful|2.01' }));
+
+    expect(attempt()).toMatchObject({ status: 'COMPLETED', statusDesc: 'Successful' });
+    expect(JSON.parse(db.logs[0]!.payload).sections.txn_response.extra).toEqual(['2.01']);
+  });
+
   test('a web shop customer goes back to their order', async () => {
     order().channel = 'WEB';
     waitingAttempt();

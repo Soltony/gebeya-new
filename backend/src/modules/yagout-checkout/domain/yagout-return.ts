@@ -34,6 +34,11 @@ export type YagoutTxnResponse = {
   status: string;
   resCode: string;
   resMessage: string;
+  /**
+   * What real returns carry after the message, which the document does not show
+   * (seen: "2.01" on a 2.00 payment). Only kept for the payment log.
+   */
+  extra: string[];
 };
 
 export type CheckoutVerdict = {
@@ -76,8 +81,8 @@ export function parseTxnResponse(plain: string): YagoutTxnResponse | null {
     pgRef: at(9),
     status: at(10),
     resCode: at(11),
-    // A message is free text, the one value that might hold the separator.
-    resMessage: fields.slice(12).join('|'),
+    resMessage: at(12),
+    extra: fields.slice(FIELDS),
   };
 }
 
