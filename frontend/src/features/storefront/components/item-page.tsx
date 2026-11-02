@@ -233,11 +233,15 @@ function ItemView({ item }: Readonly<{ item: ItemDetail }>) {
   const onBuyNow = () => {
     if (addToCart()) router.push('/store/checkout');
   };
-  // The phone bar reads "Choose options" until they are set, so it opens the list directly.
-  const onPhoneBar = () => {
+  // On phones an unset list opens right away; the customer then presses the action again.
+  const onPhoneAction = (action: () => void) => {
     const missing = groups.find((g) => !selected[g.id]);
-    if (missing && missing.values.length > MAX_OPTION_BUTTONS) setOpenList(missing.id);
-    else onAdd();
+    if (missing && missing.values.length > MAX_OPTION_BUTTONS) {
+      setHighlight(missing.id);
+      setOpenList(missing.id);
+    } else {
+      action();
+    }
   };
 
   const share = async () => {
@@ -378,7 +382,7 @@ function ItemView({ item }: Readonly<{ item: ItemDetail }>) {
                 <p className="pt-1 text-sm font-medium text-red-600">{quoteProblem}</p>
               ) : null}
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="hidden grid-cols-2 gap-3 sm:grid">
               <button
                 type="button"
                 className={cn(buttonClass.primary, 'h-12')}
@@ -415,28 +419,34 @@ function ItemView({ item }: Readonly<{ item: ItemDetail }>) {
 
       <MoreFromShop item={item} />
 
-      {/* Phones: the price and the main action stay in reach. */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-lg sm:hidden">
-        <div className="flex items-center gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="text-xs text-stone-500">{t('item.total')}</p>
-            <Money
-              amount={total}
-              className="block truncate text-lg font-extrabold text-stone-900"
-            />
-          </div>
+      {/* Phones: the price and both actions stay in reach. */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2.5 backdrop-blur-lg sm:hidden">
+        <div className="mb-2 flex items-baseline justify-between gap-3">
+          <p className="text-xs text-stone-500">{t('item.total')}</p>
+          <Money amount={total} className="truncate text-base font-extrabold text-stone-900" />
+        </div>
+        <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
-            className={cn(buttonClass.primary, 'h-12 px-5')}
-            onClick={onPhoneBar}
+            className={cn(buttonClass.primary, 'h-12 px-3')}
+            onClick={() => onPhoneAction(onAdd)}
             disabled={soldOut}
           >
-            <ShoppingBag className="h-4 w-4" />
-            {groups.length > 0 && !optionsComplete ? t('item.chooseOptions') : t('item.addToCart')}
+            <ShoppingBag className="h-4 w-4 shrink-0" />
+            {t('item.addToCart')}
+          </button>
+          <button
+            type="button"
+            className={cn(buttonClass.brown, 'h-12 px-3')}
+            onClick={() => onPhoneAction(onBuyNow)}
+            disabled={soldOut}
+          >
+            <Zap className="h-4 w-4 shrink-0" />
+            {t('item.buyNow')}
           </button>
         </div>
       </div>
-      <div className="h-24 sm:hidden" aria-hidden />
+      <div className="h-32 sm:hidden" aria-hidden />
     </div>
   );
 }
