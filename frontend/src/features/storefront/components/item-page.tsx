@@ -446,7 +446,6 @@ function ItemView({ item }: Readonly<{ item: ItemDetail }>) {
           </button>
         </div>
       </div>
-      <div className="h-32 sm:hidden" aria-hidden />
     </div>
   );
 }

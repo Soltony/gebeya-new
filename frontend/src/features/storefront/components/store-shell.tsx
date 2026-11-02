@@ -51,7 +51,13 @@ export function StoreShell({
           <div className="h-[calc(4.25rem+env(safe-area-inset-bottom))] md:hidden" aria-hidden />
           <TabBar />
         </>
-      ) : null}
+      ) : (
+        // Keeps the end of the footer clear of the page's own bottom bar.
+        <div
+          className="h-[calc(7.5rem+env(safe-area-inset-bottom))] bg-white lg:hidden"
+          aria-hidden
+        />
+      )}
       <CartDrawer />
     </div>
   );

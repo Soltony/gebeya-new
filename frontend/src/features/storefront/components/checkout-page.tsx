@@ -273,7 +273,6 @@ export function CheckoutPage() {
           </button>
         </div>
       </div>
-      <div className="h-28 lg:hidden" aria-hidden />
     </div>
   );
 }
@@ -474,22 +473,23 @@ function PlacedView({
         <HowItWorks />
       </section>
 
-      <div className="mt-8 flex flex-wrap justify-center gap-3">
+      {/* Phones: a bottom bar, like the item page. Larger screens: in the page. */}
+      <div className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-2 gap-2.5 border-t border-stone-200 bg-white/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-lg sm:static sm:mx-auto sm:mt-8 sm:max-w-md sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+        <Link href="/store" className={cn(buttonClass.primary, 'h-12 px-3')}>
+          {t('checkout.continueShopping')}
+        </Link>
         {placed.length === 1 ? (
           <Link
             href={`/store/orders/${encodeURIComponent(placed[0]!.orderId)}`}
-            className={buttonClass.dark}
+            className={cn(buttonClass.brown, 'h-12 px-3')}
           >
             {t('checkout.trackOrder')}
           </Link>
         ) : (
-          <Link href="/store/orders" className={buttonClass.dark}>
+          <Link href="/store/orders" className={cn(buttonClass.brown, 'h-12 px-3')}>
             {t('checkout.viewOrders')}
           </Link>
         )}
-        <Link href="/store" className={buttonClass.outline}>
-          {t('checkout.continueShopping')}
-        </Link>
       </div>
     </div>
   );
