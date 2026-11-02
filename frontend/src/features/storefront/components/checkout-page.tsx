@@ -6,6 +6,7 @@ import {
   ChevronRight,
   ClipboardCheck,
   Loader2,
+  Lock,
   ShoppingBag,
   Smartphone,
   Truck,
@@ -25,6 +26,9 @@ import { CartGroups } from './cart-contents';
 import { NibNote } from './payment-panel';
 import { PhoneVerification } from './phone-verification';
 import { buttonClass, cardClass, EmptyState, Money } from './ui';
+
+/** Place order before the phone is verified: looks inactive, but still leads to the phone step. */
+const LOCKED_BUTTON = 'bg-stone-200 text-stone-600 shadow-none hover:bg-stone-200';
 
 type Placed =
   | { ok: true; shop: string; orderId: string; total: number }
@@ -225,9 +229,11 @@ export function CheckoutPage() {
             type="button"
             onClick={() => void place()}
             disabled={!!phone && !canPlace}
-            className={cn(buttonClass.primary, 'h-12 w-full text-base')}
+            aria-disabled={!phone}
+            className={cn(buttonClass.primary, 'h-12 w-full text-base', !phone && LOCKED_BUTTON)}
           >
             {placing ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
+            {!phone ? <Lock className="h-4 w-4" /> : null}
             {placeLabel}
           </button>
           {!phone ? (
@@ -266,9 +272,11 @@ export function CheckoutPage() {
             type="button"
             onClick={() => void place()}
             disabled={!!phone && !canPlace}
-            className={cn(buttonClass.primary, 'h-12 px-5')}
+            aria-disabled={!phone}
+            className={cn(buttonClass.primary, 'h-12 px-5', !phone && LOCKED_BUTTON)}
           >
             {placing ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            {!phone ? <Lock className="h-4 w-4" /> : null}
             {placeLabel}
           </button>
         </div>
