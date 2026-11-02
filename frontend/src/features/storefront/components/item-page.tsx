@@ -1,8 +1,11 @@
 'use client';
 
 import {
+  Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  CircleAlert,
   ClipboardCheck,
   Loader2,
   PackageX,
@@ -16,10 +19,27 @@ import {
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type SyntheticEvent,
+} from 'react';
 import { availableForSelection } from '@/features/marketplace/lib/stock';
 import { isApiClientError } from '@/shared/errors/api-client-error';
 import { cn } from '@/shared/lib/cn';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from '@/shared/shadcn/sheet';
+import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover';
 import { toast } from '@/shared/ui/toaster';
 import { useCatalog, useItem, useQuote } from '../hooks/use-storefront';
 import { useBrowseMemory } from '../lib/browse-memory';
@@ -39,6 +59,22 @@ import {
 } from './ui';
 
 const LONG_DESCRIPTION = 320;
+/** Groups with more values than this are picked from a list instead of buttons. */
+const MAX_OPTION_BUTTONS = 6;
+/** Below Tailwind's `sm` breakpoint. */
+const PHONE_QUERY = '(max-width: 639px)';
+
+function useIsPhone(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia(PHONE_QUERY);
+      query.addEventListener('change', onChange);
+      return () => query.removeEventListener('change', onChange);
+    },
+    () => window.matchMedia(PHONE_QUERY).matches,
+    () => false,
+  );
+}
 
 function useDebounced<T>(value: T, ms: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -113,6 +149,7 @@ function ItemView({ item }: Readonly<{ item: ItemDetail }>) {
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [quantity, setQuantity] = useState(1);
   const [highlight, setHighlight] = useState<string | null>(null);
+  const [openList, setOpenList] = useState<string | null>(null);
 
   const groups = item.optionGroups;
   const optionsComplete = groups.every((g) => selected[g.id]);
@@ -195,6 +232,12 @@ function ItemView({ item }: Readonly<{ item: ItemDetail }>) {
   };
   const onBuyNow = () => {
     if (addToCart()) router.push('/store/checkout');
+  };
+  // The phone bar reads "Choose options" until they are set, so it opens the list directly.
+  const onPhoneBar = () => {
+    const missing = groups.find((g) => !selected[g.id]);
+    if (missing && missing.values.length > MAX_OPTION_BUTTONS) setOpenList(missing.id);
+    else onAdd();
   };
 
   const share = async () => {
@@ -289,6 +332,8 @@ function ItemView({ item }: Readonly<{ item: ItemDetail }>) {
               group={group}
               value={selected[group.id]}
               highlighted={highlight === group.id}
+              listOpen={openList === group.id}
+              onListOpenChange={(open) => setOpenList(open ? group.id : null)}
               onChange={(valueId) => {
                 setSelected((s) => ({ ...s, [group.id]: valueId }));
                 if (highlight === group.id) setHighlight(null);
@@ -383,7 +428,7 @@ function ItemView({ item }: Readonly<{ item: ItemDetail }>) {
           <button
             type="button"
             className={cn(buttonClass.primary, 'h-12 px-5')}
-            onClick={onAdd}
+            onClick={onPhoneBar}
             disabled={soldOut}
           >
             <ShoppingBag className="h-4 w-4" />
@@ -400,59 +445,225 @@ function OptionPicker({
   group,
   value,
   highlighted,
+  listOpen,
+  onListOpenChange,
   onChange,
 }: Readonly<{
   group: OptionGroup;
   value: string | undefined;
   highlighted: boolean;
+  listOpen: boolean;
+  onListOpenChange: (open: boolean) => void;
   onChange: (valueId: string) => void;
 }>) {
   const t = useTranslations('storefront.item');
-  const money = useMoney();
   const chosen = group.values.find((v) => v.id === value);
+  const asList = group.values.length > MAX_OPTION_BUTTONS;
   return (
-    <fieldset
-      id={`group-${group.id}`}
-      className={cn(
-        'scroll-mt-32 rounded-2xl transition',
-        highlighted && 'store-shake -m-3 bg-red-50/70 p-3 ring-2 ring-red-300',
-      )}
-    >
+    <fieldset id={`group-${group.id}`} className="scroll-mt-32">
       <legend className="mb-2.5 text-sm font-semibold text-stone-900">
         {group.name}
-        <span className="ml-2 font-normal text-stone-500">
-          {chosen?.label ?? t('chooseOptions')}
-        </span>
+        {/* The list field shows its own prompt and choice. */}
+        {!asList && highlighted ? (
+          <span className="ml-2 font-medium text-red-700">
+            <MissingChoice />
+          </span>
+        ) : null}
+        {!asList && !highlighted ? (
+          <span className="ml-2 font-normal text-stone-500">{chosen?.label ?? t('chooseOne')}</span>
+        ) : null}
       </legend>
-      <div role="radiogroup" aria-label={group.name} className="flex flex-wrap gap-2">
-        {group.values.map((option) => {
-          const active = option.id === value;
-          return (
-            <button
-              key={option.id}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              onClick={() => onChange(option.id)}
-              className={cn(
-                'min-h-11 rounded-xl px-4 py-2 text-sm font-medium ring-1 transition active:scale-[.98]',
-                active
-                  ? 'bg-stone-900 text-white ring-stone-900'
-                  : 'bg-white text-stone-800 ring-stone-200 hover:ring-stone-400',
-              )}
-            >
-              {option.label}
-              {option.priceDelta ? (
-                <span className={cn('ml-1.5 text-xs', active ? 'text-white/70' : 'text-stone-500')}>
-                  {option.priceDelta > 0 ? '+' : '−'}
-                  {money(Math.abs(option.priceDelta))}
-                </span>
-              ) : null}
-            </button>
-          );
-        })}
+      <div className={cn(highlighted && 'store-shake')}>
+        {asList ? (
+          <OptionListField
+            group={group}
+            value={value}
+            highlighted={highlighted}
+            open={listOpen}
+            onOpenChange={onListOpenChange}
+            onChange={onChange}
+          />
+        ) : (
+          <div role="radiogroup" aria-label={group.name} className="flex flex-wrap gap-2">
+            {group.values.map((option) => {
+              const active = option.id === value;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => onChange(option.id)}
+                  className={cn(
+                    'min-h-11 rounded-xl px-4 py-2 text-sm font-medium ring-1 transition active:scale-[.98]',
+                    active
+                      ? 'bg-stone-900 text-white ring-stone-900'
+                      : cn(
+                          'bg-white text-stone-800 hover:ring-stone-400',
+                          highlighted ? 'ring-red-300' : 'ring-stone-200',
+                        ),
+                  )}
+                >
+                  {option.label}
+                  <PriceDelta
+                    amount={option.priceDelta}
+                    className={cn('ml-1.5', active ? 'text-white/70' : 'text-stone-500')}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
     </fieldset>
+  );
+}
+
+/** A dropdown-style field: a bottom sheet on phones, an anchored list on larger screens. */
+function OptionListField({
+  group,
+  value,
+  highlighted,
+  open,
+  onOpenChange,
+  onChange,
+}: Readonly<{
+  group: OptionGroup;
+  value: string | undefined;
+  highlighted: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onChange: (valueId: string) => void;
+}>) {
+  const t = useTranslations('storefront.item');
+  const isPhone = useIsPhone();
+  const chosen = group.values.find((v) => v.id === value);
+
+  const pick = (valueId: string) => {
+    onChange(valueId);
+    onOpenChange(false);
+  };
+  // Long lists open at the current choice, not at the top.
+  const focusChosen = (event: Event | SyntheticEvent) => {
+    const el = (event.currentTarget as HTMLElement).querySelector<HTMLElement>(
+      '[aria-checked="true"]',
+    );
+    if (!el) return;
+    event.preventDefault();
+    el.focus();
+  };
+
+  const field = (
+    <button
+      type="button"
+      className={cn(
+        'flex min-h-12 w-full items-center justify-between gap-3 rounded-xl bg-white px-4 py-2 text-left text-sm ring-1 transition hover:ring-stone-400',
+        highlighted ? 'ring-red-300' : 'ring-stone-200',
+      )}
+    >
+      {chosen ? (
+        <span className="min-w-0 truncate font-medium text-stone-900">
+          {chosen.label}
+          <PriceDelta amount={chosen.priceDelta} className="ml-1.5 text-stone-500" />
+        </span>
+      ) : (
+        <span className={highlighted ? 'font-medium text-red-700' : 'text-stone-500'}>
+          {highlighted ? <MissingChoice /> : t('chooseOne')}
+        </span>
+      )}
+      <ChevronDown className="h-4 w-4 shrink-0 text-stone-500" />
+    </button>
+  );
+  const list = <OptionList group={group} value={value} onPick={pick} />;
+
+  if (isPhone) {
+    return (
+      <Sheet open={open} onOpenChange={onOpenChange}>
+        <SheetTrigger asChild>{field}</SheetTrigger>
+        <SheetContent
+          side="bottom"
+          onOpenAutoFocus={focusChosen}
+          className="flex max-h-[80dvh] flex-col gap-0 rounded-t-3xl bg-white p-0"
+        >
+          <SheetHeader className="border-b border-stone-200 px-5 py-4 text-left">
+            <SheetTitle className="text-base font-bold text-stone-900">{group.name}</SheetTitle>
+            <SheetDescription className="sr-only">{t('chooseOne')}</SheetDescription>
+          </SheetHeader>
+          <div className="overflow-y-auto p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
+            {list}
+          </div>
+        </SheetContent>
+      </Sheet>
+    );
+  }
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverTrigger asChild>{field}</PopoverTrigger>
+      <PopoverContent
+        onOpenAutoFocus={focusChosen}
+        className="max-h-80 w-[var(--radix-popover-trigger-width)] overflow-y-auto rounded-2xl border-stone-200 bg-white p-1.5"
+      >
+        {list}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function OptionList({
+  group,
+  value,
+  onPick,
+}: Readonly<{
+  group: OptionGroup;
+  value: string | undefined;
+  onPick: (valueId: string) => void;
+}>) {
+  return (
+    <div role="radiogroup" aria-label={group.name}>
+      {group.values.map((option) => {
+        const active = option.id === value;
+        return (
+          <button
+            key={option.id}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onPick(option.id)}
+            className={cn(
+              'flex min-h-12 w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm text-stone-800 transition',
+              active ? 'bg-shop-soft/70 font-semibold text-stone-900' : 'hover:bg-stone-100',
+            )}
+          >
+            <span className="min-w-0">{option.label}</span>
+            <span className="flex shrink-0 items-center gap-2">
+              <PriceDelta amount={option.priceDelta} className="text-stone-500" />
+              <Check className={cn('h-4 w-4 text-shop-deeper', !active && 'invisible')} />
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function MissingChoice() {
+  const t = useTranslations('storefront.item');
+  return (
+    <>
+      <CircleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />
+      {t('chooseOne')}
+    </>
+  );
+}
+
+function PriceDelta({ amount, className }: Readonly<{ amount: number; className?: string }>) {
+  const money = useMoney();
+  if (!amount) return null;
+  return (
+    <span className={cn('text-xs font-normal', className)}>
+      {amount > 0 ? '+' : '−'}
+      {money(Math.abs(amount))}
+    </span>
   );
 }
 
