@@ -52,6 +52,9 @@ export const shopItem = sessionForward<{ id: string }>({
 /** /api/bnpl/orders (GET, POST place, PUT update) */
 export const bnplOrders = borrowerForward('/bnpl/orders');
 
+/** /api/bnpl/quote (POST) — a basket priced as /api/bnpl/orders will charge it. */
+export const bnplQuote = borrowerForward('/bnpl/quote');
+
 /** /api/bnpl/delivery-agreement */
 export const deliveryAgreement = borrowerForward('/bnpl/delivery-agreement');
 

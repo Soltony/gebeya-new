@@ -53,7 +53,7 @@ export function MerchantApprovalsClient({ changes: initial }: { changes: ChangeR
       case 'MerchantItem':
         return 'Item';
       case 'MerchantDiscountRule':
-        return 'Discount Rule';
+        return 'Discount';
       case 'MerchantLocation':
         return 'Location';
       default:

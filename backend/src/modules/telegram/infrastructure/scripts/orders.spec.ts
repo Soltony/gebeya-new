@@ -54,6 +54,7 @@ function priced(...items: Array<ReturnType<typeof pricedItem>>): PricedOrder {
       unitPrice: 100,
       lineTotal: 100,
       discountAmount: 0,
+      discounts: [],
       optionSelections: [],
       item: item as any,
     })),

@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = '8bd6b146901bc9b9';
+export const CONTRACT_HASH = '1b0fb4d80e651dae';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -1100,6 +1100,14 @@ export interface ApiOperations {
     data: Record<string, unknown>;
     paginated: false;
   };
+  "POST /bnpl/quote": {
+    /** Price a basket as POST bnpl/orders will charge it (discounts included) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
   "POST /borrower-auth/connect": {
     /** Validate a super-app token and start a borrower session */
     params: never;
@@ -1945,7 +1953,7 @@ export interface ApiOperations {
     paginated: false;
   };
   "GET /merchants/discount-rules": {
-    /** Discount rules (merchant users: their merchant) */
+    /** Bank and merchant discounts with usage, and the options of the form (merchant users: theirs and the bank discounts reaching them) */
     params: never;
     query: never;
     body: never;
@@ -1953,7 +1961,7 @@ export interface ApiOperations {
     paginated: false;
   };
   "POST /merchants/discount-rules": {
-    /** Create a discount rule (submitted for approval) */
+    /** Create a bank or merchant discount (submitted for approval) */
     params: never;
     query: never;
     body: never;
@@ -1961,7 +1969,7 @@ export interface ApiOperations {
     paginated: false;
   };
   "PUT /merchants/discount-rules": {
-    /** Update a discount rule (submitted for approval) */
+    /** Update a discount (submitted for approval; the owner never changes) */
     params: never;
     query: never;
     body: never;
@@ -1969,7 +1977,7 @@ export interface ApiOperations {
     paginated: false;
   };
   "DELETE /merchants/discount-rules": {
-    /** Delete a discount rule (?id=; submitted for approval) */
+    /** Delete a discount (?id=; submitted for approval) */
     params: never;
     query: never;
     body: never;
@@ -2674,7 +2682,7 @@ export interface ApiOperations {
     paginated: false;
   };
   "GET /shop/{id}": {
-    /** One catalogue item */
+    /** One catalogue item, with the discounts on offer for it */
     params: { id: string };
     query: never;
     body: never;

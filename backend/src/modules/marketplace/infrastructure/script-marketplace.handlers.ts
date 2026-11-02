@@ -18,6 +18,7 @@ import { merchantOrdersRoute } from './scripts/merchant-orders.route.js';
 import { merchantPendingChangesRoute } from './scripts/merchant-pending-changes.route.js';
 import { merchantVariantsRoute } from './scripts/merchant-variants.route.js';
 import { merchantsRoute } from './scripts/merchants.route.js';
+import { orderQuoteRoute } from './scripts/order-quote.route.js';
 import { shopItemRoute } from './scripts/shop-item.route.js';
 import { shopRoute } from './scripts/shop.route.js';
 
@@ -36,6 +37,7 @@ export class ScriptMarketplaceHandlers implements MarketplaceHandlers {
   readonly inventoryMovements: RouteMethods;
   readonly shop: RouteMethods;
   readonly shopItem: RouteHandler<{ id: string }>;
+  readonly orderQuote: RouteMethods;
   readonly bnplOrders: RouteMethods;
   readonly deliveryAgreement: RouteMethods;
   readonly deliveryOtp: RouteMethods;
@@ -55,6 +57,7 @@ export class ScriptMarketplaceHandlers implements MarketplaceHandlers {
     this.inventoryMovements = inventoryMovementsRoute(deps);
     this.shop = shopRoute(deps);
     this.shopItem = shopItemRoute(deps).GET;
+    this.orderQuote = orderQuoteRoute(deps);
     this.bnplOrders = bnplOrdersRoute(deps);
     this.deliveryAgreement = deliveryAgreementRoute(deps);
     this.deliveryOtp = deliveryOtpRoute(deps);

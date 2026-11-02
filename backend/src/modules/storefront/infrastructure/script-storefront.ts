@@ -111,6 +111,7 @@ export class ScriptStorefront implements Storefront {
       merchant: { id: item.merchant.id, name: item.merchant.name },
       category: item.category,
       bestDiscount: item.bestDiscount,
+      offers: item.offers,
       optionGroups: item.optionGroups
         .filter((g) => g.values.length > 0)
         .map((g) => ({

@@ -1,5 +1,6 @@
 /* Moved from gebeya/src/components/telegram/types.ts; imports adapted to AppCore. */
 /** Response shapes of /api/tg/*. */
+import type { ItemOffer } from '@/features/marketplace/lib/offers';
 import type { TelegramOrderPayment } from '@/shared/gebeya/lib/payment-summary';
 
 export type { TelegramOrderPayment };
@@ -35,6 +36,8 @@ export type ItemDetail = {
   merchant: { id: string; name: string };
   category: { id: string; name: string } | null;
   bestDiscount: { type: string; value: number; name: string } | null;
+  /** Discounts covering the item and the conditions to meet for them. */
+  offers?: ItemOffer[];
   optionGroups: Array<{
     id: string;
     name: string;
@@ -55,6 +58,8 @@ export type OrderQuote = {
     quantity: number;
     unitPrice: number;
     discountAmount: number;
+    /** What makes up discountAmount, and who offers each. */
+    discounts?: Array<{ ruleId: string; name: string; scope: 'BANK' | 'MERCHANT'; amount: number }>;
     lineTotal: number;
   }>;
   totalAmount: number;

@@ -193,34 +193,39 @@ export class MarketplaceAdminController extends BaseController {
     return runMethod(this.h.variants, 'DELETE', req, {});
   }
 
-  // ── discount rules ─────────────────────────────────────────────────────────
+  // ── discounts ──────────────────────────────────────────────────────────────
+  // Bank discounts need the Discounts flag (staff only); merchant discounts the
+  // Merchants flag (merchant users: their own). The handler checks which applies.
   @Get('merchants/discount-rules')
   @AuthenticatedOnly()
-  @ApiOperation({ summary: 'Discount rules (merchant users: their merchant)' })
-  @ApiEnvelope(200, 'Discount rules')
+  @ApiOperation({
+    summary:
+      'Bank and merchant discounts with usage, and the options of the form (merchant users: theirs and the bank discounts reaching them)',
+  })
+  @ApiEnvelope(200, '{ rules, options, access }')
   listDiscountRules(@Req() req: Request): R {
     return runMethod(this.h.discountRules, 'GET', req, {});
   }
 
   @Post('merchants/discount-rules')
-  @RequireAnyPermission('merchants:create')
-  @ApiOperation({ summary: 'Create a discount rule (submitted for approval)' })
+  @RequireAnyPermission('merchants:create', 'discounts:create')
+  @ApiOperation({ summary: 'Create a bank or merchant discount (submitted for approval)' })
   @ApiEnvelope(201, 'The submitted change')
   createDiscountRule(@Req() req: Request): R {
     return runMethod(this.h.discountRules, 'POST', req, {});
   }
 
   @Put('merchants/discount-rules')
-  @RequireAnyPermission('merchants:update')
-  @ApiOperation({ summary: 'Update a discount rule (submitted for approval)' })
+  @RequireAnyPermission('merchants:update', 'discounts:update')
+  @ApiOperation({ summary: 'Update a discount (submitted for approval; the owner never changes)' })
   @ApiEnvelope(200, 'The submitted change')
   updateDiscountRule(@Req() req: Request): R {
     return runMethod(this.h.discountRules, 'PUT', req, {});
   }
 
   @Delete('merchants/discount-rules')
-  @RequireAnyPermission('merchants:delete')
-  @ApiOperation({ summary: 'Delete a discount rule (?id=; submitted for approval)' })
+  @RequireAnyPermission('merchants:delete', 'discounts:delete')
+  @ApiOperation({ summary: 'Delete a discount (?id=; submitted for approval)' })
   @ApiEnvelope(200, 'The submitted change')
   deleteDiscountRule(@Req() req: Request): R {
     return runMethod(this.h.discountRules, 'DELETE', req, {});
@@ -307,10 +312,20 @@ export class ShopController extends BaseController {
   }
 
   @Get('shop/:id')
-  @ApiOperation({ summary: 'One catalogue item' })
+  @ApiOperation({ summary: 'One catalogue item, with the discounts on offer for it' })
   @ApiEnvelope(200, 'Item')
   item(@Req() req: Request, @Param('id', zod(EntityIdSchema)) id: string): R {
     return runHandler(this.h.shopItem, req, { id });
+  }
+
+  @Post('bnpl/quote')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Price a basket as POST bnpl/orders will charge it (discounts included)',
+  })
+  @ApiEnvelope(200, '{ lines, subtotal, discountAmount, totalAmount, currency }')
+  quote(@Req() req: Request): R {
+    return runMethod(this.h.orderQuote, 'POST', req, {});
   }
 
   @Get('bnpl/orders')

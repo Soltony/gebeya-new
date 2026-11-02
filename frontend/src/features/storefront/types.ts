@@ -1,4 +1,5 @@
 /** Response shapes of /api/store/* (the backend's storefront module). */
+import type { ItemOffer } from '@/features/marketplace/lib/offers';
 import type { TelegramOrderPayment } from '@/shared/gebeya/lib/payment-summary';
 
 export type Discount = { type: string; value: number; name: string };
@@ -44,6 +45,8 @@ export type ItemDetail = {
   merchant: { id: string; name: string };
   category: { id: string; name: string } | null;
   bestDiscount: Discount | null;
+  /** Discounts covering the item and the conditions to meet for them. */
+  offers?: ItemOffer[];
   optionGroups: OptionGroup[];
   requiresMerchantConfirmation: boolean;
   /** Tracked items: units available per combination key (option value ids sorted, '|'-joined). */
@@ -68,6 +71,8 @@ export type Quote = {
     quantity: number;
     unitPrice: number;
     discountAmount: number;
+    /** What makes up discountAmount, and who offers each. */
+    discounts?: Array<{ ruleId: string; name: string; scope: 'BANK' | 'MERCHANT'; amount: number }>;
     lineTotal: number;
   }>;
   totalAmount: number;

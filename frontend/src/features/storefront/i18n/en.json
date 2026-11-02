@@ -112,7 +112,18 @@
       "linkCopied": "Link copied",
       "photo": "Photo {index} of {total}",
       "previousPhoto": "Previous photo",
-      "nextPhoto": "Next photo"
+      "nextPhoto": "Next photo",
+      "offers": "Offers",
+      "offerPercent": "{value}% off",
+      "offerPercentUpTo": "{value}% off (up to {cap})",
+      "offerEach": "{amount} off each",
+      "offerEachUpTo": "{amount} off each (up to {cap})",
+      "offerOrder": "{amount} off the order",
+      "offerBuy": "Buy {count} or more",
+      "offerSpend": "Spend {amount} or more",
+      "offerWhen": "{when}: {what}",
+      "offerFromBank": "from NIB",
+      "offerApplied": "applied"
     },
     "cart": {
       "title": "Your cart",

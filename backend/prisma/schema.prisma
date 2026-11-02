@@ -1327,22 +1327,45 @@ model ItemOptionValue {
   @@index([groupId])
 }
 
+/// A discount applied automatically to orders that meet its conditions (see
+/// marketplace/domain/discount-engine.ts for how overlapping discounts combine).
 model DiscountRule {
   id         String           @id @default(cuid())
+  /// Shown to customers.
   name       String
-  type       String // PERCENT, FIXED, BUY_X_GET_Y
+  /// PERCENTAGE (PERCENT in older rows), FIXED (taken off each unit) or
+  /// FIXED_ORDER (taken once off the order's qualifying items). BUY_X_GET_Y
+  /// rows from the original application are never applied.
+  type       String
   value      Float            @default(0)
   buyX       Int?
   getY       Int?
+  /// The owner, who funds the discount: a merchant (its own products only),
+  /// or null for the bank.
   merchantId String?
   merchant   Merchant?        @relation(fields: [merchantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  /// Older rows only: one item or one category. New rules use itemIds and categoryIds.
   itemId     String?
   item       Item?            @relation(fields: [itemId], references: [id], onDelete: Cascade)
   categoryId String?
   category   ProductCategory? @relation(fields: [categoryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  /// JSON arrays of ids; null leaves that dimension open. Ids are not linked,
+  /// so a removed merchant, category or item only stops matching (the rule
+  /// never widens). merchantIds is for bank rules (null: every merchant).
+  merchantIds String?         @db.NVarChar(Max)
+  categoryIds String?         @db.NVarChar(Max)
+  itemIds     String?         @db.NVarChar(Max)
+  /// Conditions, counted over the order's qualifying items at regular prices.
   minQuantity Int             @default(1)
+  minAmount   Float?
+  /// PERCENTAGE and FIXED: the most the discount takes off one order.
+  maxDiscountAmount Float?
+  /// Bank rules: also applies to items that have a merchant discount (to the
+  /// price after it). Off: only to items without one.
+  stackable  Boolean          @default(true)
   startDate  DateTime?
   endDate    DateTime?
+  /// ACTIVE or INACTIVE (paused).
   status     String           @default("ACTIVE")
   createdAt  DateTime         @default(now())
   updatedAt  DateTime         @updatedAt
@@ -1390,17 +1413,40 @@ model OrderItem {
   variantId        String?
   variant          ItemVariant?                @relation(fields: [variantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   quantity         Int                         @default(1)
+  /// Before discounts (variant and option prices included).
   unitPrice        Float
+  /// After discounts: unitPrice × quantity less the line's discounts.
   lineTotal        Float
   optionSelections OrderItemOptionSelection[]
   /// The item tracked stock when this line was ordered, so the line's stock
   /// follows the order. Lines ordered before tracking was on never touch stock.
   stockTracked     Boolean                     @default(false)
   stockAllocations OrderItemStockAllocation[]
+  discounts        OrderItemDiscount[]
   createdAt        DateTime                    @default(now())
 
   @@index([orderId])
   @@index([itemId])
+}
+
+/// A discount taken off one order line, as the rule read when the order was
+/// priced. The rule is copied rather than linked so the record outlives a
+/// changed or deleted rule; scope says who funds the amount.
+model OrderItemDiscount {
+  id             String    @id @default(cuid())
+  orderItemId    String
+  orderItem      OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  discountRuleId String
+  /// BANK or MERCHANT.
+  scope          String
+  name           String
+  type           String
+  value          Float
+  amount         Float
+  createdAt      DateTime  @default(now())
+
+  @@index([orderItemId])
+  @@index([discountRuleId])
 }
 
 model OrderItemOptionSelection {

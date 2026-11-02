@@ -240,6 +240,12 @@ export function telegramOrdersScript(deps: ScriptDeps, channel: string = TELEGRA
         quantity: line.quantity,
         unitPrice: line.unitPrice,
         discountAmount: line.discountAmount,
+        discounts: line.discounts.map((d) => ({
+          ruleId: d.ruleId,
+          name: d.name,
+          scope: d.scope,
+          amount: d.amount,
+        })),
         lineTotal: line.lineTotal,
       })),
       totalAmount: priced.totalAmount,

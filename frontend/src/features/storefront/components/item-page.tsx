@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   Store,
+  Tag,
   Truck,
   Zap,
 } from 'lucide-react';
@@ -28,6 +29,7 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from 'react';
+import { conditionalOffers, type ItemOffer } from '@/features/marketplace/lib/offers';
 import { availableForSelection } from '@/features/marketplace/lib/stock';
 import { isApiClientError } from '@/shared/errors/api-client-error';
 import { cn } from '@/shared/lib/cn';
@@ -328,6 +330,10 @@ function ItemView({ item }: Readonly<{ item: ItemDetail }>) {
             {item.bestDiscount ? (
               <p className="mt-1 text-sm font-medium text-red-700">{item.bestDiscount.name}</p>
             ) : null}
+            <Offers
+              offers={conditionalOffers(item.offers)}
+              applied={current?.lines.flatMap((l) => (l.discounts ?? []).map((d) => d.ruleId))}
+            />
           </div>
 
           {groups.map((group) => (
@@ -662,6 +668,60 @@ function MissingChoice() {
       <CircleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />
       {t('chooseOne')}
     </>
+  );
+}
+
+/** Discounts with a condition to meet (a quantity, an amount), ticked once the quote applies them. */
+function Offers({
+  offers,
+  applied,
+}: Readonly<{ offers: ItemOffer[]; applied: readonly string[] | undefined }>) {
+  const t = useTranslations('storefront.item');
+  const money = useMoney();
+  if (offers.length === 0) return null;
+  const what = (o: ItemOffer) => {
+    const cap = o.maxDiscountAmount ? money(o.maxDiscountAmount) : null;
+    if (o.type === 'PERCENTAGE') {
+      return cap
+        ? t('offerPercentUpTo', { value: o.value, cap })
+        : t('offerPercent', { value: o.value });
+    }
+    if (o.type === 'FIXED') {
+      return cap
+        ? t('offerEachUpTo', { amount: money(o.value), cap })
+        : t('offerEach', { amount: money(o.value) });
+    }
+    return t('offerOrder', { amount: money(o.value) });
+  };
+  const when = (o: ItemOffer) =>
+    [
+      o.minQuantity > 1 ? t('offerBuy', { count: o.minQuantity }) : null,
+      o.minAmount !== null ? t('offerSpend', { amount: money(o.minAmount) }) : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  return (
+    <ul className="mt-3 space-y-1.5" aria-label={t('offers')}>
+      {offers.map((o) => {
+        const on = applied?.includes(o.id) ?? false;
+        return (
+          <li key={o.id} className="flex items-start gap-2 text-sm text-stone-700">
+            <Tag
+              className={cn('mt-0.5 h-4 w-4 shrink-0', on ? 'text-emerald-600' : 'text-red-700')}
+            />
+            <span>
+              {t('offerWhen', { when: when(o), what: what(o) })}
+              {o.scope === 'BANK' ? (
+                <span className="text-stone-500"> · {t('offerFromBank')}</span>
+              ) : null}
+              {on ? (
+                <span className="font-semibold text-emerald-700"> · {t('offerApplied')}</span>
+              ) : null}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

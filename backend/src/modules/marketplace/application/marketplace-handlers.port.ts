@@ -24,6 +24,7 @@ export interface MarketplaceHandlers {
   inventoryMovements: RouteMethods;
   shop: RouteMethods;
   shopItem: RouteHandler<IdParams>;
+  orderQuote: RouteMethods;
   bnplOrders: RouteMethods;
   deliveryAgreement: RouteMethods;
   deliveryOtp: RouteMethods;

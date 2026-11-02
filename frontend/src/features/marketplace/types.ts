@@ -80,3 +80,106 @@ export interface StockFilters {
   locationId?: string;
   lowOnly?: boolean;
 }
+
+/** Who owns, and funds, a discount. */
+export type DiscountScope = 'BANK' | 'MERCHANT';
+
+/** PERCENTAGE: % off each item. FIXED: an amount off each unit. FIXED_ORDER: an amount off the order. */
+export type DiscountType = 'PERCENTAGE' | 'FIXED' | 'FIXED_ORDER';
+
+/** Where a discount stands today; only ACTIVE ones are applied. */
+export type DiscountState = 'ACTIVE' | 'SCHEDULED' | 'EXPIRED' | 'INACTIVE';
+
+/** One discount (GET /api/merchants/discount-rules). */
+export interface DiscountRule {
+  id: string;
+  scope: DiscountScope;
+  name: string;
+  /** A DiscountType, or BUY_X_GET_Y on rules of the original application (never applied). */
+  type: string;
+  value: number;
+  /** The owning merchant; null for the bank. */
+  merchantId: string | null;
+  /** Bank discounts: the merchants reached; null for every merchant. */
+  merchantIds: string[] | null;
+  /** Qualifying items: those listed or in a listed category; both null for every product. */
+  categoryIds: string[] | null;
+  itemIds: string[] | null;
+  /** Units of qualifying items an order needs (1: no condition). */
+  minQuantity: number;
+  /** What the qualifying items must cost together, at regular prices. */
+  minAmount: number | null;
+  /** PERCENTAGE and FIXED: the most taken off one order. */
+  maxDiscountAmount: number | null;
+  /** Bank discounts: also applies on top of a merchant discount. */
+  stackable: boolean;
+  /** yyyy-MM-dd, inclusive; null for no limit. */
+  startDate: string | null;
+  endDate: string | null;
+  /** ACTIVE or INACTIVE (paused). */
+  status: string;
+  merchant: { id: string; name: string } | null;
+  state: DiscountState;
+  /** False for Buy X get Y rules of the original application, which are never applied. */
+  supported: boolean;
+  /** Orders (not cancelled) it was applied to, and what it took off them. */
+  usage: { orders: number; amount: number };
+  /** A change waiting for approval: UPDATE or DELETE. */
+  pendingChange: string | null;
+  canEdit: boolean;
+  canDelete: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DiscountOptions {
+  merchants: Array<{ id: string; name: string; status: string; manageable: boolean }>;
+  categories: Array<{ id: string; name: string }>;
+  items: Array<{ id: string; name: string; merchantId: string; categoryId: string; price: number }>;
+}
+
+export interface DiscountsData {
+  rules: DiscountRule[];
+  /** Discounted orders (not cancelled) and what discounts took off them; merchant users: theirs. */
+  usage: { orders: number; amount: number };
+  options: DiscountOptions;
+  access: {
+    /** Set for merchant users: their merchant. */
+    merchantId: string | null;
+    canCreateBank: boolean;
+    canCreateMerchant: boolean;
+  };
+}
+
+/** POST / PUT /api/merchants/discount-rules (PUT: id, and the owner never changes). */
+export interface DiscountRequest {
+  id?: string;
+  /** Staff choose the owner: the bank, or a merchant (merchantId). */
+  scope?: DiscountScope;
+  merchantId?: string | null;
+  name: string;
+  type: DiscountType;
+  value: number;
+  merchantIds: string[] | null;
+  categoryIds: string[] | null;
+  itemIds: string[] | null;
+  minQuantity: number;
+  minAmount: number | null;
+  maxDiscountAmount: number | null;
+  stackable: boolean;
+  startDate: string | null;
+  endDate: string | null;
+  status: 'ACTIVE' | 'INACTIVE';
+}
+
+/** A discount change of the signed-in user, pending or rejected (GET /api/merchants/pending-changes). */
+export interface DiscountChange {
+  id: string;
+  entityType: string;
+  entityId: string | null;
+  changeType: 'CREATE' | 'UPDATE' | 'DELETE';
+  payload: string;
+  status: 'PENDING' | 'REJECTED';
+  rejectionReason: string | null;
+  createdAt: string;
+}

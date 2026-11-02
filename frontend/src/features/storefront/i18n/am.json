@@ -112,7 +112,18 @@
       "linkCopied": "ሊንኩ ተቀድቷል",
       "photo": "ፎቶ {index} ከ{total}",
       "previousPhoto": "የቀደመው ፎቶ",
-      "nextPhoto": "ቀጣዩ ፎቶ"
+      "nextPhoto": "ቀጣዩ ፎቶ",
+      "offers": "ቅናሾች",
+      "offerPercent": "{value}% ቅናሽ",
+      "offerPercentUpTo": "{value}% ቅናሽ (እስከ {cap})",
+      "offerEach": "በእያንዳንዱ {amount} ቅናሽ",
+      "offerEachUpTo": "በእያንዳንዱ {amount} ቅናሽ (እስከ {cap})",
+      "offerOrder": "ከትዕዛዙ {amount} ቅናሽ",
+      "offerBuy": "{count} ወይም ከዚያ በላይ ሲገዙ",
+      "offerSpend": "{amount} ወይም ከዚያ በላይ ሲገዙ",
+      "offerWhen": "{when}፦ {what}",
+      "offerFromBank": "ከንብ ባንክ",
+      "offerApplied": "ተተግብሯል"
     },
     "cart": {
       "title": "ቅርጫትዎ",

@@ -8,6 +8,7 @@ import { cn } from '@/shared/lib/cn';
 import { formatEtb } from '@/shared/gebeya/lib/order-status';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { conditionalOffers, offerText } from '@/features/marketplace/lib/offers';
 import { availableForSelection, stockNotice } from '@/features/marketplace/lib/stock';
 import {
   ActionBar,
@@ -32,6 +33,15 @@ import {
 
 // Long descriptions start folded.
 const DESCRIPTION_FOLD_CHARS = 220;
+
+/** POST /api/bnpl/quote: the basket as the order will charge it. */
+interface MiniQuote {
+  lines: Array<{
+    discounts: Array<{ ruleId: string; name: string; scope: 'BANK' | 'MERCHANT'; amount: number }>;
+  }>;
+  subtotal: number;
+  totalAmount: number;
+}
 
 export function ShopItemDetail() {
   const router = useRouter();
@@ -77,59 +87,62 @@ export function ShopItemDetail() {
       .catch(() => setLoadFailed(true));
   }, [itemId, optionValueIdsParam]);
 
-  // Get the best applicable discount (respects minQuantity)
-  const activeDiscount = useMemo(() => {
-    if (!item?.bestDiscount) return null;
-    // Check minQuantity from the discount rules
-    const applicableRules = (item.discountRules || []).filter(
-      (r: any) => (r.minQuantity || 1) <= quantity,
-    );
-    if (applicableRules.length === 0) return null;
-
-    // Pick the best one
-    let best: any = null;
-    let bestEffective = 0;
-    for (const d of applicableRules) {
-      const t = (d.type || '').toUpperCase();
-      let effective = 0;
-      if (t === 'PERCENTAGE') effective = (Number(item.price) * d.value) / 100;
-      else if (t === 'FIXED') effective = d.value;
-      if (effective > bestEffective) {
-        bestEffective = effective;
-        best = { type: t, value: d.value, name: d.name };
-      }
-    }
-    return best;
-  }, [item, quantity]);
-
-  const originalPrice = useMemo(() => {
-    if (!item) return 0;
-    let base = Number(item.price);
+  // An estimate from the catalogue's one-unit discount, shown until the server's price arrives.
+  const estimate = useMemo(() => {
+    if (!item) return { before: 0, after: 0 };
+    let unit = Number(item.price);
     for (const groupId of Object.keys(selectedOptions)) {
       const group = item.optionGroups?.find((g: any) => g.id === groupId);
       const val = group?.values?.find((v: any) => v.id === selectedOptions[groupId]);
-      if (val?.priceDelta) base += Number(val.priceDelta);
+      if (val?.priceDelta) unit += Number(val.priceDelta);
     }
-    return Math.max(0, base) * quantity;
+    unit = Math.max(0, unit);
+    const d = item.bestDiscount;
+    const off = !d ? 0 : d.type === 'PERCENTAGE' ? (unit * d.value) / 100 : d.value;
+    return { before: unit * quantity, after: Math.max(0, unit - off) * quantity };
   }, [item, selectedOptions, quantity]);
 
-  const totalPrice = useMemo(() => {
-    if (!item) return 0;
-    let base = Number(item.price);
-    for (const groupId of Object.keys(selectedOptions)) {
-      const group = item.optionGroups?.find((g: any) => g.id === groupId);
-      const val = group?.values?.find((v: any) => v.id === selectedOptions[groupId]);
-      if (val?.priceDelta) base += Number(val.priceDelta);
-    }
-    // Apply discount
-    if (activeDiscount) {
-      if (activeDiscount.type === 'PERCENTAGE') base -= base * (activeDiscount.value / 100);
-      else if (activeDiscount.type === 'FIXED') base -= activeDiscount.value;
-    }
-    return Math.max(0, base) * quantity;
-  }, [item, selectedOptions, quantity, activeDiscount]);
+  // The server prices the choice exactly as the order will be charged: bank and
+  // merchant discounts, including those that need a quantity or an amount.
+  const optionKey = Object.values(selectedOptions).filter(Boolean).sort().join(',');
+  const quoteKey = `${quantity}|${optionKey}`;
+  const [quote, setQuote] = useState<{ key: string; data: MiniQuote | null } | null>(null);
+  useEffect(() => {
+    if (!itemId || !item) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      const optionSelections = optionKey
+        ? optionKey.split(',').map((optionValueId) => ({ optionValueId }))
+        : [];
+      bffFetch('/api/bnpl/quote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: [{ itemId, quantity, optionSelections }] }),
+        signal: controller.signal,
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: MiniQuote | null) => setQuote({ key: `${quantity}|${optionKey}`, data }))
+        .catch(() => {
+          if (!controller.signal.aborted) setQuote({ key: `${quantity}|${optionKey}`, data: null });
+        });
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [itemId, item, quantity, optionKey]);
 
-  const savedAmount = originalPrice - totalPrice;
+  const priced = quote?.key === quoteKey;
+  const current = priced ? quote.data : null;
+  const originalPrice = current ? current.subtotal : estimate.before;
+  const totalPrice = current ? current.totalAmount : estimate.after;
+  const savedAmount = Math.max(0, originalPrice - totalPrice);
+  const applied = current?.lines[0]?.discounts ?? [];
+  const appliedName =
+    applied.map((d) => d.name).join(' + ') || (!current && item?.bestDiscount?.name) || null;
+  const percentOff =
+    savedAmount > 0 && originalPrice > 0 ? Math.round((savedAmount / originalPrice) * 100) : 0;
+  const offers = conditionalOffers(item?.offers);
   const shopHref = tabHref.shop(borrowerId);
 
   const handleChooseLoanProduct = () => {
@@ -240,7 +253,8 @@ export function ShopItemDetail() {
   const sellingOption = item.sellingOption || 'BNPL_ONLY';
   const canPayLater = sellingOption !== 'DIRECT_ONLY';
   const canPayOnDelivery = sellingOption === 'BOTH' || sellingOption === 'DIRECT_ONLY';
-  const blocked = soldOut || notEnoughStock;
+  // Wait for the server's price: pay later borrows exactly that amount.
+  const blocked = soldOut || notEnoughStock || !priced;
   const unitPrice = quantity > 0 ? totalPrice / quantity : totalPrice;
   const unitBefore = quantity > 0 ? originalPrice / quantity : originalPrice;
 
@@ -281,21 +295,48 @@ export function ShopItemDetail() {
                 amount={unitPrice}
                 className={cn(
                   'text-[26px] font-extrabold leading-none',
-                  activeDiscount ? 'text-red-700' : 'text-stone-900',
+                  savedAmount > 0 ? 'text-red-700' : 'text-stone-900',
                 )}
               />
-              {activeDiscount && savedAmount > 0 ? (
+              {savedAmount > 0 ? (
                 <s className="text-sm tabular-nums text-stone-400">{formatEtb(unitBefore)}</s>
               ) : null}
-              {activeDiscount?.type === 'PERCENTAGE' ? (
-                <Pill tone="red">−{activeDiscount.value}%</Pill>
-              ) : null}
+              {percentOff > 0 ? <Pill tone="red">−{percentOff}%</Pill> : null}
             </div>
-            {activeDiscount && (
+            {appliedName && savedAmount > 0 && (
               <p className="mt-2 flex items-center gap-1.5 text-[13px] font-medium text-red-700">
                 <Tag className="h-3.5 w-3.5" />
-                {activeDiscount.name || 'Discount'} applied
+                {appliedName} applied
               </p>
+            )}
+            {offers.length > 0 && (
+              <ul className="mt-2 space-y-1">
+                {offers.map((offer) => {
+                  const on = applied.some((d) => d.ruleId === offer.id);
+                  return (
+                    <li
+                      key={offer.id}
+                      className="flex items-start gap-1.5 text-[13px] leading-snug text-stone-700"
+                    >
+                      <Tag
+                        className={cn(
+                          'mt-0.5 h-3.5 w-3.5 shrink-0',
+                          on ? 'text-emerald-600' : 'text-stone-400',
+                        )}
+                      />
+                      <span>
+                        {offerText(offer, formatEtb)}
+                        {offer.scope === 'BANK' ? (
+                          <span className="text-stone-500"> · from NIB</span>
+                        ) : null}
+                        {on ? (
+                          <span className="font-semibold text-emerald-700"> · applied</span>
+                        ) : null}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
           </div>
 

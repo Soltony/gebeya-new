@@ -10,6 +10,7 @@ import {
   Share2,
   ShieldCheck,
   Store,
+  Tag,
   Truck,
   Wallet,
 } from 'lucide-react';
@@ -31,6 +32,7 @@ import {
   type Tone,
 } from '@/features/telegram/components/ui';
 import type { ItemDetail, OrderQuote } from '@/features/telegram/components/types';
+import { conditionalOffers, offerText } from '@/features/marketplace/lib/offers';
 import { availableForSelection, stockNotice } from '@/features/marketplace/lib/stock';
 
 const MAX_QUANTITY = 99;
@@ -253,6 +255,11 @@ export function ItemScreen({ itemId }: { itemId: string }) {
   }
 
   const percentOff = item.bestDiscount?.type === 'PERCENTAGE' ? item.bestDiscount.value : null;
+  // Discounts that need a quantity or an amount, marked once the quote applies them.
+  const offers = conditionalOffers(item.offers);
+  const appliedRuleIds = new Set(
+    (quote?.lines ?? []).flatMap((line) => (line.discounts ?? []).map((d) => d.ruleId)),
+  );
   const notice =
     quoteError ?? (available === 0 ? 'Sold out in this choice' : stockNotice(available));
 
@@ -296,6 +303,28 @@ export function ItemScreen({ itemId }: { itemId: string }) {
                 : `${formatEtb(item.bestDiscount.value)} off`}{' '}
               · {item.bestDiscount.name}
             </p>
+          )}
+          {offers.length > 0 && (
+            <ul className="mt-2 space-y-1 text-[13px] leading-snug">
+              {offers.map((offer) => {
+                const on = appliedRuleIds.has(offer.id);
+                return (
+                  <li key={offer.id} className="flex items-start gap-1.5">
+                    <Tag className="tg-hint mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      {offerText(offer, formatEtb)}
+                      {offer.scope === 'BANK' ? <span className="tg-hint"> · from NIB</span> : null}
+                      {on ? (
+                        <span className="tg-tone tg-tone-text font-semibold" data-tone="green">
+                          {' '}
+                          · applied
+                        </span>
+                      ) : null}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </div>
 

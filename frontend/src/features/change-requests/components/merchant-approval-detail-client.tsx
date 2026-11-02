@@ -66,7 +66,76 @@ const FIELD_LABELS: Record<string, string> = {
   city: 'City',
   latitude: 'Latitude',
   longitude: 'Longitude',
+  merchantIds: 'Merchants',
+  categoryIds: 'Categories',
+  itemIds: 'Items',
+  minAmount: 'Minimum Amount',
+  maxDiscountAmount: 'Most Taken Off per Order',
+  stackable: 'Combines with Shop Discounts',
 };
+
+/** Names of the ids a discount change refers to, stored with it (discount-rules.route.ts). */
+type DiscountLabels = {
+  owner?: string;
+  merchants?: Record<string, string>;
+  categories?: Record<string, string>;
+  items?: Record<string, string>;
+};
+
+const DISCOUNT_TYPE_NAMES: Record<string, string> = {
+  PERCENTAGE: 'Percentage off each item',
+  FIXED: 'Amount off each item',
+  FIXED_ORDER: 'Amount off the order',
+};
+
+/**
+ * A discount field as the checker should read it, or undefined to use the
+ * generic display. `from` is the version (created, original, updated) it belongs to.
+ */
+function discountFieldValue(
+  field: string,
+  value: any,
+  from: Record<string, any> | undefined,
+  labels: DiscountLabels | undefined,
+): React.ReactNode | undefined {
+  const names = (ids: string[], byId: Record<string, string> | undefined) => (
+    <div className="flex flex-wrap gap-1">
+      {ids.map((id) => (
+        <Badge key={id} variant="secondary">
+          {byId?.[id] ?? id}
+        </Badge>
+      ))}
+    </div>
+  );
+  switch (field) {
+    case 'merchantId':
+      return value ? (labels?.owner ?? value) : 'The bank';
+    case 'merchantIds':
+      // A merchant's discount reaches its own products only.
+      if (from?.merchantId) return `${labels?.owner ?? 'The merchant'} only`;
+      return Array.isArray(value) ? names(value, labels?.merchants) : 'Every merchant';
+    case 'stackable':
+      return from?.merchantId ? 'Not applicable (merchant discount)' : undefined;
+    case 'categoryIds':
+      return Array.isArray(value) ? names(value, labels?.categories) : 'Not limited';
+    case 'itemIds':
+      return Array.isArray(value) ? names(value, labels?.items) : 'Not limited';
+    case 'type':
+      return DISCOUNT_TYPE_NAMES[String(value)] ?? String(value ?? '—');
+    case 'value':
+      return from?.type === 'PERCENTAGE' ? `${value}%` : formatCurrency(value);
+    case 'minQuantity':
+      return Number(value) > 1 ? `${value} items` : 'None';
+    case 'minAmount':
+    case 'maxDiscountAmount':
+      return value == null ? 'None' : formatCurrency(value);
+    case 'startDate':
+    case 'endDate':
+      return value || 'No limit';
+    default:
+      return undefined;
+  }
+}
 
 const SKIP_FIELDS = new Set([
   'id',
@@ -143,7 +212,7 @@ function getEntityLabel(entityType: string): string {
     case 'MerchantItem':
       return 'Item';
     case 'MerchantDiscountRule':
-      return 'Discount Rule';
+      return 'Discount';
     case 'MerchantLocation':
       return 'Location';
     default:
@@ -197,15 +266,19 @@ export default function MerchantApprovalDetailClient({
     return parsedPayload.original || null;
   }, [parsedPayload]);
 
+  const isDiscount = change.entityType === 'MerchantDiscountRule';
+  const discountLabels: DiscountLabels | undefined = isDiscount ? parsedPayload?.labels : undefined;
+
   const requestDescription = useMemo(() => {
     const who = change.createdBy?.fullName || change.createdBy?.email || 'Someone';
     const entity = getEntityLabel(change.entityType);
-    const name = change.entityName !== '—' ? `"${change.entityName}"` : '';
+    const offeredBy = discountLabels?.owner ? ` offered by ${discountLabels.owner}` : '';
+    const name = change.entityName !== '—' ? `"${change.entityName}"${offeredBy}` : offeredBy;
     if (change.changeType === 'CREATE') return `${who} requested to create a new ${entity} ${name}`;
     if (change.changeType === 'UPDATE') return `${who} requested to update ${entity} ${name}`;
     if (change.changeType === 'DELETE') return `${who} requested to delete ${entity} ${name}`;
     return `${who} — ${change.changeType} ${entity}`;
-  }, [change]);
+  }, [change, discountLabels]);
 
   const handleApprove = async () => {
     setProcessing(true);
@@ -264,7 +337,19 @@ export default function MerchantApprovalDetailClient({
     }
   };
 
-  const renderFieldValue = (field: string, value: any): React.ReactNode => {
+  // A discount names its owner: the bank or the merchant offering it.
+  const fieldLabel = (field: string) =>
+    isDiscount && field === 'merchantId' ? 'Offered By' : getLabel(field);
+
+  const renderFieldValue = (
+    field: string,
+    value: any,
+    from?: Record<string, any>,
+  ): React.ReactNode => {
+    if (isDiscount) {
+      const shown = discountFieldValue(field, value, from, discountLabels);
+      if (shown !== undefined) return shown;
+    }
     if (value === null || value === undefined)
       return <span className="text-muted-foreground">—</span>;
 
@@ -475,9 +560,9 @@ export default function MerchantApprovalDetailClient({
                 .map(([field, value]) => (
                   <div key={field} className="grid grid-cols-3 gap-4 py-2 border-b last:border-b-0">
                     <div className="text-sm font-medium text-muted-foreground">
-                      {getLabel(field)}
+                      {fieldLabel(field)}
                     </div>
-                    <div className="col-span-2">{renderFieldValue(field, value)}</div>
+                    <div className="col-span-2">{renderFieldValue(field, value, data)}</div>
                   </div>
                 ))}
             </div>
@@ -501,18 +586,18 @@ export default function MerchantApprovalDetailClient({
               <div className="space-y-4">
                 {changedFields.map(({ field, before, after }) => (
                   <div key={field} className="border rounded-md p-4">
-                    <div className="text-sm font-semibold mb-3">{getLabel(field)}</div>
+                    <div className="text-sm font-semibold mb-3">{fieldLabel(field)}</div>
                     <div className="grid grid-cols-2 gap-4">
                       <div>
                         <div className="text-xs text-muted-foreground mb-1 font-medium">Before</div>
                         <div className="bg-red-50 p-2 rounded text-sm">
-                          {renderFieldValue(field, before)}
+                          {renderFieldValue(field, before, parsedPayload?.original)}
                         </div>
                       </div>
                       <div>
                         <div className="text-xs text-muted-foreground mb-1 font-medium">After</div>
                         <div className="bg-green-50 p-2 rounded text-sm">
-                          {renderFieldValue(field, after)}
+                          {renderFieldValue(field, after, parsedPayload?.updated)}
                         </div>
                       </div>
                     </div>
@@ -543,9 +628,9 @@ export default function MerchantApprovalDetailClient({
                 .map(([field, value]) => (
                   <div key={field} className="grid grid-cols-3 gap-4 py-2 border-b last:border-b-0">
                     <div className="text-sm font-medium text-muted-foreground">
-                      {getLabel(field)}
+                      {fieldLabel(field)}
                     </div>
-                    <div className="col-span-2">{renderFieldValue(field, value)}</div>
+                    <div className="col-span-2">{renderFieldValue(field, value, original)}</div>
                   </div>
                 ))}
             </div>

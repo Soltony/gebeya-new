@@ -34,6 +34,22 @@ export interface Discount {
   name: string;
 }
 
+/** A discount covering an item, with the conditions an order must meet for it. */
+export interface DiscountOffer {
+  id: string;
+  name: string;
+  /** Who offers it: the bank or the merchant. */
+  scope: 'BANK' | 'MERCHANT';
+  /** PERCENTAGE, FIXED (off each unit) or FIXED_ORDER (off the qualifying items together). */
+  type: string;
+  value: number;
+  /** Units of qualifying items the order needs (1: none). */
+  minQuantity: number;
+  /** What the qualifying items must cost together, at regular prices. */
+  minAmount: number | null;
+  maxDiscountAmount: number | null;
+}
+
 export interface StorefrontItemSummary {
   id: string;
   name: string;
@@ -68,6 +84,7 @@ export interface StorefrontItemDetail {
   merchant: { id: string; name: string };
   category: { id: string; name: string } | null;
   bestDiscount: Discount | null;
+  offers: DiscountOffer[];
   optionGroups: Array<{
     id: string;
     name: string;
@@ -87,6 +104,8 @@ export interface StorefrontQuote {
     quantity: number;
     unitPrice: number;
     discountAmount: number;
+    /** What makes up discountAmount, and who offers each. */
+    discounts: Array<{ ruleId: string; name: string; scope: 'BANK' | 'MERCHANT'; amount: number }>;
     lineTotal: number;
   }>;
   totalAmount: number;

@@ -129,6 +129,8 @@ export function merchantOrdersRoute(deps: ScriptDeps) {
                       where: { status: { not: 'RELEASED' } },
                       select: { locationName: true, quantity: true, status: true },
                     },
+                    // What came off the line, and who funds it (BANK or MERCHANT).
+                    discounts: { select: { name: true, scope: true, amount: true } },
                   },
                 },
               },

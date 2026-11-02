@@ -157,18 +157,19 @@ export const allMenuItems: MenuItem[] = [
         roles: ['Super Admin', 'Loan Manager', 'Merchant'],
       },
       {
-        path: '/admin/merchants/discount-rules',
-        label: 'Discount Rules',
-        icon: ReceiptText,
-        roles: ['Super Admin', 'Loan Manager', 'Merchant'],
-      },
-      {
         path: '/admin/merchants/locations',
         label: 'Location',
         icon: MapPin,
         roles: ['Super Admin', 'Loan Manager', 'Merchant'],
       },
     ],
+  },
+  {
+    // Bank discounts need the Discounts permission; merchants manage theirs with Merchants.
+    path: '/admin/discounts',
+    label: 'Discounts',
+    icon: ReceiptText,
+    roles: ['Super Admin', 'Loan Manager', 'Merchant'],
   },
   {
     path: '/admin/merchants-approvals',

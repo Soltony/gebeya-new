@@ -313,14 +313,6 @@ export const appConfig = defineAppConfig({
               permissions: ['merchants:read'],
             },
             {
-              id: 'gebeya-discountRules',
-              labelKey: 'gebeya.nav.discountRules',
-              descriptionKey: 'gebeya.nav.descriptions.discountRules',
-              href: '/admin/merchants/discount-rules',
-              icon: 'ReceiptText',
-              permissions: ['merchants:read'],
-            },
-            {
               id: 'gebeya-location',
               labelKey: 'gebeya.nav.location',
               descriptionKey: 'gebeya.nav.descriptions.location',
@@ -329,6 +321,15 @@ export const appConfig = defineAppConfig({
               permissions: ['merchants:read'],
             },
           ],
+        },
+        {
+          // Bank discounts (the discounts flag) and merchants' own (the merchants flag).
+          id: 'gebeya-discounts',
+          labelKey: 'gebeya.nav.discounts',
+          descriptionKey: 'gebeya.nav.descriptions.discounts',
+          href: '/admin/discounts',
+          icon: 'ReceiptText',
+          permissions: ['merchants:read', 'discounts:read'],
         },
         {
           id: 'gebeya-merchantsApprovals',

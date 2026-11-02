@@ -1,16 +1,17 @@
 /* Moved from gebeya/src/lib/marketplace/order-pricing.ts (see gebeya-core/infrastructure/script-deps.ts). */
 import {
-  getDiscountEffectiveAmount,
-  isDiscountActive,
-  pickBestDiscount,
-} from '#modules/marketplace/domain/discount-utils.js';
+  applyDiscounts,
+  type AppliedDiscount,
+} from '#modules/marketplace/domain/discount-engine.js';
+import { discountsScript } from '#modules/marketplace/infrastructure/scripts/discounts.script.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
 /**
  * Server-side pricing of a marketplace order: unit price (variant + option
- * deltas), line totals and the best active discount per line. Shared by the
- * super-app order route (/api/bnpl/orders) and the Telegram Mini App so both
- * channels charge the same amount for the same basket.
+ * deltas), line totals and the bank and merchant discounts (see
+ * domain/discount-engine.ts). Shared by the super-app routes (/api/bnpl/orders,
+ * /api/bnpl/quote), the Telegram Mini App and the web shop, so every channel
+ * charges the same amount for the same basket.
  */
 
 export type OrderLineInput = {
@@ -30,10 +31,13 @@ export type PricedOrderLine = {
   itemId: string;
   variantId: string | null;
   quantity: number;
+  /** One unit before discounts. */
   unitPrice: number;
-  /** After this line's discount. */
+  /** After this line's discounts. */
   lineTotal: number;
   discountAmount: number;
+  /** What came off this line, and who funds it. */
+  discounts: AppliedDiscount[];
   optionSelections: Array<{ optionValueId: string; priceDelta: number }>;
   item: PricedItem;
 };
@@ -49,6 +53,7 @@ export type PricedOrder = {
 /** Server-side pricing of order lines (stock, variants, discounts). */
 export function orderPricingScript(deps: ScriptDeps) {
   const { prisma } = deps;
+  const { loadLiveDiscountRules } = discountsScript(deps);
   async function loadItem(itemId: string) {
     // Explicit select: imageUrl/videoUrl hold base64 media and pricing needs neither.
     return prisma.item.findUnique({
@@ -80,7 +85,6 @@ export function orderPricingScript(deps: ScriptDeps) {
    */
   async function priceOrderItems(lines: OrderLineInput[]): Promise<PricedOrder> {
     let requiresConfirmation = false;
-    let totalAmount = 0;
     const priced: PricedOrderLine[] = [];
 
     for (const orderItem of lines) {
@@ -122,51 +126,43 @@ export function orderPricingScript(deps: ScriptDeps) {
 
       unitPrice += optionDelta;
       const quantity = orderItem.quantity || 1;
-      const lineTotal = unitPrice * quantity;
-      totalAmount += lineTotal;
 
       priced.push({
         itemId: orderItem.itemId,
         variantId: orderItem.variantId || null,
         quantity,
         unitPrice,
-        lineTotal,
+        lineTotal: unitPrice * quantity,
         discountAmount: 0,
+        discounts: [],
         optionSelections,
         item,
       });
     }
 
-    // Apply discount rules
-    for (const line of priced) {
-      const now = new Date();
-      const discounts = await prisma.discountRule.findMany({
-        where: {
-          status: 'ACTIVE',
-          OR: [
-            { itemId: line.itemId },
-            ...(line.item.categoryId ? [{ categoryId: line.item.categoryId, itemId: null }] : []),
-          ],
-          ...(line.item.merchantId ? { merchantId: line.item.merchantId } : {}),
-          minQuantity: { lte: line.quantity },
-        },
-      });
+    const now = new Date();
+    const discounted = applyDiscounts(
+      priced.map((line) => ({
+        itemId: line.itemId,
+        merchantId: line.item.merchantId,
+        categoryId: line.item.categoryId,
+        quantity: line.quantity,
+        unitPrice: line.unitPrice,
+      })),
+      priced.length ? await loadLiveDiscountRules(now) : [],
+      now,
+    );
+    priced.forEach((line, i) => {
+      const result = discounted.lines[i]!;
+      line.lineTotal = result.total;
+      line.discountAmount = result.discount;
+      line.discounts = result.discounts;
+    });
 
-      const applicableDiscounts = discounts.filter((discount) => isDiscountActive(discount, now));
-      const discount = pickBestDiscount(line.lineTotal, applicableDiscounts);
-
-      if (discount) {
-        const discountAmount = getDiscountEffectiveAmount(line.lineTotal, discount);
-        totalAmount -= discountAmount;
-        line.lineTotal -= discountAmount;
-        line.discountAmount = discountAmount;
-      }
-    }
-
-    return { lines: priced, totalAmount: Math.max(0, totalAmount), requiresConfirmation };
+    return { lines: priced, totalAmount: discounted.total, requiresConfirmation };
   }
 
-  /** Nested-create payload for Order.orderItems. */
+  /** Nested-create payload for Order.orderItems, with each line's discounts as applied. */
   function toOrderItemsCreate(order: PricedOrder) {
     return order.lines.map((line) => ({
       itemId: line.itemId,
@@ -177,6 +173,18 @@ export function orderPricingScript(deps: ScriptDeps) {
       stockTracked: line.item.trackInventory,
       optionSelections: line.optionSelections.length
         ? { create: line.optionSelections }
+        : undefined,
+      discounts: line.discounts.length
+        ? {
+            create: line.discounts.map((d) => ({
+              discountRuleId: d.ruleId,
+              scope: d.scope,
+              name: d.name,
+              type: d.type,
+              value: d.value,
+              amount: d.amount,
+            })),
+          }
         : undefined,
     }));
   }

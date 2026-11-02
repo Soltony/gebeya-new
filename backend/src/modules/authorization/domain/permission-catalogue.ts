@@ -31,6 +31,7 @@ export const GEBEYA_MODULES: Record<string, string> = {
   branch: 'Branch',
   districts: 'Districts',
   merchants: 'Merchants',
+  discounts: 'Bank discounts (merchants manage their own under Merchants)',
   'merchants-approvals': 'Merchants approvals',
   'access-control': 'Users and roles (Administration › Users, Roles & permissions)',
   'scoring-engine': 'Scoring engine',

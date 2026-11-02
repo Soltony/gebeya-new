@@ -102,8 +102,19 @@ type MerchantOrderRow = {
     }>;
     /** Where a stock-tracked line's units are held (or came from, once delivered). */
     stockAllocations?: Array<{ locationName: string; quantity: number; status: string }>;
+    /** Discounts taken off the line; the bank funds BANK ones, the merchant its own. */
+    discounts?: Array<{ name: string; scope: 'BANK' | 'MERCHANT'; amount: number }>;
   }>;
 };
+
+/** The order's discounts per funder, for the line under its total. */
+function discountsByFunder(order: MerchantOrderRow) {
+  const totals = { BANK: 0, MERCHANT: 0 };
+  for (const line of order.orderItems) {
+    for (const discount of line.discounts ?? []) totals[discount.scope] += discount.amount;
+  }
+  return totals;
+}
 
 type PaginationState = {
   page: number;
@@ -623,6 +634,24 @@ export default function MerchantOrdersPage() {
                         <TableCell className="text-sm">{order.merchant?.name || '—'}</TableCell>
                         <TableCell className="whitespace-nowrap text-sm font-medium">
                           {formatOrderAmount(order.totalAmount, order.currency)}
+                          {(() => {
+                            const funded = discountsByFunder(order);
+                            return (
+                              <>
+                                {funded.MERCHANT > 0 && (
+                                  <div className="text-xs font-normal text-muted-foreground">
+                                    Shop discount −
+                                    {formatOrderAmount(funded.MERCHANT, order.currency)}
+                                  </div>
+                                )}
+                                {funded.BANK > 0 && (
+                                  <div className="text-xs font-normal text-muted-foreground">
+                                    Bank discount −{formatOrderAmount(funded.BANK, order.currency)}
+                                  </div>
+                                )}
+                              </>
+                            );
+                          })()}
                         </TableCell>
                         <TableCell>
                           <Badge

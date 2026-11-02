@@ -18,7 +18,7 @@ import { type Prisma } from '#generated/prisma/client.js';
 import {
   normalizeDiscountEndDate,
   normalizeDiscountStartDate,
-} from '#modules/marketplace/domain/discount-utils.js';
+} from '#modules/marketplace/domain/discount-rules.js';
 import { startOfDay } from 'date-fns';
 import { bnplRepaymentScript } from '#modules/repayments/infrastructure/scripts/bnpl-repayment.script.js';
 import { cbsNplScript } from '#modules/cbs-npl/infrastructure/scripts/cbs-npl.script.js';
@@ -491,6 +491,34 @@ export function approvalsApplyScript(deps: ScriptDeps) {
       return;
     }
     await prisma.item.delete({ where: { id: itemId } });
+  }
+
+  /**
+   * DiscountRule columns of a submitted discount. Current submissions list
+   * their targets (merchantIds, categoryIds, itemIds) and clear the older
+   * single itemId / categoryId; changes submitted before carry only those.
+   */
+  function discountRuleData(d: any) {
+    const ids = (value: unknown) => (Array.isArray(value) ? JSON.stringify(value) : null);
+    return {
+      name: d.name,
+      type: d.type,
+      value: d.value,
+      buyX: d.buyX ?? null,
+      getY: d.getY ?? null,
+      itemId: d.itemId ?? null,
+      categoryId: d.categoryId ?? null,
+      merchantIds: ids(d.merchantIds),
+      categoryIds: ids(d.categoryIds),
+      itemIds: ids(d.itemIds),
+      minQuantity: d.minQuantity ?? 1,
+      minAmount: d.minAmount ?? null,
+      maxDiscountAmount: d.maxDiscountAmount ?? null,
+      stackable: d.stackable !== false,
+      startDate: normalizeDiscountStartDate(d.startDate),
+      endDate: normalizeDiscountEndDate(d.endDate),
+      status: d.status || 'ACTIVE',
+    };
   }
 
   // Main function to apply an approved change
@@ -1748,41 +1776,17 @@ export function approvalsApplyScript(deps: ScriptDeps) {
         break;
 
       case 'MerchantDiscountRule':
+        // Bank and merchant discounts (marketplace discount-rules.route.ts). The
+        // owner (merchantId) is set on creation only.
         if (changeType === 'CREATE') {
           const d = data.created;
           await prisma.discountRule.create({
-            data: {
-              name: d.name,
-              type: d.type,
-              value: d.value,
-              buyX: d.buyX,
-              getY: d.getY,
-              merchantId: d.merchantId,
-              itemId: d.itemId,
-              categoryId: d.categoryId,
-              minQuantity: d.minQuantity ?? 1,
-              startDate: normalizeDiscountStartDate(d.startDate),
-              endDate: normalizeDiscountEndDate(d.endDate),
-              status: d.status || 'ACTIVE',
-            },
+            data: { ...discountRuleData(d), merchantId: d.merchantId ?? null },
           });
         } else if (changeType === 'UPDATE') {
-          const u = data.updated;
           await prisma.discountRule.update({
             where: { id: entityId },
-            data: {
-              name: u.name,
-              type: u.type,
-              value: u.value,
-              buyX: u.buyX,
-              getY: u.getY,
-              itemId: u.itemId,
-              categoryId: u.categoryId,
-              minQuantity: u.minQuantity,
-              startDate: normalizeDiscountStartDate(u.startDate),
-              endDate: normalizeDiscountEndDate(u.endDate),
-              status: u.status,
-            },
+            data: discountRuleData(data.updated),
           });
         } else if (changeType === 'DELETE') {
           await prisma.discountRule.delete({ where: { id: entityId } });

@@ -1,5 +1,6 @@
 /* Moved from gebeya/src/lib/marketplace/catalog.ts (see gebeya-core/infrastructure/script-deps.ts). */
-import { isDiscountActive, pickBestDiscount } from '#modules/marketplace/domain/discount-utils.js';
+import { offersFor, unitDiscount } from '#modules/marketplace/domain/discount-engine.js';
+import { discountsScript } from '#modules/marketplace/infrastructure/scripts/discounts.script.js';
 import { stockScript } from '#modules/marketplace/infrastructure/scripts/stock.script.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
@@ -20,6 +21,7 @@ export type CatalogFilters = {
 export function catalogScript(deps: ScriptDeps) {
   const { prisma } = deps;
   const { availabilityFor } = stockScript(deps);
+  const { loadLiveDiscountRules } = discountsScript(deps);
   function buildCatalogWhere({
     search = '',
     categoryId = '',
@@ -49,7 +51,6 @@ export function catalogScript(deps: ScriptDeps) {
         merchant: { select: { id: true, name: true } },
         category: { select: { id: true, name: true } },
         variants: { where: { status: 'ACTIVE' } },
-        discountRules: { where: { status: 'ACTIVE' } },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -76,7 +77,6 @@ export function catalogScript(deps: ScriptDeps) {
         updatedAt: true,
         merchant: { select: { id: true, name: true } },
         category: { select: { id: true, name: true } },
-        discountRules: { where: { status: 'ACTIVE' } },
         // Option groups a buyer must answer (the web shop adds the others to the cart in one tap).
         _count: {
           select: {
@@ -102,63 +102,31 @@ export function catalogScript(deps: ScriptDeps) {
   }
 
   type DiscountableItem = {
+    id: string;
     price: number;
     merchantId: string;
     categoryId: string | null;
-    discountRules: Awaited<ReturnType<typeof prisma.discountRule.findMany>>;
   };
 
+  /**
+   * One unit of each item as the order would price it on its own: discounts
+   * with conditions one unit does not meet are left out (item pages list them
+   * as offers).
+   */
   async function withBestDiscounts<T extends DiscountableItem>(items: T[]) {
-    // Also fetch category-level discounts
     const now = new Date();
-    const categoryDiscounts = await prisma.discountRule.findMany({
-      where: {
-        status: 'ACTIVE',
-        categoryId: { not: null },
-        itemId: null,
-      },
-    });
-
-    // Merge item-level + category-level discounts and compute best discount
+    const rules = items.length ? await loadLiveDiscountRules(now) : [];
     return items.map((item) => {
-      const itemDiscounts = item.discountRules.filter(
-        (rule) =>
-          isDiscountActive(rule, now) && (!rule.merchantId || rule.merchantId === item.merchantId),
+      const unit = unitDiscount(
+        { itemId: item.id, merchantId: item.merchantId, categoryId: item.categoryId },
+        Number(item.price),
+        rules,
+        now,
       );
-      const catDiscounts = item.categoryId
-        ? categoryDiscounts.filter(
-            (r) =>
-              r.categoryId === item.categoryId &&
-              r.minQuantity <= 1 &&
-              isDiscountActive(r, now) &&
-              (!r.merchantId || r.merchantId === item.merchantId),
-          )
-        : [];
-      const allDiscounts = [...itemDiscounts, ...catDiscounts];
-
-      const selectedDiscount = pickBestDiscount(Number(item.price), allDiscounts);
-      const bestDiscount = selectedDiscount
-        ? {
-            type: String(selectedDiscount.type || '').toUpperCase(),
-            value: selectedDiscount.value,
-            name: selectedDiscount.name,
-          }
-        : null;
-
-      const discountedPrice = bestDiscount
-        ? Math.max(
-            0,
-            bestDiscount.type === 'PERCENTAGE'
-              ? Number(item.price) - (Number(item.price) * bestDiscount.value) / 100
-              : Number(item.price) - bestDiscount.value,
-          )
-        : null;
-
       return {
         ...item,
-        discountRules: allDiscounts,
-        bestDiscount,
-        discountedPrice,
+        bestDiscount: unit?.bestDiscount ?? null,
+        discountedPrice: unit?.discountedPrice ?? null,
       };
     });
   }
@@ -188,10 +156,13 @@ export function catalogScript(deps: ScriptDeps) {
   }
 
   /**
-   * One active item with its variants, option groups and applicable discounts,
-   * or null. For a tracked item, `stock.available` maps each combination key
-   * (the chosen option value ids, sorted and joined with '|'; '' without
-   * attributes) to the units available; a key that is absent has none.
+   * One active item with its variants, option groups and discounts, or null:
+   * `bestDiscount` / `discountedPrice` for one unit at the base price, and
+   * `offers`, every discount that covers the item with the conditions to meet
+   * (quotes give the exact price of a basket). For a tracked item,
+   * `stock.available` maps each combination key (the chosen option value ids,
+   * sorted and joined with '|'; '' without attributes) to the units
+   * available; a key that is absent has none.
    */
   async function getCatalogItem(id: string) {
     const item = await prisma.item.findUnique({
@@ -205,51 +176,24 @@ export function catalogScript(deps: ScriptDeps) {
           include: { values: { where: { status: 'ACTIVE' } } },
           orderBy: { createdAt: 'asc' },
         },
-        discountRules: { where: { status: 'ACTIVE' } },
       },
     });
 
     if (!item) return null;
 
     const now = new Date();
-    const itemDiscounts = item.discountRules.filter(
-      (r) => isDiscountActive(r, now) && (!r.merchantId || r.merchantId === item.merchantId),
-    );
-
-    // Also fetch category-level discounts
-    let catDiscounts: any[] = [];
-    if (item.categoryId) {
-      catDiscounts = await prisma.discountRule.findMany({
-        where: {
-          status: 'ACTIVE',
-          categoryId: item.categoryId,
-          itemId: null,
-          OR: [{ merchantId: item.merchantId }, { merchantId: null }],
-        },
-      });
-    }
-
-    const allDiscounts = [
-      ...itemDiscounts,
-      ...catDiscounts.filter((r) => isDiscountActive(r, now)),
-    ];
-
-    const selectedDiscount = pickBestDiscount(Number(item.price), allDiscounts);
-    const bestDiscount = selectedDiscount
-      ? {
-          type: String(selectedDiscount.type || '').toUpperCase(),
-          value: selectedDiscount.value,
-          name: selectedDiscount.name,
-        }
-      : null;
+    const rules = await loadLiveDiscountRules(now);
+    const target = { itemId: item.id, merchantId: item.merchantId, categoryId: item.categoryId };
+    const unit = unitDiscount(target, Number(item.price), rules, now);
 
     const available = item.trackInventory
       ? ((await availabilityFor([item.id])).get(item.id) ?? {})
       : null;
     return {
       ...item,
-      discountRules: allDiscounts,
-      bestDiscount,
+      bestDiscount: unit?.bestDiscount ?? null,
+      discountedPrice: unit?.discountedPrice ?? null,
+      offers: offersFor(target, rules, now),
       stock: available ? { available } : null,
       inStock: !available || Object.values(available).some((n) => n > 0),
     };

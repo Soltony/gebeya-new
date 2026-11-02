@@ -668,6 +668,19 @@ export function bnplOrdersRoute(deps: ScriptDeps) {
         throw error;
       }
 
+      // The loan pays the shop for the order, so it is the order's price as
+      // charged now; a discount that started or ended since the borrower saw
+      // the price changes it.
+      if (!isDirectPayment && Math.abs(Number(loanAmount) - priced.totalAmount) > 0.01) {
+        return NextResponse.json(
+          {
+            error: `The price of this order is now ${priced.totalAmount.toFixed(2)} ETB. Please review it and try again.`,
+            totalAmount: priced.totalAmount,
+          },
+          { status: 409 },
+        );
+      }
+
       // Refuse what stock cannot supply before a loan application exists for it.
       const stockProblem = await checkOrderStock(priced.lines);
       if (stockProblem) return NextResponse.json({ error: stockProblem }, { status: 409 });

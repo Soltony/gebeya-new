@@ -198,6 +198,43 @@ app and the Telegram Mini App. Not in the original application.
   customers get bot messages (`customerNotificationsScript`).
 - **Screens.** `frontend/src/features/storefront`, English and Amharic.
 
+## Discounts: bank and merchant (Marketplace › Discounts)
+
+The original's Discount Rules (one merchant's discount on one item or one
+category) became **Marketplace › Discounts** (`/admin/discounts`;
+`/admin/merchants/discount-rules` redirects). Same `DiscountRule` table (new
+columns only, migration `20261102090000_discount_management`), same
+maker–checker (`MerchantDiscountRule` on Merchants approvals).
+
+- **Ownership.** A discount belongs to one merchant (`merchantId`) or to the
+  bank (`merchantId` null). The owner funds it and never changes. Every order
+  line records each discount it got, with its owner, name and amount
+  (`OrderItemDiscount`); the merchant Orders screen shows the shop and bank
+  amounts, and Discounts shows each discount's orders and total.
+- **Who manages what.** Bank discounts: staff without a merchant holding the
+  new **Discounts** permission (`discounts:*`). Merchant discounts: the
+  merchant's users, or staff acting for it (branch staff: their branch's
+  merchants), with the Merchants flags, as before. Merchant users see the bank
+  discounts that reach them, read-only, with figures from their own orders only.
+- **Reach and conditions.** Merchant: all its products, categories or items.
+  Bank: every merchant or selected ones, and all products, categories or items.
+  Types: % off (optional cap per order), an amount off each item, an amount off
+  the order. Minimum: a number of items or an amount, counted over the order's
+  items the discount covers at regular prices. Start and end days, inclusive.
+- **Overlaps** (`marketplace/domain/discount-engine.ts`, one engine for the
+  catalogue, quotes and orders in every channel): merchant discounts first, at
+  most one per line (the one saving the customer the most, then the next best on
+  lines still free); then bank discounts on what is left, the same way. A bank
+  discount set not to combine skips lines with a merchant discount. No line goes
+  below zero.
+- **Item pages** (mini app, Telegram, web shop) list the discounts that need a
+  quantity or an amount, marked once the basket qualifies. The mini app prices
+  through the server now (`POST /api/bnpl/quote`) instead of in the browser.
+- **Not done: settlement.** Discounts lower what the customer pays, and so what
+  the merchant receives. Whether, and how, the bank reimburses merchants for
+  bank discounts is a business decision; the recorded amounts per order are
+  what it would be based on.
+
 ## Audit Logs merged into Governance › Audit
 
 Configuration › Audit Logs (both tables, combined in memory: only the newest
@@ -248,6 +285,7 @@ Security fixes; they close holes in the original without changing any flow the U
 | The borrower dashboard read fresh product limits from the USSD channel's endpoint (server to server) | It reads them from the borrower endpoint built for it (`/borrower/eligibility`) |
 | Anyone with Access Control could edit (re-point the phone of) and reset a Super Admin's account; only deletion was guarded | Only a Super Admin manages a Super Admin account |
 | `PUT`/`PATCH`/`DELETE /api/users` and `/api/districts/branch-users` accepted any account id from staff holding only the branch permission: change a Super Admin's phone, then "reset password" and receive it by SMS | The branch permission reaches the merchant users of one's branch (`/api/users`) and branch staff accounts (`/branch-users`) only — the accounts those pages list |
+| `POST /api/bnpl/orders` took the BNPL `loanAmount` from the browser, whatever the order cost | It must equal the order's price as charged now (409 with the new price otherwise; the mini app sends the server's quote) |
 
 Visible differences:
 
@@ -258,6 +296,8 @@ Visible differences:
 | `/admin/login`, `/admin/change-password` | AppCore sign-in (`/login`) and account security (`/profile`); the old URLs redirect |
 | Configuration › Access Control (users and roles tabs) | Administration › Users and Roles & permissions (see above); `/admin/access-control` redirects |
 | Configuration › Audit Logs | Governance › Audit, with the original history imported (see above); `/admin/audit-logs` redirects |
+| Merchants › Discount Rules | Marketplace › Discounts, bank and merchant (see above); `/admin/merchants/discount-rules` redirects |
+| A discount's minimum quantity counted one order line | It counts every line the discount covers (e.g. 3 shoes of different models) |
 
 ## Defects found in the original
 
@@ -282,6 +322,13 @@ Visible differences:
 - The CBS credit webhook checks a token only when `CBS_NPL_INBOUND_TOKEN` is
   set; without it, anyone can post notifications. Kept as is: **set it in
   every deployed environment.**
+- Discounts: a discount created by staff without a merchant was shown in the
+  catalogue for every merchant but never charged; an amount-off discount was
+  shown off each unit but charged once per line; the mini app worked out
+  totals in the browser with its own rules, so a pay-later loan could differ
+  from the order total; Buy X get Y could be created but was never applied.
+  Fixed by the discount engine (see Discounts); Buy X get Y rules are listed as
+  not applied and can only be changed to another type or removed.
 
 ## Not ported (unused / dead)
 
