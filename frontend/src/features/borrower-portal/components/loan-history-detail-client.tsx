@@ -2,12 +2,20 @@
 
 /* Moved from gebeya/src/app/history/[loanId]/client.tsx; imports adapted to AppCore. */
 import React, { useMemo } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
-import { Badge } from '@/shared/shadcn/badge';
+import { useSearchParams } from 'next/navigation';
 import type { LoanDetails } from '@/shared/gebeya/lib/types';
 import { format } from 'date-fns';
-import { cn } from '@/shared/gebeya/lib/utils';
+import { ArrowDownLeft, CalendarClock, ReceiptText } from 'lucide-react';
+import { cn } from '@/shared/lib/cn';
+import { MiniHeader } from '@/features/borrower-portal/components/mini/mini-shell';
+import {
+  card,
+  Money,
+  Pill,
+  Row,
+  shortRef,
+  ToneIcon,
+} from '@/features/borrower-portal/components/mini/ui';
 
 const formatCurrency = (amount: number | null | undefined) => {
   if (amount === null || amount === undefined) return '0.00';
@@ -22,13 +30,8 @@ interface LoanDetailClientProps {
 }
 
 export function LoanDetailClient({ loanDetails }: LoanDetailClientProps) {
-  const router = useRouter();
   const searchParams = useSearchParams();
-
-  const handleBack = () => {
-    const params = new URLSearchParams(searchParams.toString());
-    router.push(`/history?${params.toString()}`);
-  };
+  const backHref = `/history?${new URLSearchParams(searchParams.toString()).toString()}`;
 
   const { total, principal, interest, penalty, serviceFee, tax } = useMemo(() => {
     if (loanDetails.calculatedRepayment) {
@@ -47,117 +50,121 @@ export function LoanDetailClient({ loanDetails }: LoanDetailClientProps) {
   }, [loanDetails]);
 
   const totalOutstanding = Math.max(0, total - (loanDetails.repaidAmount || 0));
-
-  const providerColor = loanDetails.product.provider?.colorHex || '#fdb913';
+  const paid = loanDetails.repaymentStatus === 'Paid';
+  const overdue = !paid && new Date() > new Date(loanDetails.dueDate);
 
   return (
-    <div className="flex flex-col min-h-screen bg-gray-50">
-      <main className="flex-1">
-        <div className="container py-6 md:py-10 max-w-2xl mx-auto">
-          <Card>
-            <CardHeader>
-              <div className="flex justify-between items-start">
-                <div>
-                  <p className="text-sm text-muted-foreground">Contract No.</p>
-                  <p className="font-mono">{loanDetails.id}</p>
-                </div>
-                <div className="text-right">
-                  <p className="text-sm text-muted-foreground">Contract Status</p>
-                  <Badge
-                    variant={loanDetails.repaymentStatus === 'Paid' ? 'default' : 'destructive'}
-                    className={cn(
-                      loanDetails.repaymentStatus === 'Paid' && 'bg-green-600 text-white',
-                    )}
-                  >
-                    {loanDetails.repaymentStatus}
-                  </Badge>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="grid grid-cols-2 gap-4 text-center">
-                <div>
-                  <p className="text-sm text-muted-foreground">Total Credit Amount (ETB)</p>
-                  <p className="text-2xl font-bold">{formatCurrency(loanDetails.loanAmount)}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Total Outstanding (ETB)</p>
-                  <p className="text-2xl font-bold">{formatCurrency(totalOutstanding)}</p>
-                </div>
-              </div>
+    <div className="flex min-h-dvh flex-col">
+      <MiniHeader back={backHref} title="Loan details" subtitle={loanDetails.productName} />
 
-              <Card className="bg-muted/50">
-                <CardContent className="p-4 space-y-3 text-sm">
-                  <div className="flex justify-between">
-                    <span>Principal (ETB)</span>{' '}
-                    <span className="font-medium">{formatCurrency(principal)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>
-                      Service Fee (
-                      {loanDetails.product.serviceFee.type === 'percentage'
-                        ? `${loanDetails.product.serviceFee.value}%`
-                        : 'Fixed'}
-                      )
-                    </span>{' '}
-                    <span className="font-medium">{formatCurrency(serviceFee)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Daily Fee</span>{' '}
-                    <span className="font-medium">{formatCurrency(interest)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Penalty Fee</span>{' '}
-                    <span className="font-medium">{formatCurrency(penalty)}</span>
-                  </div>
-                  {tax > 0 && (
-                    <div className="flex justify-between">
-                      <span>Tax</span> <span className="font-medium">{formatCurrency(tax)}</span>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-
-              <div>
-                <h3 className="font-semibold mb-2">Due Date</h3>
-                <Card>
-                  <CardContent className="p-4 text-sm">
-                    <div className="flex justify-between items-center">
-                      <p className="text-muted-foreground">Due</p>
-                      <p className="font-medium">{format(loanDetails.dueDate, 'yyyy-MM-dd')}</p>
-                    </div>
-                  </CardContent>
-                </Card>
+      <main className="mx-auto w-full max-w-2xl flex-1 space-y-4 px-4 pb-10 pt-4">
+        <div className={cn(card, 'mini-rise p-5')}>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="truncate text-[13px] font-semibold text-stone-500">
+                {loanDetails.productName}
+                {loanDetails.providerName ? ` · ${loanDetails.providerName}` : ''}
+              </p>
+              <p className="mt-2 text-xs text-stone-500">
+                {paid ? 'Repaid in full' : 'Left to pay'}
+              </p>
+              <Money
+                amount={paid ? total : totalOutstanding}
+                className="block text-[30px] font-extrabold leading-tight text-stone-900"
+              />
+            </div>
+            {paid ? (
+              <Pill tone="green">Repaid</Pill>
+            ) : overdue ? (
+              <Pill tone="red">Overdue</Pill>
+            ) : (
+              <Pill tone="blue">Active</Pill>
+            )}
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-3 border-t border-stone-100 pt-3 text-[13px]">
+            <div>
+              <p className="text-stone-500">Borrowed</p>
+              <p className="font-semibold tabular-nums text-stone-900">
+                {formatCurrency(loanDetails.loanAmount)} ETB
+              </p>
+            </div>
+            {!paid && (
+              <div className="text-right">
+                <p className="text-stone-500">Repaid so far</p>
+                <p className="font-semibold tabular-nums text-stone-900">
+                  {formatCurrency(loanDetails.repaidAmount || 0)} ETB
+                </p>
               </div>
-
-              <div>
-                <h3 className="font-semibold mb-2">Transaction Details</h3>
-                <Card>
-                  <CardContent className="p-4 divide-y">
-                    {loanDetails.payments.map((payment) => (
-                      <div key={payment.id} className="py-3 flex justify-between items-center">
-                        <div>
-                          <p className="font-medium">Repayment (ETB)</p>
-                          <p className="text-xs text-muted-foreground">
-                            {format(payment.date, 'yyyy-MM-dd HH:mm:ss')}
-                          </p>
-                        </div>
-                        <p className="font-mono text-green-600 font-semibold text-right">
-                          + {formatCurrency(payment.amount)}
-                        </p>
-                      </div>
-                    ))}
-                    {loanDetails.payments.length === 0 && (
-                      <p className="text-sm text-muted-foreground text-center py-4">
-                        No repayments made yet.
-                      </p>
-                    )}
-                  </CardContent>
-                </Card>
-              </div>
-            </CardContent>
-          </Card>
+            )}
+          </div>
         </div>
+
+        <div className={cn(card, 'flex items-center gap-3 p-4')}>
+          <ToneIcon tone={overdue ? 'red' : paid ? 'green' : 'amber'}>
+            <CalendarClock className="h-[18px] w-[18px]" />
+          </ToneIcon>
+          <div>
+            <p className="text-xs text-stone-500">Due date</p>
+            <p className="text-[15px] font-semibold text-stone-900">
+              {format(loanDetails.dueDate, 'MMMM d, yyyy')}
+            </p>
+          </div>
+        </div>
+
+        <section className={cn(card, 'space-y-2.5 p-5')}>
+          <h2 className="text-[15px] font-semibold text-stone-900">What makes up the total</h2>
+          <Row label="Principal" value={`${formatCurrency(principal)} ETB`} />
+          <Row
+            label={`Service fee (${
+              loanDetails.product.serviceFee.type === 'percentage'
+                ? `${loanDetails.product.serviceFee.value}%`
+                : 'fixed'
+            })`}
+            value={`${formatCurrency(serviceFee)} ETB`}
+          />
+          <Row label="Daily fee" value={`${formatCurrency(interest)} ETB`} />
+          <Row label="Penalty" value={`${formatCurrency(penalty)} ETB`} />
+          {tax > 0 && <Row label="Tax" value={`${formatCurrency(tax)} ETB`} />}
+          <div className="border-t border-stone-100 pt-2.5">
+            <Row strong label="Total" value={`${formatCurrency(total)} ETB`} />
+          </div>
+        </section>
+
+        <section className={cn(card, 'overflow-hidden')}>
+          <h2 className="px-5 pb-1 pt-4 text-[15px] font-semibold text-stone-900">Repayments</h2>
+          {loanDetails.payments.length === 0 ? (
+            <p className="flex items-center gap-2 px-5 pb-5 pt-2 text-sm text-stone-500">
+              <ReceiptText className="h-4 w-4" />
+              No repayments yet.
+            </p>
+          ) : (
+            <ul className="divide-y divide-stone-100">
+              {loanDetails.payments.map((payment) => (
+                <li key={payment.id} className="flex items-center gap-3 px-5 py-3">
+                  <ToneIcon tone="green" className="h-9 w-9">
+                    <ArrowDownLeft className="h-4 w-4" />
+                  </ToneIcon>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-stone-900">Repayment</p>
+                    <p className="text-xs text-stone-500">
+                      {format(payment.date, 'MMM d, yyyy · HH:mm')}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-sm font-semibold tabular-nums text-emerald-700">
+                    +{formatCurrency(payment.amount)} ETB
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <p className="text-center text-xs text-stone-500">
+          Loan reference {shortRef(loanDetails.id)}
+          <span className="mt-0.5 block select-all font-mono text-[11px] text-stone-400">
+            {loanDetails.id}
+          </span>
+        </p>
       </main>
     </div>
   );

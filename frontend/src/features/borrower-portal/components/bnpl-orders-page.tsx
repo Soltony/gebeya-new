@@ -3,24 +3,47 @@
 /* Moved from gebeya/src/app/bnpl/orders/page.tsx; imports adapted to AppCore. */
 import { useState, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { Card, CardContent, CardHeader, CardTitle } from '@/shared/shadcn/card';
-import { Badge } from '@/shared/shadcn/badge';
-import { Button } from '@/shared/shadcn/button';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/shadcn/tabs';
-import { useToast } from '@/shared/gebeya/hooks/use-toast';
-import { ChevronDown, ChevronUp, XCircle, AlertTriangle, ArrowLeft, Loader2 } from 'lucide-react';
+import Link from 'next/link';
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from '@/shared/shadcn/dialog';
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  Clock,
+  CreditCard,
+  Loader2,
+  Mail,
+  MapPin,
+  Package,
+  PackageCheck,
+  Phone,
+  ShoppingBag,
+  Truck,
+  XCircle,
+} from 'lucide-react';
+import { cn } from '@/shared/lib/cn';
+import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import { Textarea } from '@/shared/shadcn/textarea';
-import { Input } from '@/shared/shadcn/input';
 import { Checkbox } from '@/shared/shadcn/checkbox';
-import { ScrollArea } from '@/shared/shadcn/scroll-area';
+import {
+  MiniHeader,
+  MiniTabBar,
+  ORDERS_SEEN_EVENT,
+  tabHref,
+} from '@/features/borrower-portal/components/mini/mini-shell';
+import {
+  btn,
+  card,
+  EmptyState,
+  firstImage,
+  ItemPhoto,
+  MiniSheet,
+  Money,
+  Pill,
+  shortDate,
+  shortRef,
+  Skeleton,
+  type Tone,
+} from '@/features/borrower-portal/components/mini/ui';
 
 declare global {
   interface Window {
@@ -60,15 +83,33 @@ const orderStatusTabs = [
   },
 ] as const;
 
-const statusColor: Record<string, string> = {
-  PENDING: 'bg-yellow-100 text-yellow-800 border-yellow-300',
-  PENDING_MERCHANT_CONFIRMATION: 'bg-gray-100 text-gray-800 border-gray-300',
-  ON_DELIVERY: 'bg-amber-100 text-amber-800 border-amber-300',
-  CONFIRMED: 'bg-blue-100 text-blue-800 border-blue-300',
-  SHIPPED: 'bg-purple-100 text-purple-800 border-purple-300',
-  DELIVERED: 'bg-green-100 text-green-800 border-green-300',
-  CANCELLED: 'bg-red-100 text-red-800 border-red-300',
+/** Each status in the customer's words (never the raw code). */
+const STATUS: Record<string, { label: string; tone: Tone; icon: typeof Clock }> = {
+  PENDING: { label: 'Pending', tone: 'amber', icon: Clock },
+  PENDING_MERCHANT_CONFIRMATION: { label: 'Waiting for the shop', tone: 'amber', icon: Clock },
+  CONFIRMED: { label: 'Confirmed', tone: 'blue', icon: CheckCircle2 },
+  SHIPPED: { label: 'Shipped', tone: 'blue', icon: Truck },
+  PENDING_DELIVERY: { label: 'Preparing delivery', tone: 'blue', icon: Package },
+  ON_DELIVERY: { label: 'On the way', tone: 'blue', icon: Truck },
+  DELIVERED: { label: 'Delivered', tone: 'green', icon: PackageCheck },
+  CANCELLED: { label: 'Cancelled', tone: 'red', icon: XCircle },
 };
+const statusOf = (status: string) =>
+  STATUS[status] ?? {
+    label: status.replace(/_/g, ' ').toLowerCase(),
+    tone: 'neutral',
+    icon: Package,
+  };
+
+/** Placed → confirmed → delivered, for the order's progress line. */
+const PROGRESS: Array<{ label: string; reached: string[] }> = [
+  { label: 'Placed', reached: Object.keys(STATUS).filter((s) => s !== 'CANCELLED') },
+  {
+    label: 'Confirmed',
+    reached: ['CONFIRMED', 'SHIPPED', 'PENDING_DELIVERY', 'ON_DELIVERY', 'DELIVERED'],
+  },
+  { label: 'Delivered', reached: ['DELIVERED'] },
+];
 
 import { Suspense } from 'react';
 
@@ -100,12 +141,37 @@ function BnplOrdersPageInner() {
   const [otpSending, setOtpSending] = useState(false);
   const [otpVerifying, setOtpVerifying] = useState(false);
   const [paymentProcessing, setPaymentProcessing] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  // Merchant replies that were new when the page opened: marked "New" for this visit,
+  // although opening their tab records them as seen straight away.
+  const [arrivedUnseen, setArrivedUnseen] = useState<Set<string> | null>(null);
 
   const load = () => {
     if (!borrowerId) return;
     bffFetch(`/api/bnpl/orders?borrowerId=${encodeURIComponent(borrowerId)}`)
       .then((r) => r.json())
-      .then((data) => setOrders(Array.isArray(data) ? data : []));
+      .then((data) => {
+        const list = Array.isArray(data) ? data : [];
+        setOrders(list);
+        setArrivedUnseen((prev) => {
+          if (prev) return prev;
+          let seen = new Set<string>();
+          try {
+            const stored = window.localStorage.getItem(getSeenOrderResponsesKey(borrowerId));
+            seen = new Set<string>(stored ? JSON.parse(stored) : []);
+          } catch {
+            /* storage unavailable: nothing counts as seen */
+          }
+          return new Set(
+            list
+              .filter((o: any) => MERCHANT_RESPONDED_STATUSES.includes(o.status))
+              .map((o: any) => `${o.id}:${o.status}`)
+              .filter((signature: string) => !seen.has(signature)),
+          );
+        });
+      })
+      .catch(() => {})
+      .finally(() => setLoaded(true));
   };
 
   useEffect(() => {
@@ -140,6 +206,7 @@ function BnplOrdersPageInner() {
     const serialized = JSON.stringify(Array.from(nextSeen));
     window.localStorage.setItem(getSeenOrderResponsesKey(borrowerId), serialized);
     setSeenOrderResponses(nextSeen);
+    window.dispatchEvent(new Event(ORDERS_SEEN_EVENT));
   }, [activeTab, borrowerId, orders, seenOrderResponses]);
 
   // Auto-expand first order
@@ -419,176 +486,243 @@ function BnplOrdersPageInner() {
     }).length;
   };
 
+  const totalUnseen = orderStatusTabs.reduce(
+    (sum, tab) => sum + getTabNotificationCount(tab.value),
+    0,
+  );
+
   const renderOrders = (tabValue: (typeof orderStatusTabs)[number]['value']) => {
     const tabOrders = getOrdersForTab(tabValue);
-    const emptyMessage =
-      orderStatusTabs.find((entry) => entry.value === tabValue)?.empty || 'No orders found.';
+
+    if (!loaded) {
+      return (
+        <div className="space-y-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className={cn(card, 'flex items-center gap-3 p-4')}>
+              <Skeleton className="h-14 w-14 rounded-2xl" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-4 w-3/5" />
+                <Skeleton className="h-3 w-2/5" />
+                <Skeleton className="h-4 w-1/3" />
+              </div>
+            </div>
+          ))}
+        </div>
+      );
+    }
 
     if (tabOrders.length === 0) {
-      return (
-        <Card>
-          <CardContent className="py-12 text-center text-muted-foreground">
-            {emptyMessage}
-          </CardContent>
-        </Card>
+      return tabValue === 'active' ? (
+        <EmptyState
+          icon={<ShoppingBag className="h-8 w-8" />}
+          title="No active orders"
+          text="Orders you place show here until they are delivered."
+          action={
+            <Link href={tabHref.shop(borrowerId)} className={cn(btn.primary, 'w-full')}>
+              Go to the shop
+            </Link>
+          }
+        />
+      ) : tabValue === 'delivered' ? (
+        <EmptyState
+          tone="green"
+          icon={<PackageCheck className="h-8 w-8" />}
+          title="No delivered orders yet"
+          text="Orders you have received show here."
+        />
+      ) : (
+        <EmptyState
+          tone="neutral"
+          icon={<XCircle className="h-8 w-8" />}
+          title="No cancelled orders"
+          text="Orders cancelled by you or the shop show here."
+        />
       );
     }
 
     return (
-      <div className="space-y-4">
+      <div className="space-y-3">
         {tabOrders.map((o) => {
           const isOpen = expanded[o.id] || false;
           const firstItem = getFirstItem(o);
+          const more = (o.orderItems?.length ?? 0) - 1;
+          const st = statusOf(o.status);
+          const direct = o.paymentType === 'DIRECT';
+          const unseen = Boolean(arrivedUnseen?.has(`${o.id}:${o.status}`));
+          const imageUrl = firstImage(o.orderItems?.[0]?.item?.imageUrl);
+          const cancellable = o.status !== 'DELIVERED' && o.status !== 'CANCELLED';
           return (
-            <Card key={o.id} className="overflow-hidden">
+            <div key={o.id} className={cn(card, 'overflow-hidden')}>
               <button
+                type="button"
                 onClick={() => toggle(o.id)}
-                className="w-full flex items-center gap-4 p-4 hover:bg-gray-50 transition-colors text-left"
+                aria-expanded={isOpen}
+                className="mini-pressable flex w-full items-start gap-3 p-4 text-left"
               >
-                {firstItem.imageUrl && (
-                  <img
-                    src={firstItem.imageUrl}
-                    alt={firstItem.name}
-                    className="w-12 h-12 rounded-lg object-cover border"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).style.display = 'none';
-                    }}
-                  />
-                )}
-                <div className="flex-1 min-w-0">
-                  <p className="font-semibold truncate">{firstItem.name}</p>
-                  <Badge
-                    className={
-                      o.paymentType === 'DIRECT'
-                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300 text-[10px]'
-                        : 'bg-amber-100 text-amber-800 border-amber-300 text-[10px]'
-                    }
-                    variant="outline"
-                  >
-                    {o.paymentType === 'DIRECT' ? 'Direct Payment' : 'BNPL'}
-                  </Badge>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold whitespace-nowrap">
-                    {fmtCurr(o.totalAmount)} ETB
+                <ItemPhoto
+                  src={imageUrl}
+                  alt=""
+                  className="h-14 w-14 shrink-0 rounded-2xl bg-white ring-1 ring-stone-200"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="truncate text-[15px] font-semibold text-stone-900">
+                      {firstItem.name}
+                      {more > 0 ? (
+                        <span className="font-normal text-stone-500"> +{more} more</span>
+                      ) : null}
+                    </span>
+                    <Money
+                      amount={o.totalAmount}
+                      className="shrink-0 text-[15px] font-bold text-stone-900"
+                    />
                   </span>
-                  {isOpen ? (
-                    <ChevronUp className="h-5 w-5 text-muted-foreground" />
-                  ) : (
-                    <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                  <span className="mt-0.5 block truncate text-[13px] text-stone-500">
+                    {o.merchant?.name ?? 'Shop'} · {shortDate(o.createdAt)}
+                  </span>
+                  <span className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <Pill tone={st.tone}>{st.label}</Pill>
+                    <Pill tone={direct ? 'green' : 'brand'}>
+                      {direct ? (
+                        <>
+                          <Truck className="h-3 w-3" />
+                          Pay on delivery
+                        </>
+                      ) : (
+                        <>
+                          <CreditCard className="h-3 w-3" />
+                          Pay later
+                        </>
+                      )}
+                    </Pill>
+                    {unseen ? (
+                      <span className="flex items-center gap-1 text-[11px] font-semibold text-red-600">
+                        <span className="h-2 w-2 rounded-full bg-red-600" aria-hidden />
+                        New
+                      </span>
+                    ) : null}
+                  </span>
+                </span>
+                <ChevronDown
+                  className={cn(
+                    'mt-1 h-5 w-5 shrink-0 text-stone-400 transition-transform',
+                    isOpen && 'rotate-180',
                   )}
-                </div>
+                />
               </button>
 
               {isOpen && (
-                <div className="border-t px-4 pb-4">
-                  <div className="pt-4 space-y-2 text-sm">
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Status</span>
-                      <Badge className={statusColor[o.status] || ''} variant="outline">
-                        {o.status}
-                      </Badge>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Payment Type</span>
-                      <Badge
-                        className={
-                          o.paymentType === 'DIRECT'
-                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                            : 'bg-amber-100 text-amber-800 border-amber-300'
-                        }
-                        variant="outline"
-                      >
-                        {o.paymentType === 'DIRECT' ? 'Direct Payment' : 'BNPL'}
-                      </Badge>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Order ID</span>
-                      <span className="font-mono text-xs">{o.id}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Date</span>
-                      <span>{fmtDate(o.createdAt)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Merchant</span>
-                      <span>{o.merchant?.name}</span>
-                    </div>
-                    {o.merchant?.contactPersonPhone && (
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">Contact</span>
-                        <span className="text-right text-xs">
-                          {o.merchant.contactPersonName && (
-                            <span>{o.merchant.contactPersonName} &middot; </span>
-                          )}
-                          {o.merchant.contactPersonPhone}
-                          {o.merchant.contactPersonEmail && (
-                            <span> &middot; {o.merchant.contactPersonEmail}</span>
-                          )}
-                        </span>
-                      </div>
-                    )}
-                    {o.merchant?.additionalContactInfo && (
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">Location</span>
-                        <span className="text-right text-xs max-w-[60%]">
-                          {o.merchant.additionalContactInfo}
-                        </span>
-                      </div>
-                    )}
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Items</span>
-                      <span>
-                        {o.orderItems?.map((it: any) => (
-                          <span key={it.id}>
-                            {it.quantity}&times; {it.item?.name}
-                          </span>
-                        ))}
-                      </span>
-                    </div>
-                  </div>
-
-                  {o.status === 'CANCELLED' && o.cancelReason && (
-                    <div className="mt-3 flex items-start gap-2 bg-red-50 border border-red-200 rounded-lg p-3">
-                      <AlertTriangle className="h-4 w-4 text-red-500 mt-0.5 shrink-0" />
-                      <div>
-                        <p className="text-sm font-medium text-red-700">Order Cancelled</p>
-                        <p className="text-xs text-red-600 mt-0.5">
-                          {o.cancelledBy === 'MERCHANT' ? 'Reason from merchant: ' : 'Reason: '}
-                          {o.cancelReason}
-                        </p>
-                      </div>
-                    </div>
-                  )}
+                <div className="space-y-4 border-t border-stone-100 px-4 pb-4 pt-4">
+                  {o.status !== 'CANCELLED' && <OrderProgress status={o.status} />}
 
                   {o.status === 'ON_DELIVERY' && (
-                    <div className="mt-4 flex gap-2 justify-center">
-                      <Button
-                        onClick={() => startDeliveryConfirmation(o.id)}
-                        disabled={confirming === o.id}
-                        variant="outline"
-                        className="px-6"
-                      >
-                        {confirming === o.id ? 'Confirming...' : 'Confirm delivered'}
-                      </Button>
+                    <p className="rounded-2xl bg-sky-50 p-3.5 text-[13px] leading-snug text-sky-900">
+                      {direct
+                        ? `Got your items? Confirm the delivery, then pay ${fmtCurr(o.totalAmount)} ETB in the NIB app.`
+                        : 'Got your items? Confirm the delivery to start your loan and pay the shop.'}
+                    </p>
+                  )}
+
+                  {o.status === 'CANCELLED' && o.cancelReason && (
+                    <div className="flex items-start gap-2.5 rounded-2xl bg-red-50 p-3.5">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                      <div>
+                        <p className="text-sm font-semibold text-red-800">
+                          Cancelled by {o.cancelledBy === 'MERCHANT' ? 'the shop' : 'you'}
+                        </p>
+                        <p className="mt-0.5 text-[13px] text-red-700">{o.cancelReason}</p>
+                      </div>
                     </div>
                   )}
 
-                  {o.status !== 'DELIVERED' && o.status !== 'CANCELLED' && (
-                    <div className="mt-4 flex justify-center">
-                      <Button
-                        onClick={() => openCancelDialog(o.id)}
-                        variant="outline"
-                        className="px-6 text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
-                      >
-                        <XCircle className="h-4 w-4 mr-1.5" />
-                        Cancel Order
-                      </Button>
+                  <dl className="space-y-2.5 text-sm">
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-stone-500">Order</dt>
+                      <dd className="font-medium tabular-nums text-stone-900">{shortRef(o.id)}</dd>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-stone-500">Placed</dt>
+                      <dd className="text-stone-900">{fmtDate(o.createdAt)}</dd>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-stone-500">Items</dt>
+                      <dd className="text-right text-stone-900">
+                        {o.orderItems?.map((it: any) => (
+                          <span key={it.id} className="block">
+                            {it.quantity} × {it.item?.name}
+                          </span>
+                        ))}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  {o.merchant && (
+                    <div className="rounded-2xl bg-stone-50 p-3.5">
+                      <p className="text-sm font-semibold text-stone-900">{o.merchant.name}</p>
+                      {o.merchant.contactPersonName && (
+                        <p className="text-[13px] text-stone-600">{o.merchant.contactPersonName}</p>
+                      )}
+                      {o.merchant.additionalContactInfo && (
+                        <p className="mt-1 flex items-start gap-1.5 text-[13px] text-stone-600">
+                          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          {o.merchant.additionalContactInfo}
+                        </p>
+                      )}
+                      <div className="mt-2.5 flex flex-wrap gap-2">
+                        {o.merchant.contactPersonPhone && (
+                          <a
+                            href={`tel:${o.merchant.contactPersonPhone}`}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-3.5 text-[13px] font-semibold text-stone-800 ring-1 ring-inset ring-stone-200"
+                          >
+                            <Phone className="h-3.5 w-3.5" />
+                            {o.merchant.contactPersonPhone}
+                          </a>
+                        )}
+                        {o.merchant.contactPersonEmail && (
+                          <a
+                            href={`mailto:${o.merchant.contactPersonEmail}`}
+                            className="inline-flex h-9 max-w-full items-center gap-1.5 rounded-full bg-white px-3.5 text-[13px] font-semibold text-stone-800 ring-1 ring-inset ring-stone-200"
+                          >
+                            <Mail className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate">{o.merchant.contactPersonEmail}</span>
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {(o.status === 'ON_DELIVERY' || cancellable) && (
+                    <div className="space-y-2">
+                      {o.status === 'ON_DELIVERY' && (
+                        <button
+                          type="button"
+                          onClick={() => startDeliveryConfirmation(o.id)}
+                          disabled={confirming === o.id}
+                          className={cn(btn.primary, 'w-full')}
+                        >
+                          {confirming === o.id ? (
+                            <Loader2 className="h-5 w-5 animate-spin" />
+                          ) : direct ? (
+                            'Confirm delivery and pay'
+                          ) : (
+                            'Confirm delivery'
+                          )}
+                        </button>
+                      )}
+                      {cancellable && (
+                        <button
+                          type="button"
+                          onClick={() => openCancelDialog(o.id)}
+                          className={cn(btn.danger, 'h-11 w-full')}
+                        >
+                          Cancel order
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
               )}
-            </Card>
+            </div>
           );
         })}
       </div>
@@ -596,224 +730,255 @@ function BnplOrdersPageInner() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="max-w-2xl mx-auto px-4 py-8">
-        <div className="mb-6">
-          <div className="flex items-center gap-3 mb-2">
-            <Button variant="ghost" size="sm" onClick={() => router.back()} className="p-2">
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
-            <h1 className="text-3xl font-bold">My Orders</h1>
-          </div>
-          <p className="text-muted-foreground ml-12">
-            Track BNPL order status and confirm delivery.
-          </p>
+    <div className="flex min-h-dvh flex-col">
+      <MiniHeader title="My orders" subtitle="Follow your orders and confirm deliveries" />
+
+      <main className="mx-auto w-full max-w-2xl flex-1 space-y-4 px-4 pb-6 pt-4">
+        <div className="grid grid-cols-3 rounded-full bg-stone-200/70 p-1" role="tablist">
+          {orderStatusTabs.map((tab) => {
+            const count = getOrdersForTab(tab.value).length;
+            const notificationCount = getTabNotificationCount(tab.value);
+            const active = activeTab === tab.value;
+            return (
+              <button
+                key={tab.value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(tab.value)}
+                className={cn(
+                  'relative flex h-10 items-center justify-center gap-1 rounded-full text-[13px] font-semibold transition',
+                  active ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600',
+                )}
+              >
+                {tab.label}
+                <span className="tabular-nums opacity-60">{loaded ? count : ''}</span>
+                {notificationCount > 0 && (
+                  <span
+                    className="absolute right-2 top-1.5 h-2 w-2 rounded-full bg-red-600"
+                    aria-label={`${notificationCount} new`}
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
 
-        <Card className="mb-6">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-xl">Orders</CardTitle>
-            <p className="text-sm text-muted-foreground">Borrower: {borrowerId}</p>
-          </CardHeader>
-        </Card>
+        {renderOrders(activeTab)}
+      </main>
 
-        <Tabs
-          value={activeTab}
-          onValueChange={(value) =>
-            setActiveTab(value as (typeof orderStatusTabs)[number]['value'])
-          }
-          className="w-full"
-        >
-          <TabsList className="mb-4 flex h-auto w-full gap-2 overflow-x-auto bg-transparent p-0">
-            {orderStatusTabs.map((tab) => {
-              const count = getOrdersForTab(tab.value).length;
-              const notificationCount = getTabNotificationCount(tab.value);
-              return (
-                <TabsTrigger
-                  key={tab.value}
-                  value={tab.value}
-                  className="relative shrink-0 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-600 data-[state=active]:border-amber-500 data-[state=active]:bg-amber-500 data-[state=active]:text-white"
-                >
-                  {tab.label} ({count})
-                  {notificationCount > 0 && (
-                    <span className="ml-2 inline-flex min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold text-white data-[state=active]:bg-white data-[state=active]:text-red-500">
-                      {notificationCount}
-                    </span>
-                  )}
-                </TabsTrigger>
-              );
-            })}
-          </TabsList>
+      <MiniTabBar active="orders" borrowerId={borrowerId} ordersBadge={totalUnseen} />
 
-          {orderStatusTabs.map((tab) => (
-            <TabsContent key={tab.value} value={tab.value} className="mt-0">
-              {renderOrders(tab.value)}
-            </TabsContent>
-          ))}
-        </Tabs>
+      {/* Cancel confirmation */}
+      <MiniSheet
+        open={cancelDialogOpen}
+        onOpenChange={(open) => !cancelling && setCancelDialogOpen(open)}
+        title="Cancel this order?"
+        description="The shop is told right away. This can't be undone."
+        footer={
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              className={btn.outline}
+              onClick={() => setCancelDialogOpen(false)}
+              disabled={cancelling}
+            >
+              Keep order
+            </button>
+            <button
+              type="button"
+              className={cn(btn.primary, 'bg-red-600 text-white hover:bg-red-700')}
+              onClick={cancelOrder}
+              disabled={cancelling}
+            >
+              {cancelling ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Cancel order'}
+            </button>
+          </div>
+        }
+      >
+        <label htmlFor="cancel-reason" className="text-sm font-medium text-stone-700">
+          Reason (optional)
+        </label>
+        <Textarea
+          id="cancel-reason"
+          placeholder="Why are you cancelling this order?"
+          value={cancelReason}
+          onChange={(e) => setCancelReason(e.target.value)}
+          rows={3}
+          className="mt-1.5 rounded-2xl"
+        />
+      </MiniSheet>
 
-        {/* Cancel confirmation dialog */}
-        <Dialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Cancel Order</DialogTitle>
-              <DialogDescription>
-                Are you sure you want to cancel this order? This action cannot be undone.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-gray-700">Reason (optional)</label>
-              <Textarea
-                placeholder="Why are you cancelling this order?"
-                value={cancelReason}
-                onChange={(e) => setCancelReason(e.target.value)}
-                rows={3}
-              />
-            </div>
-            <DialogFooter className="gap-2">
-              <Button
-                variant="outline"
-                onClick={() => setCancelDialogOpen(false)}
-                disabled={cancelling}
-              >
-                Keep Order
-              </Button>
-              <Button variant="destructive" onClick={cancelOrder} disabled={cancelling}>
-                {cancelling ? 'Cancelling...' : 'Cancel Order'}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-
-        {/* Delivery Agreement Dialog */}
-        <Dialog
-          open={deliveryStep === 'agreement'}
-          onOpenChange={(open) => {
-            if (!open) closeDeliveryDialog();
-          }}
-        >
-          <DialogContent className="max-w-lg">
-            <DialogHeader>
-              <DialogTitle>Delivery Agreement</DialogTitle>
-              <DialogDescription>
-                Please read and accept the delivery agreement to proceed.
-              </DialogDescription>
-            </DialogHeader>
-            {loadingAgreement ? (
-              <div className="flex justify-center py-8">
-                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-              </div>
-            ) : agreementContent ? (
-              <ScrollArea className="max-h-[300px] rounded-md border p-4">
-                <div className="prose prose-sm max-w-none text-sm whitespace-pre-wrap">
-                  {agreementContent}
-                </div>
-              </ScrollArea>
-            ) : (
-              <p className="text-sm text-muted-foreground py-4 text-center">
-                No delivery agreement configured.
-              </p>
-            )}
-            <div className="flex items-center gap-2 mt-2">
+      {/* Delivery agreement */}
+      <MiniSheet
+        open={deliveryStep === 'agreement'}
+        onOpenChange={(open) => {
+          if (!open) closeDeliveryDialog();
+        }}
+        title="Confirm the delivery"
+        description="Please read and accept the delivery agreement to continue."
+        footer={
+          <div className="space-y-3">
+            <label
+              htmlFor="accept-delivery-agreement"
+              className="flex items-start gap-3 text-sm text-stone-800"
+            >
               <Checkbox
                 id="accept-delivery-agreement"
                 checked={agreementAccepted}
                 onCheckedChange={(v) => setAgreementAccepted(v === true)}
+                className="mt-0.5"
               />
-              <label htmlFor="accept-delivery-agreement" className="text-sm cursor-pointer">
-                I have read and accept the delivery agreement
-              </label>
-            </div>
-            <DialogFooter className="gap-2">
-              <Button variant="outline" onClick={closeDeliveryDialog}>
-                Cancel
-              </Button>
-              <Button
+              I received my items and accept the delivery agreement
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className={btn.outline} onClick={closeDeliveryDialog}>
+                Not now
+              </button>
+              <button
+                type="button"
+                className={btn.primary}
                 onClick={handleAgreementAccepted}
                 disabled={!agreementAccepted || otpSending || paymentProcessing}
               >
                 {otpSending || paymentProcessing ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                    Processing...
-                  </>
+                  <Loader2 className="h-5 w-5 animate-spin" />
                 ) : (
                   'Continue'
                 )}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-
-        {/* OTP Verification Dialog (BNPL only) */}
-        <Dialog
-          open={deliveryStep === 'otp'}
-          onOpenChange={(open) => {
-            if (!open) closeDeliveryDialog();
-          }}
-        >
-          <DialogContent className="max-w-sm">
-            <DialogHeader>
-              <DialogTitle>Enter Verification Code</DialogTitle>
-              <DialogDescription>
-                A 6-digit code has been sent to your phone. Enter it below to confirm delivery.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-4 py-2">
-              {devOtp && (
-                <p
-                  role="note"
-                  className="rounded-md border border-dashed border-amber-400 bg-amber-50 p-2 text-xs text-amber-900"
-                >
-                  Test mode: no SMS was sent. Your code is{' '}
-                  <span className="font-mono font-bold tracking-widest">{devOtp}</span>
-                </p>
-              )}
-              <Input
-                placeholder="Enter 6-digit OTP"
-                value={otpCode}
-                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                maxLength={6}
-                className="text-center text-lg tracking-widest font-mono"
-                autoFocus
-              />
-              <Button
-                variant="link"
-                className="text-xs p-0 h-auto"
-                onClick={() => deliveryOrderId && sendDeliveryOtp(deliveryOrderId)}
-                disabled={otpSending}
-              >
-                {otpSending ? 'Sending...' : 'Resend OTP'}
-              </Button>
+              </button>
             </div>
-            <DialogFooter className="gap-2">
-              <Button variant="outline" onClick={closeDeliveryDialog}>
-                Cancel
-              </Button>
-              <Button
-                onClick={verifyOtpAndConfirm}
-                disabled={otpCode.length !== 6 || otpVerifying || confirming !== null}
-              >
-                {otpVerifying || confirming !== null ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                    Verifying...
-                  </>
-                ) : (
-                  'Confirm Delivery'
-                )}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      </div>
+          </div>
+        }
+      >
+        {loadingAgreement ? (
+          <div className="flex justify-center py-8">
+            <Loader2 className="h-6 w-6 animate-spin text-stone-400" />
+          </div>
+        ) : agreementContent ? (
+          <div className="whitespace-pre-wrap rounded-2xl bg-stone-50 p-4 text-sm leading-relaxed text-stone-700">
+            {agreementContent}
+          </div>
+        ) : (
+          <p className="rounded-2xl bg-stone-50 p-4 text-center text-sm text-stone-500">
+            There are no extra terms for this delivery.
+          </p>
+        )}
+      </MiniSheet>
+
+      {/* One-time code (pay later only) */}
+      <MiniSheet
+        open={deliveryStep === 'otp'}
+        onOpenChange={(open) => {
+          if (!open) closeDeliveryDialog();
+        }}
+        title="Enter the code"
+        description="We sent a 6-digit code to your phone. Enter it to confirm the delivery."
+        footer={
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" className={btn.outline} onClick={closeDeliveryDialog}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className={btn.primary}
+              onClick={verifyOtpAndConfirm}
+              disabled={otpCode.length !== 6 || otpVerifying || confirming !== null}
+            >
+              {otpVerifying || confirming !== null ? (
+                <Loader2 className="h-5 w-5 animate-spin" />
+              ) : (
+                'Confirm delivery'
+              )}
+            </button>
+          </div>
+        }
+      >
+        {devOtp && (
+          <p
+            role="note"
+            className="mb-3 rounded-2xl border border-dashed border-amber-400 bg-amber-50 p-3 text-xs text-amber-900"
+          >
+            Test mode: no SMS was sent. Your code is{' '}
+            <span className="font-mono font-bold tracking-widest">{devOtp}</span>
+          </p>
+        )}
+        <input
+          value={otpCode}
+          onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+          maxLength={6}
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          aria-label="6-digit code"
+          placeholder="••••••"
+          className="h-16 w-full rounded-2xl border border-stone-200 bg-stone-50 text-center font-mono text-3xl font-bold tracking-[0.5em] text-stone-900 outline-none focus:border-shop-deep focus:bg-white focus:ring-2 focus:ring-shop/30"
+          autoFocus
+        />
+        <button
+          type="button"
+          className="mt-3 text-sm font-semibold text-shop-deeper disabled:opacity-50"
+          onClick={() => deliveryOrderId && sendDeliveryOtp(deliveryOrderId)}
+          disabled={otpSending}
+        >
+          {otpSending ? 'Sending…' : "Didn't get it? Send a new code"}
+        </button>
+      </MiniSheet>
     </div>
+  );
+}
+
+/** Placed → confirmed → delivered. */
+function OrderProgress({ status }: { status: string }) {
+  return (
+    <ol className="grid grid-cols-3" aria-label="Order progress">
+      {PROGRESS.map((step, i) => {
+        const done = step.reached.includes(status);
+        return (
+          <li key={step.label} className="relative flex flex-col items-center gap-1.5 text-center">
+            {i > 0 && (
+              <span
+                aria-hidden
+                className={cn(
+                  'absolute right-1/2 top-[11px] h-[3px] w-full -translate-x-3 rounded-full',
+                  done ? 'bg-emerald-600' : 'bg-stone-200',
+                )}
+              />
+            )}
+            <span
+              className={cn(
+                'relative z-[1] flex h-6 w-6 items-center justify-center rounded-full',
+                done ? 'bg-emerald-600 text-white' : 'bg-stone-200',
+              )}
+            >
+              {done ? (
+                <CheckCircle2 className="h-4 w-4" />
+              ) : (
+                <span className="h-2 w-2 rounded-full bg-stone-400" />
+              )}
+            </span>
+            <span
+              className={cn('text-xs', done ? 'font-semibold text-stone-900' : 'text-stone-500')}
+            >
+              {step.label}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
 export default function BnplOrdersPage() {
   return (
-    <Suspense fallback={<div>Loading orders...</div>}>
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-2xl space-y-3 px-4 pt-20">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-24 rounded-3xl" />
+          ))}
+        </div>
+      }
+    >
       <BnplOrdersPageInner />
     </Suspense>
   );

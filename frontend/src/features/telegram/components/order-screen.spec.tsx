@@ -98,7 +98,10 @@ describe('OrderScreen paying with YagoutPay', () => {
     fireEvent.click(screen.getByRole('button', { name: /with YagoutPay/ }));
 
     await waitFor(() => expect(telegram.webApp?.openLink).toHaveBeenCalledTimes(1));
-    expect(telegram.confirm).toHaveBeenCalledWith(expect.stringContaining('secure page'));
+    expect(telegram.confirm).toHaveBeenCalledWith(
+      expect.stringContaining('secure page'),
+      expect.objectContaining({ okText: 'Continue to YagoutPay' }),
+    );
     expect(telegram.api).toHaveBeenCalledWith(
       '/api/tg/orders/ckorder000000umu9vf/pay',
       expect.objectContaining({ method: 'POST', body: JSON.stringify({ method: 'yagout' }) }),
@@ -173,6 +176,7 @@ describe('OrderScreen paying with YagoutPay', () => {
     await waitFor(() => expect(telegram.webApp?.openLink).toHaveBeenCalled());
     expect(telegram.confirm).toHaveBeenCalledWith(
       expect.stringContaining("If money left your account, don't pay again"),
+      expect.objectContaining({ title: 'Start a new YagoutPay payment?' }),
     );
   });
 

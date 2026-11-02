@@ -3,20 +3,34 @@
 /* Moved from gebeya/src/components/history/history-client.tsx; imports adapted to AppCore. */
 import React, { useState, useMemo, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
-import { Badge } from '@/shared/shadcn/badge';
+import Link from 'next/link';
 import type { LoanDetails, LoanProvider, Tax } from '@/shared/gebeya/lib/types';
 import { format } from 'date-fns';
-import { ArrowLeft, ChevronDown, ChevronUp } from 'lucide-react';
-import { cn } from '@/shared/gebeya/lib/utils';
-import { Button } from '@/shared/shadcn/button';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/shadcn/tabs';
+import { ChevronRight, HandCoins, ReceiptText, ShoppingBag } from 'lucide-react';
+import { cn } from '@/shared/lib/cn';
+import { IconDisplay } from '@/shared/gebeya/components/icons';
 import { RepaymentDialog } from '@/features/borrower-portal/components/loan/repayment-dialog';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import {
   computeActiveInstallmentDue,
   computeLoanLevelDue,
 } from '@/shared/gebeya/lib/repayment-due';
+import {
+  MiniHeader,
+  MiniTabBar,
+  miniHref,
+  tabHref,
+} from '@/features/borrower-portal/components/mini/mini-shell';
+import {
+  btn,
+  card,
+  daysBetween,
+  EmptyState,
+  inkOf,
+  Money,
+  Pill,
+  readableOn,
+} from '@/features/borrower-portal/components/mini/ui';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
 const formatCurrency = (amount: number | null | undefined) => {
@@ -43,25 +57,20 @@ export function HistoryClient({
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
+  const borrowerId = searchParams.get('borrowerId') || '';
 
   const [loanHistory, setLoanHistory] = useState(initialLoanHistory);
-  const [activeTab, setActiveTab] = useState('active');
-  const [expandedLoan, setExpandedLoan] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'active' | 'closed'>('active');
   const [isRepayDialogOpen, setIsRepayDialogOpen] = useState(false);
   const [repayingLoanInfo, setRepayingLoanInfo] = useState<{
     loan: LoanDetails;
     balanceDue: number;
     installmentId?: string;
   } | null>(null);
-  const [selectedLoanProviderColor, setSelectedLoanProviderColor] = useState<string>('#fdb913');
 
   useEffect(() => {
     setLoanHistory(initialLoanHistory);
   }, [initialLoanHistory]);
-
-  const handleBack = () => {
-    router.push(`/loan?${searchParams.toString()}`);
-  };
 
   const handleViewDetails = (loanId: string) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -88,20 +97,6 @@ export function HistoryClient({
   const totalRepaidAmount = useMemo(() => {
     return loanHistory.reduce((acc, loan) => acc + (loan.repaidAmount || 0), 0);
   }, [loanHistory]);
-
-  const handleToggleExpand = (loanId: string) => {
-    const newExpandedLoanId = expandedLoan === loanId ? null : loanId;
-    setExpandedLoan(newExpandedLoanId);
-    if (newExpandedLoanId) {
-      const loan = loanHistory.find((l) => l.id === newExpandedLoanId);
-      const provider = providers.find((p) => p.id === loan?.product.providerId);
-      setSelectedLoanProviderColor(provider?.colorHex || '#fdb913');
-    } else {
-      // Reset to default or first loan's color when all are collapsed
-      const firstLoanProvider = providers.find((p) => p.id === loanHistory[0]?.product.providerId);
-      setSelectedLoanProviderColor(firstLoanProvider?.colorHex || '#fdb913');
-    }
-  };
 
   const handleRepay = (loan: LoanDetails) => {
     // Same computation the dashboard and the server use, so every surface
@@ -224,115 +219,178 @@ export function HistoryClient({
     };
   }, []);
 
+  const shown = activeTab === 'active' ? activeLoans : closedLoans;
+
   const renderLoanCard = (loan: LoanDetails) => {
     const balanceDue = (loan.totalRepayableAmount ?? 0) - (loan.repaidAmount || 0);
     const provider = providers.find((p) => p.id === loan.product.providerId);
     const color = provider?.colorHex || '#fdb913';
+    const active = loan.repaymentStatus === 'Unpaid';
+    const activeInstallment = Array.isArray(loan.installments)
+      ? loan.installments.find((i: any) => i.isActive)
+      : undefined;
+    const dueDate = new Date(activeInstallment ? activeInstallment.dueDate : loan.dueDate);
+    const daysLeft = daysBetween(asOfDate, dueDate);
 
     return (
-      <Card
-        key={loan.id}
-        className="shadow-md transition-all"
-        style={{ borderLeft: `4px solid ${color}` }}
-      >
-        <CardContent className="p-4">
-          <div className="flex justify-between items-center">
-            <div>
-              <p className="font-semibold text-gray-800">{loan.productName}</p>
-              <p className="text-lg font-bold" style={{ color: color }}>
-                {formatCurrency(balanceDue > 0 ? balanceDue : loan.loanAmount)}{' '}
-                <span className="text-sm font-normal text-muted-foreground">(ETB)</span>
-              </p>
-              <p className="text-xs text-muted-foreground">{loan.id}</p>
-            </div>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={() => handleViewDetails(loan.id)}>
-                View
-              </Button>
-              {loan.repaymentStatus === 'Unpaid' && (
-                <Button
-                  size="sm"
-                  style={{ backgroundColor: color }}
-                  className="text-white"
-                  onClick={() => handleRepay(loan)}
-                >
-                  Repay
-                </Button>
+      <div key={loan.id} className={cn(card, 'overflow-hidden')}>
+        <button
+          type="button"
+          onClick={() => handleViewDetails(loan.id)}
+          className="mini-pressable flex w-full items-start gap-3 p-4 text-left"
+        >
+          <span
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl"
+            style={{ backgroundColor: `${color}22`, color: inkOf(color) }}
+          >
+            <IconDisplay iconName={loan.product.icon} className="h-5 w-5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="flex items-start justify-between gap-2">
+              <span className="min-w-0">
+                <span className="block truncate text-[15px] font-semibold text-stone-900">
+                  {loan.productName}
+                </span>
+                <span className="block truncate text-[13px] text-stone-500">
+                  {provider?.name ?? loan.providerName} ·{' '}
+                  {format(new Date(loan.disbursedDate), 'MMM d, yyyy')}
+                </span>
+              </span>
+              {active ? (
+                daysLeft < 0 ? (
+                  <Pill tone="red">Overdue</Pill>
+                ) : (
+                  <Pill tone={daysLeft <= 3 ? 'amber' : 'blue'}>
+                    {daysLeft === 0 ? 'Due today' : `Due ${format(dueDate, 'MMM d')}`}
+                  </Pill>
+                )
+              ) : (
+                <Pill tone="green">Repaid</Pill>
               )}
-            </div>
+            </span>
+            <span className="mt-2 flex items-baseline justify-between gap-2">
+              <span className="text-xs text-stone-500">{active ? 'Left to pay' : 'Borrowed'}</span>
+              <Money
+                amount={active && balanceDue > 0 ? balanceDue : loan.loanAmount}
+                className="text-lg font-extrabold text-stone-900"
+              />
+            </span>
+          </span>
+        </button>
+        {active && (
+          <div className="grid grid-cols-2 gap-2 border-t border-stone-100 px-4 py-3">
+            <button
+              type="button"
+              className={cn(btn.outline, 'h-11')}
+              onClick={() => handleViewDetails(loan.id)}
+            >
+              Details
+            </button>
+            <button
+              type="button"
+              className={cn(btn.primary, 'h-11')}
+              style={{ backgroundColor: color, color: readableOn(color) }}
+              onClick={() => handleRepay(loan)}
+            >
+              Repay
+            </button>
           </div>
-        </CardContent>
-      </Card>
+        )}
+      </div>
     );
   };
 
   return (
-    <div className="flex flex-col min-h-screen bg-gray-50">
-      <main className="flex-1">
-        <div className="container py-6 md:py-10">
-          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-            <TabsList className="grid w-full grid-cols-2 bg-gray-200">
-              <TabsTrigger value="active">Active</TabsTrigger>
-              <TabsTrigger value="closed">Closed</TabsTrigger>
-            </TabsList>
+    <div className="flex min-h-dvh flex-col">
+      <MiniHeader
+        title="My loans"
+        right={
+          activeLoans.length > 0 ? (
+            <Link
+              href={miniHref('/loan', borrowerId)}
+              className="flex h-9 items-center gap-1 rounded-full px-3 text-sm font-semibold text-shop-deeper hover:bg-shop-soft"
+            >
+              Limit &amp; plans
+              <ChevronRight className="h-4 w-4" />
+            </Link>
+          ) : null
+        }
+      />
 
-            <div className="my-6">
-              {activeTab === 'active' ? (
-                <Card
-                  className="shadow-lg text-white transition-colors duration-300"
-                  style={{ backgroundColor: selectedLoanProviderColor }}
-                >
-                  <CardContent className="p-4 flex justify-around items-center">
-                    <div className="text-center">
-                      <p className="text-2xl font-bold">{formatCurrency(totalOutstanding)}</p>
-                      <p className="text-xs opacity-90">Total Outstanding Amount (ETB)</p>
-                    </div>
-                    <div className="text-center">
-                      <p className="text-2xl font-bold">{formatCurrency(totalCreditAmount)}</p>
-                      <p className="text-xs opacity-90">Total Credit Amount (ETB)</p>
-                    </div>
-                  </CardContent>
-                </Card>
-              ) : (
-                <Card
-                  className="shadow-lg text-white transition-colors duration-300"
-                  style={{ backgroundColor: selectedLoanProviderColor }}
-                >
-                  <CardContent className="p-4 flex justify-around items-center">
-                    <div className="text-center">
-                      <p className="text-2xl font-bold">{formatCurrency(totalRepaidAmount)}</p>
-                      <p className="text-xs opacity-90">Total Amount Repaid (ETB)</p>
-                    </div>
-                    <div className="text-center">
-                      <p className="text-2xl font-bold">{closedLoans.length}</p>
-                      <p className="text-xs opacity-90">Total Loans Closed</p>
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
+      <main className="mx-auto w-full max-w-2xl flex-1 space-y-5 px-4 pb-6 pt-4">
+        <div className="mini-rise rounded-3xl bg-stone-900 p-5 text-white shadow-sm">
+          <p className="text-[13px] text-white/70">Left to pay</p>
+          <Money
+            amount={totalOutstanding}
+            className="block text-[30px] font-extrabold leading-tight"
+          />
+          <div className="mt-4 grid grid-cols-3 gap-3 border-t border-white/15 pt-3 text-[13px]">
+            <div>
+              <p className="text-white/60">Borrowed</p>
+              <p className="font-semibold tabular-nums">{formatCurrency(totalCreditAmount)}</p>
             </div>
+            <div>
+              <p className="text-white/60">Repaid</p>
+              <p className="font-semibold tabular-nums">{formatCurrency(totalRepaidAmount)}</p>
+            </div>
+            <div>
+              <p className="text-white/60">Loans</p>
+              <p className="font-semibold tabular-nums">{loanHistory.length}</p>
+            </div>
+          </div>
+        </div>
 
-            <TabsContent value="active">
-              <div className="space-y-4">
-                {activeLoans.length > 0 ? (
-                  activeLoans.map(renderLoanCard)
-                ) : (
-                  <p className="text-center text-muted-foreground py-8">No active loans.</p>
-                )}
-              </div>
-            </TabsContent>
-            <TabsContent value="closed">
-              <div className="space-y-4">
-                {closedLoans.length > 0 ? (
-                  closedLoans.map(renderLoanCard)
-                ) : (
-                  <p className="text-center text-muted-foreground py-8">No closed loans.</p>
-                )}
-              </div>
-            </TabsContent>
-          </Tabs>
+        <div className="grid grid-cols-2 rounded-full bg-stone-200/70 p-1" role="tablist">
+          {(
+            [
+              ['active', `Active · ${activeLoans.length}`],
+              ['closed', `Closed · ${closedLoans.length}`],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === value}
+              onClick={() => setActiveTab(value)}
+              className={cn(
+                'h-10 rounded-full text-sm font-semibold transition',
+                activeTab === value ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600',
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="space-y-3">
+          {shown.length > 0 ? (
+            shown.map(renderLoanCard)
+          ) : activeTab === 'active' ? (
+            <EmptyState
+              icon={<HandCoins className="h-8 w-8" />}
+              title="No active loans"
+              text="When you buy with pay later, your loan shows here so you can follow and repay it."
+              action={
+                <Link href={tabHref.shop(borrowerId)} className={cn(btn.primary, 'w-full')}>
+                  <ShoppingBag className="h-4 w-4" />
+                  Go to the shop
+                </Link>
+              }
+            />
+          ) : (
+            <EmptyState
+              tone="neutral"
+              icon={<ReceiptText className="h-8 w-8" />}
+              title="No closed loans yet"
+              text="Loans you have fully repaid show here."
+            />
+          )}
         </div>
       </main>
+
+      <MiniTabBar active="loans" borrowerId={borrowerId} />
+
       {repayingLoanInfo && (
         <RepaymentDialog
           isOpen={isRepayDialogOpen}

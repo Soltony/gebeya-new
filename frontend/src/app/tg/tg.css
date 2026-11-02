@@ -1,41 +1,104 @@
 /*
  * Telegram Mini App theme. telegram-web-app.js sets the --tg-theme-* variables
  * from the user's Telegram theme (light or dark); the fallbacks apply in a
- * normal browser during local development.
+ * normal browser during local development. Gebeya gold marks the main actions;
+ * the status colours have a light and a dark set, picked by data-scheme (set by
+ * TelegramProvider from Telegram's colour scheme).
  */
 .tg-app {
   --tg-bg: var(--tg-theme-bg-color, #ffffff);
-  --tg-text: var(--tg-theme-text-color, #111827);
-  --tg-hint-color: var(--tg-theme-hint-color, #6b7280);
+  --tg-text: var(--tg-theme-text-color, #111111);
+  --tg-hint-color: var(--tg-theme-hint-color, #8a8a8e);
   --tg-link-color: var(--tg-theme-link-color, #2481cc);
-  --tg-secondary-bg: var(--tg-theme-secondary-bg-color, #f3f4f6);
+  --tg-accent: var(--tg-theme-accent-text-color, var(--tg-link-color));
+  --tg-secondary-bg: var(--tg-theme-secondary-bg-color, #f1f1f4);
   --tg-section-bg: var(--tg-theme-section-bg-color, var(--tg-bg));
-  --tg-separator: var(--tg-theme-section-separator-color, rgba(127, 127, 127, 0.2));
-  --tg-destructive: var(--tg-theme-destructive-text-color, #dc2626);
+  --tg-section-header: var(--tg-theme-section-header-text-color, var(--tg-hint-color));
+  --tg-subtitle: var(--tg-theme-subtitle-text-color, var(--tg-hint-color));
+  --tg-separator: var(--tg-theme-section-separator-color, rgba(127, 127, 127, 0.22));
+  --tg-destructive: var(--tg-theme-destructive-text-color, #e53935);
+  --tg-bar-bg: var(--tg-theme-bottom-bar-bg-color, var(--tg-secondary-bg));
+
+  /* Neutral fills that read on light and dark themes alike. */
+  --tg-fill: rgba(127, 127, 127, 0.12);
+  --tg-fill-strong: rgba(127, 127, 127, 0.2);
+
+  /* Gebeya gold: fills with dark text; tinted text for small accents. */
+  --tg-brand: #fdb913;
+  --tg-brand-pressed: #e9a800;
+  --tg-brand-ink: #1c1917;
+  --tg-brand-soft: rgba(253, 185, 19, 0.16);
+  --tg-brand-text: #8a5d00;
+
+  --tg-green: #15803d;
+  --tg-green-soft: rgba(22, 163, 74, 0.12);
+  --tg-amber: #a15c00;
+  --tg-amber-soft: rgba(245, 158, 11, 0.16);
+  --tg-blue: #1d5fd1;
+  --tg-blue-soft: rgba(37, 99, 235, 0.11);
+  --tg-red: #c62828;
+  --tg-red-soft: rgba(229, 57, 53, 0.11);
 
   min-height: var(--tg-viewport-stable-height, 100vh);
   background: var(--tg-secondary-bg);
   color: var(--tg-text);
+  -webkit-tap-highlight-color: transparent;
   /* Leave room for Telegram's native bottom button. */
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);
 }
 
-/* Match the page behind the app (overscroll, short pages) to the Telegram theme. */
-body:has(.tg-app) {
-  background: var(--tg-theme-secondary-bg-color, #f3f4f6);
+.tg-app[data-scheme='dark'] {
+  --tg-fill: rgba(255, 255, 255, 0.08);
+  --tg-fill-strong: rgba(255, 255, 255, 0.14);
+  --tg-brand-soft: rgba(253, 185, 19, 0.14);
+  --tg-brand-text: #fdc743;
+  --tg-green: #5bd88a;
+  --tg-green-soft: rgba(91, 216, 138, 0.14);
+  --tg-amber: #f6c453;
+  --tg-amber-soft: rgba(246, 196, 83, 0.14);
+  --tg-blue: #7ab4ff;
+  --tg-blue-soft: rgba(122, 180, 255, 0.14);
+  --tg-red: #ff7b72;
+  --tg-red-soft: rgba(255, 123, 114, 0.14);
 }
 
+/* Match the page behind the app (overscroll, short pages) to the Telegram theme. */
+body:has(.tg-app) {
+  background: var(--tg-theme-secondary-bg-color, #f1f1f4);
+}
+
+/* ── Surfaces and text ─────────────────────────────────────────────────── */
 .tg-app .tg-section {
   background: var(--tg-section-bg);
-  border-radius: 14px;
+  border-radius: 16px;
+}
+
+.tg-app .tg-section-title {
+  color: var(--tg-section-header);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  padding: 0 4px 6px;
 }
 
 .tg-app .tg-hint {
   color: var(--tg-hint-color);
 }
 
+.tg-app .tg-subtitle {
+  color: var(--tg-subtitle);
+}
+
 .tg-app .tg-link {
   color: var(--tg-link-color);
+}
+
+.tg-app .tg-accent {
+  color: var(--tg-accent);
+}
+
+.tg-app .tg-brand-text {
+  color: var(--tg-brand-text);
 }
 
 .tg-app .tg-destructive {
@@ -46,29 +109,270 @@ body:has(.tg-app) {
   border-color: var(--tg-separator);
 }
 
+.tg-app .tg-divide > * + * {
+  border-top: 0.5px solid var(--tg-separator);
+}
+
+.tg-app .tg-fill {
+  background: var(--tg-fill);
+}
+
+/* ── Controls ──────────────────────────────────────────────────────────── */
 .tg-app .tg-input {
-  background: var(--tg-section-bg);
+  background: var(--tg-fill);
   color: var(--tg-text);
-  border-color: var(--tg-separator);
+  border: 0;
+  outline: none;
+}
+
+.tg-app .tg-input::placeholder {
+  color: var(--tg-hint-color);
+}
+
+.tg-app .tg-input:focus-visible {
+  box-shadow: 0 0 0 2px var(--tg-brand);
 }
 
 .tg-app .tg-chip {
   background: var(--tg-section-bg);
   color: var(--tg-text);
-  border: 1px solid var(--tg-separator);
+  box-shadow: inset 0 0 0 1px var(--tg-separator);
+  transition:
+    background-color 0.15s,
+    box-shadow 0.15s,
+    transform 0.1s;
 }
 
 .tg-app .tg-chip[data-active='true'] {
-  background: #fdb913;
-  border-color: #fdb913;
-  color: #000000;
+  background: var(--tg-brand);
+  box-shadow: inset 0 0 0 1px var(--tg-brand);
+  color: var(--tg-brand-ink);
+}
+
+.tg-app .tg-chip:disabled,
+.tg-app .tg-chip[aria-disabled='true'] {
+  opacity: 0.4;
 }
 
 .tg-app .tg-primary-button {
-  background: #fdb913;
-  color: #000000;
+  background: var(--tg-brand);
+  color: var(--tg-brand-ink);
 }
 
 .tg-app .tg-primary-button:hover {
-  background: #e3a400;
+  background: var(--tg-brand-pressed);
+}
+
+.tg-app .tg-secondary-button {
+  background: var(--tg-fill);
+  color: var(--tg-text);
+}
+
+.tg-app .tg-pressable {
+  transition:
+    transform 0.12s ease,
+    opacity 0.12s ease;
+}
+
+.tg-app .tg-pressable:active {
+  transform: scale(0.98);
+  opacity: 0.86;
+}
+
+.tg-app :focus-visible {
+  outline: 2px solid var(--tg-brand);
+  outline-offset: 2px;
+}
+
+/* ── Status pills and notes (tone = green | amber | blue | red | neutral) ── */
+.tg-app .tg-tone {
+  --tone: var(--tg-hint-color);
+  --tone-soft: var(--tg-fill);
+}
+.tg-app .tg-tone[data-tone='green'] {
+  --tone: var(--tg-green);
+  --tone-soft: var(--tg-green-soft);
+}
+.tg-app .tg-tone[data-tone='amber'] {
+  --tone: var(--tg-amber);
+  --tone-soft: var(--tg-amber-soft);
+}
+.tg-app .tg-tone[data-tone='blue'] {
+  --tone: var(--tg-blue);
+  --tone-soft: var(--tg-blue-soft);
+}
+.tg-app .tg-tone[data-tone='red'] {
+  --tone: var(--tg-red);
+  --tone-soft: var(--tg-red-soft);
+}
+.tg-app .tg-tone[data-tone='brand'] {
+  --tone: var(--tg-brand-text);
+  --tone-soft: var(--tg-brand-soft);
+}
+
+.tg-app .tg-pill {
+  color: var(--tone);
+  background: var(--tone-soft);
+}
+
+.tg-app .tg-tone-text {
+  color: var(--tone);
+}
+
+.tg-app .tg-tone-soft {
+  background: var(--tone-soft);
+}
+
+.tg-app .tg-tone-solid {
+  background: var(--tone);
+  color: var(--tg-section-bg);
+}
+
+/* ── Loading placeholders ──────────────────────────────────────────────── */
+.tg-app .tg-skeleton {
+  background: linear-gradient(
+    100deg,
+    var(--tg-fill) 30%,
+    var(--tg-fill-strong) 50%,
+    var(--tg-fill) 70%
+  );
+  background-size: 300% 100%;
+  animation: tg-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes tg-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* ── Tab bar ───────────────────────────────────────────────────────────── */
+.tg-app .tg-tabbar {
+  background: color-mix(in srgb, var(--tg-bar-bg) 92%, transparent);
+  border-top: 0.5px solid var(--tg-separator);
+  -webkit-backdrop-filter: saturate(1.6) blur(16px);
+  backdrop-filter: saturate(1.6) blur(16px);
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px));
+}
+
+@supports not (background: color-mix(in srgb, red 50%, transparent)) {
+  .tg-app .tg-tabbar {
+    background: var(--tg-bar-bg);
+  }
+}
+
+.tg-app .tg-sticky-top {
+  background: color-mix(in srgb, var(--tg-secondary-bg) 94%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+@supports not (background: color-mix(in srgb, red 50%, transparent)) {
+  .tg-app .tg-sticky-top {
+    background: var(--tg-secondary-bg);
+  }
+}
+
+/* ── Motion ────────────────────────────────────────────────────────────── */
+@keyframes tg-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.tg-app .tg-rise {
+  animation: tg-rise 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* An option the customer still has to choose. */
+@keyframes tg-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
+.tg-app .tg-shake {
+  animation: tg-shake 0.4s ease-in-out;
+}
+
+@keyframes tg-pop {
+  0% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.tg-app .tg-pop {
+  animation: tg-pop 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* The order-placed check mark draws itself. */
+@keyframes tg-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.tg-app .tg-check path {
+  stroke-dasharray: 40;
+  stroke-dashoffset: 40;
+  animation: tg-draw 0.5s 0.25s ease-out forwards;
+}
+
+/* A slowly pulsing dot for "waiting" states. */
+@keyframes tg-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+.tg-app .tg-pulse {
+  animation: tg-pulse 1.6s ease-in-out infinite;
+}
+
+.tg-app .tg-no-scrollbar {
+  scrollbar-width: none;
+}
+.tg-app .tg-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tg-app .tg-rise,
+  .tg-app .tg-shake,
+  .tg-app .tg-pop,
+  .tg-app .tg-pulse,
+  .tg-app .tg-skeleton {
+    animation: none;
+  }
+  .tg-app .tg-check path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .tg-app .tg-pressable:active {
+    transform: none;
+  }
 }

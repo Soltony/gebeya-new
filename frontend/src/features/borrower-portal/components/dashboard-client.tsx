@@ -4,9 +4,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
-import { Button } from '@/shared/shadcn/button';
-import { Badge } from '@/shared/shadcn/badge';
 import type {
   LoanDetails,
   LoanProvider,
@@ -15,26 +12,35 @@ import type {
   Tax,
 } from '@/shared/gebeya/lib/types';
 import { IconDisplay } from '@/shared/gebeya/components/icons';
-import { ChevronRight, Loader2, Eye, EyeOff, ShoppingBag } from 'lucide-react';
-import { cn } from '@/shared/gebeya/lib/utils';
+import { ChevronRight, Eye, EyeOff, History, Landmark, Loader2 } from 'lucide-react';
+import { cn } from '@/shared/lib/cn';
 import { ProductCard } from '@/features/borrower-portal/components/loan/product-card';
 import { RepaymentDialog } from '@/features/borrower-portal/components/loan/repayment-dialog';
 import { checkLoanEligibility } from '@/features/borrower-portal/lib/eligibility-client';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
-import { Separator } from '@/shared/shadcn/separator';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-  DialogClose,
-} from '@/shared/shadcn/dialog';
 import AccountSelector from '@/features/borrower-portal/components/loan/account-selector';
-import { ScrollArea } from '@/shared/shadcn/scroll-area';
 import { Checkbox } from '@/shared/shadcn/checkbox';
-import { Skeleton } from '@/shared/shadcn/skeleton';
+import {
+  MiniHeader,
+  MiniTabBar,
+  miniHref,
+  tabHref,
+} from '@/features/borrower-portal/components/mini/mini-shell';
+import {
+  btn,
+  card,
+  EmptyState,
+  firstImage,
+  inkOf,
+  ItemPhoto,
+  MiniSheet,
+  Money,
+  readableOn,
+  SectionHeading,
+  Skeleton,
+  Steps,
+  ToneIcon,
+} from '@/features/borrower-portal/components/mini/ui';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
 const formatCurrency = (amount: number | null | undefined) => {
@@ -540,248 +546,279 @@ export function DashboardClient({
 
   const renderAmount = (amount: number, isVisible: boolean) => {
     if (!isVisible) {
-      return '******';
+      return '••••••';
     }
     return formatCurrency(amount);
   };
 
+  // step=products: choosing a loan plan for an item in the shop (step 2 of 3).
+  const checkout = searchParams.get('step') === 'products';
+  const itemId = searchParams.get('itemId');
+  const checkoutAmount = Number(searchParams.get('amount')) || 0;
+  const checkoutQty = Number(searchParams.get('qty')) || 1;
+  const [checkoutItem, setCheckoutItem] = useState<any>(null);
+
+  useEffect(() => {
+    if (!checkout || !itemId) return;
+    bffFetch(`/api/shop/${encodeURIComponent(itemId)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((item) => item && setCheckoutItem(item))
+      .catch(() => {});
+  }, [checkout, itemId]);
+
+  const color = selectedProvider?.colorHex || '#fdb913';
+  const onColor = readableOn(color);
+  const activeProducts = selectedProvider?.products.filter((p) => p.status === 'Active') ?? [];
+  const backToItem = miniHref('/loan', borrowerId ?? '', {
+    itemId,
+    qty: searchParams.get('qty'),
+    optionValueIds: searchParams.get('optionValueIds'),
+  });
+
   return (
     <>
-      <div className="flex flex-col min-h-screen bg-background">
-        <main className="flex-1">
-          <div className="container py-2 md:py-4">
-            <div className="flex flex-col">
-              <div className="py-2">
-                <div className="flex justify-center space-x-4 overflow-x-auto">
-                  {providers.map((provider) => (
-                    <div
-                      key={provider.id}
-                      onClick={() => handleProviderSelect(provider.id)}
-                      className="flex flex-col items-center space-y-2 cursor-pointer shrink-0"
-                    >
-                      <div
-                        className={cn(
-                          'h-20 w-20 rounded-full flex items-center justify-center border-2 transition-all',
-                          selectedProviderId === provider.id
-                            ? `border-current`
-                            : 'border-transparent',
-                        )}
-                        style={{
-                          color:
-                            selectedProviderId === provider.id ? provider.colorHex : 'transparent',
-                        }}
-                      >
-                        <div
-                          className={cn(
-                            'h-16 w-16 rounded-full bg-card flex items-center justify-center transition-all shadow-md hover:shadow-lg',
-                            selectedProviderId === provider.id ? 'shadow-lg' : '',
-                          )}
-                        >
-                          {isRecalculating && selectedProviderId === provider.id ? (
-                            <Loader2 className="h-8 w-8 animate-spin" />
-                          ) : (
-                            <IconDisplay
-                              iconName={provider.icon}
-                              className="h-8 w-8 text-muted-foreground"
-                            />
-                          )}
-                        </div>
-                      </div>
-                      <span
-                        className={cn(
-                          'text-sm font-medium',
-                          selectedProviderId === provider.id ? '' : 'text-muted-foreground',
-                        )}
-                        style={{
-                          color: selectedProviderId === provider.id ? provider.colorHex : '',
-                        }}
-                      >
-                        {provider.name}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
+      <div className="flex min-h-dvh flex-col">
+        {checkout ? (
+          <MiniHeader back={backToItem} title="Choose a loan plan" subtitle="Step 2 of 3" />
+        ) : (
+          <MiniHeader brand />
+        )}
 
-              {selectedAccount && (
-                <Card
-                  className="my-4 cursor-pointer relative overflow-hidden"
-                  onClick={() => setShowAccountModal(true)}
-                  style={{
-                    backgroundColor: selectedProvider?.colorHex,
-                    color: '#ffffff',
-                  }}
-                >
-                  <div className="absolute inset-0 z-0 opacity-10">
-                    <svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-                      <defs>
-                        <pattern
-                          id="hex-pattern"
-                          patternUnits="userSpaceOnUse"
-                          width="40"
-                          height="69.28"
-                          patternTransform="scale(1) rotate(0)"
-                        >
-                          <polygon
-                            points="20,0 40,17.32 40,51.96 20,69.28 0,51.96 0,17.32"
-                            stroke="currentColor"
-                            strokeWidth="1.5"
-                            fill="none"
-                          />
-                        </pattern>
-                      </defs>
-                      <rect width="100%" height="100%" fill="url(#hex-pattern)" />
-                    </svg>
-                  </div>
-                  <CardContent className="p-4 relative z-10">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-xs opacity-80">{selectedAccount.customerName}</p>
-                        <p className="font-semibold">{selectedAccount.accountNumber}</p>
-                      </div>
-                      <div className="text-right">
-                        <Badge className="bg-white/20 text-white border-none">Active</Badge>
-                      </div>
-                    </div>
-                    <Separator className="my-3 bg-white/20" />
-                    <div className="flex items-center justify-between w-full">
-                      <div className="text-left">
-                        <div className="flex items-center gap-2">
-                          <p className="text-sm opacity-80 mb-1">Max Limit</p>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setIsMaxLimitVisible((v) => !v);
-                            }}
-                            className="focus:outline-none"
-                          >
-                            {isMaxLimitVisible ? (
-                              <Eye className="h-4 w-4 opacity-80" />
-                            ) : (
-                              <EyeOff className="h-4 w-4 opacity-80" />
-                            )}
-                          </button>
-                        </div>
-                        {isRecalculating ? (
-                          <Skeleton className="h-7 w-32 bg-white/20" />
-                        ) : (
-                          <p className="text-xl font-semibold tracking-tight">
-                            {renderAmount(overallMaxLimit, isMaxLimitVisible)}
-                          </p>
-                        )}
-                      </div>
-                      <div className="text-right">
-                        <div className="flex items-center gap-2 justify-end">
-                          <p className="text-sm opacity-80 mb-1">Available</p>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setIsAvailableVisible((v) => !v);
-                            }}
-                            className="focus:outline-none"
-                          >
-                            {isAvailableVisible ? (
-                              <Eye className="h-4 w-4 opacity-80" />
-                            ) : (
-                              <EyeOff className="h-4 w-4 opacity-80" />
-                            )}
-                          </button>
-                        </div>
-                        {isRecalculating ? (
-                          <Skeleton className="h-7 w-32 bg-white/20" />
-                        ) : (
-                          <p className="text-xl font-semibold tracking-tight">
-                            {renderAmount(availableToBorrow, isAvailableVisible)}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    {isUpdatingLimit && (
-                      <p className="mt-3 flex items-center gap-2 text-xs opacity-80">
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                        Checking your account activity. Your limit will update shortly.
-                      </p>
-                    )}
-                  </CardContent>
-                </Card>
-              )}
-
-              <div className="flex justify-end mt-4 gap-3">
-                <Link
-                  href={`/loan?borrowerId=${searchParams.get('borrowerId') || ''}&view=shop`}
-                  className="inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-semibold transition-colors bg-primary/10 text-primary"
-                >
-                  <ShoppingBag className="h-4 w-4" />
-                  <span>Shop BNPL</span>
-                </Link>
-                <Link
-                  href={`/history?${searchParams.toString()}`}
-                  className="inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-semibold transition-colors"
-                  style={{
-                    backgroundColor: selectedProvider
-                      ? `${selectedProvider.colorHex}20`
-                      : '#fdb91320',
-                    color: selectedProvider?.colorHex || '#fdb913',
-                  }}
-                >
-                  <span>Loan History</span>
-                  <ChevronRight className="h-4 w-4" />
-                </Link>
-              </div>
-
-              <div className="grid gap-8 grid-cols-1 mt-4">
-                <div className="md:col-span-2">
-                  {selectedProvider && (
-                    <Card>
-                      <CardHeader>
-                        <CardTitle>Available Loan Products</CardTitle>
-                        <CardDescription>
-                          Select a product from {selectedProvider.name} to apply.
-                        </CardDescription>
-                      </CardHeader>
-                      <CardContent className="space-y-4">
-                        {selectedProvider.products
-                          .filter((p) => p.status === 'Active')
-                          .map((product) => {
-                            const productLimit = eligibility.limits[product.id] ?? 0;
-                            const isEligible = productLimit > 0;
-                            const reason = eligibility.reasons[product.id] || '';
-
-                            return (
-                              <ProductCard
-                                key={product.id}
-                                product={{
-                                  ...product,
-                                  availableLimit: productLimit,
-                                }}
-                                taxConfigs={taxConfigs}
-                                providerColor={selectedProvider.colorHex}
-                                activeLoan={activeLoansByProduct[product.id]}
-                                onApply={() => handleApply(product)}
-                                onRepay={handleRepay}
-                                IconDisplayComponent={IconDisplay}
-                                isEligible={isEligible}
-                                eligibilityReason={reason}
-                                availableToBorrow={availableToBorrow}
-                                asOfDate={asOfDate}
-                              />
-                            );
-                          })}
-                        {selectedProvider.products.filter((p) => p.status === 'Active').length ===
-                          0 && (
-                          <p className="text-sm text-muted-foreground text-center py-8">
-                            No active loan products available from this provider.
-                          </p>
-                        )}
-                      </CardContent>
-                    </Card>
+        <main className="mx-auto w-full max-w-2xl flex-1 space-y-5 px-4 pb-6 pt-4">
+          {checkout && (
+            <div className="mini-rise space-y-4">
+              <Steps steps={['Item', 'Loan plan', 'Confirm']} current={1} />
+              <div className={cn(card, 'flex items-center gap-3 p-3')}>
+                <ItemPhoto
+                  src={firstImage(checkoutItem?.imageUrl)}
+                  alt=""
+                  className="h-14 w-14 shrink-0 rounded-2xl bg-white ring-1 ring-stone-200"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs text-stone-500">You're buying</p>
+                  {checkoutItem ? (
+                    <p className="truncate text-[15px] font-semibold text-stone-900">
+                      {checkoutQty > 1 ? `${checkoutQty} × ` : ''}
+                      {checkoutItem.name}
+                    </p>
+                  ) : (
+                    <Skeleton className="mt-1 h-4 w-32" />
                   )}
                 </div>
+                <Money
+                  amount={checkoutAmount}
+                  className="shrink-0 text-[15px] font-bold text-stone-900"
+                />
               </div>
             </div>
-          </div>
+          )}
+
+          {providers.length > 1 && (
+            <div
+              className="mini-no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4"
+              role="tablist"
+              aria-label="Lenders"
+            >
+              {providers.map((provider) => {
+                const active = selectedProviderId === provider.id;
+                return (
+                  <button
+                    key={provider.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => handleProviderSelect(provider.id)}
+                    className="mini-pressable flex h-12 shrink-0 items-center gap-2 rounded-full bg-white pl-1.5 pr-4 ring-1 ring-inset ring-stone-200"
+                    style={
+                      active
+                        ? { boxShadow: `inset 0 0 0 2px ${provider.colorHex || '#fdb913'}` }
+                        : undefined
+                    }
+                  >
+                    <span
+                      className="flex h-9 w-9 items-center justify-center rounded-full"
+                      style={{
+                        backgroundColor: `${provider.colorHex || '#fdb913'}22`,
+                        color: inkOf(provider.colorHex),
+                      }}
+                    >
+                      {isRecalculating && active ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <IconDisplay iconName={provider.icon} className="h-4 w-4" />
+                      )}
+                    </span>
+                    <span
+                      className={cn(
+                        'text-sm font-semibold',
+                        active ? 'text-stone-900' : 'text-stone-600',
+                      )}
+                    >
+                      {provider.name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {selectedAccount ? (
+            <div
+              className="relative overflow-hidden rounded-3xl p-4 shadow-sm"
+              style={{ backgroundColor: color, color: onColor }}
+            >
+              <div className="pointer-events-none absolute inset-0 opacity-[0.12]" aria-hidden>
+                <svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+                  <defs>
+                    <pattern
+                      id="hex-pattern"
+                      patternUnits="userSpaceOnUse"
+                      width="40"
+                      height="69.28"
+                    >
+                      <polygon
+                        points="20,0 40,17.32 40,51.96 20,69.28 0,51.96 0,17.32"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        fill="none"
+                      />
+                    </pattern>
+                  </defs>
+                  <rect width="100%" height="100%" fill="url(#hex-pattern)" />
+                </svg>
+              </div>
+              <div className="relative flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium opacity-75">
+                    {selectedProvider?.name ?? 'Your account'}
+                  </p>
+                  <p className="truncate text-[15px] font-semibold">
+                    {selectedAccount.customerName}
+                  </p>
+                  <p className="font-mono text-sm tracking-wide opacity-90">
+                    {selectedAccount.accountNumber}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAccountModal(true)}
+                  className="mini-pressable shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold"
+                  style={{
+                    backgroundColor:
+                      onColor === '#ffffff' ? 'rgba(255,255,255,0.2)' : 'rgba(28,25,23,0.1)',
+                  }}
+                >
+                  Change account
+                </button>
+              </div>
+              <div
+                className="relative mt-4 grid grid-cols-2 gap-3 border-t pt-3"
+                style={{
+                  borderColor:
+                    onColor === '#ffffff' ? 'rgba(255,255,255,0.25)' : 'rgba(28,25,23,0.12)',
+                }}
+              >
+                <LimitFigure
+                  label="Max limit"
+                  value={renderAmount(overallMaxLimit, isMaxLimitVisible)}
+                  visible={isMaxLimitVisible}
+                  onToggle={() => setIsMaxLimitVisible((v) => !v)}
+                  loading={isRecalculating}
+                  skeletonTone={onColor}
+                />
+                <LimitFigure
+                  label="Available"
+                  value={renderAmount(availableToBorrow, isAvailableVisible)}
+                  visible={isAvailableVisible}
+                  onToggle={() => setIsAvailableVisible((v) => !v)}
+                  loading={isRecalculating}
+                  skeletonTone={onColor}
+                  alignEnd
+                />
+              </div>
+              {isUpdatingLimit && (
+                <p className="relative mt-3 flex items-center gap-2 text-xs opacity-80">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  Checking your account activity. Your limit will update shortly.
+                </p>
+              )}
+            </div>
+          ) : (
+            <Skeleton className="h-40 rounded-3xl" />
+          )}
+
+          {!checkout && (
+            <Link
+              href={tabHref.loans(borrowerId ?? '')}
+              className={cn(card, 'mini-pressable flex items-center gap-3 p-4')}
+            >
+              <ToneIcon tone="neutral">
+                <History className="h-[18px] w-[18px]" />
+              </ToneIcon>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-semibold text-stone-900">Loan history</span>
+                <span className="block text-[13px] text-stone-500">
+                  Your loans, repayments and receipts
+                </span>
+              </span>
+              <ChevronRight className="h-5 w-5 shrink-0 text-stone-400" />
+            </Link>
+          )}
+
+          {selectedProvider && (
+            <section>
+              <SectionHeading
+                title={checkout ? `Plans from ${selectedProvider.name}` : 'Loan plans'}
+                subtitle={
+                  checkout
+                    ? 'You see the full cost before you confirm.'
+                    : `From ${selectedProvider.name}`
+                }
+              />
+              <div className="space-y-3">
+                {activeProducts.map((product) => {
+                  const productLimit = eligibility.limits[product.id] ?? 0;
+                  const isEligible = productLimit > 0;
+                  const reason = eligibility.reasons[product.id] || '';
+
+                  return (
+                    <ProductCard
+                      key={product.id}
+                      product={{
+                        ...product,
+                        availableLimit: productLimit,
+                      }}
+                      taxConfigs={taxConfigs}
+                      providerColor={selectedProvider.colorHex}
+                      activeLoan={activeLoansByProduct[product.id]}
+                      onApply={() => handleApply(product)}
+                      onRepay={handleRepay}
+                      IconDisplayComponent={IconDisplay}
+                      isEligible={isEligible}
+                      eligibilityReason={reason}
+                      availableToBorrow={availableToBorrow}
+                      asOfDate={asOfDate}
+                      checking={isRecalculating}
+                      actionLabel={checkout ? 'Choose' : 'Apply'}
+                    />
+                  );
+                })}
+              </div>
+              {activeProducts.length === 0 && (
+                <EmptyState
+                  tone="neutral"
+                  icon={<Landmark className="h-8 w-8" />}
+                  title="No loan plans right now"
+                  text={`${selectedProvider.name} has no loan plans open at the moment. Please check back later.`}
+                />
+              )}
+            </section>
+          )}
         </main>
+
+        {!checkout && <MiniTabBar active="loans" borrowerId={borrowerId ?? ''} />}
       </div>
+
       {repayingLoanInfo && (
         <RepaymentDialog
           isOpen={isRepayDialogOpen}
@@ -794,116 +831,158 @@ export function DashboardClient({
           asOfDate={asOfDate}
         />
       )}
-      <Dialog open={isAgreementDialogOpen} onOpenChange={setIsAgreementDialogOpen}>
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Terms &amp; Conditions</DialogTitle>
-            <DialogDescription>
-              Please read and accept the terms and conditions of {selectedProvider?.name} to
-              proceed.
-            </DialogDescription>
-          </DialogHeader>
-          <ScrollArea className="h-96 border rounded-md p-4 whitespace-pre-wrap">
-            {agreementState.terms?.content}
-          </ScrollArea>
-          <div className="flex items-center space-x-2 mt-4">
-            <Checkbox
-              id="terms"
-              checked={agreementChecked}
-              onCheckedChange={(checked) => setAgreementChecked(!!checked)}
-            />
-            <label
-              htmlFor="terms"
-              className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-            >
+
+      <MiniSheet
+        open={isAgreementDialogOpen}
+        onOpenChange={setIsAgreementDialogOpen}
+        title="Terms and conditions"
+        description={`Please read and accept ${selectedProvider?.name ?? 'the lender'}'s terms to continue.`}
+        footer={
+          <div className="space-y-3">
+            <label htmlFor="terms" className="flex items-start gap-3 text-sm text-stone-800">
+              <Checkbox
+                id="terms"
+                checked={agreementChecked}
+                onCheckedChange={(checked) => setAgreementChecked(!!checked)}
+                className="mt-0.5"
+              />
               I have read and agree to the terms and conditions.
             </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                className={btn.outline}
+                onClick={() => setIsAgreementDialogOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleAcceptAgreement}
+                disabled={!agreementChecked}
+                className={btn.primary}
+                style={agreementChecked ? { backgroundColor: color, color: onColor } : undefined}
+              >
+                I agree
+              </button>
+            </div>
           </div>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline">Cancel</Button>
-            </DialogClose>
-            <Button
-              onClick={handleAcceptAgreement}
-              style={{ backgroundColor: selectedProvider?.colorHex }}
-              className="text-white"
-              disabled={!agreementChecked}
-            >
-              I Agree
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      <Dialog
+        }
+      >
+        <div className="whitespace-pre-wrap rounded-2xl bg-stone-50 p-4 text-sm leading-relaxed text-stone-700">
+          {agreementState.terms?.content}
+        </div>
+      </MiniSheet>
+
+      <MiniSheet
         open={showAccountModal}
         onOpenChange={(open) => {
           if (!open && !selectedAccount) return;
           setShowAccountModal(open);
         }}
+        required={!selectedAccount}
+        title="Choose your account"
+        description="Your loan is paid into this account. You need one to continue."
       >
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Select disbursement account</DialogTitle>
-            <DialogDescription>
-              Please choose the account to receive disbursements for this loan. This selection is
-              required.
-            </DialogDescription>
-          </DialogHeader>
-          {borrowerId && (
-            <div className="mt-4">
-              <AccountSelector
-                phoneNumber={borrowerId}
-                onSelected={(acc) => {
-                  (async () => {
-                    setSelectedAccount(acc);
-                    try {
-                      const providerIdToUse =
-                        selectedProviderId || providerIdFromUrl || providers[0]?.id;
-                      const res = await bffFetch('/api/phone-accounts/fetch-customer', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                          phoneNumber: borrowerId,
-                          accountNumber: acc.accountNumber,
-                          providerId: providerIdToUse,
-                        }),
-                      });
-                      const data = await res.json();
-                      if (!res.ok) {
-                        toast({
-                          title: 'Provisioning failed',
-                          description: data?.error || JSON.stringify(data),
-                          variant: 'destructive',
-                        });
-                      } else {
-                        toast(
-                          data?.pending && !data?.saved && !data?.reused
-                            ? {
-                                title: 'Fetching your details',
-                                description: 'Your limit will update in a moment.',
-                              }
-                            : {
-                                title: 'Customer data saved',
-                                description: 'Customer details were saved for scoring.',
-                              },
-                        );
-                        followDataFetch(acc.accountNumber, data);
-                      }
-                    } catch (err: any) {
-                      toast({
-                        title: 'Provisioning error',
-                        description: String(err?.message ?? err),
-                        variant: 'destructive',
-                      });
-                    }
-                    setShowAccountModal(false);
-                  })();
-                }}
-              />
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+        {borrowerId && (
+          <AccountSelector
+            phoneNumber={borrowerId}
+            onSelected={(acc) => {
+              (async () => {
+                setSelectedAccount(acc);
+                try {
+                  const providerIdToUse =
+                    selectedProviderId || providerIdFromUrl || providers[0]?.id;
+                  const res = await bffFetch('/api/phone-accounts/fetch-customer', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      phoneNumber: borrowerId,
+                      accountNumber: acc.accountNumber,
+                      providerId: providerIdToUse,
+                    }),
+                  });
+                  const data = await res.json();
+                  if (!res.ok) {
+                    toast({
+                      title: 'Provisioning failed',
+                      description: data?.error || JSON.stringify(data),
+                      variant: 'destructive',
+                    });
+                  } else {
+                    toast(
+                      data?.pending && !data?.saved && !data?.reused
+                        ? {
+                            title: 'Fetching your details',
+                            description: 'Your limit will update in a moment.',
+                          }
+                        : {
+                            title: 'Account saved',
+                            description: 'Your limit is being worked out from this account.',
+                          },
+                    );
+                    followDataFetch(acc.accountNumber, data);
+                  }
+                } catch (err: any) {
+                  toast({
+                    title: 'Provisioning error',
+                    description: String(err?.message ?? err),
+                    variant: 'destructive',
+                  });
+                }
+                setShowAccountModal(false);
+              })();
+            }}
+          />
+        )}
+      </MiniSheet>
     </>
+  );
+}
+
+/** One of the account card's two figures, with its show/hide eye. */
+function LimitFigure({
+  label,
+  value,
+  visible,
+  onToggle,
+  loading,
+  skeletonTone,
+  alignEnd,
+}: {
+  label: string;
+  value: string;
+  visible: boolean;
+  onToggle: () => void;
+  loading: boolean;
+  skeletonTone: string;
+  alignEnd?: boolean;
+}) {
+  return (
+    <div className={cn('min-w-0', alignEnd && 'text-right')}>
+      <div className={cn('flex items-center gap-1.5', alignEnd && 'justify-end')}>
+        <p className="text-xs font-medium opacity-75">{label}</p>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label={visible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
+          className="flex h-6 w-6 items-center justify-center rounded-full opacity-75 hover:opacity-100"
+        >
+          {visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+        </button>
+      </div>
+      {loading ? (
+        <div
+          className={cn('mt-1 h-7 w-28 animate-pulse rounded-lg', alignEnd && 'ml-auto')}
+          style={{
+            backgroundColor:
+              skeletonTone === '#ffffff' ? 'rgba(255,255,255,0.25)' : 'rgba(28,25,23,0.12)',
+          }}
+          aria-hidden
+        />
+      ) : (
+        <p className="truncate text-xl font-extrabold tracking-tight tabular-nums">{value}</p>
+      )}
+    </div>
   );
 }

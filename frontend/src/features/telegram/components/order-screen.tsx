@@ -1,23 +1,25 @@
 'use client';
 
 /* Moved from gebeya/src/components/telegram/order-screen.tsx; imports adapted to AppCore. */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Check,
+  CircleX,
   Clock,
   ExternalLink,
   Landmark,
   Loader2,
   Package,
+  PackageCheck,
   Phone,
   ShoppingBag,
   Smartphone,
+  Truck,
   Wallet,
 } from 'lucide-react';
-import { Button } from '@/shared/shadcn/button';
-import { Skeleton } from '@/shared/shadcn/skeleton';
+import { cn } from '@/shared/lib/cn';
 import {
   CUSTOMER_CANCELLABLE_STATUSES,
   formatEtb,
@@ -28,7 +30,15 @@ import {
 import { useTelegram } from '@/features/telegram/components/telegram-provider';
 import { useBackButton, useMainButton } from '@/features/telegram/components/use-telegram-buttons';
 import { BackBar } from '@/features/telegram/components/back-bar';
-import { OrderStatusBadge } from '@/features/telegram/components/order-status-badge';
+import { statusTone } from '@/features/telegram/components/order-status-badge';
+import {
+  dateTime,
+  EmptyState,
+  Section,
+  Skeleton,
+  ToneIcon,
+  type Tone,
+} from '@/features/telegram/components/ui';
 import type { CustomerOrder } from '@/features/telegram/components/types';
 import {
   PAYMENT_PROMPT_ANSWERED_SECONDS,
@@ -51,46 +61,70 @@ function promptAnswered(promptSentAt: string | null): boolean {
   );
 }
 
-/** The confirmation before a first payment prompt. */
-function payQuestion(order: CustomerOrder, option: PaymentOption): string {
+function clip(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
+}
+
+type Question = { message: string; title: string; okText: string };
+
+/** The confirmation before a first payment (Telegram's popup: title ≤ 64, message ≤ 256). */
+function payQuestion(order: CustomerOrder, option: PaymentOption): Question {
   const { payment } = order;
-  const head = `Pay ${formatEtb(payment.amount)} to ${order.merchant?.name ?? 'the merchant'} for order ${orderRef(order.id)}`;
+  const what = `For order ${orderRef(order.id)} from ${clip(order.merchant?.name ?? 'the shop', 40)}.`;
   if (option.kind === 'YAGOUT_CHECKOUT') {
-    return (
-      `${head} with ${option.label}?\n\n` +
-      `You'll go to ${option.label}'s secure page to pay with telebirr, M-PESA, CBE Birr, Kacha or another option it offers. It may add a small fee, shown on its page. Only pay once you have your items.`
-    );
+    return {
+      title: `Pay ${formatEtb(payment.amount)} with ${option.label}?`,
+      message:
+        `${what} You'll pay on ${option.label}'s secure page with telebirr, M-PESA, CBE Birr, ` +
+        `Kacha or another option; it may add a small fee. Only pay once you have your items.`,
+      okText: `Continue to ${option.label}`,
+    };
   }
-  return (
-    `${head}?\n\n` +
-    `We'll send a prompt to ${payment.phone} — approve it with your PIN. Only pay once you have your items.`
-  );
+  return {
+    title: `Pay ${formatEtb(payment.amount)}?`,
+    message:
+      `${what} We'll send a prompt to ${payment.phone}: approve it with your PIN. ` +
+      'Only pay once you have your items.',
+    okText: 'Send prompt',
+  };
 }
 
 /** The confirmation before replacing a prompt that has no result. */
-function resendQuestion(payment: TelegramOrderPayment, option: PaymentOption): string {
+function resendQuestion(payment: TelegramOrderPayment, option: PaymentOption): Question {
   if (option.kind === 'YAGOUT_CHECKOUT') {
-    return (
-      `We didn't get a result for your last ${option.label} payment.\n\n` +
-      `If money left your account, don't pay again — we'll confirm it, or you may pay twice.\n\n` +
-      `Start a new ${option.label} payment?`
-    );
+    return {
+      title: `Start a new ${option.label} payment?`,
+      message:
+        `We didn't get a result for your last ${option.label} payment.\n\n` +
+        `If money left your account, don't pay again — we'll confirm it, or you may pay twice.`,
+      okText: 'Start new payment',
+    };
   }
-  return (
-    `Only send a new prompt if you did NOT approve the last one.\n\n` +
-    `If you already entered your PIN, the money has left your account: wait for the bank's confirmation instead, ` +
-    `or you may pay twice.\n\nSend a new prompt to ${payment.phone}?`
-  );
+  return {
+    title: 'Send a new prompt?',
+    message:
+      `Only send a new prompt if you did NOT approve the last one.\n\n` +
+      `If you already entered your PIN, the money has left your account: wait for the bank's ` +
+      `confirmation instead, or you may pay twice.\n\nThe prompt goes to ${payment.phone}.`,
+    okText: 'Send new prompt',
+  };
 }
 
 const STEPS: Array<{ label: string; reachedAt: OrderStatus[] }> = [
   {
-    label: 'Order placed',
+    label: 'Placed',
     reachedAt: ['PENDING_MERCHANT_CONFIRMATION', 'ON_DELIVERY', 'DELIVERED'],
   },
-  { label: 'Confirmed by merchant', reachedAt: ['ON_DELIVERY', 'DELIVERED'] },
+  { label: 'Confirmed', reachedAt: ['ON_DELIVERY', 'DELIVERED'] },
   { label: 'Delivered', reachedAt: ['DELIVERED'] },
 ];
+
+const STATUS_ICONS: Record<string, typeof Clock> = {
+  PENDING_MERCHANT_CONFIRMATION: Clock,
+  ON_DELIVERY: Truck,
+  DELIVERED: PackageCheck,
+  CANCELLED: CircleX,
+};
 
 export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlaced: boolean }) {
   const router = useRouter();
@@ -182,9 +216,11 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
     // A resend uses the method of the prompt it replaces.
     const option = (resending ? payment.via : null) ?? chosen;
     if (!option) return;
-    const ok = await confirm(
-      resending ? resendQuestion(payment, option) : payQuestion(order, option),
-    );
+    const question = resending ? resendQuestion(payment, option) : payQuestion(order, option);
+    const ok = await confirm(question.message, {
+      title: question.title,
+      okText: question.okText,
+    });
     if (!ok) return;
     setPaying(true);
     try {
@@ -201,7 +237,8 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
       if (updated.payment.checkoutUrl) openCheckout(updated.payment.checkoutUrl);
     } catch (e: any) {
       haptic('error');
-      await alert(e?.message || 'Could not start the payment.');
+      setPaying(false);
+      await alert(e?.message || 'Please try again.', "Couldn't start the payment");
       await load();
     } finally {
       setPaying(false);
@@ -221,12 +258,18 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
     text: payLabel,
     visible: canPay,
     progress: paying,
+    // Draw the eye once the order is on its way and can be paid.
+    shine: canPay && order?.status === 'ON_DELIVERY',
     onClick: pay,
   });
 
   const cancel = async () => {
     if (!order) return;
-    const ok = await confirm(`Cancel order ${orderRef(order.id)}?`);
+    const ok = await confirm('The shop will be told that you cancelled it.', {
+      title: `Cancel order ${orderRef(order.id)}?`,
+      okText: 'Cancel order',
+      destructive: true,
+    });
     if (!ok) return;
     setCancelling(true);
     try {
@@ -238,7 +281,8 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
       await load();
     } catch (e: any) {
       haptic('error');
-      await alert(e?.message || 'Could not cancel the order.');
+      setCancelling(false);
+      await alert(e?.message || 'Please try again.', "Couldn't cancel the order");
       await load();
     } finally {
       setCancelling(false);
@@ -257,7 +301,12 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
     return (
       <>
         {backBar}
-        <p className="px-6 py-16 text-center text-sm tg-destructive">{error}</p>
+        <EmptyState
+          tone="red"
+          icon={<Package className="h-7 w-7" />}
+          title="We couldn't open this order"
+          text={error}
+        />
         <OrderScreenLinks />
       </>
     );
@@ -266,9 +315,10 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
     return (
       <>
         {backBar}
-        <div className="space-y-3 p-4">
-          <Skeleton className="h-28 rounded-2xl" />
-          <Skeleton className="h-40 rounded-2xl" />
+        <div className="space-y-4 px-3 pt-3">
+          <Skeleton className="h-36 rounded-2xl" />
+          <Skeleton className="h-24 rounded-2xl" />
+          <Skeleton className="h-32 rounded-2xl" />
         </div>
       </>
     );
@@ -279,78 +329,57 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
     order.payment.state === 'AWAITING_PIN' || order.payment.state === 'PROCESSING';
   const cancellable =
     CUSTOMER_CANCELLABLE_STATUSES.includes(order.status as OrderStatus) && !paymentBusy;
+  const StatusIcon = STATUS_ICONS[order.status] ?? Package;
+  const tone = statusTone(order.status);
 
   return (
     <>
       {backBar}
-      <div className="space-y-3 p-4">
+      <div className="space-y-4 px-3 pb-2 pt-3">
         {justPlaced && order.status !== 'CANCELLED' && (
-          <div className="tg-section border border-green-300 p-4 text-sm">
-            <p className="font-semibold text-green-700">Order placed</p>
-            <p className="mt-1 tg-hint">
+          <div className="tg-section tg-rise flex flex-col items-center px-5 py-6 text-center">
+            <span
+              className="tg-pop flex h-14 w-14 items-center justify-center rounded-full"
+              style={{ background: 'var(--tg-green)' }}
+              aria-hidden
+            >
+              <svg viewBox="0 0 24 24" className="tg-check h-7 w-7" fill="none">
+                <path
+                  d="M5 12.5l4.5 4.5L19 7.5"
+                  stroke="var(--tg-section-bg)"
+                  strokeWidth="2.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </span>
+            <p className="mt-3 text-[19px] font-bold">Order placed</p>
+            <p className="tg-hint mt-1 max-w-xs text-[14px] leading-snug">
               We'll message you in this chat whenever its status changes.
             </p>
           </div>
         )}
 
-        <div className="tg-section space-y-3 p-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-base font-semibold">Order {orderRef(order.id)}</span>
-            <OrderStatusBadge status={order.status} />
-          </div>
-          <p className="text-sm tg-hint">{copy.description}</p>
-
-          {order.status === 'CANCELLED' ? (
-            <p className="text-sm">
-              Cancelled by {order.cancelledBy === 'BORROWER' ? 'you' : 'the merchant'}
-              {order.cancelReason ? ` — ${order.cancelReason}` : ''}
-            </p>
-          ) : (
-            <ol className="space-y-2 pt-1">
-              {STEPS.map((step) => {
-                const reached = step.reachedAt.includes(order.status as OrderStatus);
-                return (
-                  <li key={step.label} className="flex items-center gap-2 text-sm">
-                    <span
-                      className={`flex h-5 w-5 items-center justify-center rounded-full ${reached ? 'bg-green-500 text-white' : 'tg-chip'}`}
-                    >
-                      {reached && <Check className="h-3 w-3" />}
-                    </span>
-                    <span className={reached ? 'font-medium' : 'tg-hint'}>{step.label}</span>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-        </div>
-
-        <div className="tg-section divide-y tg-separator">
-          {order.orderItems.map((line) => (
-            <div key={line.id} className="flex gap-3 p-4">
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium">
-                  {line.quantity} × {line.item.name}
-                </p>
-                {(line.variant || line.optionSelections.length > 0) && (
-                  <p className="text-xs tg-hint">
-                    {[
-                      line.variant?.name,
-                      ...line.optionSelections.map(
-                        (s) => `${s.optionValue.group.name}: ${s.optionValue.label}`,
-                      ),
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
-                )}
+        <div className="tg-section p-4">
+          <div className="flex items-start gap-3">
+            <ToneIcon tone={tone} className="h-11 w-11">
+              <StatusIcon className="h-[22px] w-[22px]" />
+            </ToneIcon>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="text-[19px] font-bold leading-tight">{copy.label}</p>
+                <span className="tg-hint shrink-0 text-[13px] font-medium tabular-nums">
+                  {orderRef(order.id)}
+                </span>
               </div>
-              <span className="shrink-0 text-sm">{formatEtb(line.lineTotal)}</span>
+              <p className="tg-hint mt-1 text-[14px] leading-snug">
+                {order.status === 'CANCELLED'
+                  ? `Cancelled by ${order.cancelledBy === 'BORROWER' ? 'you' : 'the shop'}${order.cancelReason ? ` — ${order.cancelReason}` : ''}`
+                  : copy.description}
+              </p>
             </div>
-          ))}
-          <div className="flex justify-between p-4 text-base font-semibold">
-            <span>Total</span>
-            <span>{formatEtb(order.totalAmount)}</span>
           </div>
+          {order.status !== 'CANCELLED' && <Tracker status={order.status as OrderStatus} />}
         </div>
 
         <PaymentCard
@@ -372,50 +401,177 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
         )}
 
         {canPay && !nativeMainButton && (
-          <Button
-            className="tg-primary-button h-11 w-full rounded-xl font-semibold"
+          <button
+            type="button"
+            className="tg-primary-button tg-pressable flex h-12 w-full items-center justify-center rounded-xl text-[15px] font-semibold disabled:opacity-50"
             onClick={pay}
             disabled={paying}
           >
-            {paying ? <Loader2 className="h-4 w-4 animate-spin" /> : payLabel}
-          </Button>
+            {paying ? <Loader2 className="h-5 w-5 animate-spin" /> : payLabel}
+          </button>
         )}
+
+        <Section title="Items" bodyClassName="tg-divide">
+          {order.orderItems.map((line) => {
+            const options = [
+              line.variant?.name,
+              ...line.optionSelections.map(
+                (s) => `${s.optionValue.group.name}: ${s.optionValue.label}`,
+              ),
+            ].filter(Boolean);
+            return (
+              <div key={line.id} className="flex items-start gap-3 p-3.5">
+                <span className="tg-fill flex h-8 min-w-8 shrink-0 items-center justify-center rounded-lg px-1.5 text-[13px] font-semibold tabular-nums">
+                  {line.quantity}×
+                </span>
+                <div className="min-w-0 flex-1 pt-1">
+                  <p className="text-[15px] font-medium leading-tight">{line.item.name}</p>
+                  {options.length > 0 && (
+                    <p className="tg-hint mt-0.5 text-[13px]">{options.join(' · ')}</p>
+                  )}
+                </div>
+                <span className="shrink-0 pt-1 text-[15px] tabular-nums">
+                  {formatEtb(line.lineTotal)}
+                </span>
+              </div>
+            );
+          })}
+          <div className="flex items-baseline justify-between p-3.5 text-[17px] font-semibold">
+            <span>Total</span>
+            <span className="tabular-nums">{formatEtb(order.totalAmount)}</span>
+          </div>
+        </Section>
 
         {order.merchant && (
-          <div className="tg-section space-y-1 p-4 text-sm">
-            <p className="font-medium">{order.merchant.name}</p>
-            {order.merchant.contactPersonName && (
-              <p className="tg-hint">{order.merchant.contactPersonName}</p>
-            )}
-            {order.merchant.contactPersonPhone && (
-              <a
-                href={`tel:${order.merchant.contactPersonPhone}`}
-                className="inline-flex items-center gap-1.5 tg-link"
+          <Section title="Shop">
+            <div className="flex items-center gap-3 p-3.5">
+              <span
+                className="tg-primary-button flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[15px] font-bold"
+                aria-hidden
               >
-                <Phone className="h-4 w-4" />
-                {order.merchant.contactPersonPhone}
-              </a>
-            )}
-          </div>
+                {order.merchant.name.trim().charAt(0).toUpperCase()}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[15px] font-semibold">{order.merchant.name}</p>
+                {(order.merchant.contactPersonName || order.merchant.contactPersonPhone) && (
+                  <p className="tg-hint truncate text-[13px]">
+                    {[order.merchant.contactPersonName, order.merchant.contactPersonPhone]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                )}
+              </div>
+              {order.merchant.contactPersonPhone && (
+                <a
+                  href={`tel:${order.merchant.contactPersonPhone}`}
+                  className="tg-secondary-button tg-pressable flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[14px] font-semibold"
+                  aria-label={`Call ${order.merchant.contactPersonPhone}`}
+                >
+                  <Phone className="tg-accent h-4 w-4" />
+                  Call
+                </a>
+              )}
+            </div>
+          </Section>
         )}
 
-        <p className="text-center text-xs tg-hint">
-          Placed {new Date(order.createdAt).toLocaleString()}
-        </p>
+        <p className="tg-hint text-center text-[12px]">Placed {dateTime(order.createdAt)}</p>
 
         {cancellable && (
-          <Button
-            variant="ghost"
-            className="w-full tg-destructive"
+          <button
+            type="button"
+            className="tg-section tg-destructive tg-pressable flex h-12 w-full items-center justify-center rounded-2xl text-[15px] font-medium"
             onClick={cancel}
             disabled={cancelling}
           >
-            {cancelling ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Cancel order'}
-          </Button>
+            {cancelling ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Cancel order'}
+          </button>
         )}
       </div>
       <OrderScreenLinks />
     </>
+  );
+}
+
+/** Placed → confirmed → delivered, as a progress line. */
+function Tracker({ status }: { status: OrderStatus }) {
+  const reached = STEPS.map((step) => step.reachedAt.includes(status));
+  const current = reached.lastIndexOf(true);
+  return (
+    <ol className="mt-4 grid grid-cols-3" aria-label="Order progress">
+      {STEPS.map((step, i) => {
+        const done = reached[i]!;
+        return (
+          <li key={step.label} className="relative flex flex-col items-center gap-1.5 text-center">
+            {i > 0 && (
+              <span
+                aria-hidden
+                className="absolute right-1/2 top-[11px] h-[3px] w-full -translate-x-3 rounded-full"
+                style={{ background: done ? 'var(--tg-green)' : 'var(--tg-fill-strong)' }}
+              />
+            )}
+            <span
+              className={cn(
+                'relative z-[1] flex h-6 w-6 items-center justify-center rounded-full',
+                !done && 'tg-fill',
+              )}
+              style={
+                done ? { background: 'var(--tg-green)', color: 'var(--tg-section-bg)' } : undefined
+              }
+            >
+              {done ? (
+                <Check className="h-3.5 w-3.5" strokeWidth={3} />
+              ) : (
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ background: 'var(--tg-fill-strong)' }}
+                />
+              )}
+            </span>
+            <span
+              className={cn(
+                'text-[12px]',
+                done ? 'font-semibold' : 'tg-hint',
+                i === current && 'tg-tone tg-tone-text',
+              )}
+              data-tone="green"
+            >
+              {step.label}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** A payment card: an icon in the state's colour, a heading, then the details. */
+function PaymentNote({
+  tone,
+  icon,
+  title,
+  busy,
+  children,
+}: {
+  tone: Tone;
+  icon: ReactNode;
+  title: ReactNode;
+  busy?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <Section title="Payment">
+      <div className="flex items-start gap-3 p-4">
+        <ToneIcon tone={tone}>{icon}</ToneIcon>
+        <div className="min-w-0 flex-1 space-y-1 pt-0.5">
+          <p className="flex items-center gap-1.5 text-[15px] font-semibold leading-tight">
+            {title}
+            {busy ? <Loader2 className="tg-hint h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
+          </p>
+          {children}
+        </div>
+      </div>
+    </Section>
   );
 }
 
@@ -438,41 +594,46 @@ function PaymentCard({
   // A YagoutPay payment is confirmed by YagoutPay, not by the bank.
   const yagout = payment.via?.kind === 'YAGOUT_CHECKOUT' ? payment.via.label : null;
   const confirmer = yagout ?? 'the bank';
+  const actionClass =
+    'tg-secondary-button tg-pressable mt-2.5 flex h-10 w-full items-center justify-center gap-1.5 rounded-xl text-[14px] font-semibold disabled:opacity-50';
 
   if (payment.state === 'PAID') {
     return (
-      <div className="tg-section space-y-1 p-4 text-sm">
-        <p className="flex items-center gap-1.5 font-medium text-green-700">
-          <Check className="h-4 w-4" />
-          Paid {formatEtb(payment.amount)}
-          {yagout ? ` with ${yagout}` : ''}
-        </p>
+      <PaymentNote
+        tone="green"
+        icon={<Check className="h-[18px] w-[18px]" strokeWidth={2.5} />}
+        title={
+          <>
+            Paid {formatEtb(payment.amount)}
+            {yagout ? ` with ${yagout}` : ''}
+          </>
+        }
+      >
         {payment.cbsReference && (
-          <p className="tg-hint">
+          <p className="tg-hint select-all break-all text-[13px]">
             {yagout ? 'Payment' : 'Bank'} reference {payment.cbsReference}
           </p>
         )}
-        {payment.paidAt && (
-          <p className="text-xs tg-hint">{new Date(payment.paidAt).toLocaleString()}</p>
-        )}
-      </div>
+        {payment.paidAt && <p className="tg-hint text-[12px]">{dateTime(payment.paidAt)}</p>}
+      </PaymentNote>
     );
   }
 
   if (payment.state === 'PROCESSING') {
     return (
-      <div className="tg-section space-y-1 p-4 text-sm">
-        <p className="flex items-center gap-1.5 font-medium">
-          <Clock className="h-4 w-4" />
-          Confirming your payment
-        </p>
-        <p className="tg-hint">
+      <PaymentNote
+        tone="amber"
+        icon={<Clock className="h-[18px] w-[18px]" />}
+        title="Confirming your payment"
+        busy
+      >
+        <p className="tg-hint text-[14px] leading-snug">
           {yagout
             ? `We're confirming your ${yagout} payment.`
             : 'The bank is confirming your payment.'}{' '}
           This can take a few minutes — please don't pay again.
         </p>
-      </div>
+      </PaymentNote>
     );
   }
 
@@ -481,36 +642,25 @@ function PaymentCard({
     if (payment.checkoutUrl) {
       const checkoutUrl = payment.checkoutUrl;
       return (
-        <div className="tg-section space-y-1 p-4 text-sm">
-          <p className="flex items-center gap-1.5 font-medium">
-            <ExternalLink className="h-4 w-4" />
-            Finish paying on {yagout}
-            <Loader2 className="h-3.5 w-3.5 animate-spin tg-hint" />
-          </p>
-          <p className="tg-hint">
+        <PaymentNote
+          tone="blue"
+          icon={<ExternalLink className="h-[18px] w-[18px]" />}
+          title={<>Finish paying on {yagout}</>}
+          busy
+        >
+          <p className="tg-hint text-[14px] leading-snug">
             Pay {formatEtb(payment.amount)} on {yagout}'s page. We'll message you in this chat once
             it's confirmed. If you closed the page, you can open it again.
           </p>
-          <Button
-            variant="outline"
-            size="sm"
-            className="mt-2 w-full rounded-xl"
-            onClick={() => onOpenCheckout(checkoutUrl)}
-          >
+          <button type="button" className={actionClass} onClick={() => onOpenCheckout(checkoutUrl)}>
             Continue to {yagout}
-          </Button>
-        </div>
+          </button>
+        </PaymentNote>
       );
     }
 
     const resend = onResend && (
-      <Button
-        variant="outline"
-        size="sm"
-        className="mt-2 w-full rounded-xl"
-        onClick={onResend}
-        disabled={resending}
-      >
+      <button type="button" className={actionClass} onClick={onResend} disabled={resending}>
         {resending ? (
           <Loader2 className="h-4 w-4 animate-spin" />
         ) : yagout ? (
@@ -518,43 +668,45 @@ function PaymentCard({
         ) : (
           'I did not get a prompt, send a new one'
         )}
-      </Button>
+      </button>
     );
 
     if (yagout || answered) {
       // The customer may have paid; only the confirmation can tell.
       return (
-        <div className="tg-section space-y-1 p-4 text-sm">
-          <p className="flex items-center gap-1.5 font-medium">
-            <Clock className="h-4 w-4" />
-            Waiting for {confirmer} to confirm
-          </p>
-          <p className="tg-hint">
+        <PaymentNote
+          tone="amber"
+          icon={<Clock className="h-[18px] w-[18px]" />}
+          title={<>Waiting for {confirmer} to confirm</>}
+        >
+          <p className="tg-hint text-[14px] leading-snug">
             If you approved the {formatEtb(payment.amount)} payment, it will show here as soon as{' '}
             {confirmer} confirms it, and we'll message you in this chat. Please don't pay again.
           </p>
-          {payment.message && <p className="tg-hint">{payment.message}</p>}
+          {payment.message && <p className="tg-hint text-[14px] leading-snug">{payment.message}</p>}
           {resend}
-        </div>
+        </PaymentNote>
       );
     }
 
     return (
-      <div className="tg-section space-y-1 p-4 text-sm">
-        <p className="flex items-center gap-1.5 font-medium">
-          <Smartphone className="h-4 w-4" />
-          Check your phone
-          <Loader2 className="h-3.5 w-3.5 animate-spin tg-hint" />
-        </p>
-        <p className="tg-hint">
+      <PaymentNote
+        tone="blue"
+        icon={<Smartphone className="h-[18px] w-[18px]" />}
+        title="Check your phone"
+        busy
+      >
+        <p className="tg-hint text-[14px] leading-snug">
           Approve the {formatEtb(payment.amount)} payment prompt sent to {payment.phone} with your
           PIN.
         </p>
-        {payment.message && <p className="tg-hint">{payment.message}</p>}
+        {payment.message && <p className="tg-hint text-[14px] leading-snug">{payment.message}</p>}
         {resend ?? (
-          <p className="text-xs tg-hint">Didn't get it? You can send a new one after a minute.</p>
+          <p className="tg-hint text-[12px]">
+            Didn't get it? You can send a new one after a minute.
+          </p>
         )}
-      </div>
+      </PaymentNote>
     );
   }
 
@@ -562,38 +714,52 @@ function PaymentCard({
   const methods = payment.methods ?? [];
   const choosing = methods.length > 1;
   const onlyYagout = !choosing && methods[0]?.kind === 'YAGOUT_CHECKOUT';
+  let title: string;
   let text: string;
-  if (order.status === 'CANCELLED') text = 'No payment was taken for this order.';
-  else if (!payment.enabled)
+  let tone: Tone = 'brand';
+  if (order.status === 'CANCELLED') {
+    title = 'No payment taken';
+    text = 'No payment was taken for this order.';
+    tone = 'neutral';
+  } else if (!payment.enabled) {
+    title = 'Nothing to pay here yet';
     text =
       'No payment has been taken for this order. Paying and confirming delivery in Telegram is coming soon.';
-  else if (!payment.merchantCanReceive && order.status !== 'DELIVERED') {
+    tone = 'neutral';
+  } else if (!payment.merchantCanReceive && order.status !== 'DELIVERED') {
+    title = 'Pay the shop directly';
     text =
       "This merchant can't take payments in Telegram yet. Please arrange payment with the merchant.";
+    tone = 'amber';
   } else if (order.status === 'PENDING_MERCHANT_CONFIRMATION') {
+    title = 'Pay on delivery';
     text = choosing
       ? `You'll pay when your order arrives: by a payment prompt to ${payment.phone}, or on YagoutPay's page from your mobile wallet.`
       : onlyYagout
         ? "You'll pay when your order arrives, on YagoutPay's page from your mobile wallet."
         : `You'll pay when your order arrives: we'll send a payment prompt to ${payment.phone}, and you approve it with your PIN.`;
   } else if (order.status === 'ON_DELIVERY') {
+    title = 'Pay on delivery';
     text = choosing
       ? 'Pay when your order arrives. Choose how to pay below.'
       : onlyYagout
         ? "Pay when your order arrives, on YagoutPay's page from your mobile wallet."
         : `Pay when your order arrives. We'll send a payment prompt to ${payment.phone} — approve it with your PIN.`;
-  } else text = 'No payment was taken in Telegram for this order.';
+  } else {
+    title = 'Not paid in Telegram';
+    text = 'No payment was taken in Telegram for this order.';
+    tone = 'neutral';
+  }
 
   return (
-    <div className="tg-section space-y-1 p-4 text-sm">
-      <p className="font-medium">Payment</p>
-      <p className="tg-hint">{text}</p>
+    <PaymentNote tone={tone} icon={<Wallet className="h-[18px] w-[18px]" />} title={title}>
+      <p className="tg-hint text-[14px] leading-snug">{text}</p>
       {payment.message && order.status === 'ON_DELIVERY' && (
-        <p className="tg-destructive">
+        <p className="tg-destructive text-[14px] leading-snug">
           Last attempt{yagout ? ` (${yagout})` : ''}: {payment.message}
         </p>
       )}
-    </div>
+    </PaymentNote>
   );
 }
 
@@ -611,58 +777,79 @@ function MethodPicker({
   onSelect: (id: string) => void;
   disabled: boolean;
 }) {
+  const { tap } = useTelegram();
   return (
-    <div className="tg-section space-y-2 p-4 text-sm">
-      <p className="font-medium" id="pay-with">
-        Pay with
-      </p>
-      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-labelledby="pay-with">
+    <Section title={<span id="pay-with">Pay with</span>}>
+      <div className="tg-divide" role="radiogroup" aria-labelledby="pay-with">
         {methods.map((method) => {
           const active = method.id === selected?.id;
+          const yagout = method.kind === 'YAGOUT_CHECKOUT';
           return (
             <button
               key={method.id}
               type="button"
               role="radio"
               aria-checked={active}
-              data-active={active}
+              aria-label={method.label}
+              aria-describedby={`pay-with-${method.id}`}
               disabled={disabled}
-              onClick={() => onSelect(method.id)}
-              className="tg-chip flex items-center gap-2 rounded-xl px-3 py-2.5 text-left font-medium"
+              onClick={() => {
+                tap?.();
+                onSelect(method.id);
+              }}
+              className="tg-pressable flex w-full items-center gap-3 p-3.5 text-left"
             >
-              {method.kind === 'YAGOUT_CHECKOUT' ? (
-                <Wallet className="h-4 w-4 shrink-0" />
-              ) : (
-                <Landmark className="h-4 w-4 shrink-0" />
-              )}
-              <span className="truncate">{method.label}</span>
+              <ToneIcon tone={yagout ? 'blue' : 'brand'}>
+                {yagout ? (
+                  <Wallet className="h-[18px] w-[18px]" />
+                ) : (
+                  <Landmark className="h-[18px] w-[18px]" />
+                )}
+              </ToneIcon>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-semibold leading-tight">
+                  {method.label}
+                </span>
+                <span
+                  id={`pay-with-${method.id}`}
+                  className="tg-hint mt-0.5 block text-[13px] leading-snug"
+                >
+                  {yagout
+                    ? `On ${method.label}'s page you can pay with telebirr, M-PESA, CBE Birr, Kacha or another option it offers.`
+                    : `A prompt to ${phone}, which must be registered with NIB International Bank.`}
+                </span>
+              </span>
+              <span
+                aria-hidden
+                className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full"
+                style={{
+                  boxShadow: active
+                    ? 'inset 0 0 0 7px var(--tg-brand)'
+                    : 'inset 0 0 0 2px var(--tg-fill-strong)',
+                }}
+              />
             </button>
           );
         })}
       </div>
-      <p className="text-xs tg-hint">
-        {selected?.kind === 'YAGOUT_CHECKOUT'
-          ? `On ${selected.label}'s page you can pay with telebirr, M-PESA, CBE Birr, Kacha or another option it offers.`
-          : `Your number ${phone} must be registered with NIB International Bank.`}
-      </p>
-    </div>
+    </Section>
   );
 }
 
 /** Ways out of an order screen, so it is never a dead end. */
 function OrderScreenLinks() {
   return (
-    <div className="flex gap-2 px-4 pb-4">
+    <div className="grid grid-cols-2 gap-2 px-3 pb-4 pt-3">
       <Link
         href="/tg"
-        className="tg-chip flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-medium"
+        className="tg-section tg-pressable flex h-11 items-center justify-center gap-1.5 rounded-xl text-[14px] font-medium"
       >
         <ShoppingBag className="h-4 w-4" />
         Continue shopping
       </Link>
       <Link
         href="/tg/orders"
-        className="tg-chip flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-medium"
+        className="tg-section tg-pressable flex h-11 items-center justify-center gap-1.5 rounded-xl text-[14px] font-medium"
       >
         <Package className="h-4 w-4" />
         My orders

@@ -3,15 +3,32 @@
 /* Moved from gebeya/src/components/telegram/orders-screen.tsx; imports adapted to AppCore. */
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ChevronRight, Loader2 } from 'lucide-react';
-import { Button } from '@/shared/shadcn/button';
-import { Skeleton } from '@/shared/shadcn/skeleton';
+import {
+  CircleX,
+  Clock,
+  Loader2,
+  Package,
+  PackageCheck,
+  Phone,
+  RefreshCw,
+  Truck,
+} from 'lucide-react';
 import { formatEtb, orderRef } from '@/shared/gebeya/lib/order-status';
 import { TgApiError, useTelegram } from '@/features/telegram/components/telegram-provider';
 import { useBackButton } from '@/features/telegram/components/use-telegram-buttons';
 import { TgTabs } from '@/features/telegram/components/tg-tabs';
-import { OrderStatusBadge } from '@/features/telegram/components/order-status-badge';
+import { OrderStatusBadge, statusTone } from '@/features/telegram/components/order-status-badge';
+import {
+  EmptyState,
+  Pill,
+  Section,
+  shortDate,
+  Skeleton,
+  ToneIcon,
+} from '@/features/telegram/components/ui';
 import type { CustomerOrder } from '@/features/telegram/components/types';
+
+const ACTIVE_STATUSES = ['PENDING_MERCHANT_CONFIRMATION', 'ON_DELIVERY'];
 
 export function OrdersScreen() {
   const { api, me, linkPhone } = useTelegram();
@@ -23,6 +40,7 @@ export function OrdersScreen() {
 
   const load = useCallback(() => {
     if (!me?.phoneLinked) return;
+    setError(null);
     api<{ orders: CustomerOrder[] }>('/api/tg/orders')
       .then(({ orders }) => {
         setOrders(orders);
@@ -42,61 +60,149 @@ export function OrdersScreen() {
     }
   };
 
+  const active = orders?.filter((o) => ACTIVE_STATUSES.includes(o.status)) ?? [];
+  const past = orders?.filter((o) => !ACTIVE_STATUSES.includes(o.status)) ?? [];
+
   return (
     <div>
-      <TgTabs />
-      <div className="space-y-3 px-4">
+      <header className="px-4 pb-3 pt-5">
+        <h1 className="text-[26px] font-bold leading-tight">My orders</h1>
+        {me?.phoneLinked && me.phoneMasked ? (
+          <p className="tg-hint mt-0.5 text-[13px]">Orders for {me.phoneMasked}</p>
+        ) : null}
+      </header>
+
+      <div className="space-y-5 px-3">
         {!me?.phoneLinked ? (
-          <div className="tg-section space-y-3 p-5 text-center">
-            <p className="font-medium">Link your phone number</p>
-            <p className="text-sm tg-hint">
-              Your orders are linked to your phone number. Share it once to see and place orders.
-            </p>
-            <Button
-              className="tg-primary-button w-full rounded-xl"
-              onClick={startLink}
-              disabled={linking}
-            >
-              {linking ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Share phone number'}
-            </Button>
+          <div className="tg-section">
+            <EmptyState
+              icon={<Phone className="h-7 w-7" />}
+              title="Link your phone number"
+              text="Your orders are kept under your phone number. Share it once to place orders, see them here and get updates in this chat."
+              action={
+                <button
+                  type="button"
+                  className="tg-primary-button tg-pressable flex h-12 w-full items-center justify-center rounded-xl text-[15px] font-semibold"
+                  onClick={startLink}
+                  disabled={linking}
+                >
+                  {linking ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Share phone number'}
+                </button>
+              }
+            />
           </div>
         ) : error ? (
-          <p className="py-10 text-center text-sm tg-destructive">{error}</p>
+          <EmptyState
+            tone="red"
+            icon={<RefreshCw className="h-7 w-7" />}
+            title="Couldn't load your orders"
+            text={error}
+            action={
+              <button
+                type="button"
+                onClick={load}
+                className="tg-primary-button tg-pressable h-11 w-full rounded-xl text-[15px] font-semibold"
+              >
+                Try again
+              </button>
+            }
+          />
         ) : !orders ? (
-          Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-2xl" />)
-        ) : orders.length === 0 ? (
-          <div className="py-10 text-center text-sm tg-hint">
-            <p>You haven't placed any orders yet.</p>
-            <Link href="/tg" className="mt-2 inline-block font-medium tg-link">
-              Browse the shop
-            </Link>
-          </div>
-        ) : (
-          orders.map((order) => (
-            <Link
-              key={order.id}
-              href={`/tg/orders/${order.id}`}
-              className="tg-section flex items-center gap-3 p-4"
-            >
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold">{orderRef(order.id)}</span>
-                  <OrderStatusBadge status={order.status} />
+          <div className="tg-section tg-divide">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-3 p-4">
+                <Skeleton className="h-10 w-10 rounded-full" />
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="h-4 w-3/5" />
+                  <Skeleton className="h-3 w-2/5" />
                 </div>
-                <p className="truncate text-sm">
-                  {order.orderItems.map((i) => `${i.quantity} × ${i.item.name}`).join(', ')}
-                </p>
-                <p className="text-xs tg-hint">
-                  {order.merchant?.name} · {new Date(order.createdAt).toLocaleDateString()} ·{' '}
-                  {formatEtb(order.totalAmount)}
-                  {order.payment.state === 'PAID' ? ' · Paid' : ''}
-                </p>
+                <Skeleton className="h-4 w-16" />
               </div>
-              <ChevronRight className="h-4 w-4 shrink-0 tg-hint" />
-            </Link>
-          ))
+            ))}
+          </div>
+        ) : orders.length === 0 ? (
+          <EmptyState
+            icon={<Package className="h-7 w-7" />}
+            title="No orders yet"
+            text="When you order something, you can follow it here. You only pay when it arrives."
+            action={
+              <Link
+                href="/tg"
+                className="tg-primary-button tg-pressable flex h-12 w-full items-center justify-center rounded-xl text-[15px] font-semibold"
+              >
+                Start shopping
+              </Link>
+            }
+          />
+        ) : (
+          <>
+            {active.length > 0 && (
+              <Section title={`In progress · ${active.length}`} bodyClassName="tg-divide">
+                {active.map((order) => (
+                  <OrderRow key={order.id} order={order} />
+                ))}
+              </Section>
+            )}
+            {past.length > 0 && (
+              <Section title="Past orders" bodyClassName="tg-divide">
+                {past.map((order) => (
+                  <OrderRow key={order.id} order={order} />
+                ))}
+              </Section>
+            )}
+          </>
         )}
       </div>
+
+      <TgTabs />
     </div>
+  );
+}
+
+const STATUS_ICONS: Record<string, typeof Clock> = {
+  PENDING_MERCHANT_CONFIRMATION: Clock,
+  ON_DELIVERY: Truck,
+  DELIVERED: PackageCheck,
+  CANCELLED: CircleX,
+};
+
+function OrderRow({ order }: { order: CustomerOrder }) {
+  const Icon = STATUS_ICONS[order.status] ?? Package;
+  const [first, ...rest] = order.orderItems;
+  const title = first
+    ? `${first.quantity > 1 ? `${first.quantity} × ` : ''}${first.item.name}`
+    : `Order ${orderRef(order.id)}`;
+  const { payment } = order;
+  const paymentDue = order.status === 'ON_DELIVERY' && payment.state === 'UNPAID' && payment.canPay;
+  const confirming = payment.state === 'AWAITING_PIN' || payment.state === 'PROCESSING';
+
+  return (
+    <Link href={`/tg/orders/${order.id}`} className="tg-pressable flex items-start gap-3 p-3.5">
+      <ToneIcon tone={statusTone(order.status)} className="h-10 w-10">
+        <Icon className="h-5 w-5" />
+      </ToneIcon>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline gap-3">
+          <p className="min-w-0 flex-1 truncate text-[15px] font-semibold leading-tight">
+            {title}
+            {rest.length > 0 ? (
+              <span className="tg-hint font-normal"> +{rest.length} more</span>
+            ) : null}
+          </p>
+          <span className="shrink-0 text-[15px] font-semibold tabular-nums">
+            {formatEtb(order.totalAmount)}
+          </span>
+        </div>
+        <p className="tg-hint mt-0.5 truncate text-[13px]">
+          {orderRef(order.id)} · {order.merchant?.name ?? 'Shop'} · {shortDate(order.createdAt)}
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <OrderStatusBadge status={order.status} />
+          {paymentDue ? <Pill tone="brand">Payment due</Pill> : null}
+          {confirming ? <Pill tone="amber">Confirming payment</Pill> : null}
+          {payment.state === 'PAID' ? <Pill tone="green">Paid</Pill> : null}
+        </div>
+      </div>
+    </Link>
   );
 }

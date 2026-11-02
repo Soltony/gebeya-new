@@ -3,22 +3,13 @@
 /* Moved from gebeya/src/components/loan/repayment-dialog.tsx; imports adapted to AppCore. */
 import { useState, useMemo, useEffect } from 'react';
 import type { LoanDetails, LoanProduct, Tax } from '@/shared/gebeya/lib/types';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogClose,
-} from '@/shared/shadcn/dialog';
-import { Button } from '@/shared/shadcn/button';
-import { X, Delete, Loader2 } from 'lucide-react';
-import { cn } from '@/shared/gebeya/lib/utils';
+import { AlertCircle, Delete, Loader2 } from 'lucide-react';
+import { cn } from '@/shared/lib/cn';
 import { calculateTotalRepayable } from '@/shared/gebeya/lib/loan-calculator';
 import { computeActiveInstallmentDue } from '@/shared/gebeya/lib/repayment-due';
 import { isMergedStatus, isSettledStatus } from '@/shared/gebeya/lib/installment-status';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
-import { Alert, AlertDescription, AlertTitle } from '@/shared/shadcn/alert';
-import { AlertCircle } from 'lucide-react';
+import { btn, MiniSheet, readableOn, Row } from '@/features/borrower-portal/components/mini/ui';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
 const formatCurrency = (amount: number) => {
@@ -232,143 +223,119 @@ export function RepaymentDialog({
     };
   }, [loan, taxConfigs, isInstallmentPayment, asOfDate]);
 
+  const color = /^#[0-9a-f]{6}$/i.test(providerColor) ? providerColor : '#fdb913';
+  const numeric = parseFloat(amount) || 0;
+  const keyClass =
+    'mini-pressable flex h-14 items-center justify-center rounded-2xl bg-stone-100 text-2xl font-semibold text-stone-900 hover:bg-stone-200 active:bg-stone-200';
+
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md p-0" onPointerDownOutside={(e) => e.preventDefault()}>
-        <DialogHeader className="p-6 pb-2 flex-row justify-between items-center">
-          <DialogTitle className="text-center text-xl flex-1">Set Amount</DialogTitle>
-          <DialogClose asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8 rounded-full hover:bg-primary/10"
-              style={{ '--primary': providerColor } as React.CSSProperties}
-            >
-              <X className="h-5 w-5" style={{ color: providerColor }} />
-            </Button>
-          </DialogClose>
-        </DialogHeader>
-        <div className="px-6 space-y-4">
-          <div className="relative">
-            <input
-              type="text"
-              readOnly
-              value={amount}
-              placeholder="0.00"
-              className={cn(
-                'w-full text-center text-4xl font-bold border-b-2 py-2 bg-transparent outline-none',
-                error ? 'border-destructive' : '',
-              )}
-              style={{ borderColor: error ? 'var(--danger)' : providerColor }}
-            />
-            <span className="absolute right-0 top-1/2 -translate-y-1/2 text-muted-foreground">
-              ETB
-            </span>
-          </div>
-          {error ? (
-            <Alert variant="destructive" className="p-2 text-center">
-              <AlertCircle className="h-4 w-4" />
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
+    <MiniSheet
+      open={isOpen}
+      onOpenChange={(open) => !open && !isProcessing && onClose()}
+      title="Repay your loan"
+      description={
+        isInstallmentPayment && activeInstallment
+          ? `${loan.productName} · installment ${activeInstallment.installmentNumber}`
+          : loan.productName
+      }
+      footer={
+        <button
+          type="button"
+          className={cn(btn.primary, 'w-full')}
+          onClick={handleConfirm}
+          disabled={!!error || isProcessing || numeric <= 0}
+          style={
+            !!error || isProcessing || numeric <= 0
+              ? undefined
+              : { backgroundColor: color, color: readableOn(color) }
+          }
+        >
+          {isProcessing ? (
+            <Loader2 className="h-5 w-5 animate-spin" />
           ) : (
-            <div className="text-center text-sm text-muted-foreground space-y-1">
-              {isInstallmentPayment && activeInstallment && (
-                <div className="text-xs space-y-1">
-                  <p>
-                    Paying installment {activeInstallment.installmentNumber} (penalty shown as of
-                    today)
-                  </p>
-                  {mergedNextInstallment && (
-                    <p className="text-muted-foreground">
-                      Installments merged: includes installment{' '}
-                      {mergedNextInstallment.installmentNumber}
-                    </p>
-                  )}
-                </div>
-              )}
-              <div className="grid grid-cols-3 gap-2 text-xs text-left">
-                <span className="col-span-2">Principal Due:</span>
-                <span className="text-right font-medium text-foreground">
-                  {formatCurrency(breakdown.principal)}
-                </span>
-
-                <span className="col-span-2">Service Fee Due:</span>
-                <span className="text-right font-medium text-foreground">
-                  {formatCurrency(breakdown.serviceFee)}
-                </span>
-
-                <span className="col-span-2">Interest Due:</span>
-                <span className="text-right font-medium text-foreground">
-                  {formatCurrency(breakdown.interest)}
-                </span>
-
-                <span className="col-span-2">Penalty Due:</span>
-                <span className="text-right font-medium text-foreground">
-                  {formatCurrency(breakdown.penalty)}
-                </span>
-
-                <span className="col-span-2">Tax Due:</span>
-                <span className="text-right font-medium text-foreground">
-                  {formatCurrency(breakdown.tax)}
-                </span>
-              </div>
-              <p className="font-bold text-foreground">
-                Total amount to be repaid: {formatCurrency(totalBalanceDue)}
-              </p>
-              <p>Remaining after this payment: {formatCurrency(remainingAmount)}</p>
-            </div>
+            `Pay ${formatCurrency(numeric)}`
           )}
+        </button>
+      }
+    >
+      <div className="text-center">
+        <p className="text-xs font-medium text-stone-500">Amount to pay</p>
+        <p className="mt-1 break-all text-[38px] font-extrabold leading-tight tabular-nums text-stone-900">
+          {amount || '0'}
+          <span className="ml-1.5 text-lg font-semibold text-stone-400">ETB</span>
+        </p>
+        <div className="mt-2 flex justify-center">
+          <button
+            type="button"
+            onClick={() => {
+              const full = totalBalanceDue.toFixed(2);
+              setAmount(full);
+              validateAmount(full);
+            }}
+            className="rounded-full bg-stone-100 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-200"
+          >
+            Pay the full {formatCurrency(totalBalanceDue)}
+          </button>
         </div>
-        <div className="grid grid-cols-4 gap-px bg-border rounded-b-lg overflow-hidden mt-4">
-          <div className="col-span-3 grid grid-cols-3 grid-rows-4 gap-px">
-            {numberPadKeys.map((key) => (
-              <Button
-                key={key}
-                variant="ghost"
-                className="h-16 text-2xl rounded-none bg-background hover:bg-primary/10"
-                onClick={() => handleNumberClick(key)}
-                style={{ '--primary': providerColor } as React.CSSProperties}
-              >
-                {key}
-              </Button>
-            ))}
-            <Button
-              variant="ghost"
-              className="h-16 text-2xl rounded-none bg-background col-span-2 hover:bg-primary/10"
-              onClick={() => handleNumberClick('0')}
-              style={{ '--primary': providerColor } as React.CSSProperties}
-            >
-              0
-            </Button>
-            <Button
-              variant="ghost"
-              className="h-16 text-2xl rounded-none bg-background hover:bg-primary/10"
-              onClick={() => handleNumberClick('.')}
-              style={{ '--primary': providerColor } as React.CSSProperties}
-            >
-              .
-            </Button>
-          </div>
-          <div className="col-span-1 grid grid-rows-4 gap-px">
-            <Button
-              variant="ghost"
-              className="h-16 text-2xl rounded-none bg-background flex items-center justify-center hover:bg-primary/10"
-              onClick={handleBackspace}
-              style={{ '--primary': providerColor } as React.CSSProperties}
-            >
-              <Delete className="h-7 w-7" />
-            </Button>
-            <Button
-              className="h-full text-2xl rounded-none text-primary-foreground row-span-3"
-              onClick={handleConfirm}
-              disabled={!!error || isProcessing}
-              style={{ backgroundColor: providerColor }}
-            >
-              {isProcessing ? <Loader2 className="h-8 w-8 animate-spin" /> : 'OK'}
-            </Button>
-          </div>
+        {error ? (
+          <p className="mt-3 flex items-center justify-center gap-1.5 text-sm text-red-600">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {error}
+          </p>
+        ) : (
+          <p className="mt-3 text-[13px] text-stone-500">
+            Left after this payment: {formatCurrency(Math.max(0, remainingAmount))}
+          </p>
+        )}
+      </div>
+
+      <details className="mt-4 rounded-2xl bg-stone-50 p-3.5 text-[13px]">
+        <summary className="cursor-pointer font-semibold text-stone-700">
+          What you owe: {formatCurrency(totalBalanceDue)}
+        </summary>
+        <div className="mt-2 space-y-1.5">
+          {isInstallmentPayment && activeInstallment && (
+            <p className="text-xs text-stone-500">
+              Installment {activeInstallment.installmentNumber}, penalty as of today
+              {mergedNextInstallment
+                ? ` (includes installment ${mergedNextInstallment.installmentNumber})`
+                : ''}
+            </p>
+          )}
+          <Row label="Principal" value={formatCurrency(breakdown.principal)} />
+          <Row label="Service fee" value={formatCurrency(breakdown.serviceFee)} />
+          <Row label="Daily fee" value={formatCurrency(breakdown.interest)} />
+          <Row label="Penalty" value={formatCurrency(breakdown.penalty)} />
+          <Row label="Tax" value={formatCurrency(breakdown.tax)} />
         </div>
-      </DialogContent>
-    </Dialog>
+      </details>
+
+      <div className="mt-4 grid grid-cols-3 gap-2" aria-label="Keypad">
+        {numberPadKeys.map((key) => (
+          <button
+            key={key}
+            type="button"
+            className={keyClass}
+            onClick={() => handleNumberClick(key)}
+          >
+            {key}
+          </button>
+        ))}
+        <button type="button" className={keyClass} onClick={() => handleNumberClick('.')}>
+          .
+        </button>
+        <button type="button" className={keyClass} onClick={() => handleNumberClick('0')}>
+          0
+        </button>
+        <button
+          type="button"
+          className={keyClass}
+          onClick={handleBackspace}
+          aria-label="Delete the last digit"
+        >
+          <Delete className="h-6 w-6" />
+        </button>
+      </div>
+    </MiniSheet>
   );
 }

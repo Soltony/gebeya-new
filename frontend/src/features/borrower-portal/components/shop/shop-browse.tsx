@@ -1,31 +1,41 @@
 'use client';
 
 /* Moved from gebeya/src/components/shop/shop-browse.tsx; imports adapted to AppCore. */
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Card, CardContent } from '@/shared/shadcn/card';
-import { Input } from '@/shared/shadcn/input';
-import { Button } from '@/shared/shadcn/button';
-import {
-  Search,
-  ShoppingCart,
-  PlayCircle,
-  Package,
-  Tag,
-  X,
-  ChevronRight,
-  Store,
-  CreditCard,
-} from 'lucide-react';
-import { Badge } from '@/shared/shadcn/badge';
 import Link from 'next/link';
-
+import {
+  ChevronRight,
+  CreditCard,
+  PlayCircle,
+  RefreshCw,
+  Search,
+  SearchX,
+  Store,
+  Truck,
+  X,
+} from 'lucide-react';
+import { cn } from '@/shared/lib/cn';
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import {
+  MiniHeader,
+  MiniTabBar,
+  miniHref,
+} from '@/features/borrower-portal/components/mini/mini-shell';
+import {
+  btn,
+  card,
+  EmptyState,
+  firstImage,
+  ItemPhoto,
+  Money,
+  SectionHeading,
+  Skeleton,
+} from '@/features/borrower-portal/components/mini/ui';
+
 const MAX_VISIBLE_MERCHANTS = 8;
 const NEW_ITEM_DAYS = 7;
-const MERCHANT_RESPONDED_STATUSES = ['PENDING_DELIVERY', 'ON_DELIVERY', 'CANCELLED'];
-
-const getSeenOrderResponsesKey = (borrowerId: string) => `bnpl_seen_order_responses:${borrowerId}`;
+const SEARCH_DEBOUNCE_MS = 300;
 
 export function ShopBrowse({ hasActiveLoan = false }: { hasActiveLoan?: boolean } = {}) {
   const router = useRouter();
@@ -36,101 +46,50 @@ export function ShopBrowse({ hasActiveLoan = false }: { hasActiveLoan?: boolean 
   const [categories, setCategories] = useState<any[]>([]);
   const [merchants, setMerchants] = useState<any[]>([]);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [merchantSearch, setMerchantSearch] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [merchantId, setMerchantId] = useState(searchParams?.get('merchantId') || '');
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [merchantSearchOpen, setMerchantSearchOpen] = useState(false);
   const [showAllMerchants, setShowAllMerchants] = useState(false);
-  const [orderCount, setOrderCount] = useState(0);
-  const [merchantScrollIndex, setMerchantScrollIndex] = useState(0);
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  const merchantSearchInputRef = useRef<HTMLInputElement>(null);
-
-  const handleMerchantScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    const el = e.currentTarget;
-    const { scrollLeft, scrollWidth, clientWidth } = el;
-    const max = scrollWidth - clientWidth;
-    if (max <= 0) {
-      setMerchantScrollIndex(0);
-      return;
-    }
-    const pct = scrollLeft / max;
-    if (pct < 0.33) setMerchantScrollIndex(0);
-    else if (pct < 0.66) setMerchantScrollIndex(1);
-    else setMerchantScrollIndex(2);
-  };
+  const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!borrowerId) return;
-    bffFetch(`/api/bnpl/orders?borrowerId=${borrowerId}`)
-      .then((r) => r.json())
-      .then((orders) => {
-        if (Array.isArray(orders)) {
-          const seenRaw = window.localStorage.getItem(getSeenOrderResponsesKey(borrowerId));
-          const seen = new Set<string>(seenRaw ? JSON.parse(seenRaw) : []);
-          const unseenCount = orders.filter((o: any) => {
-            if (!MERCHANT_RESPONDED_STATUSES.includes(o.status)) return false;
-            return !seen.has(`${o.id}:${o.status}`);
-          }).length;
-          setOrderCount(unseenCount);
-        }
-      })
-      .catch(() => {});
-  }, [borrowerId]);
+    const timer = setTimeout(() => setDebouncedSearch(search.trim()), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   useEffect(() => {
+    let cancelled = false;
     const params = new URLSearchParams();
-    if (search) params.set('search', search);
+    if (debouncedSearch) params.set('search', debouncedSearch);
     if (categoryId) params.set('categoryId', categoryId);
     if (merchantId) params.set('merchantId', merchantId);
+    setLoading(true);
     bffFetch(`/api/shop?${params}`)
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error(String(r.status));
+        return r.json();
+      })
       .then((d) => {
+        if (cancelled) return;
         setItems(d.items || []);
         if (d.categories) setCategories(d.categories);
         if (d.merchants) setMerchants(d.merchants);
-      });
-  }, [search, categoryId, merchantId]);
-
-  useEffect(() => {
-    if (searchOpen && searchInputRef.current) {
-      searchInputRef.current.focus();
-    }
-  }, [searchOpen]);
-
-  useEffect(() => {
-    if (merchantSearchOpen && merchantSearchInputRef.current) {
-      merchantSearchInputRef.current.focus();
-    }
-  }, [merchantSearchOpen]);
-
-  const fmtCurr = (v: number) =>
-    new Intl.NumberFormat('en-US', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(v);
+        setError(false);
+        setLoaded(true);
+      })
+      .catch(() => !cancelled && setError(true))
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [debouncedSearch, categoryId, merchantId, attempt]);
 
   const handleSelect = (itemId: string) => {
-    const sp = new URLSearchParams();
-    sp.set('borrowerId', borrowerId);
-    sp.set('itemId', itemId);
-    sp.set('qty', '1');
-    router.push(`/loan?${sp.toString()}`);
-  };
-
-  const handleSearchClose = () => {
-    setSearchOpen(false);
-    setSearch('');
-  };
-
-  const handleMerchantSearchClose = () => {
-    setMerchantSearchOpen(false);
-    setMerchantSearch('');
-  };
-
-  const handleMerchantSelect = (id: string) => {
-    setMerchantId((prev) => (prev === id ? '' : id));
+    router.push(miniHref('/loan', borrowerId, { itemId, qty: '1' }));
   };
 
   const isNewItem = (item: any) => {
@@ -154,7 +113,7 @@ export function ShopBrowse({ hasActiveLoan = false }: { hasActiveLoan?: boolean 
     if (!merchantId) return null;
     const groups: Record<string, { name: string; items: any[] }> = {};
     for (const item of sortedItems) {
-      const catName = item.category?.name || 'Uncategorized';
+      const catName = item.category?.name || 'Other';
       const catId = item.category?.id || 'uncategorized';
       if (!groups[catId]) groups[catId] = { name: catName, items: [] };
       groups[catId].items.push(item);
@@ -168,479 +127,427 @@ export function ShopBrowse({ hasActiveLoan = false }: { hasActiveLoan?: boolean 
     return merchants.filter((merchant) => merchant.name?.toLowerCase().includes(query));
   }, [merchantSearch, merchants]);
 
-  const shouldExpandMerchants = showAllMerchants || merchantSearch.trim().length > 0;
-
-  const visibleMerchants = shouldExpandMerchants
+  const visibleMerchants = showAllMerchants
     ? filteredMerchants
     : filteredMerchants.slice(0, MAX_VISIBLE_MERCHANTS);
   const selectedMerchant = merchants.find((m) => m.id === merchantId);
+  const selectedCategory = categories.find((c) => c.id === categoryId);
+  const filtered = Boolean(debouncedSearch || categoryId || merchantId);
+
+  const clearFilters = () => {
+    setSearch('');
+    setDebouncedSearch('');
+    setCategoryId('');
+    setMerchantId('');
+  };
+
+  const heading = debouncedSearch
+    ? `Results for “${debouncedSearch}”`
+    : selectedMerchant
+      ? selectedMerchant.name
+      : (selectedCategory?.name ?? 'All products');
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-gray-50 to-gray-100/80">
-      {/* Header */}
-      <div className="bg-shop px-4 pt-3 pb-5 sm:pt-4 sm:pb-6 shadow-md">
-        <div className="max-w-7xl mx-auto">
-          {/* Top row with title and orders */}
-          <div className="flex items-center justify-between mb-3 sm:mb-4">
-            <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">Shop</h1>
-            <div className="flex items-center gap-2">
-              {/* Collapsible search */}
-              <div
-                className={`flex items-center transition-all duration-300 ease-in-out overflow-hidden ${
-                  searchOpen ? 'w-48 sm:w-64' : 'w-0'
-                }`}
-              >
-                <div className="relative w-full min-w-0">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                  <Input
-                    ref={searchInputRef}
-                    className="pl-10 pr-8 bg-white border-0 shadow-md w-full h-9 sm:h-10 rounded-xl text-sm focus:ring-2 focus:ring-white/40 placeholder:text-gray-400"
-                    placeholder="Search products..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Escape') handleSearchClose();
-                    }}
-                  />
-                  <button
-                    onClick={handleSearchClose}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
-                    aria-label="Close search"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-
-              {!searchOpen && (
-                <button
-                  onClick={() => setSearchOpen(true)}
-                  className="text-white/90 hover:text-white transition-colors p-1.5"
-                  aria-label="Open search"
-                >
-                  <Search className="h-5 w-5" />
-                </button>
-              )}
-
-              <Link
-                href={`/bnpl/orders?borrowerId=${borrowerId}`}
-                className="relative inline-flex items-center gap-1.5 text-white/90 hover:text-white font-medium text-sm transition-colors"
-              >
-                <ShoppingCart className="h-4 w-4" />
-                Orders
-                {orderCount > 0 && (
-                  <span className="absolute -top-2 -right-3 flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-red-500 text-white text-[10px] font-bold px-1 shadow-md animate-in fade-in zoom-in">
-                    {orderCount}
-                  </span>
-                )}
-              </Link>
-            </div>
-          </div>
-
-          {/* Category pills */}
-          <div className="flex gap-2 overflow-x-auto pb-0.5 scrollbar-none -mx-1 px-1 snap-x snap-mandatory">
+    <div className="flex min-h-dvh flex-col">
+      <MiniHeader brand>
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-stone-400" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setSearch('');
+            }}
+            placeholder="Search products"
+            aria-label="Search products"
+            inputMode="search"
+            enterKeyHint="search"
+            className="h-11 w-full rounded-full border border-stone-200 bg-stone-100/80 pl-11 pr-11 text-[15px] text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-shop-deep focus:bg-white focus:ring-2 focus:ring-shop/30"
+          />
+          {search ? (
             <button
-              onClick={() => setCategoryId('')}
-              className={`shrink-0 snap-start px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-medium transition-all ${
-                !categoryId
-                  ? 'bg-white text-shop-deep shadow-md'
-                  : 'bg-white/20 text-white hover:bg-white/30'
-              }`}
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Clear search"
+              className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-stone-500 hover:bg-stone-200"
             >
-              All
+              <X className="h-4 w-4" />
             </button>
-            {categories.map((c) => (
-              <button
-                key={c.id}
-                onClick={() => setCategoryId(c.id === categoryId ? '' : c.id)}
-                className={`shrink-0 snap-start px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-medium transition-all ${
-                  categoryId === c.id
-                    ? 'bg-white text-shop-deep shadow-md'
-                    : 'bg-white/20 text-white hover:bg-white/30'
-                }`}
-              >
-                {c.name}
-              </button>
-            ))}
-          </div>
-
-          {/* Selected merchant indicator in header */}
-          {selectedMerchant && (
-            <div className="mt-2.5 flex items-center gap-2">
-              <Badge className="bg-white/20 text-white border-0 gap-1.5 py-1 px-3 text-xs">
-                <Store className="h-3 w-3" />
-                {selectedMerchant.name}
-                <button onClick={() => setMerchantId('')} className="ml-1 hover:text-white/70">
-                  <X className="h-3 w-3" />
-                </button>
-              </Badge>
-            </div>
-          )}
+          ) : null}
         </div>
-      </div>
+      </MiniHeader>
 
-      {/* Content */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 py-5 sm:py-10">
-        {/* Merchant Section */}
-        {merchants.length > 0 && (
-          <div className="mb-6 sm:mb-8">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-sm sm:text-base font-semibold text-gray-900">Merchants</h2>
-              <div className="flex items-center gap-2 sm:gap-3">
-                <div
-                  className={`flex items-center transition-all duration-300 ease-in-out overflow-hidden ${
-                    merchantSearchOpen ? 'w-44 sm:w-56' : 'w-0'
-                  }`}
+      <main className="mx-auto w-full max-w-2xl flex-1 space-y-6 px-4 pb-6 pt-4">
+        {hasActiveLoan && (
+          <Link
+            href={miniHref('/loan', borrowerId)}
+            className="mini-pressable mini-rise flex items-center gap-3 rounded-3xl bg-stone-900 p-4 text-white shadow-sm"
+          >
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-shop text-stone-900">
+              <CreditCard className="h-5 w-5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-semibold">You have an active loan</span>
+              <span className="block text-[13px] text-white/70">See your balance and repay</span>
+            </span>
+            <ChevronRight className="h-5 w-5 shrink-0 text-white/70" />
+          </Link>
+        )}
+
+        {!filtered && !hasActiveLoan && (
+          <div className="mini-rise grid grid-cols-2 gap-3">
+            <ValueCard
+              icon={<CreditCard className="h-[18px] w-[18px]" />}
+              title="Pay later"
+              text="Spread the cost with a loan"
+            />
+            <ValueCard
+              icon={<Truck className="h-[18px] w-[18px]" />}
+              title="Pay on delivery"
+              text="Nothing to pay upfront"
+            />
+          </div>
+        )}
+
+        {categories.length > 0 && (
+          <div
+            className="mini-no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4"
+            role="group"
+            aria-label="Categories"
+          >
+            {[{ id: '', name: 'All' }, ...categories].map((c) => {
+              const active = categoryId === c.id;
+              return (
+                <button
+                  key={c.id || 'all'}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setCategoryId(active && c.id ? '' : c.id)}
+                  className={cn(
+                    'mini-pressable h-9 shrink-0 rounded-full px-4 text-sm font-medium',
+                    active
+                      ? 'bg-stone-900 text-white'
+                      : 'bg-white text-stone-700 ring-1 ring-inset ring-stone-200 hover:bg-stone-50',
+                  )}
                 >
-                  <div className="relative w-full min-w-0">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                    <Input
-                      ref={merchantSearchInputRef}
-                      value={merchantSearch}
-                      onChange={(e) => setMerchantSearch(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Escape') handleMerchantSearchClose();
-                      }}
-                      placeholder="Search merchants..."
-                      className="pl-10 pr-9 h-9 rounded-xl bg-white border-gray-200"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleMerchantSearchClose}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                      aria-label="Close merchant search"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-                {!merchantSearchOpen && (
+                  {c.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {merchants.length > 0 && (
+          <section aria-label="Shops">
+            <SectionHeading
+              title="Shops"
+              action={
+                merchants.length > MAX_VISIBLE_MERCHANTS ? (
                   <button
                     type="button"
-                    onClick={() => setMerchantSearchOpen(true)}
-                    className="text-shop-text hover:text-shop-deep transition-colors p-1.5 rounded-lg hover:bg-shop-soft"
-                    aria-label="Open merchant search"
+                    onClick={() => setShowAllMerchants((v) => !v)}
+                    className="flex shrink-0 items-center gap-0.5 text-sm font-semibold text-shop-deeper"
                   >
-                    <Search className="h-4 w-4" />
+                    {showAllMerchants ? 'Show less' : 'See all'}
+                    <ChevronRight className="h-4 w-4" />
                   </button>
-                )}
-                {merchants.length > MAX_VISIBLE_MERCHANTS && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowAllMerchants((prev) => !prev);
-                    }}
-                    className="text-xs sm:text-sm text-shop-text hover:text-shop-deep font-medium flex items-center gap-0.5 transition-colors"
-                  >
-                    {showAllMerchants ? 'Show Less' : 'See All'}
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </button>
-                )}
+                ) : null
+              }
+            />
+            {showAllMerchants && (
+              <div className="relative mb-3">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+                <input
+                  value={merchantSearch}
+                  onChange={(e) => setMerchantSearch(e.target.value)}
+                  placeholder="Search shops"
+                  aria-label="Search shops"
+                  className="h-10 w-full rounded-full border border-stone-200 bg-white pl-10 pr-4 text-sm outline-none focus:border-shop-deep focus:ring-2 focus:ring-shop/30"
+                />
               </div>
-            </div>
+            )}
             <div
               className={
-                shouldExpandMerchants
-                  ? 'grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-3'
-                  : 'flex gap-3 overflow-x-auto pb-2 scrollbar-none snap-x snap-mandatory -mx-1 px-1'
+                showAllMerchants
+                  ? 'grid grid-cols-4 gap-x-2 gap-y-4 sm:grid-cols-6'
+                  : 'mini-no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4'
               }
-              onScroll={!shouldExpandMerchants ? handleMerchantScroll : undefined}
             >
-              {visibleMerchants.map((m) => (
-                <button
-                  key={m.id}
-                  onClick={() => handleMerchantSelect(m.id)}
-                  className={`flex flex-col items-center gap-1.5 ${shouldExpandMerchants ? 'w-full' : 'shrink-0 snap-start'} group focus:outline-none focus-visible:ring-2 focus-visible:ring-shop rounded-xl p-2 transition-all ${
-                    merchantId === m.id ? 'bg-shop-soft ring-2 ring-shop' : 'hover:bg-gray-100'
-                  }`}
-                  aria-pressed={merchantId === m.id}
-                  aria-label={`Filter by ${m.name}`}
-                >
-                  <div
-                    className={`h-14 w-14 sm:h-16 sm:w-16 rounded-full flex items-center justify-center border-2 transition-all shadow-sm group-hover:shadow-md ${
-                      merchantId === m.id
-                        ? 'border-shop bg-white shadow-md'
-                        : 'border-gray-200 bg-white'
-                    }`}
-                  >
-                    {m.iconUrl ? (
-                      <img
-                        src={m.iconUrl}
-                        alt={m.name}
-                        className="h-8 w-8 sm:h-10 sm:w-10 rounded-full object-cover"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <Store
-                        className={`h-5 w-5 sm:h-6 sm:w-6 ${
-                          merchantId === m.id ? 'text-shop' : 'text-gray-400'
-                        }`}
-                      />
+              {visibleMerchants.map((m) => {
+                const active = merchantId === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setMerchantId(active ? '' : m.id)}
+                    aria-pressed={active}
+                    className={cn(
+                      'mini-pressable flex flex-col items-center gap-1.5',
+                      showAllMerchants ? 'w-full' : 'w-[76px] shrink-0',
                     )}
-                  </div>
-                  <span
-                    className={`text-[10px] sm:text-xs font-medium text-center max-w-[60px] sm:max-w-[72px] truncate ${
-                      merchantId === m.id ? 'text-shop-deep' : 'text-muted-foreground'
-                    }`}
                   >
-                    {m.name}
-                  </span>
-                </button>
-              ))}
+                    <span
+                      className={cn(
+                        'flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-white ring-1 ring-inset',
+                        active ? 'ring-2 ring-shop-deep' : 'ring-stone-200',
+                      )}
+                    >
+                      {m.iconUrl ? (
+                        <img
+                          src={m.iconUrl}
+                          alt=""
+                          className="h-11 w-11 rounded-full object-cover"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <Store
+                          className={cn('h-6 w-6', active ? 'text-shop-deeper' : 'text-stone-400')}
+                        />
+                      )}
+                    </span>
+                    <span
+                      className={cn(
+                        'w-full truncate text-center text-xs font-medium',
+                        active ? 'text-stone-900' : 'text-stone-600',
+                      )}
+                    >
+                      {m.name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {showAllMerchants && filteredMerchants.length === 0 && (
+              <p className="rounded-2xl border border-dashed border-stone-200 bg-white px-4 py-6 text-center text-sm text-stone-500">
+                No shops match your search.
+              </p>
+            )}
+          </section>
+        )}
 
-              {merchants.length > MAX_VISIBLE_MERCHANTS && (
+        <section aria-live="polite">
+          <SectionHeading
+            title={heading}
+            subtitle={
+              loaded && !error
+                ? `${sortedItems.length} item${sortedItems.length === 1 ? '' : 's'}`
+                : undefined
+            }
+            action={
+              filtered ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    setShowAllMerchants((prev) => !prev);
-                  }}
-                  className={`flex flex-col items-center gap-1.5 ${shouldExpandMerchants ? 'w-full' : 'shrink-0 snap-start'} group focus:outline-none focus-visible:ring-2 focus-visible:ring-shop rounded-xl p-2 hover:bg-gray-100 transition-all`}
+                  onClick={clearFilters}
+                  className="shrink-0 text-sm font-semibold text-shop-deeper"
                 >
-                  <div className="h-14 w-14 sm:h-16 sm:w-16 rounded-full flex items-center justify-center border-2 border-dashed border-gray-300 bg-white group-hover:border-shop group-hover:shadow-md transition-all">
-                    <ChevronRight className="h-5 w-5 sm:h-6 sm:w-6 text-gray-400 group-hover:text-shop transition-colors" />
-                  </div>
-                  <span className="text-[10px] sm:text-xs font-medium text-muted-foreground group-hover:text-shop-text transition-colors">
-                    {showAllMerchants ? 'Show Less' : 'See All'}
-                  </span>
+                  Clear
                 </button>
-              )}
-            </div>
-            {!shouldExpandMerchants && merchants.length > 0 && (
-              <div className="flex items-center justify-center gap-1.5 mt-3">
-                {[0, 1, 2].map((i) => (
-                  <div
-                    key={i}
-                    className={`h-1 rounded-full transition-all duration-300 ${
-                      merchantScrollIndex === i ? 'w-6 bg-shop' : 'w-2 bg-gray-300'
-                    }`}
-                  />
-                ))}
-              </div>
-            )}
-            {merchantSearch.trim().length > 0 && filteredMerchants.length > 0 && (
-              <p className="mt-3 text-xs text-gray-500">
-                Showing {filteredMerchants.length} merchant
-                {filteredMerchants.length === 1 ? '' : 's'}
-              </p>
-            )}
-            {shouldExpandMerchants && filteredMerchants.length === 0 && (
-              <div className="rounded-xl border border-dashed border-gray-200 bg-white px-4 py-6 text-center text-sm text-gray-500">
-                No merchants match your search.
-              </div>
-            )}
-          </div>
-        )}
+              ) : null
+            }
+          />
 
-        <div className="text-center mb-5 sm:mb-10">
-          {hasActiveLoan ? (
-            <Link
-              href={`/loan?borrowerId=${borrowerId}`}
-              className="mx-auto flex w-full max-w-lg items-center justify-between rounded-xl bg-shop px-4 py-3 text-white shadow-sm transition-colors hover:bg-shop-dark"
-            >
-              <div className="flex items-center gap-2">
-                <CreditCard className="h-4 w-4" />
-                <span className="text-sm font-semibold">You have an active loan</span>
-              </div>
-              <div className="flex items-center gap-1 text-xs font-semibold">
-                View Dashboard
-                <ChevronRight className="h-3.5 w-3.5" />
-              </div>
-            </Link>
+          {error && !loaded ? (
+            <EmptyState
+              tone="red"
+              icon={<RefreshCw className="h-8 w-8" />}
+              title="We couldn't load the shop"
+              text="Check your connection and try again."
+              action={
+                <button
+                  type="button"
+                  className={cn(btn.primary, 'w-full')}
+                  onClick={() => setAttempt((n) => n + 1)}
+                >
+                  Try again
+                </button>
+              }
+            />
+          ) : !loaded ? (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className={cn(card, 'overflow-hidden')}>
+                  <Skeleton className="aspect-square rounded-none" />
+                  <div className="space-y-2 p-3">
+                    <Skeleton className="h-3 w-1/2" />
+                    <Skeleton className="h-4 w-4/5" />
+                    <Skeleton className="h-5 w-2/5" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : sortedItems.length === 0 ? (
+            <EmptyState
+              icon={filtered ? <SearchX className="h-8 w-8" /> : <Store className="h-8 w-8" />}
+              title={filtered ? 'Nothing found' : 'The shelves are empty'}
+              text={
+                filtered
+                  ? 'Try another word, or clear the filters to see everything.'
+                  : 'No products are available yet. Please check back soon.'
+              }
+              action={
+                filtered ? (
+                  <button
+                    type="button"
+                    className={cn(btn.outline, 'w-full')}
+                    onClick={clearFilters}
+                  >
+                    Clear filters
+                  </button>
+                ) : null
+              }
+            />
+          ) : groupedItems ? (
+            <div className={cn('space-y-6', loading && 'opacity-60')}>
+              {groupedItems.map((group) => (
+                <div key={group.name}>
+                  <p className="mb-2 text-[13px] font-semibold text-stone-500">
+                    {group.name} · {group.items.length}
+                  </p>
+                  <ProductGrid items={group.items} isNew={isNewItem} onSelect={handleSelect} />
+                </div>
+              ))}
+            </div>
           ) : (
-            <>
-              <h2 className="text-lg sm:text-2xl font-bold text-gray-900 tracking-tight">
-                {selectedMerchant ? `${selectedMerchant.name} Products` : 'Browse Products'}
-              </h2>
-              <p className="text-xs sm:text-sm text-gray-500 mt-1">
-                Browse and select items for BNPL or Direct Payment
-              </p>
-            </>
-          )}
-        </div>
-
-        {sortedItems.length === 0 && (
-          <div className="text-center py-20">
-            <Package className="h-12 w-12 text-gray-300 mx-auto mb-3" />
-            <p className="text-muted-foreground font-medium">No items found</p>
-            <p className="text-xs text-gray-400 mt-1">Try a different search or category</p>
-          </div>
-        )}
-
-        {groupedItems ? (
-          groupedItems.map((group) => (
-            <div key={group.name} className="mb-8">
-              <h3 className="text-sm sm:text-base font-semibold text-gray-700 mb-3 flex items-center gap-2">
-                <Badge variant="outline" className="text-xs">
-                  {group.name}
-                </Badge>
-                <span className="text-xs text-muted-foreground">({group.items.length})</span>
-              </h3>
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
-                {group.items.map((item) => (
-                  <ShopProductCard
-                    key={item.id}
-                    item={item}
-                    fmtCurr={fmtCurr}
-                    isNew={isNewItem(item)}
-                    onSelect={handleSelect}
-                  />
-                ))}
-              </div>
+            <div className={cn(loading && 'opacity-60')}>
+              <ProductGrid items={sortedItems} isNew={isNewItem} onSelect={handleSelect} />
             </div>
-          ))
-        ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
-            {sortedItems.map((item) => (
-              <ShopProductCard
-                key={item.id}
-                item={item}
-                fmtCurr={fmtCurr}
-                isNew={isNewItem(item)}
-                onSelect={handleSelect}
-              />
-            ))}
-          </div>
-        )}
-      </div>
+          )}
+        </section>
+      </main>
+
+      <MiniTabBar active="shop" borrowerId={borrowerId} />
     </div>
   );
 }
 
-function getFirstImage(imageUrl: string | null | undefined): string | null {
-  if (!imageUrl) return null;
-  const trimmed = imageUrl.trim();
-  if (trimmed.startsWith('[')) {
-    try {
-      const arr = JSON.parse(trimmed);
-      if (Array.isArray(arr) && arr.length > 0) return arr[0];
-    } catch {
-      /* ignore */
-    }
-  }
-  return trimmed;
+function ValueCard({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) {
+  return (
+    <div className={cn(card, 'flex items-center gap-2.5 p-3')}>
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-shop-soft text-shop-deeper">
+        {icon}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[13px] font-semibold leading-tight text-stone-900">
+          {title}
+        </span>
+        <span className="mt-0.5 block text-[12px] leading-snug text-stone-500">{text}</span>
+      </span>
+    </div>
+  );
+}
+
+function ProductGrid({
+  items,
+  isNew,
+  onSelect,
+}: {
+  items: any[];
+  isNew: (item: any) => boolean;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      {items.map((item, i) => (
+        <ShopProductCard
+          key={item.id}
+          item={item}
+          isNew={isNew(item)}
+          eager={i < 4}
+          onSelect={onSelect}
+        />
+      ))}
+    </div>
+  );
 }
 
 function ShopProductCard({
   item,
-  fmtCurr,
   isNew,
+  eager,
   onSelect,
 }: {
   item: any;
-  fmtCurr: (v: number) => string;
   isNew: boolean;
+  eager: boolean;
   onSelect: (id: string) => void;
 }) {
-  const mainImage = getFirstImage(item.imageUrl);
+  const hasDiscount =
+    item.bestDiscount && item.discountedPrice != null && item.discountedPrice < item.price;
+  const price = hasDiscount ? item.discountedPrice : item.price;
+  const soldOut = item.inStock === false;
+  const payLater = item.sellingOption !== 'DIRECT_ONLY';
+
   return (
-    <Card className="group overflow-hidden border-0 shadow-sm hover:shadow-xl transition-all duration-300 rounded-xl bg-white">
-      {/* Image */}
-      <div className="relative aspect-square bg-gradient-to-br from-gray-50 to-gray-100 overflow-hidden">
-        {mainImage ? (
-          <img
-            src={mainImage}
-            alt={item.name}
-            className="w-full h-full object-contain p-2 group-hover:scale-105 transition-transform duration-300"
-            loading="lazy"
+    <div className={cn(card, 'mini-pressable relative overflow-hidden')}>
+      <button
+        type="button"
+        onClick={() => onSelect(item.id)}
+        className="block w-full text-left"
+        aria-label={`${item.name}${soldOut ? ', sold out' : ''}`}
+      >
+        <div className="relative">
+          <ItemPhoto
+            src={firstImage(item.imageUrl)}
+            alt=""
+            eager={eager}
+            className={cn('aspect-square bg-white', soldOut && 'opacity-50')}
           />
-        ) : (
-          <div className="flex flex-col items-center justify-center h-full text-gray-300">
-            <Package className="h-8 w-8 sm:h-10 sm:w-10 mb-1" />
-            <span className="text-[10px] sm:text-xs">No Image</span>
+          <div className="absolute left-2 top-2 flex flex-col items-start gap-1">
+            {item.bestDiscount && (
+              <span className="rounded-full bg-[#d92d20] px-2 py-0.5 text-[11px] font-bold text-white shadow-sm">
+                {item.bestDiscount.type === 'PERCENTAGE' ? `−${item.bestDiscount.value}%` : 'Sale'}
+              </span>
+            )}
+            {isNew && (
+              <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white shadow-sm">
+                New
+              </span>
+            )}
           </div>
-        )}
-
-        {/* Discount badge */}
-        {item.bestDiscount && (
-          <div className="absolute top-1.5 left-1.5 sm:top-2 sm:left-2 flex items-center gap-0.5 bg-red-500 text-white text-[9px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md shadow-sm">
-            <Tag className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
-            {item.bestDiscount.type === 'PERCENTAGE'
-              ? `${item.bestDiscount.value}%`
-              : `-${fmtCurr(item.bestDiscount.value)}`}
-          </div>
-        )}
-
-        {/* Sold out: a tracked item with nothing available (the item page says which options). */}
-        {item.inStock === false && (
-          <div className="absolute bottom-1.5 left-1.5 sm:bottom-2 sm:left-2 bg-black/70 text-white text-[9px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md">
-            Sold out
-          </div>
-        )}
-
-        {/* New badge */}
-        {isNew && (
-          <Badge className="absolute top-1.5 right-1.5 sm:top-2 sm:right-2 bg-emerald-500 text-white text-[9px] sm:text-[10px] shadow-sm">
-            New
-          </Badge>
-        )}
-
-        {/* Video badge */}
-        {item.videoUrl && !isNew && (
-          <a
-            href={item.videoUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="absolute top-1.5 right-1.5 sm:top-2 sm:right-2 flex items-center gap-1 text-[10px] sm:text-xs font-medium text-shop-deep bg-white/90 backdrop-blur-sm rounded-full pl-1.5 pr-2 py-0.5 sm:pl-2 sm:pr-2.5 sm:py-1 shadow-sm hover:bg-white transition-colors"
-          >
-            <PlayCircle className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-            <span className="hidden sm:inline">Video</span>
-          </a>
-        )}
-      </div>
-
-      {/* Content */}
-      <CardContent className="p-2.5 sm:p-4 space-y-1.5 sm:space-y-2">
-        {/* Merchant badge */}
-        <Badge
-          variant="secondary"
-          className="bg-shop-soft text-shop-deep border-0 text-[9px] sm:text-[10px] font-semibold px-1.5 sm:px-2 py-0 rounded-md uppercase tracking-wider"
-        >
-          {item.merchant?.name}
-        </Badge>
-
-        {/* Item name */}
-        <h3 className="font-semibold text-gray-900 text-xs sm:text-sm leading-tight line-clamp-2">
-          {item.name}
-        </h3>
-
-        {/* Price + Select */}
-        <div className="pt-1.5 sm:pt-2 border-t border-gray-100">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-[9px] sm:text-[10px] text-gray-400 font-medium uppercase tracking-wide">
-                Price
-              </p>
-              {item.bestDiscount && item.discountedPrice != null ? (
-                <div>
-                  <p className="text-[10px] sm:text-xs text-gray-400 line-through">
-                    {fmtCurr(item.price)} ETB
-                  </p>
-                  <p className="text-sm sm:text-base font-bold text-red-600">
-                    {fmtCurr(item.discountedPrice)}
-                    <span className="text-[9px] sm:text-[10px] font-normal text-gray-400 ml-0.5">
-                      ETB
-                    </span>
-                  </p>
-                </div>
-              ) : (
-                <p className="text-sm sm:text-base font-bold text-gray-900">
-                  {fmtCurr(item.price)}
-                  <span className="text-[9px] sm:text-[10px] font-normal text-gray-400 ml-0.5">
-                    ETB
-                  </span>
-                </p>
-              )}
-            </div>
-            <Button
-              size="sm"
-              className="bg-shop hover:bg-shop-dark text-white rounded-lg px-3 sm:px-4 h-7 sm:h-8 text-[10px] sm:text-xs font-semibold shadow-sm hover:shadow transition-all"
-              onClick={() => onSelect(item.id)}
-            >
-              Select
-            </Button>
-          </div>
+          {soldOut && (
+            <span className="absolute bottom-2 left-2 rounded-full bg-stone-900/80 px-2 py-0.5 text-[11px] font-semibold text-white">
+              Sold out
+            </span>
+          )}
         </div>
-      </CardContent>
-    </Card>
+        <div className="p-3">
+          <p className="truncate text-[12px] font-medium text-stone-500">{item.merchant?.name}</p>
+          <p className="mt-0.5 line-clamp-2 min-h-[2.5em] text-[14px] font-semibold leading-[1.25] text-stone-900">
+            {item.name}
+          </p>
+          <div className="mt-2 flex flex-wrap items-baseline gap-x-1.5">
+            <Money
+              amount={price}
+              className={cn(
+                'text-[15px] font-bold',
+                hasDiscount ? 'text-red-700' : 'text-stone-900',
+              )}
+            />
+            {hasDiscount && (
+              <s className="text-[12px] tabular-nums text-stone-400">
+                <Money amount={item.price} />
+              </s>
+            )}
+          </div>
+          {payLater && (
+            <p className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-shop-soft px-2 py-0.5 text-[11px] font-semibold text-shop-deeper">
+              <CreditCard className="h-3 w-3" />
+              Pay later
+            </p>
+          )}
+        </div>
+      </button>
+      {item.videoUrl && (
+        <a
+          href={item.videoUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Watch a video of ${item.name}`}
+          className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-stone-800 shadow-sm backdrop-blur-sm"
+        >
+          <PlayCircle className="h-[18px] w-[18px]" />
+        </a>
+      )}
+    </div>
   );
 }

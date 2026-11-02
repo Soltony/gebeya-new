@@ -1,0 +1,114 @@
+/*
+ * The super-app mini app (shop, orders, loans): the web shop's look — warm
+ * page background, white cards, NIB gold for the main action — plus the few
+ * touches Tailwind classes do not cover (safe areas, small animations).
+ */
+.mini-app {
+  background: #fbfaf7;
+  color: #1c1917;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Overscroll and short pages show the mini app's background. */
+body:has(.mini-app) {
+  background: #fbfaf7;
+}
+
+.mini-app .mini-safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.mini-no-scrollbar {
+  scrollbar-width: none;
+}
+.mini-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.mini-pressable {
+  transition:
+    transform 0.12s ease,
+    opacity 0.12s ease,
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.mini-pressable:active {
+  transform: scale(0.98);
+}
+
+@keyframes mini-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.mini-rise {
+  animation: mini-rise 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* A choice the customer still has to make. */
+@keyframes mini-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
+.mini-shake {
+  animation: mini-shake 0.4s ease-in-out;
+}
+
+@keyframes mini-pop {
+  0% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.mini-pop {
+  animation: mini-pop 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* The success check mark draws itself. */
+@keyframes mini-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.mini-check path {
+  stroke-dasharray: 40;
+  stroke-dashoffset: 40;
+  animation: mini-draw 0.5s 0.25s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mini-rise,
+  .mini-shake,
+  .mini-pop {
+    animation: none;
+  }
+  .mini-check path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .mini-pressable:active {
+    transform: none;
+  }
+}

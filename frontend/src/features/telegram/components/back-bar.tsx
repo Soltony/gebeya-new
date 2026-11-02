@@ -19,19 +19,16 @@ export function BackBar({
 }) {
   if (hidden) return null;
   return (
-    <div
-      className="sticky top-0 z-10 flex items-center gap-1 px-2 py-2"
-      style={{ background: 'var(--tg-secondary-bg)' }}
-    >
+    <div className="tg-sticky-top sticky top-0 z-20 flex h-12 items-center gap-1 px-1.5">
       <button
         type="button"
         onClick={onBack}
-        className="tg-link flex items-center gap-0.5 rounded-lg px-2 py-1.5 text-sm font-medium"
+        className="tg-link tg-pressable flex h-10 shrink-0 items-center gap-0.5 rounded-lg px-2 text-[15px] font-medium"
       >
         <ChevronLeft className="h-5 w-5" />
         Back
       </button>
-      {title && <span className="min-w-0 truncate text-sm font-semibold">{title}</span>}
+      {title && <span className="min-w-0 truncate text-[15px] font-semibold">{title}</span>}
     </div>
   );
 }

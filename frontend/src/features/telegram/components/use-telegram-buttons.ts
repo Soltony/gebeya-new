@@ -32,18 +32,22 @@ export function useBackButton(onBack: (() => void) | null): boolean {
 /**
  * Drives Telegram's native bottom button. Returns false outside Telegram
  * (local dev), where the screen should render its own button instead.
+ * `shine` sweeps a light across it (Telegram 7.10+) to draw the eye to the
+ * one thing to do next.
  */
 export function useMainButton({
   text,
   visible,
   enabled = true,
   progress = false,
+  shine = false,
   onClick,
 }: {
   text: string;
   visible: boolean;
   enabled?: boolean;
   progress?: boolean;
+  shine?: boolean;
   onClick: () => void;
 }): boolean {
   const { webApp } = useTelegram();
@@ -63,10 +67,11 @@ export function useMainButton({
       text,
       is_visible: visible,
       is_active: enabled && !progress,
+      has_shine_effect: shine && enabled && !progress,
     });
     if (progress) button.showProgress(false);
     else button.hideProgress();
-  }, [webApp, text, visible, enabled, progress]);
+  }, [webApp, text, visible, enabled, progress, shine]);
 
   useEffect(() => () => webApp?.MainButton.hide(), [webApp]);
 

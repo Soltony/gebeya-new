@@ -4,18 +4,21 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import type { LoanProvider, LoanDetails, Tax } from '@/shared/gebeya/lib/types';
-import { Loader2 } from 'lucide-react';
+import { Landmark, Loader2, SearchX } from 'lucide-react';
+import { cn } from '@/shared/lib/cn';
 import { LoanOfferAndCalculator } from '@/features/borrower-portal/components/loan/loan-offer-and-calculator';
 import { LoanDetailsView } from '@/features/borrower-portal/components/loan/loan-details-view';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import AccountSelector from '@/features/borrower-portal/components/loan/account-selector';
+import { MiniHeader } from '@/features/borrower-portal/components/mini/mini-shell';
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/shared/shadcn/dialog';
+  btn,
+  card,
+  EmptyState,
+  MiniSheet,
+  Steps,
+  ToneIcon,
+} from '@/features/borrower-portal/components/mini/ui';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
 type Step = 'calculator' | 'details';
@@ -294,6 +297,16 @@ export function ApplyClient({
     }
   };
 
+  const isBnpl = Boolean(searchParams.get('itemId'));
+  // Back to the loan plans (the shop's step 2, or the dashboard).
+  const backParams = new URLSearchParams(searchParams.toString());
+  backParams.delete('product');
+  backParams.delete('min');
+  backParams.delete('max');
+  if (isBnpl) backParams.set('step', 'products');
+  else backParams.delete('step');
+  const backHref = `/loan?${backParams.toString()}`;
+
   const renderStep = () => {
     switch (step) {
       case 'calculator':
@@ -307,7 +320,7 @@ export function ApplyClient({
               onAccept={handleLoanAccept}
               providerColor={provider.colorHex}
               isSubmitting={isSubmitting}
-              isBnplOrder={!!searchParams.get('itemId')}
+              isBnplOrder={isBnpl}
               bnplAmount={
                 searchParams.get('amount') ? parseFloat(searchParams.get('amount')!) : undefined
               }
@@ -316,22 +329,26 @@ export function ApplyClient({
         }
         if (productId && !selectedProduct) {
           return (
-            <div className="text-center">
-              Product not found. Please{' '}
-              <button
-                onClick={() => router.push('/loan')}
-                className="underline"
-                style={{ color: 'var(--brand-primary)' }}
-              >
-                start over
-              </button>
-              .
-            </div>
+            <EmptyState
+              tone="neutral"
+              icon={<SearchX className="h-8 w-8" />}
+              title="This loan plan isn't available"
+              text="It may have been changed or closed. Please choose a plan again."
+              action={
+                <button
+                  type="button"
+                  onClick={() => router.push(backHref)}
+                  className={cn(btn.primary, 'w-full')}
+                >
+                  See loan plans
+                </button>
+              }
+            />
           );
         }
         return (
-          <div className="flex justify-center items-center h-48">
-            <Loader2 className="h-8 w-8 animate-spin" />
+          <div className="flex h-48 items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin text-stone-400" />
           </div>
         );
 
@@ -343,13 +360,13 @@ export function ApplyClient({
               product={selectedProduct}
               onReset={handleReset}
               providerColor={provider.colorHex}
-              isBnplOrder={!!searchParams.get('itemId')}
+              isBnplOrder={isBnpl}
             />
           );
         }
         return (
-          <div className="flex justify-center items-center h-48">
-            <Loader2 className="h-8 w-8 animate-spin" />
+          <div className="flex h-48 items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin text-stone-400" />
           </div>
         );
       default:
@@ -358,115 +375,112 @@ export function ApplyClient({
   };
 
   return (
-    <div className="flex flex-col min-h-screen bg-background">
-      <main className="flex-1">
-        <div className="container py-8 md:py-12">
-          {/* If borrowerId is provided by the super-app, automatically show account selector */}
-          {/* Show selected account summary when available */}
-          {selectedAccount ? (
-            <div className="mb-6 mx-auto max-w-2xl">
-              <div className="flex items-center gap-3 rounded-xl border bg-gradient-to-r from-slate-50 to-white p-4 shadow-sm">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    className="h-5 w-5"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <rect x="2" y="5" width="20" height="14" rx="2" />
-                    <line x1="2" y1="10" x2="22" y2="10" />
-                  </svg>
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-medium text-muted-foreground">Selected Account</p>
-                  <p className="truncate text-sm font-semibold">{selectedAccount.customerName}</p>
-                  <p className="font-mono text-xs text-muted-foreground tracking-wide">
-                    {selectedAccount.accountNumber}
-                  </p>
-                </div>
-              </div>
+    <div className="flex min-h-dvh flex-col">
+      {step === 'details' ? (
+        <MiniHeader title={isBnpl ? 'Order placed' : 'Loan approved'} />
+      ) : (
+        <MiniHeader
+          back={backHref}
+          title={isBnpl ? 'Confirm your loan' : (selectedProduct?.name ?? 'Your loan')}
+          subtitle={isBnpl ? 'Step 3 of 3' : provider.name}
+        />
+      )}
+
+      <main className="mx-auto w-full max-w-2xl flex-1 space-y-4 px-4 pb-6 pt-4">
+        {isBnpl && step === 'calculator' && (
+          <Steps steps={['Item', 'Loan plan', 'Confirm']} current={2} />
+        )}
+
+        {selectedAccount && step === 'calculator' ? (
+          <div className={cn(card, 'flex items-center gap-3 p-3.5')}>
+            <ToneIcon tone="green">
+              <Landmark className="h-[18px] w-[18px]" />
+            </ToneIcon>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs text-stone-500">Your NIB account</p>
+              <p className="truncate text-[15px] font-semibold text-stone-900">
+                {selectedAccount.customerName}
+              </p>
+              <p className="font-mono text-xs tracking-wide text-stone-500">
+                {selectedAccount.accountNumber}
+              </p>
             </div>
-          ) : null}
+            <button
+              type="button"
+              onClick={() => setShowAccountModal(true)}
+              className="shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold text-shop-deeper hover:bg-shop-soft"
+            >
+              Change
+            </button>
+          </div>
+        ) : null}
 
-          {renderStep()}
-
-          {/* Blocking modal: forces account selection when there is no active account */}
-          <Dialog
-            open={showAccountModal}
-            onOpenChange={(open) => {
-              // prevent closing unless an account is selected
-              if (!open && !selectedAccount) return;
-              setShowAccountModal(open);
-            }}
-          >
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Select disbursement account</DialogTitle>
-                <DialogDescription>
-                  Please choose the account to receive disbursements for this loan. This selection
-                  is required.
-                </DialogDescription>
-              </DialogHeader>
-              {borrowerId && (
-                <div className="mt-4">
-                  <AccountSelector
-                    phoneNumber={borrowerId}
-                    onSelected={(acc) => {
-                      (async () => {
-                        setSelectedAccount(acc);
-                        try {
-                          const res = await bffFetch('/api/phone-accounts/fetch-customer', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                              phoneNumber: borrowerId,
-                              accountNumber: acc.accountNumber,
-                              providerId: provider?.id,
-                            }),
-                          });
-                          const data = await res.json();
-                          if (!res.ok) {
-                            toast({
-                              title: 'Provisioning failed',
-                              description: data?.error || JSON.stringify(data),
-                              variant: 'destructive',
-                            });
-                          } else {
-                            // pending without a result: the details are still being
-                            // fetched in the background.
-                            toast(
-                              data?.pending && !data?.saved && !data?.reused
-                                ? {
-                                    title: 'Fetching your details',
-                                    description: 'They will be ready in a moment.',
-                                  }
-                                : {
-                                    title: 'Customer data saved',
-                                    description: 'Customer details were saved for scoring.',
-                                  },
-                            );
-                          }
-                        } catch (err: any) {
-                          toast({
-                            title: 'Provisioning error',
-                            description: String(err?.message ?? err),
-                            variant: 'destructive',
-                          });
-                        }
-                        setShowAccountModal(false);
-                      })();
-                    }}
-                  />
-                </div>
-              )}
-            </DialogContent>
-          </Dialog>
-        </div>
+        {renderStep()}
       </main>
+
+      {/* Required while there is no active account: it stays open until one is chosen. */}
+      <MiniSheet
+        open={showAccountModal}
+        onOpenChange={(open) => {
+          // prevent closing unless an account is selected
+          if (!open && !selectedAccount) return;
+          setShowAccountModal(open);
+        }}
+        required={!selectedAccount}
+        title="Choose your account"
+        description="The account for this loan. You need one to continue."
+      >
+        {borrowerId && (
+          <AccountSelector
+            phoneNumber={borrowerId}
+            onSelected={(acc) => {
+              (async () => {
+                setSelectedAccount(acc);
+                try {
+                  const res = await bffFetch('/api/phone-accounts/fetch-customer', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      phoneNumber: borrowerId,
+                      accountNumber: acc.accountNumber,
+                      providerId: provider?.id,
+                    }),
+                  });
+                  const data = await res.json();
+                  if (!res.ok) {
+                    toast({
+                      title: 'Provisioning failed',
+                      description: data?.error || JSON.stringify(data),
+                      variant: 'destructive',
+                    });
+                  } else {
+                    // pending without a result: the details are still being
+                    // fetched in the background.
+                    toast(
+                      data?.pending && !data?.saved && !data?.reused
+                        ? {
+                            title: 'Fetching your details',
+                            description: 'They will be ready in a moment.',
+                          }
+                        : {
+                            title: 'Account saved',
+                            description: 'Your details were saved.',
+                          },
+                    );
+                  }
+                } catch (err: any) {
+                  toast({
+                    title: 'Provisioning error',
+                    description: String(err?.message ?? err),
+                    variant: 'destructive',
+                  });
+                }
+                setShowAccountModal(false);
+              })();
+            }}
+          />
+        )}
+      </MiniSheet>
     </div>
   );
 }

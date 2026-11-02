@@ -1,32 +1,56 @@
 'use client';
 
 /* Moved from gebeya/src/components/telegram/item-screen.tsx; imports adapted to AppCore. */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2, Minus, Package, Plus, Share2 } from 'lucide-react';
-import { Button } from '@/shared/shadcn/button';
-import { Skeleton } from '@/shared/shadcn/skeleton';
+import {
+  BellRing,
+  Loader2,
+  PackageX,
+  Share2,
+  ShieldCheck,
+  Store,
+  Truck,
+  Wallet,
+} from 'lucide-react';
+import { cn } from '@/shared/lib/cn';
 import { formatEtb } from '@/shared/gebeya/lib/order-status';
 import { useTelegram } from '@/features/telegram/components/telegram-provider';
 import { useBackButton, useMainButton } from '@/features/telegram/components/use-telegram-buttons';
 import { BackBar } from '@/features/telegram/components/back-bar';
+import {
+  EmptyState,
+  ItemImage,
+  Pill,
+  Price,
+  Section,
+  Skeleton,
+  Stepper,
+  SummaryRow,
+  ToneIcon,
+  type Tone,
+} from '@/features/telegram/components/ui';
 import type { ItemDetail, OrderQuote } from '@/features/telegram/components/types';
 import { availableForSelection, stockNotice } from '@/features/marketplace/lib/stock';
 
 const MAX_QUANTITY = 99;
 const QUOTE_DEBOUNCE_MS = 250;
+// Long descriptions start folded.
+const DESCRIPTION_FOLD_CHARS = 240;
 
 export function ItemScreen({ itemId }: { itemId: string }) {
   const router = useRouter();
-  const { api, me, webApp, linkPhone, alert, confirm, haptic } = useTelegram();
+  const { api, me, webApp, linkPhone, alert, confirm, haptic, tap } = useTelegram();
   const [item, setItem] = useState<ItemDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [imageIndex, setImageIndex] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [quote, setQuote] = useState<OrderQuote | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [placing, setPlacing] = useState(false);
+  // The option group the customer is pointed to (shaken), with a counter to replay it.
+  const [nudge, setNudge] = useState<{ groupId: string; n: number } | null>(null);
+  const groupRefs = useRef<Record<string, HTMLElement | null>>({});
 
   const goBack = useCallback(() => {
     if (window.history.length > 1) router.back();
@@ -40,7 +64,8 @@ export function ItemScreen({ itemId }: { itemId: string }) {
       .catch((e) => setLoadError(e.message));
   }, [api, itemId]);
 
-  const optionsComplete = !!item && item.optionGroups.every((g) => selected[g.id]);
+  const missingGroup = item?.optionGroups.find((g) => !selected[g.id]) ?? null;
+  const optionsComplete = !!item && !missingGroup;
   // Stock of the chosen combination (tracked items only; null otherwise). The
   // quote refuses what stock cannot supply; this caps the quantity before that.
   const available =
@@ -89,23 +114,32 @@ export function ItemScreen({ itemId }: { itemId: string }) {
     };
   }, [api, cart, item, optionsComplete]);
 
-  const estimatedTotal = useMemo(() => {
+  const unitPrice = useMemo(() => {
     if (!item) return 0;
     const deltas = item.optionGroups.reduce(
       (sum, g) => sum + (g.values.find((v) => v.id === selected[g.id])?.priceDelta ?? 0),
       0,
     );
-    return (item.price + deltas) * quantity;
-  }, [item, selected, quantity]);
+    return item.price + deltas;
+  }, [item, selected]);
 
+  const estimatedTotal = unitPrice * quantity;
   const total = quote?.totalAmount ?? estimatedTotal;
   const discount = quote ? quote.lines.reduce((sum, l) => sum + l.discountAmount, 0) : 0;
+  const soldOut = Boolean(item && !item.inStock);
+
+  /** Takes the customer to the first option still to choose. */
+  const pointToMissing = useCallback(() => {
+    if (!missingGroup) return;
+    haptic('warning');
+    groupRefs.current[missingGroup.id]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setNudge((prev) => ({ groupId: missingGroup.id, n: (prev?.n ?? 0) + 1 }));
+  }, [missingGroup, haptic]);
 
   const placeOrder = useCallback(async () => {
-    if (!item || placing) return;
+    if (!item || placing || soldOut) return;
     if (!optionsComplete) {
-      haptic('warning');
-      await alert('Please choose all options first.');
+      pointToMissing();
       return;
     }
     if (!quote) return;
@@ -116,8 +150,10 @@ export function ItemScreen({ itemId }: { itemId: string }) {
     }
 
     const ok = await confirm(
-      `Order ${quantity} × ${item.name} for ${formatEtb(quote.totalAmount)}?\n\n` +
-        'No payment is taken now. The merchant will contact you about delivery, and you pay when it arrives.',
+      `${quantity} × ${clip(item.name, 70)}\nTotal ${formatEtb(quote.totalAmount)}\n\n` +
+        `Nothing is charged now. ${clip(item.merchant.name, 40)} will contact you about ` +
+        'delivery, and you pay when it arrives.',
+      { title: 'Place this order?', okText: 'Place order' },
     );
     if (!ok) return;
 
@@ -131,13 +167,15 @@ export function ItemScreen({ itemId }: { itemId: string }) {
       router.replace(`/tg/orders/${order.id}?placed=1`);
     } catch (e: any) {
       haptic('error');
-      await alert(e?.message || 'Could not place the order.');
       setPlacing(false);
+      await alert(e?.message || 'Please try again.', "Couldn't place the order");
     }
   }, [
     item,
     placing,
+    soldOut,
     optionsComplete,
+    pointToMissing,
     quote,
     me?.phoneLinked,
     linkPhone,
@@ -150,12 +188,19 @@ export function ItemScreen({ itemId }: { itemId: string }) {
     alert,
   ]);
 
-  const mainButtonText = !optionsComplete ? 'Choose options' : `Order · ${formatEtb(total)}`;
+  const mainButtonText = soldOut
+    ? 'Sold out'
+    : missingGroup
+      ? `Choose ${missingGroup.name}`
+      : `Order · ${formatEtb(total)}`;
+  const canOrder = optionsComplete && Boolean(quote) && !soldOut;
   const nativeButton = useMainButton({
     text: mainButtonText,
     visible: Boolean(item),
-    enabled: optionsComplete && Boolean(quote),
+    // Choosing options stays tappable: it points to the option still missing.
+    enabled: !soldOut && (canOrder || !optionsComplete),
     progress: placing,
+    shine: canOrder,
     onClick: placeOrder,
   });
 
@@ -172,7 +217,21 @@ export function ItemScreen({ itemId }: { itemId: string }) {
     return (
       <>
         {backBar}
-        <p className="px-6 py-16 text-center text-sm tg-destructive">{loadError}</p>
+        <EmptyState
+          tone="red"
+          icon={<PackageX className="h-7 w-7" />}
+          title="This product isn't available"
+          text={loadError}
+          action={
+            <button
+              type="button"
+              onClick={() => router.replace('/tg')}
+              className="tg-primary-button tg-pressable h-11 w-full rounded-xl text-[15px] font-semibold"
+            >
+              Back to the shop
+            </button>
+          }
+        />
       </>
     );
   }
@@ -180,170 +239,337 @@ export function ItemScreen({ itemId }: { itemId: string }) {
     return (
       <>
         {backBar}
-        <div className="space-y-3 p-4">
-          <Skeleton className="aspect-square w-full rounded-2xl" />
-          <Skeleton className="h-6 w-2/3" />
-          <Skeleton className="h-4 w-1/3" />
+        <Skeleton className="aspect-square w-full rounded-none" />
+        <div className="relative -mt-5 space-y-3 px-3">
+          <div className="tg-section space-y-3 p-4">
+            <Skeleton className="h-4 w-1/3" />
+            <Skeleton className="h-6 w-3/4" />
+            <Skeleton className="h-7 w-2/5" />
+          </div>
+          <Skeleton className="h-24 rounded-2xl" />
         </div>
       </>
     );
   }
 
+  const percentOff = item.bestDiscount?.type === 'PERCENTAGE' ? item.bestDiscount.value : null;
+  const notice =
+    quoteError ?? (available === 0 ? 'Sold out in this choice' : stockNotice(available));
+
   return (
     <>
       {backBar}
-      <div className="space-y-3 p-4">
-        <div className="tg-section overflow-hidden">
-          <div className="relative aspect-square bg-black/5">
-            {item.images.length > 0 ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={item.images[imageIndex]!.large}
-                alt={item.name}
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <div className="flex h-full items-center justify-center">
-                <Package className="h-12 w-12 tg-hint" />
-              </div>
-            )}
-          </div>
-          {item.images.length > 1 && (
-            <div className="flex gap-2 overflow-x-auto p-2">
-              {item.images.map((image, i) => (
-                <button
-                  key={image.thumb}
-                  type="button"
-                  onClick={() => setImageIndex(i)}
-                  className={`h-14 w-14 shrink-0 overflow-hidden rounded-lg border-2 ${i === imageIndex ? 'border-[#fdb913]' : 'border-transparent'}`}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={image.thumb}
-                    alt=""
-                    className="h-full w-full object-cover"
-                    loading="lazy"
-                  />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+      <Gallery images={item.images} name={item.name} soldOut={soldOut} />
 
-        <div className="tg-section space-y-1 p-4">
-          <div className="flex items-start justify-between gap-3">
-            <h1 className="text-lg font-semibold leading-snug">{item.name}</h1>
+      <div className="relative -mt-5 space-y-4 px-3 pb-4">
+        <div className="tg-section tg-rise p-4">
+          <div className="flex items-start gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="tg-brand-text flex items-center gap-1.5 text-[13px] font-semibold">
+                <Store className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{item.merchant.name}</span>
+                {item.category ? (
+                  <span className="tg-hint truncate font-normal">· {item.category.name}</span>
+                ) : null}
+              </p>
+              <h1 className="mt-1 text-[21px] font-bold leading-snug">{item.name}</h1>
+            </div>
             {item.shareLink && (
               <button
                 type="button"
                 onClick={share}
-                className="tg-link shrink-0 p-1"
+                className="tg-secondary-button tg-pressable flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
                 aria-label="Share"
               >
-                <Share2 className="h-5 w-5" />
+                <Share2 className="h-[18px] w-[18px]" />
               </button>
             )}
           </div>
-          <p className="text-sm tg-hint">
-            {item.merchant.name}
-            {item.category ? ` · ${item.category.name}` : ''}
-          </p>
-          <p className="pt-1 text-xl font-bold">{formatEtb(item.price)}</p>
+          <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <Price amount={unitPrice} className="text-[24px] font-extrabold leading-none" />
+            {percentOff ? <Pill tone="red">−{percentOff}%</Pill> : null}
+          </div>
           {item.bestDiscount && (
-            <p className="text-xs font-medium text-red-500">
+            <p className="tg-tone tg-tone-text mt-1.5 text-[13px] font-medium" data-tone="red">
               {item.bestDiscount.type === 'PERCENTAGE'
-                ? `${item.bestDiscount.value}% off — ${item.bestDiscount.name}`
-                : `${formatEtb(item.bestDiscount.value)} off — ${item.bestDiscount.name}`}
+                ? `${item.bestDiscount.value}% off`
+                : `${formatEtb(item.bestDiscount.value)} off`}{' '}
+              · {item.bestDiscount.name}
             </p>
           )}
-          {item.description && (
-            <p className="whitespace-pre-line pt-2 text-sm leading-relaxed">{item.description}</p>
-          )}
         </div>
 
-        {item.optionGroups.map((group) => (
-          <div key={group.id} className="tg-section space-y-2 p-4">
-            <p className="text-sm font-medium">{group.name}</p>
-            <div className="flex flex-wrap gap-2">
-              {group.values.map((value) => (
-                <button
-                  key={value.id}
-                  type="button"
-                  data-active={selected[group.id] === value.id}
-                  onClick={() => setSelected((prev) => ({ ...prev, [group.id]: value.id }))}
-                  className="tg-chip rounded-full px-3 py-1.5 text-sm"
+        {item.optionGroups.map((group) => {
+          const chosen = group.values.find((v) => v.id === selected[group.id]);
+          const pointed = nudge?.groupId === group.id && !chosen;
+          return (
+            <section
+              key={group.id}
+              ref={(el) => {
+                groupRefs.current[group.id] = el;
+              }}
+              aria-labelledby={`group-${group.id}`}
+            >
+              <h2 id={`group-${group.id}`} className="tg-section-title flex items-center gap-1.5">
+                {group.name}
+                {chosen ? (
+                  <span className="tg-hint font-normal">· {chosen.label}</span>
+                ) : (
+                  <span className={cn('font-normal', pointed ? 'tg-destructive' : 'tg-brand-text')}>
+                    · Choose one
+                  </span>
+                )}
+              </h2>
+              <div
+                key={pointed ? nudge?.n : undefined}
+                className={cn('tg-section p-3', pointed && 'tg-shake')}
+                style={
+                  pointed ? { boxShadow: 'inset 0 0 0 1.5px var(--tg-destructive)' } : undefined
+                }
+              >
+                <div
+                  className="flex flex-wrap gap-2"
+                  role="radiogroup"
+                  aria-labelledby={`group-${group.id}`}
                 >
-                  {value.label}
-                  {value.priceDelta
-                    ? ` (${value.priceDelta > 0 ? '+' : ''}${formatEtb(value.priceDelta)})`
-                    : ''}
-                </button>
-              ))}
-            </div>
-          </div>
-        ))}
+                  {group.values.map((value) => {
+                    const active = selected[group.id] === value.id;
+                    return (
+                      <button
+                        key={value.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        data-active={active}
+                        onClick={() => {
+                          tap();
+                          setSelected((prev) => ({ ...prev, [group.id]: value.id }));
+                        }}
+                        className="tg-chip tg-pressable inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3.5 text-[15px]"
+                      >
+                        <span className="font-medium">{value.label}</span>
+                        {value.priceDelta ? (
+                          <span className={cn('text-[12px] tabular-nums', !active && 'tg-hint')}>
+                            {value.priceDelta > 0 ? '+' : '−'}
+                            {formatEtb(Math.abs(value.priceDelta))}
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+          );
+        })}
 
-        <div className="tg-section flex items-center justify-between p-4">
-          <span className="text-sm font-medium">Quantity</span>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              className="tg-chip flex h-8 w-8 items-center justify-center rounded-full disabled:opacity-40"
-              onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-              disabled={quantity <= 1}
-              aria-label="Decrease quantity"
-            >
-              <Minus className="h-4 w-4" />
-            </button>
-            <span className="w-6 text-center font-semibold">{quantity}</span>
-            <button
-              type="button"
-              className="tg-chip flex h-8 w-8 items-center justify-center rounded-full disabled:opacity-40"
-              onClick={() => setQuantity((q) => Math.min(maxQuantity, q + 1))}
-              disabled={quantity >= maxQuantity}
-              aria-label="Increase quantity"
-            >
-              <Plus className="h-4 w-4" />
-            </button>
+        <div className="tg-section flex items-center justify-between gap-3 p-4">
+          <div className="min-w-0">
+            <p className="text-[15px] font-medium">Quantity</p>
+            {notice ? (
+              <p
+                className={cn(
+                  'mt-0.5 text-[13px] font-medium',
+                  quoteError || available === 0 ? 'tg-destructive' : 'tg-tone tg-tone-text',
+                )}
+                data-tone="amber"
+              >
+                {notice}
+              </p>
+            ) : null}
           </div>
+          <Stepper
+            value={quantity}
+            max={Math.max(1, maxQuantity)}
+            onChange={(q) => {
+              tap();
+              setQuantity(q);
+            }}
+          />
         </div>
 
-        <div className="tg-section space-y-1 p-4 text-sm">
+        {item.description && <Description text={item.description} />}
+
+        <Section title="Delivery and payment" bodyClassName="tg-divide">
+          <InfoRow
+            tone="green"
+            icon={<Wallet className="h-[18px] w-[18px]" />}
+            title="Pay when it arrives"
+            text="Nothing is charged when you order. You pay once your items are delivered."
+          />
+          <InfoRow
+            tone="blue"
+            icon={<Truck className="h-[18px] w-[18px]" />}
+            title={
+              item.requiresMerchantConfirmation
+                ? 'The shop confirms first'
+                : `Delivered by ${item.merchant.name}`
+            }
+            text={
+              item.requiresMerchantConfirmation
+                ? `${item.merchant.name} confirms your items are available, then contacts you about delivery.`
+                : `${item.merchant.name} contacts you to arrange delivery.`
+            }
+          />
+          <InfoRow
+            tone="brand"
+            icon={<BellRing className="h-[18px] w-[18px]" />}
+            title="Updates in this chat"
+            text="We message you here whenever your order moves along."
+          />
+        </Section>
+
+        <div className="tg-section space-y-2 p-4">
           {discount > 0 && (
-            <div className="flex justify-between text-red-500">
-              <span>Discount</span>
-              <span>−{formatEtb(discount)}</span>
-            </div>
+            <SummaryRow
+              label="Discount"
+              value={
+                <span className="tg-tone tg-tone-text" data-tone="green">
+                  −{formatEtb(discount)}
+                </span>
+              }
+            />
           )}
-          <div className="flex justify-between text-base font-semibold">
-            <span>Total</span>
-            <span>{formatEtb(total)}</span>
-          </div>
-          {quoteError ? (
-            <p className="pt-1 text-xs tg-destructive">{quoteError}</p>
-          ) : (
-            stockNotice(available) && (
-              <p className="pt-1 text-xs font-medium text-amber-600">{stockNotice(available)}</p>
-            )
-          )}
-          <p className="pt-1 text-xs tg-hint">
-            {item.requiresMerchantConfirmation
-              ? 'The merchant confirms availability before delivery. '
-              : ''}
-            No payment is taken when you order; you pay when it arrives.
+          <SummaryRow strong label="Total" value={formatEtb(total)} />
+          <p className="tg-hint flex items-center gap-1.5 pt-0.5 text-[12px]">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+            {optionsComplete
+              ? 'No payment is taken when you order.'
+              : 'Choose your options to see the final total.'}
           </p>
         </div>
 
         {!nativeButton && (
-          <Button
-            className="tg-primary-button h-11 w-full rounded-xl font-semibold"
+          <button
+            type="button"
+            className="tg-primary-button tg-pressable flex h-12 w-full items-center justify-center rounded-xl text-[15px] font-semibold disabled:opacity-50"
             onClick={placeOrder}
-            disabled={!optionsComplete || !quote || placing}
+            disabled={soldOut || placing || (optionsComplete && !quote)}
           >
-            {placing ? <Loader2 className="h-4 w-4 animate-spin" /> : mainButtonText}
-          </Button>
+            {placing ? <Loader2 className="h-5 w-5 animate-spin" /> : mainButtonText}
+          </button>
         )}
       </div>
     </>
+  );
+}
+
+function clip(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
+}
+
+/** The item's photos, full width: swipe between them. */
+function Gallery({
+  images,
+  name,
+  soldOut,
+}: {
+  images: ItemDetail['images'];
+  name: string;
+  soldOut: boolean;
+}) {
+  const [index, setIndex] = useState(0);
+  const track = useRef<HTMLDivElement>(null);
+  const goTo = (i: number) =>
+    track.current?.scrollTo({ left: i * track.current.clientWidth, behavior: 'smooth' });
+
+  return (
+    <div className="relative">
+      {images.length === 0 ? (
+        <ItemImage src={null} alt={name} className="aspect-square w-full" />
+      ) : (
+        <div
+          ref={track}
+          className="tg-no-scrollbar flex snap-x snap-mandatory overflow-x-auto"
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            setIndex(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)));
+          }}
+          aria-roledescription="carousel"
+          aria-label={`${name} photos`}
+        >
+          {images.map((image, i) => (
+            <ItemImage
+              key={image.large}
+              src={image.large}
+              alt={images.length > 1 ? `${name}, photo ${i + 1} of ${images.length}` : name}
+              eager={i === 0}
+              className="aspect-square w-full shrink-0 snap-center"
+            />
+          ))}
+        </div>
+      )}
+      {soldOut && (
+        <span className="absolute left-3 top-3 rounded-full bg-black/75 px-2.5 py-1 text-xs font-semibold text-white">
+          Sold out
+        </span>
+      )}
+      {images.length > 1 && (
+        <>
+          <span className="absolute right-3 top-3 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-white">
+            {index + 1}/{images.length}
+          </span>
+          <div className="absolute inset-x-0 bottom-8 flex justify-center gap-1.5">
+            {images.map((image, i) => (
+              <button
+                key={image.thumb}
+                type="button"
+                onClick={() => goTo(i)}
+                aria-label={`Photo ${i + 1}`}
+                aria-current={i === index}
+                className={cn(
+                  'h-1.5 rounded-full shadow-sm transition-all',
+                  i === index ? 'w-5 bg-white' : 'w-1.5 bg-white/60',
+                )}
+              />
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Description({ text }: { text: string }) {
+  const long = text.length > DESCRIPTION_FOLD_CHARS;
+  const [open, setOpen] = useState(!long);
+  return (
+    <Section title="About this item" bodyClassName="p-4">
+      <p className={cn('whitespace-pre-line text-[15px] leading-relaxed', !open && 'line-clamp-4')}>
+        {text}
+      </p>
+      {long && (
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="tg-link mt-1.5 text-[14px] font-medium"
+          aria-expanded={open}
+        >
+          {open ? 'Show less' : 'Show more'}
+        </button>
+      )}
+    </Section>
+  );
+}
+
+function InfoRow({
+  tone,
+  icon,
+  title,
+  text,
+}: {
+  tone: Tone;
+  icon: ReactNode;
+  title: string;
+  text: string;
+}) {
+  return (
+    <div className="flex items-start gap-3 p-3.5">
+      <ToneIcon tone={tone}>{icon}</ToneIcon>
+      <div className="min-w-0 pt-0.5">
+        <p className="text-[15px] font-medium leading-tight">{title}</p>
+        <p className="tg-hint mt-0.5 text-[13px] leading-snug">{text}</p>
+      </div>
+    </div>
   );
 }

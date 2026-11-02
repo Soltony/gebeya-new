@@ -10,7 +10,19 @@ type ButtonParams = {
   text_color?: string;
   is_active?: boolean;
   is_visible?: boolean;
+  /** Bot API 7.10+: a light sweeping across the button (ignored by older clients). */
+  has_shine_effect?: boolean;
 };
+
+/** A button in showPopup (Bot API 6.2+); `text` is required for default and destructive. */
+export type PopupButton = {
+  id?: string;
+  type?: 'default' | 'ok' | 'close' | 'cancel' | 'destructive';
+  text?: string;
+};
+
+/** The theme keys the header, background and bottom bar colours accept. */
+type ThemeColorKey = 'bg_color' | 'secondary_bg_color' | 'bottom_bar_bg_color';
 
 export type TelegramWebApp = {
   initData: string;
@@ -38,14 +50,28 @@ export type TelegramWebApp = {
   };
   HapticFeedback?: {
     notificationOccurred(type: 'error' | 'success' | 'warning'): void;
+    impactOccurred?(style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft'): void;
     selectionChanged(): void;
   };
   showAlert(message: string, callback?: () => void): void;
   showConfirm(message: string, callback?: (confirmed: boolean) => void): void;
+  /** Bot API 6.2+: title up to 64 characters, message up to 256, 1–3 buttons. */
+  showPopup?(
+    params: { title?: string; message: string; buttons?: PopupButton[] },
+    callback?: (buttonId: string) => void,
+  ): void;
   requestContact?(callback?: (shared: boolean) => void): void;
   openTelegramLink(url: string): void;
   /** Opens a browser outside Telegram; the Mini App stays open. Needs a user's tap. */
   openLink(url: string): void;
+  /** Bot API 6.1+ (a hex colour from 6.9). */
+  setHeaderColor?(color: ThemeColorKey | string): void;
+  /** Bot API 6.1+. */
+  setBackgroundColor?(color: ThemeColorKey | string): void;
+  /** Bot API 7.10+. */
+  setBottomBarColor?(color: ThemeColorKey | string): void;
+  onEvent?(event: 'themeChanged', callback: () => void): void;
+  offEvent?(event: 'themeChanged', callback: () => void): void;
 };
 
 declare global {
@@ -61,5 +87,29 @@ export function getWebApp(): TelegramWebApp | null {
   return webApp && webApp.platform !== 'unknown' ? webApp : null;
 }
 
-/** Brand yellow, matching the super-app shop buttons. */
-export const BRAND_BUTTON = { color: '#fdb913', text_color: '#000000' };
+// Telegram refuses a popup past these lengths (WebAppPopupParamInvalid), and
+// the tap that asked for it then does nothing.
+const POPUP_TITLE_MAX = 64;
+const POPUP_MESSAGE_MAX = 256;
+const POPUP_BUTTON_MAX = 64;
+
+function fit(text: string, max: number): string {
+  const trimmed = text.trim();
+  return trimmed.length <= max ? trimmed : `${trimmed.slice(0, max - 1).trimEnd()}…`;
+}
+
+/** showPopup's parameters, shortened to what Telegram accepts. */
+export function popupParams(
+  message: string,
+  title: string | undefined,
+  buttons: PopupButton[],
+): { title?: string; message: string; buttons: PopupButton[] } {
+  return {
+    ...(title?.trim() ? { title: fit(title, POPUP_TITLE_MAX) } : {}),
+    message: fit(message, POPUP_MESSAGE_MAX),
+    buttons: buttons.map((b) => (b.text ? { ...b, text: fit(b.text, POPUP_BUTTON_MAX) } : b)),
+  };
+}
+
+/** Gebeya gold with dark text, matching the web shop and super-app buttons. */
+export const BRAND_BUTTON = { color: '#fdb913', text_color: '#1c1917' };

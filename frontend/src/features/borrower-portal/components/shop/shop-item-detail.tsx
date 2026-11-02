@@ -1,91 +1,64 @@
 'use client';
 
 /* Moved from gebeya/src/components/shop/shop-item-detail.tsx; imports adapted to AppCore. */
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Card, CardContent } from '@/shared/shadcn/card';
-import { Button } from '@/shared/shadcn/button';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/shared/shadcn/select';
-import {
-  PlayCircle,
-  ShoppingCart,
-  Minus,
-  Plus,
-  Package,
-  ArrowLeft,
-  ChevronRight,
-  Percent,
-  Tag,
-  CreditCard,
-  Banknote,
-} from 'lucide-react';
-import { Badge } from '@/shared/shadcn/badge';
-import Link from 'next/link';
-
+import { CreditCard, Loader2, PackageX, PlayCircle, Store, Tag, Truck } from 'lucide-react';
+import { cn } from '@/shared/lib/cn';
+import { formatEtb } from '@/shared/gebeya/lib/order-status';
+import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
 import { availableForSelection, stockNotice } from '@/features/marketplace/lib/stock';
-const MERCHANT_RESPONDED_STATUSES = ['PENDING_DELIVERY', 'ON_DELIVERY', 'CANCELLED'];
+import {
+  ActionBar,
+  MiniHeader,
+  miniHref,
+  tabHref,
+} from '@/features/borrower-portal/components/mini/mini-shell';
+import {
+  btn,
+  card,
+  EmptyState,
+  ItemPhoto,
+  MiniSheet,
+  Money,
+  parseImages,
+  Pill,
+  QuantityStepper,
+  Row,
+  Skeleton,
+  ToneIcon,
+} from '@/features/borrower-portal/components/mini/ui';
 
-const getSeenOrderResponsesKey = (borrowerId: string) => `bnpl_seen_order_responses:${borrowerId}`;
-
-function parseImages(imageUrl: string | null | undefined): string[] {
-  if (!imageUrl) return [];
-  const trimmed = imageUrl.trim();
-  if (trimmed.startsWith('[')) {
-    try {
-      const arr = JSON.parse(trimmed);
-      if (Array.isArray(arr)) return arr.filter((s: any) => typeof s === 'string' && s);
-    } catch {
-      /* ignore */
-    }
-  }
-  if (trimmed) return [trimmed];
-  return [];
-}
+// Long descriptions start folded.
+const DESCRIPTION_FOLD_CHARS = 220;
 
 export function ShopItemDetail() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { toast } = useToast();
   const borrowerId = searchParams?.get('borrowerId') || '';
   const itemId = searchParams?.get('itemId') || '';
   const qtyParam = parseInt(searchParams?.get('qty') || '1', 10) || 1;
   const optionValueIdsParam = searchParams?.get('optionValueIds') || '';
 
   const [item, setItem] = useState<any>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [quantity, setQuantity] = useState(qtyParam);
   const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({});
-  const [orderCount, setOrderCount] = useState(0);
   const [placingOrder, setPlacingOrder] = useState(false);
-  const [selectedImageIdx, setSelectedImageIdx] = useState(0);
-
-  useEffect(() => {
-    if (!borrowerId) return;
-    bffFetch(`/api/bnpl/orders?borrowerId=${borrowerId}`)
-      .then((r) => r.json())
-      .then((orders) => {
-        if (Array.isArray(orders)) {
-          const seenRaw = window.localStorage.getItem(getSeenOrderResponsesKey(borrowerId));
-          const seen = new Set<string>(seenRaw ? JSON.parse(seenRaw) : []);
-          const unseenCount = orders.filter((o: any) => {
-            if (!MERCHANT_RESPONDED_STATUSES.includes(o.status)) return false;
-            return !seen.has(`${o.id}:${o.status}`);
-          }).length;
-          setOrderCount(unseenCount);
-        }
-      })
-      .catch(() => {});
-  }, [borrowerId]);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  // The option group the customer is pointed to (shaken), with a counter to replay it.
+  const [nudge, setNudge] = useState<{ groupId: string; n: number } | null>(null);
+  const groupRefs = useRef<Record<string, HTMLElement | null>>({});
 
   useEffect(() => {
     if (!itemId) return;
     bffFetch(`/api/shop/${itemId}`)
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error(String(r.status));
+        return r.json();
+      })
       .then((data) => {
         setItem(data);
         if (optionValueIdsParam && data.optionGroups) {
@@ -100,14 +73,9 @@ export function ShopItemDetail() {
           }
           setSelectedOptions(opts);
         }
-      });
+      })
+      .catch(() => setLoadFailed(true));
   }, [itemId, optionValueIdsParam]);
-
-  const fmtCurr = (v: number) =>
-    new Intl.NumberFormat('en-US', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(v);
 
   // Get the best applicable discount (respects minQuantity)
   const activeDiscount = useMemo(() => {
@@ -162,23 +130,19 @@ export function ShopItemDetail() {
   }, [item, selectedOptions, quantity, activeDiscount]);
 
   const savedAmount = originalPrice - totalPrice;
-
-  const handleChangeItem = () => {
-    const sp = new URLSearchParams();
-    sp.set('borrowerId', borrowerId);
-    router.push(`/loan?${sp.toString()}`);
-  };
+  const shopHref = tabHref.shop(borrowerId);
 
   const handleChooseLoanProduct = () => {
-    const sp = new URLSearchParams();
-    sp.set('borrowerId', borrowerId);
-    sp.set('itemId', itemId);
-    sp.set('qty', String(quantity));
-    sp.set('amount', String(totalPrice));
     const optIds = Object.values(selectedOptions).filter(Boolean);
-    if (optIds.length > 0) sp.set('optionValueIds', optIds.join(','));
-    sp.set('step', 'products');
-    router.push(`/loan?${sp.toString()}`);
+    router.push(
+      miniHref('/loan', borrowerId, {
+        itemId,
+        qty: String(quantity),
+        amount: String(totalPrice),
+        optionValueIds: optIds.length > 0 ? optIds.join(',') : null,
+        step: 'products',
+      }),
+    );
   };
 
   const handlePlaceDirectOrder = async () => {
@@ -205,29 +169,65 @@ export function ShopItemDetail() {
         throw new Error(err.error || 'Failed to place order.');
       }
 
-      router.push(`/bnpl/orders?borrowerId=${encodeURIComponent(borrowerId)}`);
+      setConfirmOpen(false);
+      toast({
+        title: 'Order placed',
+        description: `${item.merchant?.name ?? 'The shop'} will confirm it. You pay when it arrives.`,
+      });
+      router.push(tabHref.orders(borrowerId));
     } catch (e: any) {
-      alert(e.message || 'Failed to place order');
+      toast({
+        title: "Couldn't place the order",
+        description: e.message || 'Please try again.',
+        variant: 'destructive',
+      });
     } finally {
       setPlacingOrder(false);
     }
   };
 
+  if (loadFailed) {
+    return (
+      <div className="flex min-h-dvh flex-col">
+        <MiniHeader back={shopHref} title="Product" />
+        <EmptyState
+          tone="red"
+          icon={<PackageX className="h-8 w-8" />}
+          title="This product isn't available"
+          text="It may have been removed or sold out."
+          action={
+            <button
+              type="button"
+              className={cn(btn.primary, 'w-full')}
+              onClick={() => router.push(shopHref)}
+            >
+              Back to the shop
+            </button>
+          }
+        />
+      </div>
+    );
+  }
+
   if (!item) {
     return (
-      <div className="min-h-screen bg-gradient-to-b from-gray-50 to-gray-100/80 flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <div className="animate-spin rounded-full h-10 w-10 border-[3px] border-shop-pale border-t-shop" />
-          <p className="text-sm text-gray-400">Loading product...</p>
+      <div className="flex min-h-dvh flex-col">
+        <MiniHeader back={shopHref} title="Product" />
+        <Skeleton className="aspect-square w-full rounded-none" />
+        <div className="space-y-3 px-4 pt-4">
+          <Skeleton className="h-4 w-1/3" />
+          <Skeleton className="h-7 w-3/4" />
+          <Skeleton className="h-8 w-2/5" />
+          <Skeleton className="h-24 w-full rounded-3xl" />
         </div>
       </div>
     );
   }
 
+  const groups: any[] = item.optionGroups || [];
+  const missingGroup = groups.find((g: any) => !selectedOptions[g.id]) ?? null;
   // Stock of the chosen combination (tracked items only; null otherwise).
-  const optionsChosen = !(
-    item.optionGroups?.length > 0 && item.optionGroups.some((g: any) => !selectedOptions[g.id])
-  );
+  const optionsChosen = !missingGroup;
   const available = optionsChosen
     ? availableForSelection(item.stock, Object.values(selectedOptions).filter(Boolean))
     : null;
@@ -236,351 +236,429 @@ export function ShopItemDetail() {
     notEnoughStock && available
       ? `Only ${available} left: lower the quantity to order`
       : stockNotice(available);
+  const soldOut = item.inStock === false || available === 0;
+  const sellingOption = item.sellingOption || 'BNPL_ONLY';
+  const canPayLater = sellingOption !== 'DIRECT_ONLY';
+  const canPayOnDelivery = sellingOption === 'BOTH' || sellingOption === 'DIRECT_ONLY';
+  const blocked = soldOut || notEnoughStock;
+  const unitPrice = quantity > 0 ? totalPrice / quantity : totalPrice;
+  const unitBefore = quantity > 0 ? originalPrice / quantity : originalPrice;
+
+  /** Before either way to pay: every option chosen, or point to the one missing. */
+  const ready = () => {
+    if (!missingGroup) return true;
+    groupRefs.current[missingGroup.id]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setNudge((prev) => ({ groupId: missingGroup.id, n: (prev?.n ?? 0) + 1 }));
+    return false;
+  };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-gray-50 to-gray-100/80">
-      {/* Header */}
-      <div className="bg-shop px-4 py-3 sm:py-4 shadow-md">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={handleChangeItem}
-              className="text-white/80 hover:text-white transition-colors"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </button>
-            <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">Shop</h1>
-          </div>
-          <Link
-            href={`/bnpl/orders?borrowerId=${borrowerId}`}
-            className="relative inline-flex items-center gap-1.5 text-white/90 hover:text-white font-medium text-sm transition-colors"
-          >
-            <ShoppingCart className="h-4 w-4" />
-            Orders
-            {orderCount > 0 && (
-              <span className="absolute -top-2 -right-3 flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-red-500 text-white text-[10px] font-bold px-1 shadow-md animate-in fade-in zoom-in">
-                {orderCount}
-              </span>
-            )}
-          </Link>
-        </div>
-      </div>
+    <div className="flex min-h-dvh flex-col">
+      <MiniHeader back={shopHref} title={item.name} subtitle={item.merchant?.name} />
 
-      {/* Content */}
-      <div className="max-w-lg mx-auto px-3 sm:px-4 py-4 sm:py-8">
-        <Card className="border-0 shadow-lg rounded-2xl overflow-hidden bg-white">
-          {/* Image */}
-          <div className="relative bg-gradient-to-br from-gray-50 via-white to-gray-100">
-            {(() => {
-              const images = parseImages(item.imageUrl);
-              if (images.length === 0) {
-                return (
-                  <div className="aspect-[4/3] flex flex-col items-center justify-center text-gray-300">
-                    <Package className="h-12 w-12 mb-2" />
-                    <span className="text-sm">No Image</span>
-                  </div>
-                );
-              }
-              if (images.length === 1) {
-                return (
-                  <div className="aspect-[4/3] p-4 sm:p-6">
-                    <div className="rounded-xl overflow-hidden h-full">
-                      <img
-                        src={images[0]}
-                        alt={item.name}
-                        className="w-full h-full object-contain"
-                      />
-                    </div>
-                  </div>
-                );
-              }
-              return (
-                <div>
-                  {/* Horizontal scrollable image carousel */}
-                  <div
-                    className="flex overflow-x-auto snap-x snap-mandatory scrollbar-hide"
-                    style={{
-                      WebkitOverflowScrolling: 'touch',
-                      scrollbarWidth: 'none',
-                      msOverflowStyle: 'none',
-                    }}
-                    onScroll={(e) => {
-                      const el = e.currentTarget;
-                      const idx = Math.round(el.scrollLeft / el.clientWidth);
-                      setSelectedImageIdx(idx);
-                    }}
-                  >
-                    {images.map((img: string, i: number) => (
-                      <div key={i} className="shrink-0 w-full snap-center aspect-[4/3] p-4 sm:p-6">
-                        <div className="rounded-xl overflow-hidden h-full">
-                          <img
-                            src={img}
-                            alt={`${item.name} ${i + 1}`}
-                            className="w-full h-full object-contain"
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  {/* Dot indicators */}
-                  <div className="flex justify-center gap-1.5 pb-3">
-                    {images.map((_: string, i: number) => (
-                      <span
-                        key={i}
-                        className={`h-2 rounded-full transition-all duration-200 ${
-                          i === selectedImageIdx ? 'w-5 bg-shop' : 'w-2 bg-gray-300'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                </div>
-              );
-            })()}
+      <main className="mx-auto w-full max-w-2xl flex-1">
+        <Gallery
+          images={parseImages(item.imageUrl)}
+          name={item.name}
+          videoUrl={item.videoUrl}
+          soldOut={soldOut}
+        />
 
-            {/* Discount badge */}
+        <div className="space-y-6 px-4 pt-4">
+          <div className="mini-rise">
+            <p className="flex items-center gap-1.5 text-[13px] font-semibold text-shop-deeper">
+              <Store className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{item.merchant?.name}</span>
+              {item.category ? (
+                <span className="truncate font-normal text-stone-500">· {item.category.name}</span>
+              ) : null}
+            </p>
+            <h1 className="mt-1.5 text-[24px] font-extrabold leading-tight tracking-tight text-stone-900">
+              {item.name}
+            </h1>
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <Money
+                amount={unitPrice}
+                className={cn(
+                  'text-[26px] font-extrabold leading-none',
+                  activeDiscount ? 'text-red-700' : 'text-stone-900',
+                )}
+              />
+              {activeDiscount && savedAmount > 0 ? (
+                <s className="text-sm tabular-nums text-stone-400">{formatEtb(unitBefore)}</s>
+              ) : null}
+              {activeDiscount?.type === 'PERCENTAGE' ? (
+                <Pill tone="red">−{activeDiscount.value}%</Pill>
+              ) : null}
+            </div>
             {activeDiscount && (
-              <div className="absolute top-3 left-3 flex items-center gap-1 bg-red-500 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg shadow-md">
+              <p className="mt-2 flex items-center gap-1.5 text-[13px] font-medium text-red-700">
                 <Tag className="h-3.5 w-3.5" />
-                {activeDiscount.type === 'PERCENTAGE'
-                  ? `${activeDiscount.value}% OFF`
-                  : `${fmtCurr(activeDiscount.value)} ETB OFF`}
-              </div>
-            )}
-
-            {/* Video badge */}
-            {item.videoUrl && (
-              <a
-                href={item.videoUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="absolute top-3 right-3 flex items-center gap-1.5 text-xs font-medium text-shop-deep bg-white/90 backdrop-blur-sm rounded-full pl-2.5 pr-3 py-1.5 shadow-sm hover:bg-white transition-colors"
-              >
-                <PlayCircle className="h-4 w-4" />
-                Watch video
-              </a>
-            )}
-          </div>
-
-          <CardContent className="px-4 sm:px-6 pb-5 sm:pb-6 pt-0 space-y-4">
-            {/* Merchant & Category */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <Badge
-                variant="secondary"
-                className="bg-shop-soft text-shop-deep border-0 text-[10px] sm:text-xs font-semibold px-2 py-0.5 rounded-md uppercase tracking-wider"
-              >
-                {item.merchant?.name}
-              </Badge>
-              {item.category && (
-                <Badge
-                  variant="secondary"
-                  className="bg-gray-100 text-gray-600 border-0 text-[10px] sm:text-xs font-medium px-2 py-0.5 rounded-md"
-                >
-                  {item.category.name}
-                </Badge>
-              )}
-            </div>
-
-            {/* Name + Quantity */}
-            <div className="flex items-center justify-between gap-3">
-              <h3 className="text-lg sm:text-xl font-bold text-gray-900 leading-tight">
-                {item.name}
-              </h3>
-              <div className="flex items-center gap-1.5 bg-gray-50 rounded-full px-1 py-0.5 border border-gray-200 shrink-0">
-                <button
-                  className="w-7 h-7 rounded-full flex items-center justify-center text-gray-500 hover:bg-white hover:shadow-sm transition-all active:scale-95"
-                  onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                >
-                  <Minus className="h-3.5 w-3.5" />
-                </button>
-                <span className="text-sm font-semibold text-gray-900 w-6 text-center tabular-nums">
-                  {quantity}
-                </span>
-                <button
-                  className="w-7 h-7 rounded-full flex items-center justify-center text-gray-500 hover:bg-white hover:shadow-sm transition-all active:scale-95 disabled:opacity-40"
-                  onClick={() => setQuantity((q) => q + 1)}
-                  disabled={available !== null && quantity >= available}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Description */}
-            {item.description && (
-              <div className="space-y-1.5">
-                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
-                  Description
-                </p>
-                <div className="max-h-24 overflow-y-auto rounded-lg bg-gray-50 px-3 py-2 border border-gray-100 scrollbar-thin">
-                  <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-line">
-                    {item.description}
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {/* Option groups */}
-            {item.optionGroups?.length > 0 && (
-              <div className="space-y-3 pt-1">
-                {item.optionGroups.map((group: any) => (
-                  <div key={group.id}>
-                    <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
-                      {group.name}
-                    </label>
-                    <Select
-                      value={selectedOptions[group.id] || ''}
-                      onValueChange={(v) =>
-                        setSelectedOptions({ ...selectedOptions, [group.id]: v })
-                      }
-                    >
-                      <SelectTrigger
-                        className={`mt-1.5 rounded-xl bg-gray-50/80 focus:bg-white focus:ring-2 focus:ring-shop/20 focus:border-shop transition-all h-11 ${
-                          !selectedOptions[group.id]
-                            ? 'border-red-300 ring-1 ring-red-200'
-                            : 'border-gray-200'
-                        }`}
-                      >
-                        <SelectValue placeholder={`Select ${group.name}`} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {group.values?.map((v: any) => (
-                          <SelectItem key={v.id} value={v.id}>
-                            {v.label}
-                            {v.priceDelta ? ` (+${fmtCurr(Number(v.priceDelta))} ETB)` : ''}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {notice && (
-              <p
-                className={`text-sm font-semibold ${available ? 'text-amber-600' : 'text-red-600'}`}
-              >
-                {notice}
+                {activeDiscount.name || 'Discount'} applied
               </p>
             )}
+          </div>
 
-            {/* Total */}
-            {activeDiscount && savedAmount > 0 ? (
-              <div className="rounded-xl overflow-hidden">
-                {/* Discount banner */}
-                <div className="bg-red-500 px-4 py-2 flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-white">
-                    <Percent className="h-3.5 w-3.5" />
-                    <span className="text-xs font-semibold">
-                      {activeDiscount.type === 'PERCENTAGE'
-                        ? `${activeDiscount.value}% Discount Applied`
-                        : `${fmtCurr(activeDiscount.value)} ETB Discount Applied`}
-                    </span>
-                  </div>
-                  <span className="text-xs font-bold text-white">
-                    You save {fmtCurr(savedAmount)} ETB
-                  </span>
-                </div>
-                {/* Price area */}
-                <div className="bg-gradient-to-r from-shop-soft to-shop-pale px-4 py-3 flex items-center justify-between">
-                  <span className="text-sm font-medium text-shop-deeper">Total</span>
-                  <div className="text-right">
-                    <span className="text-xs text-gray-400 line-through mr-2">
-                      {fmtCurr(originalPrice)} ETB
-                    </span>
-                    <span className="text-xl sm:text-2xl font-bold text-red-600">
-                      {fmtCurr(totalPrice)}
-                    </span>
-                    <span className="text-xs font-medium text-gray-500 ml-1">ETB</span>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="bg-gradient-to-r from-shop-soft to-shop-pale rounded-xl px-4 py-3 flex items-center justify-between">
-                <span className="text-sm font-medium text-shop-deeper">Total</span>
-                <div className="text-right">
-                  <span className="text-xl sm:text-2xl font-bold text-gray-900">
-                    {fmtCurr(totalPrice)}
-                  </span>
-                  <span className="text-xs font-medium text-gray-500 ml-1">ETB</span>
-                </div>
-              </div>
-            )}
-
-            {/* Actions */}
-            {item.optionGroups?.length > 0 &&
-              item.optionGroups.some((g: any) => !selectedOptions[g.id]) && (
-                <p className="text-xs text-red-500 font-medium text-center">
-                  Please select all options above to continue
-                </p>
-              )}
-
-            {(() => {
-              const optionsIncomplete = !optionsChosen || notEnoughStock;
-              const sellingOption = item.sellingOption || 'BNPL_ONLY';
-
-              if (sellingOption === 'BOTH') {
-                return (
-                  <div className="space-y-3 pt-1">
-                    <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide text-center">
-                      Choose payment method
-                    </p>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        className="flex-1 bg-shop hover:bg-shop-dark text-white rounded-xl h-11 font-semibold text-sm shadow-sm hover:shadow transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                        onClick={handleChooseLoanProduct}
-                        disabled={optionsIncomplete}
-                      >
-                        <CreditCard className="h-4 w-4 mr-1.5" />
-                        BNPL
-                        <ChevronRight className="h-4 w-4 ml-1" />
-                      </Button>
-                      <Button
-                        className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl h-11 font-semibold text-sm shadow-sm hover:shadow transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                        onClick={handlePlaceDirectOrder}
-                        disabled={optionsIncomplete || placingOrder}
-                      >
-                        <Banknote className="h-4 w-4 mr-1.5" />
-                        {placingOrder ? 'Placing...' : 'Direct Pay'}
-                      </Button>
-                    </div>
-                  </div>
-                );
-              }
-
-              if (sellingOption === 'DIRECT_ONLY') {
-                return (
-                  <div className="flex items-center gap-2 pt-1">
-                    <Button
-                      className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl h-11 font-semibold text-sm shadow-sm hover:shadow transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                      onClick={handlePlaceDirectOrder}
-                      disabled={optionsIncomplete || placingOrder}
+          {groups.map((group: any) => {
+            const chosen = group.values?.find((v: any) => v.id === selectedOptions[group.id]);
+            const pointed = nudge?.groupId === group.id && !chosen;
+            return (
+              <section
+                key={group.id}
+                ref={(el) => {
+                  groupRefs.current[group.id] = el;
+                }}
+                aria-labelledby={`option-${group.id}`}
+              >
+                <h2
+                  id={`option-${group.id}`}
+                  className="mb-2.5 text-[15px] font-semibold text-stone-900"
+                >
+                  {group.name}{' '}
+                  {chosen ? (
+                    <span className="font-normal text-stone-500">· {chosen.label}</span>
+                  ) : (
+                    <span
+                      className={cn('font-normal', pointed ? 'text-red-600' : 'text-stone-500')}
                     >
-                      <Banknote className="h-4 w-4 mr-1.5" />
-                      {placingOrder ? 'Placing order...' : 'Place order'}
-                      {!placingOrder && <ChevronRight className="h-4 w-4 ml-1" />}
-                    </Button>
-                  </div>
-                );
-              }
-
-              // Default: BNPL_ONLY
-              return (
-                <div className="flex items-center gap-2 pt-1">
-                  <Button
-                    className="flex-1 bg-shop hover:bg-shop-dark text-white rounded-xl h-11 font-semibold text-sm shadow-sm hover:shadow transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                    onClick={handleChooseLoanProduct}
-                    disabled={optionsIncomplete}
-                  >
-                    Place order
-                    <ChevronRight className="h-4 w-4 ml-1" />
-                  </Button>
+                      · Choose one
+                    </span>
+                  )}
+                </h2>
+                <div
+                  key={pointed ? nudge?.n : undefined}
+                  className={cn('flex flex-wrap gap-2', pointed && 'mini-shake')}
+                  role="radiogroup"
+                  aria-labelledby={`option-${group.id}`}
+                >
+                  {(group.values || []).map((v: any) => {
+                    const active = selectedOptions[group.id] === v.id;
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => setSelectedOptions({ ...selectedOptions, [group.id]: v.id })}
+                        className={cn(
+                          'mini-pressable inline-flex min-h-11 items-center gap-1.5 rounded-2xl px-4 text-[15px] font-medium',
+                          active
+                            ? 'bg-stone-900 text-white'
+                            : cn(
+                                'bg-white text-stone-800 ring-1 ring-inset hover:bg-stone-50',
+                                pointed ? 'ring-red-300' : 'ring-stone-200',
+                              ),
+                        )}
+                      >
+                        {v.label}
+                        {v.priceDelta ? (
+                          <span
+                            className={cn(
+                              'text-xs tabular-nums',
+                              active ? 'text-white/70' : 'text-stone-500',
+                            )}
+                          >
+                            +{formatEtb(Number(v.priceDelta))}
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
                 </div>
-              );
-            })()}
-          </CardContent>
-        </Card>
-      </div>
+              </section>
+            );
+          })}
+
+          <div className={cn(card, 'flex items-center justify-between gap-3 p-4')}>
+            <div className="min-w-0">
+              <p className="text-[15px] font-semibold text-stone-900">Quantity</p>
+              {notice ? (
+                <p
+                  className={cn(
+                    'mt-0.5 text-[13px] font-medium',
+                    available ? 'text-amber-700' : 'text-red-700',
+                  )}
+                >
+                  {notice}
+                </p>
+              ) : null}
+            </div>
+            <QuantityStepper
+              value={quantity}
+              onChange={setQuantity}
+              max={available !== null ? Math.max(1, available) : 999}
+            />
+          </div>
+
+          {item.description && <Description text={item.description} />}
+
+          <section aria-labelledby="ways-to-pay">
+            <h2 id="ways-to-pay" className="mb-2.5 text-[15px] font-semibold text-stone-900">
+              Ways to pay
+            </h2>
+            <div className={cn(card, 'divide-y divide-stone-100')}>
+              {canPayLater && (
+                <div className="flex items-start gap-3 p-4">
+                  <ToneIcon tone="brand">
+                    <CreditCard className="h-[18px] w-[18px]" />
+                  </ToneIcon>
+                  <div className="min-w-0">
+                    <p className="text-[15px] font-semibold text-stone-900">Buy now, pay later</p>
+                    <p className="mt-0.5 text-[13px] leading-snug text-stone-600">
+                      Choose a loan plan next. The loan starts only when you confirm the delivery.
+                    </p>
+                  </div>
+                </div>
+              )}
+              {canPayOnDelivery && (
+                <div className="flex items-start gap-3 p-4">
+                  <ToneIcon tone="green">
+                    <Truck className="h-[18px] w-[18px]" />
+                  </ToneIcon>
+                  <div className="min-w-0">
+                    <p className="text-[15px] font-semibold text-stone-900">Pay on delivery</p>
+                    <p className="mt-0.5 text-[13px] leading-snug text-stone-600">
+                      Nothing is charged now. You pay in the NIB app when you confirm the delivery.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <ActionBar spacer={sellingOption === 'BOTH' ? 'h-40' : 'h-28'}>
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs text-stone-500">
+              Total{quantity > 1 ? ` · ${quantity} items` : ''}
+            </p>
+            <Money amount={totalPrice} className="text-xl font-extrabold text-stone-900" />
+            {savedAmount > 0 && (
+              <p className="text-[11px] font-semibold text-emerald-700">
+                You save {formatEtb(savedAmount)}
+              </p>
+            )}
+          </div>
+          {sellingOption !== 'BOTH' && (
+            <button
+              type="button"
+              className={cn(btn.primary, 'shrink-0')}
+              disabled={blocked}
+              onClick={() => {
+                if (!ready()) return;
+                if (canPayLater) handleChooseLoanProduct();
+                else setConfirmOpen(true);
+              }}
+            >
+              {soldOut ? (
+                'Sold out'
+              ) : canPayLater ? (
+                <>
+                  <CreditCard className="h-4 w-4" />
+                  Pay later
+                </>
+              ) : (
+                <>
+                  <Truck className="h-4 w-4" />
+                  Place order
+                </>
+              )}
+            </button>
+          )}
+        </div>
+        {sellingOption === 'BOTH' && (
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              className={cn(btn.primary, 'px-3')}
+              disabled={blocked}
+              onClick={() => ready() && handleChooseLoanProduct()}
+            >
+              <CreditCard className="h-4 w-4" />
+              {soldOut ? 'Sold out' : 'Pay later'}
+            </button>
+            <button
+              type="button"
+              className={cn(btn.dark, 'px-3')}
+              disabled={blocked}
+              onClick={() => ready() && setConfirmOpen(true)}
+            >
+              <Truck className="h-4 w-4" />
+              Pay on delivery
+            </button>
+          </div>
+        )}
+      </ActionBar>
+
+      <MiniSheet
+        open={confirmOpen}
+        onOpenChange={(open) => !placingOrder && setConfirmOpen(open)}
+        title="Place this order?"
+        description="Nothing is charged now. You pay when it arrives."
+        footer={
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              className={btn.outline}
+              onClick={() => setConfirmOpen(false)}
+              disabled={placingOrder}
+            >
+              Not now
+            </button>
+            <button
+              type="button"
+              className={btn.primary}
+              onClick={handlePlaceDirectOrder}
+              disabled={placingOrder}
+            >
+              {placingOrder ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Place order'}
+            </button>
+          </div>
+        }
+      >
+        <div className="flex items-center gap-3">
+          <ItemPhoto
+            src={parseImages(item.imageUrl)[0]}
+            alt=""
+            className="h-16 w-16 shrink-0 rounded-2xl bg-white ring-1 ring-stone-200"
+          />
+          <div className="min-w-0">
+            <p className="line-clamp-2 text-[15px] font-semibold text-stone-900">{item.name}</p>
+            <p className="mt-0.5 text-[13px] text-stone-500">
+              {[
+                `Qty ${quantity}`,
+                ...groups
+                  .map((g: any) => {
+                    const label = g.values?.find((v: any) => v.id === selectedOptions[g.id])?.label;
+                    return label ? `${g.name}: ${label}` : null;
+                  })
+                  .filter(Boolean),
+              ].join(' · ')}
+            </p>
+          </div>
+        </div>
+        <div className="mt-4 space-y-2 rounded-2xl bg-stone-50 p-4">
+          {savedAmount > 0 && <Row label="Discount" value={`−${formatEtb(savedAmount)}`} />}
+          <Row strong label="Total" value={formatEtb(totalPrice)} />
+        </div>
+        <p className="mt-3 text-[13px] leading-snug text-stone-600">
+          {item.merchant?.name ?? 'The shop'} confirms your order and arranges delivery. When it
+          arrives, confirm the delivery in My orders and pay in the NIB app.
+        </p>
+      </MiniSheet>
     </div>
+  );
+}
+
+/** The item's photos: swipe between them. */
+function Gallery({
+  images,
+  name,
+  videoUrl,
+  soldOut,
+}: {
+  images: string[];
+  name: string;
+  videoUrl?: string | null;
+  soldOut: boolean;
+}) {
+  const [index, setIndex] = useState(0);
+  const track = useRef<HTMLDivElement>(null);
+  const goTo = (i: number) =>
+    track.current?.scrollTo({ left: i * track.current.clientWidth, behavior: 'smooth' });
+
+  return (
+    <div className="relative bg-white">
+      {images.length === 0 ? (
+        <ItemPhoto src={null} alt={name} className="aspect-square w-full" />
+      ) : (
+        <div
+          ref={track}
+          className="mini-no-scrollbar flex snap-x snap-mandatory overflow-x-auto"
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            setIndex(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)));
+          }}
+          aria-roledescription="carousel"
+          aria-label={`${name} photos`}
+        >
+          {images.map((src, i) => (
+            <ItemPhoto
+              key={`${i}-${src.slice(-24)}`}
+              src={src}
+              alt={images.length > 1 ? `${name}, photo ${i + 1} of ${images.length}` : name}
+              eager={i === 0}
+              fit="contain"
+              className="aspect-square w-full shrink-0 snap-center bg-white"
+            />
+          ))}
+        </div>
+      )}
+      {soldOut && (
+        <span className="absolute left-3 top-3 rounded-full bg-stone-900/80 px-2.5 py-1 text-xs font-semibold text-white">
+          Sold out
+        </span>
+      )}
+      {videoUrl && (
+        <a
+          href={videoUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="absolute right-3 top-3 flex items-center gap-1.5 rounded-full bg-white/95 py-1.5 pl-2 pr-3 text-xs font-semibold text-stone-800 shadow-sm ring-1 ring-stone-200 backdrop-blur-sm"
+        >
+          <PlayCircle className="h-4 w-4" />
+          Watch video
+        </a>
+      )}
+      {images.length > 1 && (
+        <div className="absolute inset-x-0 bottom-3 flex justify-center gap-1.5">
+          {images.map((src, i) => (
+            <button
+              key={`${i}-dot`}
+              type="button"
+              onClick={() => goTo(i)}
+              aria-label={`Photo ${i + 1}`}
+              aria-current={i === index}
+              className={cn(
+                'h-1.5 rounded-full transition-all',
+                i === index ? 'w-5 bg-stone-900' : 'w-1.5 bg-stone-300',
+              )}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Description({ text }: { text: string }) {
+  const long = text.length > DESCRIPTION_FOLD_CHARS;
+  const [open, setOpen] = useState(!long);
+  return (
+    <section aria-labelledby="about-item">
+      <h2 id="about-item" className="mb-2 text-[15px] font-semibold text-stone-900">
+        About this item
+      </h2>
+      <p
+        className={cn(
+          'whitespace-pre-line text-[15px] leading-relaxed text-stone-700',
+          !open && 'line-clamp-4',
+        )}
+      >
+        {text}
+      </p>
+      {long && (
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="mt-1.5 text-sm font-semibold text-shop-deeper"
+          aria-expanded={open}
+        >
+          {open ? 'Show less' : 'Show more'}
+        </button>
+      )}
+    </section>
   );
 }

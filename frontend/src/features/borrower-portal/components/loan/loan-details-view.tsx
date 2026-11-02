@@ -3,21 +3,15 @@
 /* Moved from gebeya/src/components/loan/loan-details-view.tsx; imports adapted to AppCore. */
 import type { LoanDetails, LoanProduct, PenaltyRule } from '@/shared/gebeya/lib/types';
 import { format } from 'date-fns';
+import { cn } from '@/shared/lib/cn';
+import { ActionBar } from '@/features/borrower-portal/components/mini/mini-shell';
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/shared/shadcn/card';
-import { Button } from '@/shared/shadcn/button';
-import { Badge } from '@/shared/shadcn/badge';
-import { Separator } from '@/shared/shadcn/separator';
-import { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
-import { cn } from '@/shared/gebeya/lib/utils';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/shared/shadcn/collapsible';
+  btn,
+  card,
+  readableOn,
+  Row,
+  SuccessMark,
+} from '@/features/borrower-portal/components/mini/ui';
 
 interface LoanDetailsViewProps {
   details: LoanDetails;
@@ -64,92 +58,64 @@ export function LoanDetailsView({
   details,
   product,
   onReset,
-  providerColor = 'var(--brand-primary)',
+  providerColor = '#fdb913',
   isBnplOrder = false,
 }: LoanDetailsViewProps) {
+  const color = /^#[0-9a-f]{6}$/i.test(providerColor) ? providerColor : '#fdb913';
   return (
-    <div className="max-w-2xl mx-auto">
-      <div className="text-center mb-8">
-        <h1
-          className="text-3xl font-bold tracking-tight md:text-4xl"
-          style={{ color: providerColor }}
-        >
-          {isBnplOrder ? 'Order Placed Successfully!' : 'Loan Disbursed Successfully!'}
-        </h1>
-        <p className="text-lg text-muted-foreground mt-2">
+    <div className="space-y-5">
+      <div className="mini-rise flex flex-col items-center pt-4 text-center">
+        <SuccessMark />
+        <h2 className="mt-4 text-2xl font-extrabold tracking-tight text-stone-900">
+          {isBnplOrder ? 'Order placed!' : 'Your loan is on its way'}
+        </h2>
+        <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-stone-600">
           {isBnplOrder
-            ? 'Your BNPL order has been placed. The loan will be disbursed after you confirm delivery.'
-            : 'Here is a summary of your new loan.'}
+            ? 'The shop will confirm your order. Your loan starts only when you confirm the delivery in My orders.'
+            : 'We are sending the money to your account. Here is a summary of your loan.'}
         </p>
       </div>
-      <Card className="shadow-lg">
-        <CardHeader>
-          <CardTitle>{details.productName}</CardTitle>
-          <CardDescription>from {details.providerName}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex justify-between items-baseline p-4 bg-muted rounded-lg">
-            <span className="text-muted-foreground">Loan Amount</span>
-            <span className="text-4xl font-bold" style={{ color: providerColor }}>
-              {formatCurrency(details.loanAmount)}
-            </span>
+
+      <div className={cn(card, 'space-y-2.5 p-5')}>
+        <p className="text-[13px] font-semibold text-stone-500">
+          {details.productName} · {details.providerName}
+        </p>
+        <Row strong label="Loan amount" value={formatCurrency(details.loanAmount)} />
+        <Row label="Service fee" value={formatCurrency(details.serviceFee)} />
+        <Row
+          label="Daily fee"
+          value={
+            product.dailyFee.value
+              ? `${product.dailyFee.value}${product.dailyFee.type === 'percentage' ? '%' : ' ETB'}`
+              : 'None'
+          }
+        />
+        <Row
+          label={isBnplOrder ? 'Due (if delivered today)' : 'Due date'}
+          value={format(details.dueDate, 'MMM d, yyyy')}
+        />
+        {product.penaltyRulesEnabled && product.penaltyRules.length > 0 && (
+          <div className="border-t border-stone-100 pt-2.5">
+            <p className="text-[13px] font-semibold text-stone-700">If you pay late</p>
+            <ul className="mt-1 space-y-0.5 text-[13px] text-stone-600">
+              {(product.penaltyRules || []).map((rule) => (
+                <li key={rule.id}>• {formatPenaltyRule(rule)}</li>
+              ))}
+            </ul>
           </div>
+        )}
+      </div>
 
-          <Separator />
-
-          <div className="space-y-3 text-sm">
-            <div className="flex justify-between">
-              <div className="text-muted-foreground">Repayment Status</div>
-              <div className="text-right font-medium">
-                <Badge variant={details.repaymentStatus === 'Unpaid' ? 'destructive' : 'default'}>
-                  {details.repaymentStatus}
-                </Badge>
-              </div>
-            </div>
-
-            <div className="flex justify-between">
-              <div className="text-muted-foreground">Service Fee Applied</div>
-              <div className="text-right font-medium">{formatCurrency(details.serviceFee)}</div>
-            </div>
-
-            <div className="flex justify-between">
-              <div className="text-muted-foreground">Daily Fee Rule</div>
-              <div className="text-right font-medium">
-                {product.dailyFee.value
-                  ? `${product.dailyFee.value}${product.dailyFee.type === 'percentage' ? '%' : ''}`
-                  : 'N/A'}
-              </div>
-            </div>
-
-            <div>
-              <div className="text-muted-foreground mb-1">Penalty Rules</div>
-              {product.penaltyRulesEnabled && product.penaltyRules.length > 0 ? (
-                <div className="mt-1 space-y-1 text-xs text-muted-foreground/80 pl-4 bg-muted p-2 rounded-md">
-                  {(product.penaltyRules || []).map((rule) => (
-                    <p key={rule.id}>- {formatPenaltyRule(rule)}</p>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-right font-medium">N/A</div>
-              )}
-            </div>
-
-            <div className="flex justify-between">
-              <div className="text-muted-foreground">Due Date</div>
-              <div className="text-right font-medium">{format(details.dueDate, 'PPP')}</div>
-            </div>
-          </div>
-        </CardContent>
-        <CardFooter>
-          <Button
-            className="w-full text-white"
-            onClick={onReset}
-            style={{ backgroundColor: providerColor }}
-          >
-            {isBnplOrder ? 'View My Orders' : 'Start New Application'}
-          </Button>
-        </CardFooter>
-      </Card>
+      <ActionBar spacer="h-24">
+        <button
+          type="button"
+          className={cn(btn.primary, 'w-full')}
+          onClick={onReset}
+          style={{ backgroundColor: color, color: readableOn(color) }}
+        >
+          {isBnplOrder ? 'View my orders' : 'Done'}
+        </button>
+      </ActionBar>
     </div>
   );
 }

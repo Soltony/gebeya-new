@@ -3,36 +3,58 @@
 /* Moved from gebeya/src/components/telegram/tg-tabs.tsx; imports adapted to AppCore. */
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ShoppingBag, Package } from 'lucide-react';
+import { Package, Store } from 'lucide-react';
+import { cn } from '@/shared/lib/cn';
+import { useTelegram } from '@/features/telegram/components/telegram-provider';
 
 const TABS = [
-  { href: '/tg', label: 'Shop', icon: ShoppingBag },
+  { href: '/tg', label: 'Shop', icon: Store },
   { href: '/tg/orders', label: 'My orders', icon: Package },
 ];
 
-/** Top-level navigation between the shop and the customer's orders. */
+/**
+ * Top-level navigation between the shop and the customer's orders: a tab bar
+ * at the bottom, within thumb reach (sub-screens use Telegram's back button
+ * and its bottom button instead).
+ */
 export function TgTabs() {
   const pathname = usePathname();
+  const { tap } = useTelegram();
   return (
-    <nav
-      className="sticky top-0 z-10 flex gap-2 px-4 pb-2 pt-3"
-      style={{ background: 'var(--tg-secondary-bg)' }}
-    >
-      {TABS.map((tab) => {
-        const active = tab.href === '/tg' ? pathname === '/tg' : pathname.startsWith(tab.href);
-        const Icon = tab.icon;
-        return (
-          <Link
-            key={tab.href}
-            href={tab.href}
-            data-active={active}
-            className="tg-chip flex flex-1 items-center justify-center gap-1.5 rounded-full py-2 text-sm font-medium"
-          >
-            <Icon className="h-4 w-4" />
-            {tab.label}
-          </Link>
-        );
-      })}
-    </nav>
+    <>
+      <div className="h-16" aria-hidden />
+      <nav aria-label="Main" className="tg-tabbar fixed inset-x-0 bottom-0 z-30">
+        <ul className="mx-auto grid max-w-lg grid-cols-2">
+          {TABS.map(({ href, label, icon: Icon }) => {
+            const active = href === '/tg' ? pathname === '/tg' : pathname.startsWith(href);
+            return (
+              <li key={href}>
+                <Link
+                  href={href}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => {
+                    if (!active) tap();
+                  }}
+                  className={cn(
+                    'flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold',
+                    !active && 'tg-hint',
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'flex h-8 w-14 items-center justify-center rounded-full transition-colors',
+                      active && 'tg-primary-button',
+                    )}
+                  >
+                    <Icon className="h-5 w-5" strokeWidth={active ? 2.25 : 1.8} />
+                  </span>
+                  {label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    </>
   );
 }

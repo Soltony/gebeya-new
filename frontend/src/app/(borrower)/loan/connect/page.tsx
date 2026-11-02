@@ -1,33 +1,27 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { AlertCircle } from 'lucide-react';
+import { ShieldAlert } from 'lucide-react';
 import { ConnectClient } from '@/features/borrower-portal/components/connect-client';
 import { miniAppBypass } from '@/features/gebeya-core/api/borrower-proxy';
-import { Logo } from '@/shared/gebeya/components/icons';
-import { Alert, AlertDescription, AlertTitle } from '@/shared/shadcn/alert';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
 
 /* Moved from gebeya/src/app/loan/connect/page.tsx. The super app opens this page
    with the borrower's token in the Authorization header. */
 
 const ErrorDisplay = ({ title, message }: { title: string; message: string }) => (
-  <div className="flex items-center justify-center min-h-screen bg-muted/40">
-    <Card className="w-full max-w-sm">
-      <CardHeader className="text-center">
-        <div className="flex justify-center mb-4">
-          <Logo className="h-10 w-10" />
-        </div>
-        <CardTitle className="text-2xl">Connection Failed</CardTitle>
-        <CardDescription>There was a problem authenticating your session.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Alert variant="destructive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertTitle>{title}</AlertTitle>
-          <AlertDescription>{message}</AlertDescription>
-        </Alert>
-      </CardContent>
-    </Card>
+  <div className="mx-auto flex min-h-dvh max-w-sm flex-col items-center justify-center px-6 text-center">
+    <span className="flex h-16 w-16 items-center justify-center rounded-full bg-red-50 text-red-600 ring-1 ring-inset ring-red-600/15">
+      <ShieldAlert className="h-7 w-7" />
+    </span>
+    <h1 className="mt-5 text-xl font-bold text-stone-900">We couldn&apos;t open Gebeya</h1>
+    <p className="mt-2 text-sm leading-relaxed text-stone-600">
+      Please open Gebeya from the NIB super app. If it keeps happening, contact NIB support.
+    </p>
+    <details className="mt-6 w-full text-left text-xs text-stone-500">
+      <summary className="cursor-pointer text-center">Details for support</summary>
+      <p className="mt-2 break-words rounded-xl bg-stone-100 p-3">
+        <span className="font-semibold">{title}:</span> {message}
+      </p>
+    </details>
   </div>
 );
 
