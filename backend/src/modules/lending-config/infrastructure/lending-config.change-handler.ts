@@ -41,7 +41,7 @@ export class LendingConfigChangeHandler implements ChangeHandler {
   /** A rejected update/delete restores the entity's original status. */
   async onReject(change: PendingChangeRecord): Promise<void> {
     const entityId = change.entityId;
-    if (!entityId) return;
+    if (!entityId || change.changeType === 'CREATE') return;
     const originalStatus = originalStatusOf(change.payload);
     const db = this.db.db;
     if (change.entityType === 'LoanProvider') {

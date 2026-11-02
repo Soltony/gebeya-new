@@ -85,11 +85,13 @@ export default function ApprovalsDetailClient({
       keys.forEach((k) => {
         const before = original[k];
         const after = updated[k];
+        // A program's summary says in words what changes; its raw settings stay in Details.
+        if (change.entityType === 'AffiliateProgram' && k === 'config') return;
         if (JSON.stringify(before) !== JSON.stringify(after)) out.push({ field: k, before, after });
       });
     }
     return out;
-  }, [parsedPayload, change.changeType]);
+  }, [parsedPayload, change.changeType, change.entityType]);
 
   const loanCycleSources = useMemo(() => {
     if (!parsedPayload) return { before: null as any, after: null as any };

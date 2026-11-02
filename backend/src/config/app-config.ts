@@ -141,6 +141,8 @@ export interface AppConfig {
     nplRetryIntervalMinutes?: number;
     /** Minutes between NIB USSD push reconciliation runs (default 5). */
     nibPushReconcileIntervalMinutes?: number;
+    /** Minutes between affiliate commission runs (default 1440). */
+    affiliateJobIntervalMinutes?: number;
     paymentGateway: { url?: string; key?: string; callbackUrl?: string };
     coreBanking: {
       accountsUrl?: string;
@@ -298,6 +300,7 @@ export function buildAppConfig(env: Env): AppConfig {
       jobs: env.GEBEYA_JOBS,
       nplRetryIntervalMinutes: env.NPL_RETRY_INTERVAL_MINUTES,
       nibPushReconcileIntervalMinutes: env.NIB_PUSH_RECONCILE_INTERVAL_MINUTES,
+      affiliateJobIntervalMinutes: env.AFFILIATE_JOB_INTERVAL_MINUTES,
       paymentGateway: {
         url: env.NIB_PAYMENT_URL,
         key: env.NIB_PAYMENT_KEY,

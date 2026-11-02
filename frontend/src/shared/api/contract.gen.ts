@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = '1b0fb4d80e651dae';
+export const CONTRACT_HASH = '5d565b5475aba371';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -821,6 +821,158 @@ export interface ApiOperations {
   };
   "GET /admin/providers": {
     /** All providers (admin layout) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /affiliates": {
+    /** Affiliates (?search, programId, status) with referrals and money */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /affiliates": {
+    /** Request a new affiliate (applied once a checker approves) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "PUT /affiliates": {
+    /** Request a change to an affiliate (applied once a checker approves) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /affiliates/account": {
+    /** The Affiliate Program account: balance, ledger and points transfers */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /affiliates/account": {
+    /** Account settings, freeze, funding; review, retry, confirm or release a points transfer */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /affiliates/commissions": {
+    /** Commissions with totals per status (?status, programId, affiliateId, from, to, page) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /affiliates/options": {
+    /** Providers, products, merchants, categories and programs for the forms */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /affiliates/payouts": {
+    /** Payout batches and withdrawals (?programId, status, kind) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /affiliates/payouts": {
+    /** Prepare, submit or cancel a batch; retry, confirm or release a payout; review a withdrawal */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /affiliates/points": {
+    /** Points settings, totals, pending requests and history (?search, type) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /affiliates/points": {
+    /** Request a points adjustment or a points settings change */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /affiliates/programs": {
+    /** Programs with their current settings and plain-language summary */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /affiliates/programs": {
+    /** Request a new program (applied once a checker approves) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "PUT /affiliates/programs": {
+    /** Request a change to a program (a new version once a checker approves) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /affiliates/programs/status": {
+    /** Pause a program (immediate) or request it to resume */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /affiliates/referrals": {
+    /** Referred customers (?programId, affiliateId, status, search, page) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /affiliates/referrals": {
+    /** Reject a referral: everything it earned is taken back */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /affiliates/reports": {
+    /** Performance per program and affiliate (?programId, from, to) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /affiliates/status": {
+    /** Suspend an affiliate (immediate) or request its reactivation */
     params: never;
     query: never;
     body: never;
@@ -1676,6 +1828,22 @@ export interface ApiOperations {
     data: SentDocument;
     paginated: false;
   };
+  "GET /earn": {
+    /** The Earn page (?entry=1: only whether to show the Earn link) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /earn": {
+    /** Get or change one’s code, withdraw, use points (shop, loan, withdrawal), confirm a points delivery */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
   "POST /external/disbursement": {
     /** Send the loan’s pending disbursement (account and amount as recorded) to the bank */
     params: never;
@@ -2392,6 +2560,22 @@ export interface ApiOperations {
       validTo?: string | string | null;
     };
     data: ReferenceDataItem;
+    paginated: false;
+  };
+  "GET /referral-code": {
+    /** Whether the customer can still enter a referral code */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /referral-code": {
+    /** Enter a referral code (once) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
     paginated: false;
   };
   "GET /reports/aging-borrowers": {

@@ -197,9 +197,7 @@ export class DecideChangeRequestUseCase {
     } else {
       const reason = input.rejectionReason!;
       await this.store.markRejected(change.id, actor.id, reason);
-      if (change.entityId && change.changeType !== 'CREATE') {
-        await handler?.onReject?.(change, ctx);
-      }
+      await handler?.onReject?.(change, ctx);
       await this.audit.log({
         actorId: actor.id,
         action: 'CHANGE_REJECTED',

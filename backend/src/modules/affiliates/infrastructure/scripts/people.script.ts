@@ -1,0 +1,50 @@
+/* Moved from gebeya/src/lib/affiliate/people.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
+import type { Prisma } from '#generated/prisma/client.js';
+import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
+
+/** Commissions that are the person's money: earned as an affiliate, or welcome bonuses for using a code. */
+export function ownCommissions(affiliateId: string | null, phones: string[]): Prisma.AffiliateCommissionWhereInput {
+  return {
+    OR: [
+      ...(affiliateId ? [{ beneficiary: 'AFFILIATE', affiliateId }] : []),
+      { beneficiary: 'CUSTOMER', beneficiaryPhone: { in: phones } },
+    ],
+  };
+}
+
+/**
+ * Points rows that are the person's: earned as an affiliate (affiliateId), as
+ * a referred customer, or adjusted by an admin (both by phone).
+ */
+export function ownPoints(affiliateId: string | null, phones: string[]): Prisma.AffiliatePointTransactionWhereInput {
+  return { OR: [{ phone: { in: phones } }, ...(affiliateId ? [{ affiliateId }] : [])] };
+}
+
+/** Payouts made to the person, for the same two reasons. */
+export function ownPayouts(affiliateId: string | null, phones: string[]): Prisma.AffiliatePayoutWhereInput {
+  return {
+    OR: [
+      ...(affiliateId ? [{ beneficiary: 'AFFILIATE', affiliateId }] : []),
+      { beneficiary: 'CUSTOMER', beneficiaryPhone: { in: phones } },
+    ],
+  };
+}
+
+/**
+ * Who a mini-app user is in the affiliate program: their affiliate record, if
+ * any, and the commissions and payouts that are their money. Shared by the Earn
+ * page and self-service withdrawals so both always agree.
+ */
+export function peopleScript(deps: ScriptDeps) {
+  const { prisma } = deps;
+
+  /** The affiliate behind any of the person's phone numbers, active ones first. */
+  async function findAffiliateForPhones(phones: string[]) {
+    return prisma.affiliate.findFirst({
+      where: { phoneNumber: { in: phones } },
+      orderBy: { status: 'asc' }, // ACTIVE before SUSPENDED
+    });
+  }
+
+  return { findAffiliateForPhones };
+}

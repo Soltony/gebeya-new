@@ -16,6 +16,8 @@ import { ChevronRight, Eye, EyeOff, History, Landmark, Loader2 } from 'lucide-re
 import { cn } from '@/shared/lib/cn';
 import { ProductCard } from '@/features/borrower-portal/components/loan/product-card';
 import { RepaymentDialog } from '@/features/borrower-portal/components/loan/repayment-dialog';
+import { EarnLink } from '@/features/affiliates/components/earn/earn-link';
+import { ReferralCodeCard } from '@/features/affiliates/components/earn/referral-code-card';
 import { checkLoanEligibility } from '@/features/borrower-portal/lib/eligibility-client';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import AccountSelector from '@/features/borrower-portal/components/loan/account-selector';
@@ -581,10 +583,11 @@ export function DashboardClient({
         {checkout ? (
           <MiniHeader back={backToItem} title="Choose a loan plan" subtitle="Step 2 of 3" />
         ) : (
-          <MiniHeader brand />
+          <MiniHeader brand right={<EarnLink borrowerId={borrowerId ?? ''} />} />
         )}
 
         <main className="mx-auto w-full max-w-2xl flex-1 space-y-5 px-4 pb-6 pt-4">
+          {!checkout && <ReferralCodeCard />}
           {checkout && (
             <div className="mini-rise space-y-4">
               <Steps steps={['Item', 'Loan plan', 'Confirm']} current={1} />

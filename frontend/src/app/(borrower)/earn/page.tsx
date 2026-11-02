@@ -1,0 +1,25 @@
+import type { Metadata } from 'next';
+import { Loader2 } from 'lucide-react';
+import { Suspense } from 'react';
+import { EarnPage } from '@/features/affiliates/components/earn/earn-page';
+import { sessionBorrowerId, type SearchParams } from '@/features/gebeya-core/api/borrower-pages';
+
+export const metadata: Metadata = { title: 'Earn' };
+
+/** gebeya/src/app/earn/page.tsx */
+export default async function Page({
+  searchParams,
+}: Readonly<{ searchParams: Promise<SearchParams> }>) {
+  await sessionBorrowerId('/earn', await searchParams);
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-dvh items-center justify-center">
+          <Loader2 className="h-10 w-10 animate-spin text-stone-400" />
+        </div>
+      }
+    >
+      <EarnPage />
+    </Suspense>
+  );
+}

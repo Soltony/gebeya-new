@@ -10,6 +10,7 @@ import { ChevronRight, HandCoins, ReceiptText, ShoppingBag } from 'lucide-react'
 import { cn } from '@/shared/lib/cn';
 import { IconDisplay } from '@/shared/gebeya/components/icons';
 import { RepaymentDialog } from '@/features/borrower-portal/components/loan/repayment-dialog';
+import { EarnLink } from '@/features/affiliates/components/earn/earn-link';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import {
   computeActiveInstallmentDue,
@@ -305,15 +306,18 @@ export function HistoryClient({
       <MiniHeader
         title="My loans"
         right={
-          activeLoans.length > 0 ? (
-            <Link
-              href={miniHref('/loan', borrowerId)}
-              className="flex h-9 items-center gap-1 rounded-full px-3 text-sm font-semibold text-shop-deeper hover:bg-shop-soft"
-            >
-              Limit &amp; plans
-              <ChevronRight className="h-4 w-4" />
-            </Link>
-          ) : null
+          <>
+            <EarnLink borrowerId={borrowerId} />
+            {activeLoans.length > 0 ? (
+              <Link
+                href={miniHref('/loan', borrowerId)}
+                className="flex h-9 items-center gap-1 rounded-full px-3 text-sm font-semibold text-shop-deeper hover:bg-shop-soft"
+              >
+                Limit &amp; plans
+                <ChevronRight className="h-4 w-4" />
+              </Link>
+            ) : null}
+          </>
         }
       />
 

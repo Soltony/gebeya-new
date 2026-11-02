@@ -47,6 +47,7 @@ const PERMISSIONS: Record<string, Record<string, Flags>> = {
     'audit-logs': all,
     'manual-repayment': { ...all, approve: true },
     'repayment-approvals': { ...all, approve: true },
+    affiliates: all,
   },
   loanProvider: {
     dashboard: readOnly,
@@ -62,6 +63,7 @@ const PERMISSIONS: Record<string, Record<string, Flags>> = {
     'audit-logs': none,
     'manual-repayment': none,
     'repayment-approvals': none,
+    affiliates: none,
   },
   reconciliation: {
     dashboard: readOnly,
@@ -77,6 +79,7 @@ const PERMISSIONS: Record<string, Record<string, Flags>> = {
     'audit-logs': none,
     'manual-repayment': readOnly,
     'repayment-approvals': readOnly,
+    affiliates: none,
   },
 };
 

@@ -38,7 +38,12 @@ export interface ChangeHandler {
   ): Promise<void>;
   /** Applies an approved change. */
   apply(change: PendingChangeRecord, ctx: ChangeActorContext): Promise<void>;
-  /** Restores the entity after a rejection (e.g. its original status). */
+  /**
+   * Undoes what the pending request held, for every rejected change: restores
+   * an edited entity's original status (handlers skip CREATEs, which have no
+   * entity yet), or frees what a submitted request reserved (a payout batch's
+   * commissions).
+   */
   onReject?(change: PendingChangeRecord, ctx: ChangeActorContext): Promise<void>;
 }
 

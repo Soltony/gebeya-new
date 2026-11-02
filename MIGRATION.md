@@ -235,6 +235,64 @@ maker–checker (`MerchantDiscountRule` on Merchants approvals).
   bank discounts is a business decision; the recorded amounts per order are
   what it would be based on.
 
+## Affiliate program (Loans & repayments › Affiliates, mini app Earn)
+
+The original's affiliate program (its `main`: versioned programs, a rules engine,
+referral codes, a commission job, payout batches, withdrawals, a points wallet and
+the funded Affiliate Program account) moved to `modules/affiliates`. Same 12
+tables, with its 4 migrations copied byte for byte, so a database the original
+already migrated needs nothing. Manual:
+[docs/affiliate-program-manual.md](docs/affiliate-program-manual.md).
+
+- **Backend.** Rules with no I/O in `application/` (`config`, `engine`,
+  `earn-rules`, `schemas`, with the original's tests); the original's library and
+  routes in `infrastructure/scripts` as `ScriptDeps` factories. Seven entity types
+  on `change-requests` (`AffiliateChangeHandler`). New permission module
+  `affiliates`.
+- **Jobs.** `affiliate-service` in `GEBEYA_JOBS` registers
+  `gebeya:affiliate-commissions` (daily by default) and `gebeya:affiliate-payouts`
+  (every 15 minutes; the original swept once a day with the commission run). Without
+  it no commission is recorded. Both apps share the database, so run it in one.
+- **Screens.** The admin console moved as it was. The mini-app side was rebuilt on
+  the redesigned kit: Earn (`/earn`), an Earn chip in the headers, the code box, Pay
+  with points under Ways to pay, points delivery in My orders. The rules the screens
+  need are copied to `features/affiliates/lib` and kept identical by
+  `frontend-copies.spec.ts`.
+
+What changed, because this application differs from the original:
+
+- **Points orders follow stock and discounts.** The discount engine prices them, and
+  they reserve, commit and release stock like every other order. The original has
+  neither.
+- **Order guards.** Besides the original's guard against marking a points order
+  delivered, a merchant can't reopen a cancelled one, whose points are already back.
+  Points orders don't count as credit exposure in borrower validation.
+- **Rejecting a payout batch frees its commissions.** `DecideChangeRequestUseCase`
+  skipped `onReject` for CREATE changes, so a rejected batch would have kept them.
+  It now always calls it; lending-config's handler guards itself.
+- **"Not available right now" answers 422, not 503**, because AppCore hides the
+  message of a 5xx.
+- **Points orders run one at a time** (`sp_getapplock`, before the order is created),
+  and a reservation runs again when SQL Server picks it as a deadlock victim. See
+  "Simultaneous orders" below.
+- **The Approvals page shows what a program change changes.** The summary keeps the
+  lines that differ; the raw settings stay under Details.
+- **Pay with points shows only to people who have points.** The original told
+  everyone "You need N points; you have 0".
+
+Referral codes and paying with points exist only in the super-app mini app, as in
+the original, not in the web shop or Telegram.
+
+**Open: simultaneous orders.** With `READ_COMMITTED_SNAPSHOT` off, as on the dev
+`BNPLDB`, orders created at the same moment deadlock on the order tables, because a
+reader waits for another transaction's uncommitted rows. On a small test database,
+two regular orders at the same moment failed with a 500 in 5 of 5 rounds (one of the
+two each time), and five at once all failed. With the setting on, the same runs all
+passed. A large table may behave better, since SQL Server then seeks instead of
+scanning; that was not measured. The regular order path is not affiliate code and was
+not changed. Turning the setting on (`ALTER DATABASE … SET READ_COMMITTED_SNAPSHOT
+ON`) needs a moment of exclusive access and also applies to the original app.
+
 ## Audit Logs merged into Governance › Audit
 
 Configuration › Audit Logs (both tables, combined in memory: only the newest

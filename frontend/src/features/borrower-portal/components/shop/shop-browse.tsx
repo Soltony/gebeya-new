@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { EarnLink } from '@/features/affiliates/components/earn/earn-link';
+import { ReferralCodeCard } from '@/features/affiliates/components/earn/referral-code-card';
 import {
   MiniHeader,
   MiniTabBar,
@@ -149,7 +151,7 @@ export function ShopBrowse({ hasActiveLoan = false }: { hasActiveLoan?: boolean 
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <MiniHeader brand>
+      <MiniHeader brand right={<EarnLink borrowerId={borrowerId} />}>
         <div className="relative">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-stone-400" />
           <input
@@ -193,6 +195,8 @@ export function ShopBrowse({ hasActiveLoan = false }: { hasActiveLoan?: boolean 
             <ChevronRight className="h-5 w-5 shrink-0 text-white/70" />
           </Link>
         )}
+
+        <ReferralCodeCard />
 
         {!filtered && !hasActiveLoan && (
           <div className="mini-rise grid grid-cols-2 gap-3">

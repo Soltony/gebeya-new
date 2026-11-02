@@ -39,6 +39,7 @@ export const BORROWER_PAGE_PREFIXES = [
   '/apply',
   '/bnpl',
   '/check-eligibility',
+  '/earn',
 ];
 
 const BORROWER_API_PREFIXES = [
@@ -54,6 +55,8 @@ const BORROWER_API_PREFIXES = [
   '/api/applications',
   '/api/eligibility',
   '/api/shop',
+  '/api/earn',
+  '/api/referral-code',
 ];
 
 /** The web shop's pages and BFF routes. */

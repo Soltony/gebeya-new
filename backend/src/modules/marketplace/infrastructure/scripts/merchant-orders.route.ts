@@ -10,6 +10,7 @@ import {
   stockScript,
 } from '#modules/marketplace/infrastructure/scripts/stock.script.js';
 import { customerNotificationsScript } from '#modules/storefront/infrastructure/scripts/customer-notifications.script.js';
+import { transfersScript } from '#modules/affiliates/infrastructure/scripts/transfers.script.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -21,6 +22,7 @@ export function merchantOrdersRoute(deps: ScriptDeps) {
   const { prisma, createAuditLog, console, getUserFromSession } = deps;
   const { notifyOrderUpdate } = customerNotificationsScript(deps);
   const { syncOrderStock, notifyLowStockLater } = stockScript(deps);
+  const { releasePointsOrder } = transfersScript(deps);
   function parsePositiveInt(value: string | null, fallback: number) {
     const parsed = Number.parseInt(value || '', 10);
     if (!Number.isFinite(parsed) || parsed < 1) {
@@ -193,6 +195,27 @@ export function merchantOrdersRoute(deps: ScriptDeps) {
         return NextResponse.json({ error: 'Cannot cancel a delivered order' }, { status: 400 });
       }
 
+      if (order.paymentType === 'POINTS') {
+        // Points orders pay the merchant from the affiliate account, so only the
+        // customer's delivery code can complete them.
+        if (status === 'DELIVERED') {
+          return NextResponse.json(
+            { error: 'The customer confirms points orders with their delivery code.' },
+            { status: 400 },
+          );
+        }
+        // Its points went back to the customer when it was cancelled.
+        if (order.status === 'CANCELLED' && status !== 'CANCELLED') {
+          return NextResponse.json(
+            {
+              error:
+                "A cancelled points order can't be reopened: its points were returned. The customer can order again.",
+            },
+            { status: 400 },
+          );
+        }
+      }
+
       const updateData: any = { status };
       if (status === 'CANCELLED') {
         updateData.cancelReason = cancelReason || 'Item not available';
@@ -227,6 +250,14 @@ export function merchantOrdersRoute(deps: ScriptDeps) {
             data: { status: 'CANCELLED' },
           })
           .catch(() => {});
+      }
+
+      // A cancelled points order gives the customer's points back (the
+      // affiliate payouts job catches it if this fails).
+      if (status === 'CANCELLED' && order.paymentType === 'POINTS' && order.status !== 'CANCELLED') {
+        await releasePointsOrder(id, updateData.cancelReason, user.id).catch((e) =>
+          console.error('Failed to return points of cancelled order:', e),
+        );
       }
 
       await createAuditLog({

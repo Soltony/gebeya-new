@@ -12,6 +12,7 @@ import {
   stockScript,
 } from '#modules/marketplace/infrastructure/scripts/stock.script.js';
 import { borrowerValidationScript } from '#modules/loans/infrastructure/scripts/borrower-validation.script.js';
+import { transfersScript } from '#modules/affiliates/infrastructure/scripts/transfers.script.js';
 import { MiniAppAuthError } from '#modules/gebeya-core/infrastructure/script-session.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
@@ -37,6 +38,7 @@ export function bnplOrdersRoute(deps: ScriptDeps) {
     notifyLowStockLater,
   } = stockScript(deps);
   const { validateBorrowerEligibility } = borrowerValidationScript(deps);
+  const { releasePointsOrder } = transfersScript(deps);
   async function GET(req: NextRequest) {
     try {
       const { searchParams } = new URL(req.url);
@@ -111,6 +113,15 @@ export function bnplOrdersRoute(deps: ScriptDeps) {
         return NextResponse.json({ error: 'Order not found' }, { status: 404 });
       }
 
+      // Points orders pay the merchant, so they are only delivered through the
+      // customer's own code confirmation on the Earn API.
+      if (status === 'DELIVERED' && order.paymentType === 'POINTS') {
+        return NextResponse.json(
+          { error: 'Confirm this order with the delivery code in the app.' },
+          { status: 400 },
+        );
+      }
+
       // Only allow delivery confirmation when order is ON_DELIVERY
       if (status === 'DELIVERED' && order.status !== 'ON_DELIVERY') {
         return NextResponse.json(
@@ -166,6 +177,14 @@ export function bnplOrdersRoute(deps: ScriptDeps) {
             data: { status: 'CANCELLED' },
           })
           .catch(() => {});
+      }
+
+      // A cancelled points order gives the customer's points back (the
+      // affiliate payouts job catches it if this fails).
+      if (status === 'CANCELLED' && order.paymentType === 'POINTS') {
+        await releasePointsOrder(id, updateData.cancelReason, order.borrowerId).catch((e) =>
+          console.error('Failed to return points of cancelled order:', e),
+        );
       }
 
       // ── When delivery is confirmed, CREATE the full loan + accounting + disbursement ──

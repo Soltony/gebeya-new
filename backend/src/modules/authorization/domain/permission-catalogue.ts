@@ -33,6 +33,7 @@ export const GEBEYA_MODULES: Record<string, string> = {
   merchants: 'Merchants',
   discounts: 'Bank discounts (merchants manage their own under Merchants)',
   'merchants-approvals': 'Merchants approvals',
+  affiliates: 'Affiliates (programs, affiliates, payouts, points, the Affiliate Program account)',
   'access-control': 'Users and roles (Administration › Users, Roles & permissions)',
   'scoring-engine': 'Scoring engine',
   tax: 'Tax',

@@ -24,6 +24,7 @@ export const MENU_MODULE_KEYS = [
   'districts',
   'merchants',
   'merchants-approvals',
+  'affiliates',
   'access-control',
   'scoring-engine',
   'tax',
@@ -68,6 +69,13 @@ const ENTITY_TO_MODULE: Record<string, string[]> = {
   inventorylevel: ['merchants', 'branch'],
   district: ['branch'],
   branch: ['branch'],
+  affiliateprogram: ['affiliates'],
+  affiliate: ['affiliates'],
+  affiliatepayoutbatch: ['affiliates'],
+  affiliatepointssettings: ['affiliates'],
+  affiliatepointadjustment: ['affiliates'],
+  affiliateaccount: ['affiliates'],
+  affiliateaccountmovement: ['affiliates'],
 };
 
 function pascalOrCamelToKebab(name: string): string {

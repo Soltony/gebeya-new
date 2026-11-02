@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock,
+  Coins,
   CreditCard,
   Loader2,
   Mail,
@@ -261,6 +262,13 @@ function BnplOrdersPageInner() {
     setDeliveryOrderId(orderId);
     setAgreementAccepted(false);
     setOtpCode('');
+
+    // Points orders have no loan, so no agreement: straight to the delivery code.
+    if (order.paymentType === 'POINTS') {
+      await sendDeliveryOtp(orderId);
+      return;
+    }
+
     setLoadingAgreement(true);
     setDeliveryStep('agreement');
 
@@ -334,6 +342,30 @@ function BnplOrdersPageInner() {
     if (!deliveryOrderId || !otpCode) return;
     setOtpVerifying(true);
     try {
+      // Points orders: the code, the delivery and the merchant's payment are
+      // confirmed together by the Earn API, for the logged-in customer only.
+      if (orders.find((o) => o.id === deliveryOrderId)?.paymentType === 'POINTS') {
+        const res = await bffFetch('/api/earn', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'CONFIRM_POINTS_DELIVERY',
+            orderId: deliveryOrderId,
+            code: otpCode,
+          }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || 'Invalid or expired code');
+        }
+        toast({
+          title: 'Delivery confirmed',
+          description: 'Your order is delivered and paid with your points.',
+        });
+        closeDeliveryDialog();
+        load();
+        return;
+      }
       const verifyRes = await bffFetch('/api/delivery-otp', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -548,6 +580,7 @@ function BnplOrdersPageInner() {
           const more = (o.orderItems?.length ?? 0) - 1;
           const st = statusOf(o.status);
           const direct = o.paymentType === 'DIRECT';
+          const points = o.paymentType === 'POINTS';
           const unseen = Boolean(arrivedUnseen?.has(`${o.id}:${o.status}`));
           const imageUrl = firstImage(o.orderItems?.[0]?.item?.imageUrl);
           const cancellable = o.status !== 'DELIVERED' && o.status !== 'CANCELLED';
@@ -582,11 +615,16 @@ function BnplOrdersPageInner() {
                   </span>
                   <span className="mt-2 flex flex-wrap items-center gap-1.5">
                     <Pill tone={st.tone}>{st.label}</Pill>
-                    <Pill tone={direct ? 'green' : 'brand'}>
+                    <Pill tone={direct ? 'green' : points ? 'amber' : 'brand'}>
                       {direct ? (
                         <>
                           <Truck className="h-3 w-3" />
                           Pay on delivery
+                        </>
+                      ) : points ? (
+                        <>
+                          <Coins className="h-3 w-3" />
+                          Pay with points
                         </>
                       ) : (
                         <>
@@ -619,7 +657,9 @@ function BnplOrdersPageInner() {
                     <p className="rounded-2xl bg-sky-50 p-3.5 text-[13px] leading-snug text-sky-900">
                       {direct
                         ? `Got your items? Confirm the delivery, then pay ${fmtCurr(o.totalAmount)} ETB in the NIB app.`
-                        : 'Got your items? Confirm the delivery to start your loan and pay the shop.'}
+                        : points
+                          ? 'Got your items? Confirm the delivery to pay the shop with your points.'
+                          : 'Got your items? Confirm the delivery to start your loan and pay the shop.'}
                     </p>
                   )}
 
@@ -697,10 +737,10 @@ function BnplOrdersPageInner() {
                         <button
                           type="button"
                           onClick={() => startDeliveryConfirmation(o.id)}
-                          disabled={confirming === o.id}
+                          disabled={confirming === o.id || (otpSending && deliveryOrderId === o.id)}
                           className={cn(btn.primary, 'w-full')}
                         >
-                          {confirming === o.id ? (
+                          {confirming === o.id || (otpSending && deliveryOrderId === o.id) ? (
                             <Loader2 className="h-5 w-5 animate-spin" />
                           ) : direct ? (
                             'Confirm delivery and pay'
@@ -866,7 +906,7 @@ function BnplOrdersPageInner() {
         )}
       </MiniSheet>
 
-      {/* One-time code (pay later only) */}
+      {/* One-time code (pay later and points) */}
       <MiniSheet
         open={deliveryStep === 'otp'}
         onOpenChange={(open) => {

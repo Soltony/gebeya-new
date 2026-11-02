@@ -10,6 +10,7 @@ import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
 import { conditionalOffers, offerText } from '@/features/marketplace/lib/offers';
 import { availableForSelection, stockNotice } from '@/features/marketplace/lib/stock';
+import { PayWithPoints } from '@/features/affiliates/components/earn/pay-with-points';
 import {
   ActionBar,
   MiniHeader,
@@ -464,6 +465,18 @@ export function ShopItemDetail() {
                   </div>
                 </div>
               )}
+              <PayWithPoints
+                borrowerId={borrowerId}
+                merchantId={item.merchantId || item.merchant?.id}
+                merchantName={item.merchant?.name ?? 'The shop'}
+                itemId={itemId}
+                itemName={item.name}
+                quantity={quantity}
+                optionValueIds={Object.values(selectedOptions).filter(Boolean)}
+                total={totalPrice}
+                blocked={blocked}
+                ready={ready}
+              />
             </div>
           </section>
         </div>

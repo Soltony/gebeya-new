@@ -11,6 +11,7 @@ const MOVED_FROM_GEBEYA = [
   'src/shared/shadcn/**/*.{ts,tsx}',
   'src/shared/gebeya/{lib,hooks,components}/**/*.{ts,tsx}',
   'src/features/{access-control,loans,change-requests,organization,marketplace,reports,lending-config,scoring,repayments,cbs-npl,borrowers,reversals,sms,borrower-portal,telegram}/components/**/*.{ts,tsx}',
+  'src/features/affiliates/components/admin/**/*.{ts,tsx}',
 ];
 
 export default tseslint.config(

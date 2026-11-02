@@ -249,6 +249,14 @@ export const appConfig = defineAppConfig({
           icon: 'MessageSquare',
           permissions: ['sms-management:read'],
         },
+        {
+          id: 'gebeya-affiliates',
+          labelKey: 'gebeya.nav.affiliates',
+          descriptionKey: 'gebeya.nav.descriptions.affiliates',
+          href: '/admin/affiliates',
+          icon: 'Handshake',
+          permissions: ['affiliates:read'],
+        },
       ],
     },
     {
