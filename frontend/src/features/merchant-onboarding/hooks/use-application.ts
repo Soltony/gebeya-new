@@ -6,7 +6,7 @@ import { storeKeys } from '@/features/storefront/hooks/use-storefront';
 import { isSignedOut } from '@/features/storefront/lib/store-errors';
 import { apiFetch } from '@/infrastructure/api/api-fetch';
 import type { Answers } from '../lib/engine';
-import type { ApplicantFile, ApplicantState, PublicForm } from '../types';
+import type { ApplicantFile, ApplicantState, PublicForm, SignInDetails } from '../types';
 
 /** "Sell on Gebeya" hooks: component → hook → /api/store/merchant-application → NestJS. */
 export const sellKeys = {
@@ -83,6 +83,21 @@ export function useWithdrawApplication() {
   return useApplicationMutation(
     async () => (await apiFetch<ApplicantState>(`${BASE}/withdraw`, { method: 'POST' })).data,
   );
+}
+
+/**
+ * Development SMS bypass only: the sign-in details the approval SMS would have
+ * carried. Each call sets a new temporary password.
+ */
+export function useTestSignIn() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () =>
+      (await apiFetch<SignInDetails>(`${BASE}/test-sign-in`, { method: 'POST' })).data,
+    onError: (error) => {
+      if (isSignedOut(error)) qc.setQueryData(storeKeys.session, { phone: null });
+    },
+  });
 }
 
 /** The file's content as base64 (without the data URL prefix). */

@@ -282,7 +282,7 @@ checker's reason on its history.
 | A choice question has no choices | Its source has no active items (categories, branches) or the reference data list is empty / not valid today. |
 | "There is no role named …" when submitting settings or approving | Create the role or pick another under *Decisions & approval*. |
 | An approval is refused | The reason names it: the name or account belongs to a merchant, or the phone/e-mail has an account (link that user on the *Branch* page, or turn off *Create the merchant user*). |
-| No SMS arrives | The SMS gateway (`SMS_URL`); in development `ALLOW_SMS_BYPASS` writes them to the backend log. |
+| No SMS arrives | The SMS gateway (`SMS_URL`). In development `ALLOW_SMS_BYPASS` writes them to the backend log, and an approved application shows *Show sign-in details* instead (see Part 3). Elsewhere, give the merchant user a new password under *Administration › Users › Reset password*. |
 | A rule shows "Unknown question" | A question it tests was removed: change the rule first (the editor refuses to remove a question in use). |
 
 ---
@@ -350,17 +350,22 @@ without regard to capitals or surrounding spaces.
 
 # Part 3 – Testing on dev
 
-1. `backend/.env`: `ALLOW_SMS_BYPASS=true` (development only). The web shop
-   then shows the sign-in code on screen, and every SMS (including the
-   approval's temporary password) is written to the backend log.
+1. `backend/.env`: `ALLOW_SMS_BYPASS=true` (development only, for when there
+   is no working SMS gateway). No SMS is sent: the web shop shows the sign-in
+   code on screen, every SMS is written to the backend log, and an approved
+   application shows *Test mode* with **Show sign-in details**, both on its page
+   under *Merchant Applications* and to the applicant on `/store/sell`. Each
+   press gives a new temporary password (the previous one stops working).
 2. Apply the migration (`npm run db:setup` in `backend`), build and restart.
 3. As an administrator, publish the template with *Accept applications* on;
    approve it as a second administrator.
 4. Open `/store/sell`, verify any mobile number (e.g. 0912000001), fill the
    form and upload small PDFs / photos, submit.
 5. Review it under *Merchant Applications*; approve, then approve again in
-   *Merchants approvals* as the second administrator. Sign in at `/login` with
-   the applicant's phone and the password from the log.
+   *Merchants approvals* as the second administrator. Press **Show sign-in
+   details** on the application (or on `/store/sell` as the applicant) and sign
+   in at `/login` with that phone and temporary password; you then choose a
+   new password.
 
 Try a business started three months ago (warned, then declined with the
 reason), an e-mail of an existing user (to a reviewer), and *Ask for

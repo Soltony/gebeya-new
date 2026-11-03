@@ -11,6 +11,7 @@ import type {
   PolicyState,
   PolicyVersion,
   PolicyVersionSummary,
+  SignInDetails,
 } from '../types';
 
 /** Staff hooks: component → hook → /api/merchant-onboarding → NestJS merchant-onboarding. */
@@ -123,6 +124,22 @@ export function useApplicationAction(id: string) {
       qc.setQueryData(onboardingKeys.application(id), detail);
       await qc.invalidateQueries({ queryKey: [...onboardingKeys.all, 'applications'] });
     },
+  });
+}
+
+/**
+ * Development SMS bypass only: the merchant user's sign-in details, which the
+ * approval SMS would have carried. Each call sets a new temporary password.
+ */
+export function useTestSignIn(id: string) {
+  return useMutation({
+    mutationFn: async () =>
+      (
+        await apiFetch<SignInDetails>(
+          `${BASE}/applications/${encodeURIComponent(id)}/test-sign-in`,
+          { method: 'POST' },
+        )
+      ).data,
   });
 }
 

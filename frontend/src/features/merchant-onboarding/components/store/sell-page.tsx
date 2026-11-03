@@ -7,6 +7,7 @@ import {
   CircleSlash,
   Clock,
   FileText,
+  KeyRound,
   LayoutDashboard,
   Loader2,
   MessageSquareText,
@@ -28,6 +29,7 @@ import { cn } from '@/shared/lib/cn';
 import {
   useApplicationForm,
   useMyApplication,
+  useTestSignIn,
   useWithdrawApplication,
 } from '../../hooks/use-application';
 import { inLocale } from '../../lib/policy';
@@ -211,6 +213,49 @@ const STATUS_TONE: Record<ApplicationStatus, string> = {
   WITHDRAWN: 'bg-stone-100 text-stone-600',
 };
 
+/**
+ * Development SMS bypass only: the sign-in details the approval SMS would have
+ * carried. Each request sets a new temporary password.
+ */
+function TestSignIn() {
+  const t = useTranslations('merchantOnboarding');
+  const tStore = useTranslations('storefront');
+  const signIn = useTestSignIn();
+  const details = signIn.data;
+  return (
+    <div className="rounded-2xl border border-dashed border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+      <p className="font-semibold">{t('status.testTitle')}</p>
+      <p className="mt-1 text-amber-900">{t('status.testText')}</p>
+      {details ? (
+        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+          <dt className="text-amber-900">{t('status.testPhone')}</dt>
+          <dd className="font-mono font-semibold select-all">{details.phoneNumber}</dd>
+          <dt className="text-amber-900">{t('status.testPassword')}</dt>
+          <dd className="font-mono font-semibold break-all select-all">{details.password}</dd>
+        </dl>
+      ) : null}
+      {signIn.isError ? (
+        <p role="alert" className="mt-2 font-medium text-red-600">
+          {storeErrorMessage(signIn.error, tStore)}
+        </p>
+      ) : null}
+      <button
+        type="button"
+        className={cn(buttonClass.outline, 'mt-3 h-10 w-full')}
+        disabled={signIn.isPending}
+        onClick={() => signIn.mutate()}
+      >
+        {signIn.isPending ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <KeyRound className="h-4 w-4" />
+        )}
+        {details ? t('status.testAgain') : t('status.testShow')}
+      </button>
+    </div>
+  );
+}
+
 /** The signed-in applicant's application, or the way to start one. */
 function ApplicationPanel({ form, state }: Readonly<{ form: PublicForm; state: ApplicantState }>) {
   const t = useTranslations('merchantOnboarding');
@@ -264,9 +309,15 @@ function ApplicationPanel({ form, state }: Readonly<{ form: PublicForm; state: A
   const withdrawable = status === 'DRAFT' || status === 'IN_REVIEW' || status === 'INFO_REQUESTED';
   const requested = form.fields.filter((f) => app.requestedFields.includes(f.key));
 
+  const testSignIn = status === 'APPROVED' && state.testSignIn;
+
   return (
     <div>
-      <StatusHeader status={status} reference={app.reference} />
+      <StatusHeader
+        status={status}
+        reference={app.reference}
+        text={testSignIn ? t('status.testApprovedText') : undefined}
+      />
       {app.submittedAt && status !== 'DRAFT' ? (
         <p className="mt-3 text-xs text-stone-500">
           {t('status.submitted', { date: day(app.submittedAt) })}
@@ -305,6 +356,7 @@ function ApplicationPanel({ form, state }: Readonly<{ form: PublicForm; state: A
             <ArrowRight className="h-4 w-4" />
           </Link>
         ) : null}
+        {testSignIn ? <TestSignIn /> : null}
         {status === 'DECLINED' ? (
           state.reapplyFrom ? (
             <p className="text-sm text-stone-600">
@@ -363,7 +415,8 @@ function ApplicationPanel({ form, state }: Readonly<{ form: PublicForm; state: A
 function StatusHeader({
   status,
   reference,
-}: Readonly<{ status: ApplicationStatus; reference: string }>) {
+  text,
+}: Readonly<{ status: ApplicationStatus; reference: string; text?: string }>) {
   const t = useTranslations('merchantOnboarding.status');
   return (
     <div className="flex items-start gap-3.5">
@@ -377,7 +430,7 @@ function StatusHeader({
       </span>
       <div>
         <h2 className="text-lg font-bold leading-snug text-stone-900">{t(`${status}.title`)}</h2>
-        <p className="mt-1 text-sm leading-relaxed text-stone-600">{t(`${status}.text`)}</p>
+        <p className="mt-1 text-sm leading-relaxed text-stone-600">{text ?? t(`${status}.text`)}</p>
         <p className="mt-1.5 font-mono text-xs text-stone-500">{t('reference', { reference })}</p>
       </div>
     </div>

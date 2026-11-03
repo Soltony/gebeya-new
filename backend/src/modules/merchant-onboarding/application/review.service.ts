@@ -40,6 +40,7 @@ import {
 } from './onboarding.ports.js';
 import type { FieldDef, Section } from './policy.js';
 import { RegistrationPolicyService } from './registration-policy.service.js';
+import { TestSignIn } from './test-sign-in.service.js';
 
 /** Maker–checker entity type of a reviewer's approval (Merchants approvals). */
 export const APPLICATION_ENTITY = 'MerchantApplication';
@@ -67,6 +68,8 @@ export interface ApplicationDetail {
     reevaluate: boolean;
     note: boolean;
   };
+  /** DEV ONLY (ALLOW_SMS_BYPASS): no SMS went out; the merchant user's sign-in details can be shown. */
+  testSignIn: boolean;
 }
 
 /** The PendingChange payload of a reviewer's approval: what the checker reads and applies. */
@@ -104,6 +107,7 @@ export class ReviewService {
     @Inject(STAFF_DIRECTORY) private readonly staff: StaffDirectory,
     @Inject(TRANSACTION_MANAGER) private readonly tx: TransactionManager,
     private readonly decisions: ApplicationDecisions,
+    private readonly testSignIns: TestSignIn,
     private readonly audit: BusinessAudit,
   ) {}
 
@@ -181,6 +185,7 @@ export class ReviewService {
         reevaluate: canUpdate && status === 'IN_REVIEW',
         note: canUpdate,
       },
+      testSignIn: canUpdate && this.testSignIns.availableFor(application),
     };
   }
 
@@ -378,6 +383,11 @@ export class ReviewService {
       },
     });
     return this.detail(actor, id);
+  }
+
+  /** DEV ONLY (ALLOW_SMS_BYPASS): the sign-in details the approval SMS would have carried. */
+  async testSignIn(actor: GebeyaActor, id: string) {
+    return this.testSignIns.issue(await this.load(actor, id), actor.id);
   }
 
   /** An internal note on the history (never shown to the applicant). */

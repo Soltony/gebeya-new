@@ -21,6 +21,7 @@ import {
   type ApplicantState,
   type PublicForm,
 } from '../application/applicant.service.js';
+import type { SignInDetails } from '../application/onboarding.ports.js';
 import {
   SaveDraftSchema,
   SubmitSchema,
@@ -142,5 +143,18 @@ export class MerchantApplicationController extends BaseController {
   @ApiEnvelope(200, '{ application, canApply, reapplyFrom }')
   async withdraw(@Shopper() shopper: ShopperContext): Promise<ApiResult<ApplicantState>> {
     return this.ok(await this.applicants.withdraw(shopper.phone));
+  }
+
+  @Post('test-sign-in')
+  @HttpCode(200)
+  @ShopperAccess()
+  @ApiAuth()
+  @ApiOperation({
+    summary:
+      'Development SMS bypass only: the approved application’s sign-in details (a new temporary password), shown instead of the SMS',
+  })
+  @ApiEnvelope(200, '{ phoneNumber, email, password }')
+  async testSignIn(@Shopper() shopper: ShopperContext): Promise<ApiResult<SignInDetails>> {
+    return this.ok(await this.applicants.testSignIn(shopper.phone));
   }
 }

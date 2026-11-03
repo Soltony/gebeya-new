@@ -12,6 +12,7 @@ import type {
   MerchantProvisioner,
   ProvisionInput,
   ProvisionResult,
+  SignInDetails,
 } from '../application/onboarding.ports.js';
 import { localPhone } from '../domain/application.js';
 
@@ -148,6 +149,35 @@ export class PrismaMerchantProvisioner implements MerchantProvisioner {
     } catch (error) {
       throw uniqueRefusal(error, 'The phone number or e-mail is already used by a Gebeya account.');
     }
+  }
+
+  async newPassword(
+    userId: string,
+    merchantId: string,
+    actorId: string,
+  ): Promise<SignInDetails | null> {
+    const db = this.prisma.db;
+    const user = await db.user.findFirst({
+      where: { id: userId, merchantId, deletedAt: null },
+      select: { phoneNumber: true, email: true, status: true, lockedUntil: true },
+    });
+    if (!user) return null;
+    const password = generateTemporaryPassword();
+    // As a password reset does: a lockout after wrong passwords ends; an administrator's lock stays.
+    const lockedOut = user.status === 'Locked' && !!user.lockedUntil;
+    await db.user.update({
+      where: { id: userId },
+      data: {
+        password: await this.hasher.hash(password),
+        passwordChangeRequired: true,
+        passwordChangedAt: new Date(),
+        failedLoginAttempts: 0,
+        ...(lockedOut && { status: 'Active', lockedUntil: null }),
+        updatedBy: actorId.slice(0, 64),
+        version: { increment: 1 },
+      },
+    });
+    return { phoneNumber: user.phoneNumber, email: user.email, password };
   }
 }
 

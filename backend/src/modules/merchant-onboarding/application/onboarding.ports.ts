@@ -216,9 +216,22 @@ export interface ProvisionResult {
   user: { id: string; phoneNumber: string; email: string; password: string } | null;
 }
 
+/** What the merchant user signs in with (the approval SMS carries it). */
+export interface SignInDetails {
+  phoneNumber: string;
+  email: string;
+  password: string;
+}
+
 /** Creates the merchant (and its user) for an approved application, in one transaction. */
 export interface MerchantProvisioner {
   provision(input: ProvisionInput): Promise<ProvisionResult>;
+  /**
+   * Gives the merchant user an approval created a new temporary password, to
+   * change at first sign-in; null when that user is gone or moved to another
+   * merchant.
+   */
+  newPassword(userId: string, merchantId: string, actorId: string): Promise<SignInDetails | null>;
 }
 export const MERCHANT_PROVISIONER = Symbol('MerchantProvisioner');
 

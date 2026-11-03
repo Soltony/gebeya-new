@@ -53,6 +53,7 @@ import {
   type Section,
 } from './policy.js';
 import { RegistrationPolicyService } from './registration-policy.service.js';
+import { TestSignIn } from './test-sign-in.service.js';
 
 /** The form as applicants get it: questions, choices and the requirements they can read. */
 export interface PublicForm {
@@ -98,6 +99,8 @@ export interface ApplicantState {
   canApply: boolean;
   /** The day a declined applicant may apply again (yyyy-mm-dd), while it is ahead. */
   reapplyFrom: string | null;
+  /** DEV ONLY (ALLOW_SMS_BYPASS): no SMS went out; the approval's sign-in details can be shown. */
+  testSignIn: boolean;
 }
 
 const SYSTEM: DecisionActor = { type: 'SYSTEM', id: SYSTEM_ACTOR, name: 'Automatic decision' };
@@ -147,6 +150,7 @@ export class ApplicantService {
     @Inject(FACT_LOOKUP) private readonly facts: FactLookup,
     @Inject(APPLICANT_NOTIFIER) private readonly notifier: ApplicantNotifier,
     private readonly decisions: ApplicationDecisions,
+    private readonly testSignIns: TestSignIn,
     private readonly audit: BusinessAudit,
   ) {}
 
@@ -173,7 +177,7 @@ export class ApplicantService {
       policy.open &&
       !reapplyFrom &&
       (!latest || (!isOpen(latest.status) && latest.status !== 'APPROVED'));
-    if (!latest) return { application: null, canApply, reapplyFrom };
+    if (!latest) return { application: null, canApply, reapplyFrom, testSignIn: false };
     const files = await this.store.files(latest.id);
     return {
       application: {
@@ -192,7 +196,15 @@ export class ApplicantService {
       },
       canApply,
       reapplyFrom,
+      testSignIn: this.testSignIns.availableFor(latest),
     };
+  }
+
+  /** DEV ONLY (ALLOW_SMS_BYPASS): the sign-in details the approval SMS would have carried. */
+  async testSignIn(phone: string) {
+    const latest = await this.store.latestForPhone(phone);
+    if (!latest) throw notFound('You have no application.');
+    return this.testSignIns.issue(latest, phone);
   }
 
   /** Saves the answers (file questions excepted: their files are the answer). */

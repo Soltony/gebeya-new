@@ -404,7 +404,12 @@ on its own; reviewers decide. Manual:
   the settings (default "Merchant"; administrator roles refused), the verified
   phone (`0…`) as sign-in name, a generated password by SMS, changed at the first
   sign-in. SMS to applicants (received, information needed, approved, declined)
-  are in English, like Gebeya's other SMS.
+  are in English, like Gebeya's other SMS. Under `ALLOW_SMS_BYPASS` no SMS goes
+  out, so the approved application offers *Show sign-in details* to its reviewers
+  and to the applicant on `/store/sell` (`POST …/test-sign-in`, `TestSignIn`):
+  the approval's password is not kept, so each request sets a new temporary one
+  (ends the user's sessions and a lockout after wrong passwords, audited as
+  `MERCHANT_APPLICATION_TEST_SIGN_IN`). Without the bypass the endpoints answer 404.
 - **Screens.** `/store/sell` and `/store/sell/apply` (English, Amharic);
   `/admin/merchant-applications`, `/admin/merchant-applications/[id]` and
   `/admin/merchant-registration` (Form, Criteria, Decisions & approval, Test,
@@ -574,7 +579,7 @@ frontend/src/
 | `CBS_NPL_INBOUND_TOKEN`, `USSD_API_TOKEN`, `TELEGRAM_*`, `DATA_FIX_TOKEN` | backend | The integrations' own authentication (see above) |
 | `TELEGRAM_BOT_USERNAME` | frontend | Link shown when `/tg` opens outside Telegram |
 | `ALLOW_MINIAPP_BYPASS` (+ backend `DEV_BORROWER_ID`) | both | Development only: the mini app without the super app. The frontend follows the flag (as the original); the backend refuses it in production |
-| `ALLOW_SMS_BYPASS` | backend | Development only, for environments without an SMS gateway: no SMS is sent, each message goes to the backend log, and the codes of the web shop sign-in, delivery confirmation and staff SMS MFA are shown on screen. Refused in production |
+| `ALLOW_SMS_BYPASS` | backend | Development only, for environments without an SMS gateway: no SMS is sent, each message goes to the backend log, and the codes of the web shop sign-in, delivery confirmation and staff SMS MFA are shown on screen, as are the sign-in details of an approved merchant application (*Show sign-in details*). Refused in production |
 
 ## Deployment and tooling (SQL Server)
 

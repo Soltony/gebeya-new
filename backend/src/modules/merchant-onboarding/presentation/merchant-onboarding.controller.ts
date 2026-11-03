@@ -13,6 +13,7 @@ import { RequirePermissions } from '#modules/authorization/presentation/authoriz
 import type { GebeyaActor } from '#modules/gebeya-core/application/gebeya-actor.js';
 import { notFound } from '#modules/gebeya-core/application/gebeya-error.js';
 import { Actor } from '#modules/gebeya-core/presentation/actor.decorator.js';
+import type { SignInDetails } from '../application/onboarding.ports.js';
 import { RegistrationPolicyService } from '../application/registration-policy.service.js';
 import { ReviewService, type ApplicationDetail } from '../application/review.service.js';
 import {
@@ -209,6 +210,21 @@ export class MerchantOnboardingController extends BaseController {
     @Param('id', zod(EntityIdSchema)) id: string,
   ): R<ApplicationDetail> {
     return this.ok(await this.reviews.reevaluate(actor, id));
+  }
+
+  @Post('applications/:id/test-sign-in')
+  @HttpCode(200)
+  @RequirePermissions('merchant-applications:update')
+  @ApiOperation({
+    summary:
+      'Development SMS bypass only: a new temporary password for the merchant user of an approved application, shown instead of the SMS',
+  })
+  @ApiEnvelope(200, '{ phoneNumber, email, password }')
+  async testSignIn(
+    @Actor() actor: GebeyaActor,
+    @Param('id', zod(EntityIdSchema)) id: string,
+  ): R<SignInDetails> {
+    return this.ok(await this.reviews.testSignIn(actor, id));
   }
 
   @Post('applications/:id/notes')

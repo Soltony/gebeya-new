@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = '5967b09ddaab3b04';
+export const CONTRACT_HASH = '87572570223100fd';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -2241,6 +2241,14 @@ export interface ApiOperations {
     data: Record<string, unknown>;
     paginated: false;
   };
+  "POST /merchant-onboarding/applications/{id}/test-sign-in": {
+    /** Development SMS bypass only: a new temporary password for the merchant user of an approved application, shown instead of the SMS */
+    params: { id: string };
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
   "GET /merchant-onboarding/policy": {
     /** The form and criteria in force, a change waiting for approval and the builder’s lists */
     params: never;
@@ -3458,6 +3466,14 @@ export interface ApiOperations {
     body: {
       confirmDecline?: boolean;
     };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /storefront/merchant-application/test-sign-in": {
+    /** Development SMS bypass only: the approved application’s sign-in details (a new temporary password), shown instead of the SMS */
+    params: never;
+    query: never;
+    body: never;
     data: Record<string, unknown>;
     paginated: false;
   };

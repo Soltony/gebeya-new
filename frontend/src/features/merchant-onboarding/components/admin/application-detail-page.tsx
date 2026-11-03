@@ -7,6 +7,7 @@ import {
   CircleDashed,
   Clock,
   FileText,
+  KeyRound,
   Loader2,
   MessageSquarePlus,
   MessageSquareText,
@@ -40,10 +41,12 @@ import { Switch } from '@/shared/shadcn/switch';
 import { Textarea } from '@/shared/shadcn/textarea';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import { cn } from '@/shared/gebeya/lib/utils';
+import { InfoList } from '@/shared/ui/info-list';
 import {
   staffFileUrl,
   useApplication,
   useApplicationAction,
+  useTestSignIn,
   type ApplicationAction,
 } from '../../hooks/use-onboarding-admin';
 import { isMissing, type AnswerValue } from '../../lib/engine';
@@ -111,6 +114,74 @@ function BackLink() {
         <ArrowLeft className="h-4 w-4" /> Merchant applications
       </Link>
     </Button>
+  );
+}
+
+/**
+ * Development SMS bypass only: the sign-in details the approval SMS would have
+ * carried, for testing the merchant portal. The approval's password is not
+ * kept, so each request sets a new temporary one.
+ */
+function TestSignInPanel({ id }: Readonly<{ id: string }>) {
+  const { toast } = useToast();
+  const signIn = useTestSignIn(id);
+  const details = signIn.data;
+  const show = () =>
+    signIn.mutate(undefined, {
+      onError: (error) =>
+        toast({
+          title: 'Not done',
+          description: error instanceof Error ? error.message : 'Please try again.',
+          variant: 'destructive',
+        }),
+    });
+  return (
+    <div className="mt-3 space-y-3">
+      {details ? (
+        <InfoList
+          className="rounded-md border border-emerald-200 bg-background p-3 text-foreground"
+          items={[
+            {
+              id: 'url',
+              label: 'Sign in at',
+              value: (
+                <Link href="/login" className="font-medium underline-offset-4 hover:underline">
+                  {`${window.location.origin}/login`}
+                </Link>
+              ),
+            },
+            {
+              id: 'phone',
+              label: 'Phone',
+              value: details.phoneNumber,
+              mono: true,
+              copy: details.phoneNumber,
+            },
+            {
+              id: 'password',
+              label: 'Temporary password',
+              value: details.password,
+              mono: true,
+              copy: details.password,
+            },
+          ]}
+        />
+      ) : null}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Button size="sm" variant="outline" disabled={signIn.isPending} onClick={show}>
+          {signIn.isPending ? (
+            <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+          ) : (
+            <KeyRound className="mr-1 h-4 w-4" />
+          )}
+          {details ? 'New temporary password' : 'Show sign-in details'}
+        </Button>
+        <span className="text-xs text-muted-foreground">
+          Each request sets a new temporary password; the merchant chooses their own at first
+          sign-in.
+        </span>
+      </div>
+    </div>
   );
 }
 
@@ -218,7 +289,12 @@ function Detail({ data }: Readonly<{ data: ApplicationDetail }>) {
           <AlertTitle>Merchant “{data.merchant.name}” created</AlertTitle>
           <AlertDescription>
             Status {data.merchant.status}.{' '}
-            {app.userId ? 'The applicant received the sign-in details by SMS.' : ''}
+            {data.testSignIn
+              ? 'Test mode (SMS bypass): no SMS went out, so the applicant has no sign-in details yet.'
+              : app.userId
+                ? 'The applicant received the sign-in details by SMS.'
+                : ''}
+            {data.testSignIn ? <TestSignInPanel id={app.id} /> : null}
           </AlertDescription>
         </Alert>
       ) : null}

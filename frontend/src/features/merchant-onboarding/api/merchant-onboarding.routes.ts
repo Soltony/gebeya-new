@@ -36,6 +36,9 @@ export const submitApplication = shopperForward(`${APPLICANT}/submit`);
 /** POST /api/store/merchant-application/withdraw */
 export const withdrawApplication = shopperForward(`${APPLICANT}/withdraw`);
 
+/** POST /api/store/merchant-application/test-sign-in — development SMS bypass only. */
+export const applicantTestSignIn = shopperForward(`${APPLICANT}/test-sign-in`);
+
 // ── Staff ─────────────────────────────────────────────────────────────────────
 
 /** GET (in force, pending change, builder lists) and PUT (submit a change) /api/merchant-onboarding/policy */
@@ -79,3 +82,6 @@ export const reevaluate = action('reevaluate');
 
 /** POST /api/merchant-onboarding/applications/[id]/notes */
 export const notes = action('notes');
+
+/** POST /api/merchant-onboarding/applications/[id]/test-sign-in — development SMS bypass only. */
+export const testSignIn = action('test-sign-in');

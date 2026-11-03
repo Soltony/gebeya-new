@@ -15,6 +15,7 @@ import {
 } from './application/onboarding.ports.js';
 import { RegistrationPolicyService } from './application/registration-policy.service.js';
 import { ReviewService } from './application/review.service.js';
+import { TestSignIn } from './application/test-sign-in.service.js';
 import { MerchantOnboardingChangeHandler } from './infrastructure/onboarding.change-handler.js';
 import { PrismaFactLookup } from './infrastructure/prisma-fact-lookup.js';
 import { PrismaMerchantProvisioner } from './infrastructure/prisma-merchant-provisioner.js';
@@ -44,6 +45,7 @@ import { MerchantOnboardingController } from './presentation/merchant-onboarding
     { provide: APPLICANT_NOTIFIER, useClass: SmsApplicantNotifier },
     RegistrationPolicyService,
     ApplicationDecisions,
+    TestSignIn,
     ApplicantService,
     ReviewService,
     MerchantOnboardingChangeHandler,

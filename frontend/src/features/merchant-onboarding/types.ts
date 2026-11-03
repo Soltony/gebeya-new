@@ -58,6 +58,15 @@ export interface ApplicantState {
   application: ApplicantApplication | null;
   canApply: boolean;
   reapplyFrom: string | null;
+  /** Development SMS bypass only (backend ALLOW_SMS_BYPASS): no SMS went out, the sign-in details can be shown. */
+  testSignIn: boolean;
+}
+
+/** What the merchant user signs in with; shown on screen under the development SMS bypass only. */
+export interface SignInDetails {
+  phoneNumber: string;
+  email: string;
+  password: string;
 }
 
 // ── Staff ───────────────────────────────────────────────────────────────────
@@ -149,6 +158,8 @@ export interface ApplicationDetail {
     reevaluate: boolean;
     note: boolean;
   };
+  /** Development SMS bypass only: no SMS went out, the merchant user's sign-in details can be shown. */
+  testSignIn: boolean;
 }
 
 export interface BuilderOptions {

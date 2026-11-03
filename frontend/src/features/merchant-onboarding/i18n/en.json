@@ -75,7 +75,14 @@
       "message": "Message from our team",
       "toUpdate": "Please check",
       "reapplyFrom": "You can apply again from {date}.",
-      "applyAgain": "Start a new application"
+      "applyAgain": "Start a new application",
+      "testApprovedText": "Your application is approved. Your sign-in details are below.",
+      "testTitle": "Test mode: no SMS was sent",
+      "testText": "See your sign-in details here instead. Each time you get a new temporary password; you choose your own when you first sign in.",
+      "testShow": "Show my sign-in details",
+      "testAgain": "Get a new temporary password",
+      "testPhone": "Phone",
+      "testPassword": "Temporary password"
     },
     "apply": {
       "signInTitle": "Verify your phone to apply",
