@@ -14,6 +14,7 @@ import { itemImageRoute } from './scripts/item-image.route.js';
 import { merchantCategoriesRoute } from './scripts/merchant-categories.route.js';
 import { merchantDashboardRoute } from './scripts/merchant-dashboard.route.js';
 import { merchantItemsRoute } from './scripts/merchant-items.route.js';
+import { merchantLogoRoute } from './scripts/merchant-logo.route.js';
 import { merchantOrdersRoute } from './scripts/merchant-orders.route.js';
 import { merchantPendingChangesRoute } from './scripts/merchant-pending-changes.route.js';
 import { merchantVariantsRoute } from './scripts/merchant-variants.route.js';
@@ -42,6 +43,7 @@ export class ScriptMarketplaceHandlers implements MarketplaceHandlers {
   readonly deliveryAgreement: RouteMethods;
   readonly deliveryOtp: RouteMethods;
   readonly itemImage: RouteHandler<{ id: string; index: string }>;
+  readonly merchantLogo: RouteHandler<{ id: string }>;
 
   constructor(scripts: ScriptDepsFactory) {
     const deps = scripts.create('Marketplace');
@@ -62,5 +64,6 @@ export class ScriptMarketplaceHandlers implements MarketplaceHandlers {
     this.deliveryAgreement = deliveryAgreementRoute(deps);
     this.deliveryOtp = deliveryOtpRoute(deps);
     this.itemImage = itemImageRoute(deps).GET;
+    this.merchantLogo = merchantLogoRoute(deps).GET;
   }
 }

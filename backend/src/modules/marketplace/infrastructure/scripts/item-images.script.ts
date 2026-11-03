@@ -5,6 +5,9 @@ import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps
 /** Widths the image route will produce: grid thumbnails, detail thumbnails, detail view. */
 export const ITEM_IMAGE_WIDTHS = [200, 400, 960] as const;
 
+/** Merchant logos show at up to 80px: one width covers that on 2x screens. */
+const MERCHANT_LOGO_WIDTH = 200;
+
 const CACHE_MAX_ENTRIES = 300;
 
 /**
@@ -31,7 +34,8 @@ const cache = new Map<string, ItemImage>();
  * JSON makes every catalog request carry every photo at full size, uncached.
  * This serves each photo from its own URL instead, resized for phones and
  * cacheable: the URL carries the item's updatedAt, so it changes whenever the
- * item (and therefore possibly its photos) changes.
+ * item (and therefore possibly its photos) changes. Merchant logos
+ * (Merchant.iconUrl, one data URL) are served the same way.
  */
 
 export type ItemImageWidth = (typeof ITEM_IMAGE_WIDTHS)[number];
@@ -118,21 +122,49 @@ export function itemImagesScript(deps: ScriptDeps) {
     const source = parseItemImages(media?.imageUrl)[index];
     if (!source) return null;
 
-    let image: ItemImage | null;
-    if (/^https?:\/\//i.test(source)) {
-      image = { kind: 'redirect', url: source };
-    } else {
-      const decoded = decodeDataUrl(source);
-      if (!decoded) return null;
-      const final = (await resize(decoded.body, width)) ?? decoded;
-      image = { kind: 'bytes', body: final.body, contentType: final.contentType, etag: `"${key}"` };
-    }
-
-    remember(key, image);
+    const image = await served(source, width, key);
+    if (image) remember(key, image);
     return image;
   }
 
-  return { itemImageUrl, getItemImage };
+  function merchantLogoUrl(merchantId: string, updatedAt: Date): string {
+    return `/api/marketplace/merchants/${encodeURIComponent(merchantId)}/logo?v=${updatedAt.getTime()}-${URL_REVISION}`;
+  }
+
+  /** The logo of an active merchant, or null if it has none. */
+  async function getMerchantLogo(merchantId: string): Promise<ItemImage | null> {
+    const merchant = await prisma.merchant.findFirst({
+      where: { id: merchantId, status: 'ACTIVE' },
+      select: { updatedAt: true },
+    });
+    if (!merchant) return null;
+
+    const key = `merchant:${merchantId}:${merchant.updatedAt.getTime()}`;
+    const cached = cache.get(key);
+    if (cached) return cached;
+
+    const media = await prisma.merchant.findUnique({
+      where: { id: merchantId },
+      select: { iconUrl: true },
+    });
+    const source = media?.iconUrl?.trim();
+    if (!source) return null;
+
+    const image = await served(source, MERCHANT_LOGO_WIDTH, key);
+    if (image) remember(key, image);
+    return image;
+  }
+
+  /** A stored image (a link, or a data URL resized to `width`) as the routes answer it. */
+  async function served(source: string, width: number, key: string): Promise<ItemImage | null> {
+    if (/^https?:\/\//i.test(source)) return { kind: 'redirect', url: source };
+    const decoded = decodeDataUrl(source);
+    if (!decoded) return null;
+    const final = (await resize(decoded.body, width)) ?? decoded;
+    return { kind: 'bytes', body: final.body, contentType: final.contentType, etag: `"${key}"` };
+  }
+
+  return { itemImageUrl, getItemImage, merchantLogoUrl, getMerchantLogo };
 }
 
 export type ItemImagesScript = ReturnType<typeof itemImagesScript>;

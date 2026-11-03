@@ -29,6 +29,7 @@ const PUBLIC_PREFIXES = [
   '/api/ussd',
   '/api/admin/data-fixes',
   '/api/marketplace/items',
+  '/api/marketplace/merchants',
 ];
 
 /** Mini-app pages (original middleware: protectedMiniAppRoutes, plus the apply flow). */

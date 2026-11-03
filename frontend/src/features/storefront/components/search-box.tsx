@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, Loader2, Search, Store, Tag, X } from 'lucide-react';
+import { ArrowRight, Loader2, Search, Tag, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
@@ -8,7 +8,7 @@ import { cn } from '@/shared/lib/cn';
 import { useCatalog } from '../hooks/use-storefront';
 import { discountPercent } from '../lib/format';
 import { itemHref } from './product-card';
-import { Money, StoreImage } from './ui';
+import { Money, ShopLogo, StoreImage } from './ui';
 
 const DEBOUNCE_MS = 250;
 const MIN_LENGTH = 2;
@@ -23,7 +23,8 @@ type Suggestion =
       price: number;
       shop: string;
     }
-  | { kind: 'category' | 'shop'; id: string; href: string; label: string }
+  | { kind: 'category'; id: string; href: string; label: string }
+  | { kind: 'shop'; id: string; href: string; label: string; logo: string | null }
   | { kind: 'all'; id: 'all'; href: string; label: string };
 
 const searchHref = (query: string) => `/store/search?q=${encodeURIComponent(query)}`;
@@ -84,6 +85,7 @@ export function SearchBox({
         id: m.id,
         href: `/store/search?shop=${encodeURIComponent(m.id)}`,
         label: m.name,
+        logo: m.logo ?? null,
       }));
     return [
       ...items,
@@ -220,13 +222,17 @@ export function SearchBox({
                       </>
                     ) : (
                       <>
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-stone-100 text-stone-500">
-                          {s.kind === 'shop' ? (
-                            <Store className="h-4 w-4" />
-                          ) : (
+                        {s.kind === 'shop' ? (
+                          <ShopLogo
+                            name={s.label}
+                            logo={s.logo}
+                            className="h-10 w-10 rounded-lg text-xs"
+                          />
+                        ) : (
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-stone-100 text-stone-500">
                             <Tag className="h-4 w-4" />
-                          )}
-                        </span>
+                          </span>
+                        )}
                         <span className="truncate font-medium">{s.label}</span>
                       </>
                     )}

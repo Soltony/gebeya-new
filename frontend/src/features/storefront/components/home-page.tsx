@@ -16,7 +16,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/shared/lib/cn';
 import { useCatalog } from '../hooks/use-storefront';
 import { useBrowseMemory } from '../lib/browse-memory';
-import { discountPercent, initials, tintFor } from '../lib/format';
+import { discountPercent } from '../lib/format';
 import type { CatalogItem } from '../types';
 import { CategoryTile } from './category-tile';
 import {
@@ -27,9 +27,11 @@ import {
   Rail,
   RailItem,
 } from './product-card';
-import { buttonClass, EmptyState, Money, SectionTitle, StoreImage } from './ui';
+import { buttonClass, EmptyState, Money, SectionTitle, ShopLogo, StoreImage } from './ui';
 
 const PAGE_SIZE = 20;
+
+type Shop = { id: string; name: string; logo: string | null; items: CatalogItem[] };
 
 const percentOff = (item: CatalogItem) => discountPercent(item.price, item.discountedPrice) ?? 0;
 
@@ -50,14 +52,19 @@ export function HomePage() {
   );
 
   const shops = useMemo(() => {
-    const byShop = new Map<string, { id: string; name: string; items: CatalogItem[] }>();
+    const logos = new Map(data?.merchants.map((m) => [m.id, m.logo]));
+    const byShop = new Map<string, Shop>();
     for (const item of items) {
-      const shop = byShop.get(item.merchant.id) ?? { ...item.merchant, items: [] };
+      const shop = byShop.get(item.merchant.id) ?? {
+        ...item.merchant,
+        logo: logos.get(item.merchant.id) ?? null,
+        items: [],
+      };
       shop.items.push(item);
       byShop.set(item.merchant.id, shop);
     }
     return [...byShop.values()].sort((a, b) => b.items.length - a.items.length);
-  }, [items]);
+  }, [data, items]);
 
   const showcase = (deals.length >= 3 ? deals : items.filter((i) => i.inStock)).slice(0, 3);
 
@@ -106,6 +113,19 @@ export function HomePage() {
           </section>
         ) : null}
 
+        {shops.length > 0 ? (
+          <section>
+            <SectionTitle title={t('home.merchants')} />
+            <Rail label={t('home.merchants')}>
+              {shops.map((shop) => (
+                <RailItem key={shop.id} wide>
+                  <ShopCard shop={shop} />
+                </RailItem>
+              ))}
+            </Rail>
+          </section>
+        ) : null}
+
         {isLoading ? (
           <section>
             <div className="mb-4 h-7 w-48 animate-pulse rounded-lg bg-stone-200/70" />
@@ -137,19 +157,6 @@ export function HomePage() {
               {recent.map((item) => (
                 <RailItem key={item.id}>
                   <ProductCard item={item} />
-                </RailItem>
-              ))}
-            </Rail>
-          </section>
-        ) : null}
-
-        {shops.length > 1 ? (
-          <section>
-            <SectionTitle title={t('home.shops')} />
-            <Rail label={t('home.shops')}>
-              {shops.map((shop) => (
-                <RailItem key={shop.id} wide>
-                  <ShopCard shop={shop} />
                 </RailItem>
               ))}
             </Rail>
@@ -362,9 +369,7 @@ function ValueProps() {
   );
 }
 
-function ShopCard({
-  shop,
-}: Readonly<{ shop: { id: string; name: string; items: CatalogItem[] } }>) {
+function ShopCard({ shop }: Readonly<{ shop: Shop }>) {
   const t = useTranslations('storefront');
   return (
     <Link
@@ -372,14 +377,7 @@ function ShopCard({
       className="group block rounded-3xl bg-white p-4 ring-1 ring-stone-200/80 transition hover:-translate-y-0.5 hover:shadow-lg"
     >
       <div className="flex items-center gap-3">
-        <span
-          className={cn(
-            'flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-sm font-bold',
-            tintFor(shop.name),
-          )}
-        >
-          {initials(shop.name)}
-        </span>
+        <ShopLogo name={shop.name} logo={shop.logo} className="h-12 w-12 rounded-2xl text-sm" />
         <div className="min-w-0">
           <p className="truncate font-semibold text-stone-900">{shop.name}</p>
           <p className="flex items-center gap-1 text-xs text-stone-500">

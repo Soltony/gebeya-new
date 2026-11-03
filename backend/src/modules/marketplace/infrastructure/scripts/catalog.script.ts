@@ -156,6 +156,35 @@ export function catalogScript(deps: ScriptDeps) {
   }
 
   /**
+   * Active merchants without their logo (Merchant.iconUrl holds it as base64):
+   * `hasLogo` says whether one is stored, for a photo URL to serve it from
+   * (item-images.ts). With `sellingOptions`, only merchants with at least one
+   * listable item sold that way, so a shop never offers an empty shelf.
+   */
+  async function listActiveMerchantsLean(options: { sellingOptions?: string[] } = {}) {
+    const where: any = {
+      status: 'ACTIVE',
+      ...(options.sellingOptions?.length
+        ? { items: { some: buildCatalogWhere({ sellingOptions: options.sellingOptions }) } }
+        : {}),
+    };
+    const [merchants, withLogo] = await Promise.all([
+      prisma.merchant.findMany({
+        where,
+        select: { id: true, name: true, updatedAt: true },
+        orderBy: { name: 'asc' },
+      }),
+      // iconUrl is a TEXT column: SQL Server compares it only with IS NULL.
+      prisma.merchant.findMany({
+        where: { ...where, iconUrl: { not: null } },
+        select: { id: true },
+      }),
+    ]);
+    const logos = new Set(withLogo.map((m) => m.id));
+    return merchants.map((m) => ({ ...m, hasLogo: logos.has(m.id) }));
+  }
+
+  /**
    * One active item with its variants, option groups and discounts, or null:
    * `bestDiscount` / `discountedPrice` for one unit at the base price, and
    * `offers`, every discount that covers the item with the conditions to meet
@@ -223,6 +252,7 @@ export function catalogScript(deps: ScriptDeps) {
     listCatalogItemsLean,
     listActiveCategories,
     listActiveMerchants,
+    listActiveMerchantsLean,
     getCatalogItem,
     parseItemImages,
   };

@@ -73,7 +73,7 @@ export class ScriptStorefront implements Storefront {
         sellingOptions,
       }),
       this.catalogs.listActiveCategories({ sellingOptions }),
-      this.catalogs.listActiveMerchants(),
+      this.catalogs.listActiveMerchantsLean({ sellingOptions }),
     ]);
     return {
       items: items.map((item) => ({
@@ -91,7 +91,11 @@ export class ScriptStorefront implements Storefront {
         createdAt: item.createdAt.toISOString(),
       })),
       categories: categories.map((c) => ({ id: c.id, name: c.name })),
-      merchants: merchants.map((m) => ({ id: m.id, name: m.name })),
+      merchants: merchants.map((m) => ({
+        id: m.id,
+        name: m.name,
+        logo: m.hasLogo ? this.images.merchantLogoUrl(m.id, m.updatedAt) : null,
+      })),
     };
   }
 

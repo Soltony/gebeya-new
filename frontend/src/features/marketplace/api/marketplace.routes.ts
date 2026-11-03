@@ -69,3 +69,9 @@ export const itemImage = relayRoute<{ id: string; index: string }>({
     `/marketplace/items/${encodeURIComponent(id)}/images/${encodeURIComponent(index)}`,
   passHeaders: ['if-none-match'],
 });
+
+/** /api/marketplace/merchants/[id]/logo */
+export const merchantLogo = relayRoute<{ id: string }>({
+  to: ({ id }) => `/marketplace/merchants/${encodeURIComponent(id)}/logo`,
+  passHeaders: ['if-none-match'],
+});

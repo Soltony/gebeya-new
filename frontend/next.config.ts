@@ -30,9 +30,9 @@ const nextConfig: NextConfig = {
       // The BFF relays live, per-user backend data and most routes set no cache
       // lifetime of their own, which leaves a shared proxy cache free to assume
       // one and hand one caller JSON meant for another. Say no-store instead
-      // (catalogue images, public and versioned, set their own lifetime).
+      // (catalogue images and shop logos, public and versioned, set their own lifetime).
       {
-        source: '/api/:path((?!marketplace/items/).*)',
+        source: '/api/:path((?!marketplace/items/|marketplace/merchants/).*)',
         headers: [{ key: 'Cache-Control', value: 'no-store' }],
       },
       // Self-hosted Telegram Mini App SDK; it changes rarely.

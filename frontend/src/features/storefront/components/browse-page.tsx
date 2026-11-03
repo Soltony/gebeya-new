@@ -1,15 +1,15 @@
 'use client';
 
-import { ChevronDown, RefreshCw, SearchX, ShieldCheck, X } from 'lucide-react';
+import { ChevronDown, RefreshCw, SearchX, ShieldCheck, Store, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 import { cn } from '@/shared/lib/cn';
 import { useCatalog } from '../hooks/use-storefront';
-import { discountPercent, initials, tintFor } from '../lib/format';
+import { discountPercent } from '../lib/format';
 import type { CatalogItem } from '../types';
 import { ProductGrid } from './product-card';
-import { buttonClass, EmptyState } from './ui';
+import { buttonClass, EmptyState, ShopLogo } from './ui';
 
 const SORTS = ['newest', 'price-asc', 'price-desc', 'discount'] as const;
 type Sort = (typeof SORTS)[number];
@@ -17,6 +17,15 @@ type Sort = (typeof SORTS)[number];
 const priceOf = (i: CatalogItem) =>
   discountPercent(i.price, i.discountedPrice) ? i.discountedPrice! : i.price;
 const percentOf = (i: CatalogItem) => discountPercent(i.price, i.discountedPrice) ?? 0;
+
+/** A category or shop filter chip (padding is the caller's). */
+const chipClass = (active: boolean) =>
+  cn(
+    'shrink-0 rounded-full text-sm font-medium ring-1 transition',
+    active
+      ? 'bg-stone-900 text-white ring-stone-900'
+      : 'bg-white text-stone-700 ring-stone-200 hover:ring-stone-400',
+  );
 
 /**
  * Search results, a category or a shop's shelf. Every filter lives in the URL
@@ -70,7 +79,7 @@ export function BrowsePage() {
   return (
     <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 sm:pt-8">
       {shop ? (
-        <ShopBanner name={shop.name} count={data?.items.length ?? 0} />
+        <ShopBanner name={shop.name} logo={shop.logo} count={data?.items.length ?? 0} />
       ) : (
         <h1 className="text-2xl font-extrabold tracking-tight text-stone-900 sm:text-3xl">
           {title}
@@ -89,14 +98,44 @@ export function BrowsePage() {
               type="button"
               aria-pressed={categoryId === c.id}
               onClick={() => update({ category: c.id || null })}
-              className={cn(
-                'shrink-0 rounded-full px-4 py-2 text-sm font-medium ring-1 transition',
-                categoryId === c.id
-                  ? 'bg-stone-900 text-white ring-stone-900'
-                  : 'bg-white text-stone-700 ring-stone-200 hover:ring-stone-400',
-              )}
+              className={cn(chipClass(categoryId === c.id), 'px-4 py-2')}
             >
               {c.name}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {data && data.merchants.length > 0 ? (
+        <div
+          className="no-scrollbar -mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6"
+          role="group"
+          aria-label={t('search.shops')}
+        >
+          <button
+            type="button"
+            aria-pressed={!shopId}
+            onClick={() => update({ shop: null })}
+            className={cn(chipClass(!shopId), 'inline-flex items-center gap-2 py-1 pl-1 pr-4')}
+          >
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-stone-100 text-stone-600">
+              <Store className="h-4 w-4" />
+            </span>
+            {t('browse.allShops')}
+          </button>
+          {data.merchants.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              aria-pressed={shopId === m.id}
+              onClick={() => update({ shop: m.id })}
+              className={cn(
+                chipClass(shopId === m.id),
+                'inline-flex items-center gap-2 py-1 pl-1 pr-4',
+              )}
+            >
+              <ShopLogo name={m.name} logo={m.logo} className="h-7 w-7 rounded-full text-[10px]" />
+              {m.name}
             </button>
           ))}
         </div>
@@ -207,7 +246,11 @@ function FilterPill({ label, onClear }: Readonly<{ label: string; onClear: () =>
   );
 }
 
-function ShopBanner({ name, count }: Readonly<{ name: string; count: number }>) {
+function ShopBanner({
+  name,
+  logo,
+  count,
+}: Readonly<{ name: string; logo: string | null; count: number }>) {
   const t = useTranslations('storefront');
   return (
     <div className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-stone-900 via-stone-800 to-secondary p-6 text-white sm:p-8">
@@ -216,14 +259,11 @@ function ShopBanner({ name, count }: Readonly<{ name: string; count: number }>) 
         aria-hidden
       />
       <div className="relative flex items-center gap-4">
-        <span
-          className={cn(
-            'flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl text-xl font-extrabold shadow-lg sm:h-20 sm:w-20 sm:text-2xl',
-            tintFor(name),
-          )}
-        >
-          {initials(name)}
-        </span>
+        <ShopLogo
+          name={name}
+          logo={logo}
+          className="h-16 w-16 rounded-2xl text-xl font-extrabold shadow-lg sm:h-20 sm:w-20 sm:text-2xl"
+        />
         <div className="min-w-0">
           <h1 className="truncate text-2xl font-extrabold tracking-tight sm:text-3xl">{name}</h1>
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-white/80">

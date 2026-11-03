@@ -51,7 +51,7 @@
       "deals": "Today’s deals",
       "dealsText": "Discounts from our merchants",
       "recentlyViewed": "Recently viewed",
-      "shops": "Shops on Gebeya",
+      "merchants": "Shop by merchant",
       "newArrivals": "New arrivals",
       "allProducts": "All products",
       "showMore": "Show more",
@@ -74,6 +74,7 @@
       "noResultsTitle": "Nothing matches yet",
       "noResultsText": "Try another word, or clear the filters.",
       "clearFilters": "Clear filters",
+      "allShops": "All shops",
       "verifiedMerchant": "Verified merchant"
     },
     "product": {

@@ -29,5 +29,6 @@ export interface MarketplaceHandlers {
   deliveryAgreement: RouteMethods;
   deliveryOtp: RouteMethods;
   itemImage: RouteHandler<{ id: string; index: string }>;
+  merchantLogo: RouteHandler<IdParams>;
 }
 export const MARKETPLACE_HANDLERS = Symbol('MarketplaceHandlers');

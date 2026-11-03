@@ -4,7 +4,7 @@ import { Minus, Package, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState, type ReactNode } from 'react';
 import { cn } from '@/shared/lib/cn';
-import { formatAmount } from '../lib/format';
+import { formatAmount, initials, tintFor } from '../lib/format';
 
 /** The web shop's own look: rounded, warm, NIB gold for the main action. */
 const BUTTON_BASE =
@@ -76,6 +76,51 @@ export function StoreImage({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * A shop's logo on white (whole, whatever its shape), or its initials on a
+ * stable tint when it has none or it fails to load. Size, corners and the
+ * initials' text size come from `className`.
+ */
+export function ShopLogo({
+  name,
+  logo,
+  className,
+}: Readonly<{ name: string; logo?: string | null; className?: string }>) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  if (logo && failedSrc !== logo) {
+    return (
+      <span
+        className={cn(
+          'flex shrink-0 items-center justify-center overflow-hidden bg-white ring-1 ring-inset ring-stone-200',
+          className,
+        )}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- resized and cached by the backend */}
+        <img
+          src={logo}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="h-full w-full object-contain p-[6%]"
+          onError={() => setFailedSrc(logo)}
+        />
+      </span>
+    );
+  }
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'flex shrink-0 items-center justify-center font-bold',
+        tintFor(name),
+        className,
+      )}
+    >
+      {initials(name)}
+    </span>
   );
 }
 

@@ -373,8 +373,8 @@ export class ShopController extends BaseController {
 }
 
 /**
- * Item photos, public as before (shop pages and the Telegram Mini App load them
- * as images); the bytes and cache headers are answered unwrapped.
+ * Item photos and merchant logos, public as before (shop pages and the Telegram
+ * Mini App load them as images); the bytes and cache headers are answered unwrapped.
  */
 @ApiTags('Shop (mini app)')
 @ApiStandardErrors()
@@ -393,5 +393,15 @@ export class ItemImagesController {
     @Param('index') index: string,
   ): Promise<unknown> {
     return runRawHandler(this.h.itemImage, req, res, { id, index });
+  }
+
+  @Get('marketplace/merchants/:id/logo')
+  @ApiOperation({ summary: 'A merchant logo (cacheable)' })
+  merchantLogo(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Param('id') id: string,
+  ): Promise<unknown> {
+    return runRawHandler(this.h.merchantLogo, req, res, { id });
   }
 }

@@ -1,6 +1,9 @@
 /* Moved from gebeya/src/app/api/marketplace/items/[id]/images/[index]/route.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
 import { type NextRequest, NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
-import type { ItemImageWidth } from '#modules/marketplace/infrastructure/scripts/item-images.script.js';
+import type {
+  ItemImage,
+  ItemImageWidth,
+} from '#modules/marketplace/infrastructure/scripts/item-images.script.js';
 import { ITEM_IMAGE_WIDTHS } from '#modules/marketplace/infrastructure/scripts/item-images.script.js';
 import { itemImagesScript } from '#modules/marketplace/infrastructure/scripts/item-images.script.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
@@ -33,32 +36,8 @@ export function itemImageRoute(deps: ScriptDeps) {
       const width = (ITEM_IMAGE_WIDTHS as readonly number[]).includes(requested)
         ? (requested as ItemImageWidth)
         : 400;
-      const cacheControl = searchParams.get('v')
-        ? 'public, max-age=31536000, immutable'
-        : 'public, max-age=300';
 
-      const image = await getItemImage(id, position, width);
-      if (!image) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-
-      if (image.kind === 'redirect') {
-        return NextResponse.redirect(image.url, { status: 302 });
-      }
-
-      if (req.headers.get('if-none-match') === image.etag) {
-        return new NextResponse(null, {
-          status: 304,
-          headers: { ETag: image.etag, 'Cache-Control': cacheControl },
-        });
-      }
-
-      return new NextResponse(new Uint8Array(image.body), {
-        headers: {
-          'Content-Type': image.contentType,
-          'Content-Length': String(image.body.length),
-          'Cache-Control': cacheControl,
-          ETag: image.etag,
-        },
-      });
+      return imageResponse(req, await getItemImage(id, position, width));
     } catch (error) {
       console.error('[api/marketplace/items/images]', error);
       return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
@@ -66,6 +45,35 @@ export function itemImageRoute(deps: ScriptDeps) {
   }
 
   return { GET };
+}
+
+/** A catalogue image (or 404): with `v` in the URL, cached for a year. */
+export function imageResponse(req: NextRequest, image: ItemImage | null) {
+  const cacheControl = new URL(req.url).searchParams.get('v')
+    ? 'public, max-age=31536000, immutable'
+    : 'public, max-age=300';
+
+  if (!image) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+
+  if (image.kind === 'redirect') {
+    return NextResponse.redirect(image.url, { status: 302 });
+  }
+
+  if (req.headers.get('if-none-match') === image.etag) {
+    return new NextResponse(null, {
+      status: 304,
+      headers: { ETag: image.etag, 'Cache-Control': cacheControl },
+    });
+  }
+
+  return new NextResponse(new Uint8Array(image.body), {
+    headers: {
+      'Content-Type': image.contentType,
+      'Content-Length': String(image.body.length),
+      'Cache-Control': cacheControl,
+      ETag: image.etag,
+    },
+  });
 }
 
 export type ItemImageRoute = ReturnType<typeof itemImageRoute>;

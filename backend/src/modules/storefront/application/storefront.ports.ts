@@ -71,7 +71,8 @@ export interface StorefrontItemSummary {
 export interface StorefrontCatalogResult {
   items: StorefrontItemSummary[];
   categories: Array<{ id: string; name: string }>;
-  merchants: Array<{ id: string; name: string }>;
+  /** Shops with something to sell here; `logo` is a photo URL, null without one. */
+  merchants: Array<{ id: string; name: string; logo: string | null }>;
 }
 
 export interface StorefrontItemDetail {

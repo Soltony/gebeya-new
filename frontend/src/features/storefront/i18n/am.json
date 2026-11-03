@@ -51,7 +51,7 @@
       "deals": "የዛሬ ቅናሾች",
       "dealsText": "ከነጋዴዎቻችን የቀረቡ ቅናሾች",
       "recentlyViewed": "በቅርቡ የታዩ",
-      "shops": "በገበያ ላይ ያሉ ሱቆች",
+      "merchants": "በነጋዴ ይግዙ",
       "newArrivals": "አዲስ የገቡ",
       "allProducts": "ሁሉም ምርቶች",
       "showMore": "ተጨማሪ አሳይ",
@@ -74,6 +74,7 @@
       "noResultsTitle": "የሚዛመድ ነገር አልተገኘም",
       "noResultsText": "ሌላ ቃል ይሞክሩ ወይም ማጣሪያዎቹን ያጽዱ።",
       "clearFilters": "ማጣሪያዎችን አጽዳ",
+      "allShops": "ሁሉም ሱቆች",
       "verifiedMerchant": "የተረጋገጠ ነጋዴ"
     },
     "product": {

@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = '87572570223100fd';
+export const CONTRACT_HASH = 'dac445b1050ea3db';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -2160,6 +2160,14 @@ export interface ApiOperations {
   "GET /marketplace/items/{id}/images/{index}": {
     /** An item photo (?w=200|400|960, cacheable) */
     params: { id: string; index: string };
+    query: never;
+    body: never;
+    data: unknown;
+    paginated: false;
+  };
+  "GET /marketplace/merchants/{id}/logo": {
+    /** A merchant logo (cacheable) */
+    params: { id: string };
     query: never;
     body: never;
     data: unknown;
