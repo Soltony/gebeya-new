@@ -2,11 +2,13 @@
 
 import {
   ArrowRight,
-  BadgeCheck,
   Banknote,
+  CircleCheck,
   CircleSlash,
+  ClipboardPen,
   Clock,
   FileText,
+  ImageIcon,
   KeyRound,
   LayoutDashboard,
   Loader2,
@@ -17,12 +19,18 @@ import {
   Smartphone,
   Store,
   Undo2,
+  Users,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { useState, type ReactNode } from 'react';
 import { PhoneVerification } from '@/features/storefront/components/phone-verification';
-import { buttonClass, cardClass, EmptyState } from '@/features/storefront/components/ui';
+import {
+  buttonClass,
+  cardClass,
+  EmptyState,
+  SectionTitle,
+} from '@/features/storefront/components/ui';
 import { useShopper } from '@/features/storefront/hooks/use-storefront';
 import { storeErrorMessage } from '@/features/storefront/lib/store-errors';
 import { cn } from '@/shared/lib/cn';
@@ -60,42 +68,42 @@ export function SellPage() {
     );
 
   const policy = form.data;
-  const documents = policy.fields.filter((f) => f.type === 'file');
-  const benefits = [
-    { icon: Smartphone, title: t('landing.benefitReach'), text: t('landing.benefitReachText') },
-    { icon: Banknote, title: t('landing.benefitPaid'), text: t('landing.benefitPaidText') },
-    {
-      icon: LayoutDashboard,
-      title: t('landing.benefitManage'),
-      text: t('landing.benefitManageText'),
-    },
-  ];
+  const body = inLocale(policy.intro.body, locale);
+  // The closing call to action, while the visitor can still start an application.
+  const startable = policy.open && (signedIn ? !!mine.data?.canApply : !shopper.isLoading);
 
   return (
-    <div className="pb-8">
-      <section className="store-honeycomb border-b border-stone-200/70">
-        {/* Phones: title, then the card (the action), then the benefits; wide screens: the card on the right. */}
-        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[1.2fr_1fr] lg:items-start lg:py-16">
-          <div className="store-rise lg:col-start-1 lg:row-start-1">
-            <p className="inline-flex items-center gap-2 rounded-full bg-white/80 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-shop-deep ring-1 ring-shop/30">
-              <Store className="h-3.5 w-3.5" />
+    <div className="pb-14">
+      {/* The home page's hero: warm gradient, honeycomb fading in on the right. */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-shop-soft via-[#fff8e7] to-[#fbfaf7]">
+        <div
+          className="store-honeycomb pointer-events-none absolute inset-0 opacity-60 [mask-image:linear-gradient(100deg,transparent_30%,black_80%)]"
+          aria-hidden
+        />
+        <div
+          className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-shop/30 blur-3xl"
+          aria-hidden
+        />
+        <div className="relative mx-auto grid max-w-7xl gap-8 px-4 pb-20 pt-10 sm:px-6 sm:pt-14 lg:grid-cols-[1.1fr_1fr] lg:items-center lg:gap-14 lg:pb-28 lg:pt-16">
+          <div className="store-rise">
+            <span className="inline-flex items-center gap-2 rounded-full bg-white/80 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-shop-deeper shadow-sm ring-1 ring-shop/40">
+              <Store className="h-4 w-4" />
               {t('landing.eyebrow')}
-            </p>
-            <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-stone-900 sm:text-5xl">
+            </span>
+            <h1 className="mt-5 text-4xl font-extrabold leading-[1.05] tracking-tight text-stone-900 sm:text-5xl lg:text-6xl">
               {inLocale(policy.intro.title, locale)}
             </h1>
-            {inLocale(policy.intro.body, locale) ? (
-              <p className="mt-4 max-w-xl whitespace-pre-line text-base leading-relaxed text-stone-700 sm:text-lg">
-                {inLocale(policy.intro.body, locale)}
+            {body ? (
+              <p className="mt-5 max-w-xl whitespace-pre-line text-base leading-relaxed text-stone-700 sm:text-lg">
+                {body}
               </p>
             ) : null}
           </div>
 
           <div
-            className={cn(
-              cardClass,
-              'store-rise p-6 sm:p-7 lg:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1',
-            )}
+            id="apply"
+            className="store-rise scroll-mt-24 rounded-3xl bg-white p-6 shadow-xl shadow-stone-900/[0.06] ring-1 ring-stone-900/5 sm:p-8"
+            style={{ animationDelay: '80ms' }}
           >
             {shopper.isLoading || (signedIn && mine.isLoading) ? (
               <div className="flex justify-center py-16">
@@ -105,7 +113,10 @@ export function SellPage() {
               <ApplicationPanel form={policy} state={mine.data} />
             ) : (
               <>
-                <h2 className="text-xl font-bold text-stone-900">
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-shop-soft text-shop-deeper">
+                  <Smartphone className="h-6 w-6" />
+                </span>
+                <h2 className="mt-4 text-xl font-bold text-stone-900 sm:text-2xl">
                   {policy.open ? t('landing.verifyTitle') : t('landing.closedTitle')}
                 </h2>
                 <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
@@ -113,82 +124,195 @@ export function SellPage() {
                     ? t('landing.verifyText')
                     : `${inLocale(policy.closedMessage, locale)} ${t('landing.checkStatus')}`}
                 </p>
-                <PhoneVerification className="mt-5" />
+                <PhoneVerification className="mt-6" note={t('landing.smsNote')} />
               </>
             )}
           </div>
-
-          <ul className="grid gap-4 sm:grid-cols-3 lg:col-start-1 lg:row-start-2 lg:grid-cols-1 xl:grid-cols-3">
-            {benefits.map(({ icon: Icon, title, text }) => (
-              <li key={title} className="rounded-2xl bg-white/85 p-4 ring-1 ring-stone-200/80">
-                <Icon className="h-6 w-6 text-shop-deep" />
-                <p className="mt-2 text-sm font-bold text-stone-900">{title}</p>
-                <p className="mt-1 text-sm leading-relaxed text-stone-600">{text}</p>
-              </li>
-            ))}
-          </ul>
         </div>
       </section>
 
-      <div className="mx-auto grid max-w-7xl gap-6 px-4 pt-10 sm:px-6 lg:grid-cols-3">
-        {policy.requirements.length ? (
-          <InfoCard icon={<ShieldCheck className="h-5 w-5" />} title={t('landing.requirements')}>
-            <ul className="space-y-2.5">
-              {policy.requirements.map((r) => (
-                <li key={r.id} className="flex gap-2.5 text-sm text-stone-700">
-                  <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                  {inLocale(r.message, locale)}
-                </li>
-              ))}
-            </ul>
-          </InfoCard>
-        ) : null}
-        {documents.length ? (
-          <InfoCard icon={<FileText className="h-5 w-5" />} title={t('landing.documents')}>
-            <ul className="space-y-2.5">
-              {documents.map((field) => (
-                <li key={field.key} className="flex gap-2.5 text-sm text-stone-700">
-                  <FileText className="mt-0.5 h-4 w-4 shrink-0 text-stone-400" />
-                  <span>
-                    {inLocale(field.label, locale)}
-                    {!field.required ? (
-                      <span className="text-stone-400"> ({t('apply.optional')})</span>
-                    ) : null}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </InfoCard>
-        ) : null}
-        <InfoCard icon={<Clock className="h-5 w-5" />} title={t('landing.howTitle')}>
-          <ol className="space-y-3">
-            {[t('landing.how1'), t('landing.how2'), t('landing.how3')].map((step, i) => (
-              <li key={step} className="flex items-start gap-2.5 text-sm text-stone-700">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-shop-soft text-[11px] font-bold text-shop-deeper">
-                  {i + 1}
-                </span>
-                {step}
-              </li>
-            ))}
-          </ol>
-        </InfoCard>
+      <div className="mx-auto max-w-7xl px-4 sm:px-6">
+        <Benefits />
+        <Steps />
+        <BeforeYouStart form={policy} />
+        {startable ? <ClosingCall href={signedIn ? '/store/sell/apply' : '#apply'} /> : null}
       </div>
     </div>
   );
 }
 
-function InfoCard({
-  icon,
-  title,
-  children,
-}: Readonly<{ icon: ReactNode; title: string; children: ReactNode }>) {
+/** Why sell on Gebeya: three cards across the foot of the hero. */
+function Benefits() {
+  const t = useTranslations('merchantOnboarding.landing');
+  const benefits = [
+    { icon: Users, title: t('benefitReach'), text: t('benefitReachText') },
+    { icon: Banknote, title: t('benefitPaid'), text: t('benefitPaidText') },
+    { icon: LayoutDashboard, title: t('benefitManage'), text: t('benefitManageText') },
+  ];
   return (
-    <section className={cn(cardClass, 'p-5 sm:p-6')}>
-      <h2 className="mb-4 flex items-center gap-2 text-base font-bold text-stone-900">
-        <span className="text-shop-deep">{icon}</span>
-        {title}
-      </h2>
+    <ul className="relative z-10 -mt-12 grid gap-3 sm:grid-cols-3 sm:gap-4">
+      {benefits.map(({ icon: Icon, title, text }, i) => (
+        <li
+          key={title}
+          className="store-rise flex gap-4 rounded-3xl bg-white p-5 shadow-[0_8px_30px_rgba(28,25,23,0.06)] ring-1 ring-stone-200/70 sm:flex-col sm:gap-3 sm:p-6"
+          style={{ animationDelay: `${160 + i * 70}ms` }}
+        >
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-shop-soft text-shop-deeper">
+            <Icon className="h-5 w-5" />
+          </span>
+          <div>
+            <p className="font-bold text-stone-900">{title}</p>
+            <p className="mt-1 text-sm leading-relaxed text-stone-600">{text}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** From applying to selling: three numbered steps, joined by a line. */
+function Steps() {
+  const t = useTranslations('merchantOnboarding.landing');
+  const steps = [
+    { title: t('step1Title'), text: t('step1Text') },
+    { title: t('step2Title'), text: t('step2Text') },
+    { title: t('step3Title'), text: t('step3Text') },
+  ];
+  return (
+    <section className="mt-16 lg:mt-20">
+      <SectionTitle title={t('howTitle')} subtitle={t('howText')} />
+      <ol className="mt-6 grid gap-5 sm:grid-cols-3 sm:gap-6">
+        {steps.map((step, i) => (
+          <li key={step.title} className="relative flex gap-4 sm:block">
+            {i < steps.length - 1 ? (
+              <span
+                className="absolute bottom-[-1.25rem] left-[1.2rem] top-12 w-0.5 rounded-full bg-shop/50 sm:bottom-auto sm:left-[3.25rem] sm:right-[-0.75rem] sm:top-[1.2rem] sm:h-0.5 sm:w-auto"
+                aria-hidden
+              />
+            ) : null}
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-stone-900 text-sm font-bold text-white shadow-sm">
+              {i + 1}
+            </span>
+            <div className="sm:mt-4">
+              <p className="font-bold text-stone-900">{step.title}</p>
+              <p className="mt-1 text-sm leading-relaxed text-stone-600">{step.text}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** What the criteria check and the documents the form asks for (whichever there are). */
+function BeforeYouStart({ form }: Readonly<{ form: PublicForm }>) {
+  const t = useTranslations('merchantOnboarding.landing');
+  const locale = useLocale();
+  const { requirements } = form;
+  const documents = form.fields.filter((f) => f.type === 'file');
+  if (!requirements.length && !documents.length) return null;
+  const both = requirements.length > 0 && documents.length > 0;
+  return (
+    <section className="mt-16 lg:mt-20">
+      <SectionTitle title={t('beforeTitle')} subtitle={t('beforeText')} />
+      <div className={cn(cardClass, 'mt-6 grid', both && 'md:grid-cols-2')}>
+        {requirements.length ? (
+          <div className="p-6 sm:p-8">
+            <ListTitle
+              icon={<ShieldCheck className="h-5 w-5" />}
+              tone="bg-emerald-50 text-emerald-700"
+            >
+              {t('requirements')}
+            </ListTitle>
+            <ul className="mt-5 space-y-3">
+              {requirements.map((r) => (
+                <li key={r.id} className="flex gap-3 text-sm leading-relaxed text-stone-700">
+                  <CircleCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+                  {inLocale(r.message, locale)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {documents.length ? (
+          <div
+            className={cn(
+              'p-6 sm:p-8',
+              both && 'border-t border-stone-100 md:border-l md:border-t-0',
+            )}
+          >
+            <ListTitle icon={<FileText className="h-5 w-5" />} tone="bg-shop-soft text-shop-deeper">
+              {t('documents')}
+            </ListTitle>
+            <ul className="mt-5 space-y-2">
+              {documents.map((field) => {
+                const Icon = field.accept.includes('pdf') ? FileText : ImageIcon;
+                // Optional, or asked only of some businesses (shown or required by an earlier answer).
+                const note =
+                  !field.required && !field.requiredWhen
+                    ? t('optional')
+                    : field.visibleWhen || field.requiredWhen
+                      ? t('ifApplies')
+                      : null;
+                return (
+                  <li
+                    key={field.key}
+                    className="flex items-center gap-3 rounded-2xl bg-stone-50 px-4 py-3 text-sm font-medium text-stone-800"
+                  >
+                    <Icon className="h-4 w-4 shrink-0 text-stone-400" />
+                    <span className="min-w-0 flex-1">{inLocale(field.label, locale)}</span>
+                    {note ? (
+                      <span className="shrink-0 rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-stone-500 ring-1 ring-stone-200">
+                        {note}
+                      </span>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+function ListTitle({
+  icon,
+  tone,
+  children,
+}: Readonly<{ icon: ReactNode; tone: string; children: ReactNode }>) {
+  return (
+    <h3 className="flex items-center gap-3 text-base font-bold text-stone-900">
+      <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl', tone)}>
+        {icon}
+      </span>
       {children}
+    </h3>
+  );
+}
+
+/** The last word: start an application (from the phone check when signed out). */
+function ClosingCall({ href }: Readonly<{ href: string }>) {
+  const t = useTranslations('merchantOnboarding.landing');
+  return (
+    <section className="relative mt-16 overflow-hidden rounded-[2rem] bg-stone-900 px-6 py-10 text-white sm:px-10 sm:py-12 lg:mt-20">
+      <div
+        className="pointer-events-none absolute -bottom-28 -right-16 h-80 w-80 rounded-full bg-shop/25 blur-3xl"
+        aria-hidden
+      />
+      <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{t('ctaTitle')}</h2>
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-stone-300 sm:text-base">
+            {t('ctaText')}
+          </p>
+        </div>
+        <Link href={href} className={cn(buttonClass.primary, 'h-12 shrink-0 px-7')}>
+          {t('ctaButton')}
+          <ArrowRight className="h-4 w-4" />
+        </Link>
+      </div>
     </section>
   );
 }
@@ -282,8 +406,14 @@ function ApplicationPanel({ form, state }: Readonly<{ form: PublicForm; state: A
     if (canStart)
       return (
         <div>
-          {app ? <StatusHeader status="WITHDRAWN" reference={app.reference} /> : null}
-          <h2 className={cn('text-xl font-bold text-stone-900', app && 'mt-6')}>
+          {app ? (
+            <StatusHeader status="WITHDRAWN" reference={app.reference} />
+          ) : (
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-shop-soft text-shop-deeper">
+              <ClipboardPen className="h-6 w-6" />
+            </span>
+          )}
+          <h2 className={cn('text-xl font-bold text-stone-900', app ? 'mt-6' : 'mt-4 sm:text-2xl')}>
             {t('landing.readyTitle')}
           </h2>
           <p className="mb-5 mt-1.5 text-sm leading-relaxed text-stone-600">
@@ -439,16 +569,15 @@ function StatusHeader({
 
 function SellSkeleton() {
   return (
-    <div
-      className="mx-auto grid max-w-7xl animate-pulse gap-8 px-4 py-16 sm:px-6 lg:grid-cols-[1.2fr_1fr]"
-      aria-hidden
-    >
-      <div className="space-y-4">
-        <div className="h-6 w-40 rounded-full bg-stone-200" />
-        <div className="h-12 w-3/4 rounded-2xl bg-stone-200" />
-        <div className="h-20 w-full rounded-2xl bg-stone-200/70" />
+    <div className="bg-gradient-to-br from-shop-soft via-[#fff8e7] to-[#fbfaf7]" aria-hidden>
+      <div className="mx-auto grid max-w-7xl animate-pulse gap-8 px-4 pb-20 pt-10 sm:px-6 sm:pt-14 lg:grid-cols-[1.1fr_1fr] lg:items-center lg:gap-14 lg:pb-28 lg:pt-16">
+        <div className="space-y-5">
+          <div className="h-7 w-40 rounded-full bg-white/80" />
+          <div className="h-14 w-3/4 rounded-2xl bg-stone-200/70" />
+          <div className="h-20 w-full max-w-xl rounded-2xl bg-stone-200/60" />
+        </div>
+        <div className="h-96 rounded-3xl bg-white/80" />
       </div>
-      <div className="h-80 rounded-3xl bg-stone-200/70" />
     </div>
   );
 }

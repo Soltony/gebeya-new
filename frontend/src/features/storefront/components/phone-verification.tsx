@@ -66,10 +66,13 @@ export function PhoneVerification({
   onVerified,
   autoFocus,
   className,
+  note,
 }: Readonly<{
   onVerified?: (phone: string) => void;
   autoFocus?: boolean;
   className?: string;
+  /** The small print under the button (default: what the shop uses the number for). */
+  note?: string;
 }>) {
   const t = useTranslations('storefront');
   const inputId = useId();
@@ -285,7 +288,7 @@ export function PhoneVerification({
         {requestCode.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : t('auth.sendCode')}
       </button>
       <p id={`${inputId}-note`} className="text-xs leading-relaxed text-stone-500">
-        {t('auth.smsNote')}
+        {note ?? t('auth.smsNote')}
       </p>
     </form>
   );
