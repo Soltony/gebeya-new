@@ -52,6 +52,7 @@ import { TelegramModule } from '#modules/telegram/telegram.module.js';
 import { StorefrontModule } from '#modules/storefront/storefront.module.js';
 import { AffiliatesModule } from '#modules/affiliates/affiliates.module.js';
 import { MerchantOnboardingModule } from '#modules/merchant-onboarding/merchant-onboarding.module.js';
+import { DiscountSettlementsModule } from '#modules/discount-settlements/discount-settlements.module.js';
 import { DataFixesModule } from '#modules/data-fixes/data-fixes.module.js';
 import { ReportsModule } from '#modules/reports/reports.module.js';
 import { AccessControlModule } from '#modules/access-control/access-control.module.js';
@@ -124,6 +125,7 @@ import { AccessControlModule } from '#modules/access-control/access-control.modu
     StorefrontModule,
     AffiliatesModule,
     MerchantOnboardingModule,
+    DiscountSettlementsModule,
     DataFixesModule,
     ReportsModule,
     AccessControlModule,

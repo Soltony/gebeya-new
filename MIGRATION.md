@@ -230,10 +230,74 @@ maker–checker (`MerchantDiscountRule` on Merchants approvals).
 - **Item pages** (mini app, Telegram, web shop) list the discounts that need a
   quantity or an amount, marked once the basket qualifies. The mini app prices
   through the server now (`POST /api/bnpl/quote`) instead of in the browser.
-- **Not done: settlement.** Discounts lower what the customer pays, and so what
-  the merchant receives. Whether, and how, the bank reimburses merchants for
-  bank discounts is a business decision; the recorded amounts per order are
-  what it would be based on.
+- **Settlement.** Discounts lower what the customer pays, and so what the
+  merchant receives; the bank pays merchants back for its own discounts through
+  Discount Settlements (next section).
+
+## Bank discount settlements (Marketplace › Discount Settlements)
+
+Not in the original application. The bank pays merchants back for the bank
+discounts on their orders. This section tracks every such discount, what is
+owed to each merchant, the payments and what is outstanding. Manual:
+[docs/discount-settlement-manual.md](docs/discount-settlement-manual.md).
+
+- **What is owed.** Every `OrderItemDiscount` with scope `BANK` (every channel
+  records them). A discount is **due** once its order is DELIVERED, is owed
+  nothing when the order is cancelled, and is *not delivered yet* otherwise.
+- **Settlements** (`modules/discount-settlements`, tables `DiscountSettlement`,
+  `DiscountSettlementLine`). One payment to one merchant: every due discount of
+  its orders placed up to a cut-off day (Addis Ababa days), copied into lines
+  as they read, with the merchant's account number. The rhythm (daily, weekly,
+  monthly) is the cut-off staff choose. Late deliveries go into the next
+  settlement, so nothing is missed. Statuses: PENDING_APPROVAL → APPROVED → PAID,
+  or VOID before payment (its lines are freed and due again).
+- **Maker–checker**, on the page itself rather than through `PendingChange`. A
+  run is approved in bulk, and approving is a finance task, not a merchant
+  catalogue change. Preparing needs `discount-settlements:create`; approving
+  needs `discount-settlements:approve` (new, like `manual-repayment:approve`),
+  never by whoever prepared it, Super Admin included. Recording the transfer
+  (bank reference, value date, account credited) needs `:update`; voiding needs
+  `:delete`, and a checker may void what waits for approval. Audit actions
+  `DISCOUNT_SETTLEMENT_PREPARED|APPROVED|PAID|VOIDED`.
+- **No double payment**, enforced by the database: a filtered unique index keeps
+  one live line per discount, and another keeps each transfer reference on one
+  settlement. Status moves are conditional updates, so two people deciding at
+  once are told someone else did. With `READ_COMMITTED_SNAPSHOT` off, a deadlock
+  victim is retried.
+- **Orders no longer delivered.** This application no longer moves a delivered
+  order back (see "Changes in behaviour"). The original application, on the
+  same database, still could. If an order in an unpaid settlement is not
+  delivered any more, approval and payment are refused until the settlement is
+  voided and prepared again. If it happens after payment, the amount is shown as
+  *to recover*.
+- **Reports** (`/discount-settlements/overview|lines|…`). Totals per state, per
+  merchant and per bank discount for an order period, plus the oldest due order
+  and the last payment. Every discount line can be filtered and searched. Excel:
+  the overview, the lines, the settlements (the *Approved* tab is the list to
+  pay) and each settlement's statement. Merchant users with the View flag see
+  their own merchant's figures, read only; branch staff see their branch's
+  merchants. Customer phones show in full.
+- **Screens.** `/admin/discount-settlements` (Overview, Discounted purchases,
+  Settlements, the Prepare dialog, a settlement panel with Approve, Record
+  payment, Void and the statement). The Discounts page links to it.
+- **Existing code touched**: the permission catalogue and entity map, the menu,
+  the Discounts page header, and `merchant-orders.route.ts` (delivered orders
+  are final).
+- **Migration** `20261103120000_discount_settlements`: two new tables and the two
+  filtered unique indexes; nothing existing changes.
+
+To go live: `npm run db:setup` in `backend`, rebuild and restart both apps, give
+roles the *Bank discount settlements* flags (a maker and a separate checker),
+and check that merchants have account numbers.
+
+Not done:
+
+- **Recovering overpayments** (a paid discount whose order the original
+  application later cancelled) is shown, not deducted from the next settlement
+  on its own. With delivered orders final here, it should not happen.
+- **No transfer from Gebeya**: the business team pays from core banking and
+  records the reference. Sending the transfer through the CBS API, as affiliate
+  payouts do, would need a funding account and its approval.
 
 ## Affiliate program (Loans & repayments › Affiliates, mini app Earn)
 
@@ -418,6 +482,7 @@ Security fixes; they close holes in the original without changing any flow the U
 | Anyone with Access Control could edit (re-point the phone of) and reset a Super Admin's account; only deletion was guarded | Only a Super Admin manages a Super Admin account |
 | `PUT`/`PATCH`/`DELETE /api/users` and `/api/districts/branch-users` accepted any account id from staff holding only the branch permission: change a Super Admin's phone, then "reset password" and receive it by SMS | The branch permission reaches the merchant users of one's branch (`/api/users`) and branch staff accounts (`/branch-users`) only — the accounts those pages list |
 | `POST /api/bnpl/orders` took the BNPL `loanAmount` from the browser, whatever the order cost | It must equal the order's price as charged now (409 with the new price otherwise; the mini app sends the server's quote) |
+| `PUT /api/merchants/orders` refused only cancelling a delivered order: it could be moved back to on delivery, then cancelled (the screen never offers either) | A delivered order's status no longer changes: its loan is out and its bank discounts are owed to the merchant (discount settlements) |
 
 Visible differences:
 

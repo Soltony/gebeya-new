@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = 'bb4c70c2a5a3453d';
+export const CONTRACT_HASH = '5967b09ddaab3b04';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -1703,6 +1703,123 @@ export interface ApiOperations {
   };
   "PUT /delivery-otp": {
     /** Verify the delivery confirmation code */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /discount-settlements": {
+    /** Settlements, newest first, with counts and sums per status */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /discount-settlements": {
+    /** Prepare one settlement per merchant with everything due up to the cut-off day; each waits for approval */
+    params: never;
+    query: never;
+    body: {
+      cutoffDate: string;
+      merchantIds: string[];
+      note?: string | null;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /discount-settlements/{id}": {
+    /** One settlement with its discounts and what can be done */
+    params: { id: string };
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /discount-settlements/{id}/payment": {
+    /** Record the transfer the business team made (reference, value date, account): paid */
+    params: { id: string };
+    query: never;
+    body: {
+      note?: string | null;
+      paidOn: string;
+      paidToAccount: string;
+      reference: string;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /discount-settlements/{id}/statement": {
+    /** The settlement statement as an Excel workbook */
+    params: { id: string };
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /discount-settlements/{id}/void": {
+    /** Void a settlement before it is paid: its discounts are due again */
+    params: { id: string };
+    query: never;
+    body: {
+      reason: string;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /discount-settlements/approve": {
+    /** Approve settlements for payment (never one you prepared); each is approved or refused */
+    params: never;
+    query: never;
+    body: {
+      ids: string[];
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /discount-settlements/due": {
+    /** What each merchant is due for orders placed up to the cut-off day (?cutoffDate=) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /discount-settlements/export": {
+    /** The settlements the filters cover as an Excel workbook (?status=APPROVED: the list to pay) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /discount-settlements/lines": {
+    /** The bank discounts on order lines, newest order first, with their count and sum */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /discount-settlements/lines/export": {
+    /** The bank discounts the filters cover, as an Excel workbook */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /discount-settlements/overview": {
+    /** Bank discounts per state, per merchant and per discount for orders placed in the period (?from=&to=&merchantId=) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /discount-settlements/overview/export": {
+    /** The overview as an Excel workbook (summary, by merchant, by discount) */
     params: never;
     query: never;
     body: never;

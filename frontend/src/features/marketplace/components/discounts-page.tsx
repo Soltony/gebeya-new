@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import {
   AlertTriangle,
   ChevronDown,
@@ -11,7 +12,9 @@ import {
   MoreHorizontal,
   PlusCircle,
   Store,
+  Wallet,
 } from 'lucide-react';
+import { usePermissions } from '@/features/auth/components/permissions-provider';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -151,6 +154,7 @@ function HowDiscountsWork() {
  */
 export function DiscountsPage() {
   const { toast } = useToast();
+  const { can } = usePermissions();
   const discounts = useDiscounts();
   const changes = useDiscountChanges();
   const submit = useSubmitDiscount();
@@ -252,12 +256,22 @@ export function DiscountsPage() {
               : 'Bank discounts across merchants, and the discounts merchants offer.'}
           </p>
         </div>
-        {canCreate && (
-          <Button onClick={() => setEditing({ rule: null })}>
-            <PlusCircle className="mr-2 h-4 w-4" />
-            New discount
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {can('discount-settlements:read') && (
+            <Button variant="outline" asChild>
+              <Link href="/admin/discount-settlements">
+                <Wallet className="mr-2 h-4 w-4" />
+                Settlements
+              </Link>
+            </Button>
+          )}
+          {canCreate && (
+            <Button onClick={() => setEditing({ rule: null })}>
+              <PlusCircle className="mr-2 h-4 w-4" />
+              New discount
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">

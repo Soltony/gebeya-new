@@ -340,6 +340,15 @@ export const appConfig = defineAppConfig({
           permissions: ['merchants:read', 'discounts:read'],
         },
         {
+          // What the bank owes merchants for its discounts, and the settlements paying it.
+          id: 'gebeya-discountSettlements',
+          labelKey: 'gebeya.nav.discountSettlements',
+          descriptionKey: 'gebeya.nav.descriptions.discountSettlements',
+          href: '/admin/discount-settlements',
+          icon: 'Wallet',
+          permissions: ['discount-settlements:read'],
+        },
+        {
           // Merchant self-registration: the review queue and its form and criteria.
           id: 'gebeya-merchantApplications',
           labelKey: 'gebeya.nav.merchantApplications',

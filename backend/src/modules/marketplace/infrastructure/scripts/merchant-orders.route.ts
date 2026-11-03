@@ -190,9 +190,18 @@ export function merchantOrdersRoute(deps: ScriptDeps) {
         return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
       }
 
-      // Prevent cancelling delivered orders
-      if (status === 'CANCELLED' && order.status === 'DELIVERED') {
-        return NextResponse.json({ error: 'Cannot cancel a delivered order' }, { status: 400 });
+      // A delivered order is final (the screen never moves one back): its loan
+      // is out and its bank discounts are owed to the merchant (discount settlements).
+      if (order.status === 'DELIVERED' && status !== 'DELIVERED') {
+        return NextResponse.json(
+          {
+            error:
+              status === 'CANCELLED'
+                ? 'Cannot cancel a delivered order'
+                : 'A delivered order can’t change status',
+          },
+          { status: 400 },
+        );
       }
 
       if (order.paymentType === 'POINTS') {

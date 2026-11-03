@@ -1233,6 +1233,7 @@ model Merchant {
   discountRules         DiscountRule[]
   stockLocations        StockLocation[]
   applications          MerchantApplication[]
+  discountSettlements   DiscountSettlement[]
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 }
@@ -2334,4 +2335,93 @@ model MerchantApplicationEvent {
   createdAt     DateTime            @default(now())
 
   @@index([applicationId, createdAt])
+}
+
+// --------------------------------------
+// BANK DISCOUNT SETTLEMENTS
+// --------------------------------------
+
+/// One payment the bank owes, or made, to one merchant for the bank discounts on
+/// its delivered orders (modules/discount-settlements). Prepared, approved by a
+/// second person, paid by the business team outside this application, then
+/// recorded with the bank's transfer reference. Never deleted: a settlement
+/// voided before it was paid frees its discounts for the next one.
+///
+/// paymentReference is unique when set (a filtered unique index the migration
+/// creates), so one transfer can never be recorded against two settlements.
+model DiscountSettlement {
+  id                  String                   @id @default(cuid())
+  /// Shown to staff and merchants, e.g. DS-261103-7F3K9Q.
+  reference           String                   @unique
+  merchantId          String
+  merchant            Merchant                 @relation(fields: [merchantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  /// The merchant's name and account number when it was prepared: the account to pay into.
+  merchantName        String                   @db.NVarChar(200)
+  accountNumber       String?                  @db.NVarChar(100)
+  /// Orders placed up to and including this day (Addis Ababa), yyyy-mm-dd.
+  cutoffDate          String                   @db.NVarChar(10)
+  /// The oldest and newest order among its lines.
+  firstOrderAt        DateTime
+  lastOrderAt         DateTime
+  lineCount           Int
+  orderCount          Int
+  /// The sum of its lines, in ETB (cents exact).
+  amount              Float
+  currency            String                   @default("ETB")
+  /// PENDING_APPROVAL, APPROVED (to be paid), PAID or VOID.
+  status              String                   @default("PENDING_APPROVAL")
+  note                String?                  @db.NVarChar(1000)
+  preparedById        String
+  approvedById        String?
+  approvedAt          DateTime?
+  /// The bank's (FT) reference of the transfer, its value date (yyyy-mm-dd) and
+  /// the account credited, as the business team recorded them.
+  paymentReference    String?                  @db.NVarChar(100)
+  paidOn              String?                  @db.NVarChar(10)
+  paidToAccount       String?                  @db.NVarChar(100)
+  paymentNote         String?                  @db.NVarChar(1000)
+  paymentRecordedById String?
+  paymentRecordedAt   DateTime?
+  voidedById          String?
+  voidedAt            DateTime?
+  voidReason          String?                  @db.NVarChar(1000)
+  lines               DiscountSettlementLine[]
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+
+  @@index([merchantId, status])
+  @@index([status, createdAt])
+}
+
+/// One bank discount (an OrderItemDiscount row) a settlement pays, copied as it
+/// read when the settlement was prepared. Ids are not linked, so the line
+/// outlives a removed order.
+///
+/// A discount has at most one live line (a filtered unique index on
+/// orderItemDiscountId WHERE live = 1, created by the migration): it can be
+/// paid only once. Voiding a settlement turns its lines off.
+model DiscountSettlementLine {
+  id                  String             @id @default(cuid())
+  settlementId        String
+  settlement          DiscountSettlement @relation(fields: [settlementId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  orderItemDiscountId String
+  orderId             String
+  orderItemId         String
+  discountRuleId      String
+  discountName        String
+  itemName            String
+  quantity            Int
+  /// When the order was placed.
+  orderDate           DateTime
+  /// The customer's phone (Order.borrowerId).
+  customer            String
+  /// BNPL, DIRECT or POINTS; SUPER_APP, TELEGRAM or WEB.
+  paymentType         String
+  channel             String
+  amount              Float
+  live                Boolean            @default(true)
+  createdAt           DateTime           @default(now())
+
+  @@index([settlementId])
+  @@index([orderId])
 }

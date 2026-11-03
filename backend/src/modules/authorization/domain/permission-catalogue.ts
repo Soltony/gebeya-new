@@ -32,6 +32,8 @@ export const GEBEYA_MODULES: Record<string, string> = {
   districts: 'Districts',
   merchants: 'Merchants',
   discounts: 'Bank discounts (merchants manage their own under Merchants)',
+  'discount-settlements':
+    'Bank discount settlements (View = reports; Create = prepare, Update = record payments, Delete = void; merchant users: view their own)',
   'merchants-approvals': 'Merchants approvals',
   'merchant-applications':
     'Merchant applications (self-registration: Update = ask for information, decline, approve)',
@@ -88,6 +90,8 @@ export const PERMISSION_CATALOGUE: Record<string, string> = {
   // Manual repayment: checkers may hold an explicit approve flag (stored next to CRUD).
   'manual-repayment:approve': 'Manual repayment — Approve',
   'repayment-approvals:approve': 'Repayment approvals — Approve',
+  // Bank discount settlements: the checker approves for payment (never their own).
+  'discount-settlements:approve': 'Bank discount settlements — Approve',
   // appcore:permissions (feature generator inserts new permissions above this line)
 };
 

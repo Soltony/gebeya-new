@@ -26,6 +26,7 @@ import {
   HandCoins,
   ClipboardCheck,
   Handshake,
+  Wallet,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -170,6 +171,13 @@ export const allMenuItems: MenuItem[] = [
     path: '/admin/discounts',
     label: 'Discounts',
     icon: ReceiptText,
+    roles: ['Super Admin', 'Loan Manager', 'Merchant'],
+  },
+  {
+    // The discount-settlements flag: what the bank owes merchants for its discounts.
+    path: '/admin/discount-settlements',
+    label: 'Discount Settlements',
+    icon: Wallet,
     roles: ['Super Admin', 'Loan Manager', 'Merchant'],
   },
   {
