@@ -293,6 +293,80 @@ scanning; that was not measured. The regular order path is not affiliate code an
 not changed. Turning the setting on (`ALTER DATABASE … SET READ_COMMITTED_SNAPSHOT
 ON`) needs a moment of exclusive access and also applies to the original app.
 
+## Merchant self-registration (Marketplace › Merchant applications, Registration criteria; web shop /store/sell)
+
+Not in the original application. Businesses apply on the web shop's **Sell on
+Gebeya** page; administrators configure the form, the criteria and what happens
+on its own; reviewers decide. Manual:
+[docs/merchant-self-registration-manual.md](docs/merchant-self-registration-manual.md).
+
+- **The registration policy** (`modules/merchant-onboarding/application/policy.ts`):
+  one JSON document. The form: sections and questions of 13 types, each with
+  *show when* / *required when* conditions; choices typed, or taken from product
+  categories, branches, districts or any reference data list. Seven built-in
+  questions become the merchant and its user. The criteria: rules with a
+  requirement and an optional *applies when*, nested all/any/not groups over
+  the answers and 8 facts the server looks up (account or name already used,
+  existing account for the phone or e-mail, super-app account link, customer,
+  NPL, earlier declines); a rule not met declines, sends to review or only
+  costs points. The decisions: decline / approve on its own, dual control,
+  score marks, the wait before applying again, decline reasons shown, and what
+  an approval creates. Versions are rows of `MerchantRegistrationPolicyVersion`;
+  version 0 is the built-in template, closed.
+- **One engine** (`application/engine.ts`): which questions are asked and
+  required, answer checks, evaluation and the next step. The applicant's form,
+  the builder's Test tab and the server run the same code: `policy.ts` and
+  `engine.ts` are copied to `frontend/src/features/merchant-onboarding/lib`
+  and kept identical by `frontend-copies.spec.ts`, as the affiliate engine.
+- **Applicants** are web shop shopper sessions (the SMS code):
+  `/storefront/merchant-application/*` (`@ShopperAccess`; the form is
+  `@Public`), BFF `/api/store/merchant-application/*`. Drafts saved as they
+  type; one open application per phone (a filtered unique index the migration
+  creates); files in `MerchantApplicationFile` (VARBINARY; the type is read
+  from the bytes: PDF, JPEG, PNG, WebP). A submission that would be declined on
+  requirements the applicant can see answers 422 `{ wouldDecline, reasons }`;
+  submitting again with `confirmDecline` goes through.
+- **Staff**: `/merchant-onboarding/policy*` (new module `merchant-registration`)
+  and `/merchant-onboarding/applications*` (new module `merchant-applications`;
+  branch staff see their branch's). A change to the policy is a
+  `MerchantRegistrationPolicy` change request on **Merchants approvals**, refused
+  at approval when another version was published meanwhile. A reviewer's approval
+  is a `MerchantApplication` change request there (dual control) or immediate;
+  the merchant and its user are created in one transaction
+  (`PrismaMerchantProvisioner`), a checker's rejection puts the application back
+  in review with the reason. History in `MerchantApplicationEvent`; audit actions
+  `MERCHANT_APPLICATION_*` and `MERCHANT_REGISTRATION_POLICY_*`.
+- **The merchant user**, as *Branch › Merchant Users* creates one: the role from
+  the settings (default "Merchant"; administrator roles refused), the verified
+  phone (`0…`) as sign-in name, a generated password by SMS, changed at the first
+  sign-in. SMS to applicants (received, information needed, approved, declined)
+  are in English, like Gebeya's other SMS.
+- **Screens.** `/store/sell` and `/store/sell/apply` (English, Amharic);
+  `/admin/merchant-applications`, `/admin/merchant-applications/[id]` and
+  `/admin/merchant-registration` (Form, Criteria, Decisions & approval, Test,
+  History). Merchants approvals shows a policy change as a list of differences
+  and an application approval as a summary with a link to the application.
+- **Existing code touched**: the two entity types on Merchants approvals
+  (`change-payload.ts`; off the general Approvals screen), the permission
+  catalogue and entity map, `storeForward`/`shopperForward` exported from
+  `storefront.routes.ts`, the web shop footer link, the menu.
+- **Migration** `20261103090000_merchant_self_registration`: four new tables and
+  the filtered index; nothing existing changes.
+
+To go live: `npm run db:setup` in `backend`, rebuild and restart both apps,
+give roles the two new modules' flags, check that the "Merchant" role exists,
+then publish the form and criteria with *Accept applications* on (two people).
+
+Not done:
+
+- **Documents are kept** with submitted applications, whatever their outcome
+  (a withdrawn draft's are deleted). A retention rule for declined and withdrawn
+  applications is a decision for the bank.
+- **The account number** is checked for its format and against merchants and
+  the super-app links (`PhoneAccount`), not against the core banking system:
+  no account lookup is integrated in this application.
+- **No staff notification** of new applications; the queue's counts show them.
+
 ## Audit Logs merged into Governance › Audit
 
 Configuration › Audit Logs (both tables, combined in memory: only the newest
@@ -415,7 +489,7 @@ backend/src/modules/
              lending-config  providers, products, tax    scoring        credit score engine
              organization    districts, branches         sms            gateway, templates, campaigns
              nib-push        USSD push payments          telegram       bot + Mini App
-             yagout-checkout YagoutPay's hosted page
+             yagout-checkout YagoutPay's hosted page    merchant-onboarding  self-registration
              reports         reports, admin dashboard
              access-control  users, roles, branch staff  data-fixes     operator data fix
 frontend/src/

@@ -13,6 +13,7 @@ moved where, what changed on purpose, and what is left to do.
 | Borrowers in the NIB super app (mini app) | `/loan/connect` (opened by the super app with its token) |
 | Telegram shoppers (Mini App) | `/tg` |
 | Web shoppers (public website) | `/store` — `/` sends visitors there; the phone is verified by an SMS code at checkout |
+| Businesses applying to sell (self-registration) | `/store/sell` — the form and criteria are configured under Marketplace › Registration Criteria ([manual](docs/merchant-self-registration-manual.md)) |
 | Banks, gateways, Telegram, USSD (callbacks) | the original `/api/...` URLs (see MIGRATION.md) |
 
 The rest of this file is AppCore's framework guide.

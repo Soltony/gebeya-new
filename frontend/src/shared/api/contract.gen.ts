@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = '5d565b5475aba371';
+export const CONTRACT_HASH = 'bb4c70c2a5a3453d';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -2048,6 +2048,117 @@ export interface ApiOperations {
     data: unknown;
     paginated: false;
   };
+  "GET /merchant-onboarding/applications": {
+    /** Applications (submitted ones unless ?status=DRAFT), with counts per status */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /merchant-onboarding/applications/{id}": {
+    /** One application: answers, files, evaluation, history and what can be done */
+    params: { id: string };
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /merchant-onboarding/applications/{id}/approve": {
+    /** Approve: to Merchants approvals for a second person (dual control), else the merchant is created now */
+    params: { id: string };
+    query: never;
+    body: {
+      bnplEnabled?: boolean;
+      branchId?: string | null;
+      merchantStatus?: "ACTIVE" | "INACTIVE";
+      note?: string | null;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /merchant-onboarding/applications/{id}/decline": {
+    /** Decline, with the reason the applicant reads (SMS) */
+    params: { id: string };
+    query: never;
+    body: {
+      reason: string;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /merchant-onboarding/applications/{id}/files/{fileId}": {
+    /** A document or photo of the application (download) */
+    params: { id: string; fileId: string };
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /merchant-onboarding/applications/{id}/notes": {
+    /** Add an internal note to the history */
+    params: { id: string };
+    query: never;
+    body: {
+      message: string;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /merchant-onboarding/applications/{id}/reevaluate": {
+    /** Evaluate again with the criteria in force and fresh facts */
+    params: { id: string };
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /merchant-onboarding/applications/{id}/request-info": {
+    /** Ask the applicant to change answers or documents (SMS) */
+    params: { id: string };
+    query: never;
+    body: {
+      fields?: string[];
+      message: string;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /merchant-onboarding/policy": {
+    /** The form and criteria in force, a change waiting for approval and the builder’s lists */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "PUT /merchant-onboarding/policy": {
+    /** Submit a new version of the form and criteria for approval */
+    params: never;
+    query: never;
+    body: {
+      config: Record<string, unknown>;
+      note?: string | null;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /merchant-onboarding/policy/versions": {
+    /** Published versions, newest first */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /merchant-onboarding/policy/versions/{version}": {
+    /** One published version */
+    params: { version: string };
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
   "GET /merchants": {
     /** Merchants (branch users: their branch) */
     params: never;
@@ -3164,6 +3275,78 @@ export interface ApiOperations {
   "GET /storefront/catalog/{id}": {
     /** One catalogue item with its photos, options and stock */
     params: { id: string };
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /storefront/merchant-application": {
+    /** The phone's latest application and whether a new one can start */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "PUT /storefront/merchant-application": {
+    /** Save the answers (starts a draft when none is open) */
+    params: never;
+    query: never;
+    body: {
+      answers: Record<string, unknown>;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /storefront/merchant-application/files": {
+    /** Upload a document or photo for one question (base64) */
+    params: never;
+    query: never;
+    body: {
+      content: string;
+      fieldKey: string;
+      fileName: string;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /storefront/merchant-application/files/{fileId}": {
+    /** One of the files of the application (download) */
+    params: { fileId: string };
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "DELETE /storefront/merchant-application/files/{fileId}": {
+    /** Remove a file (while the application can be changed) */
+    params: { fileId: string };
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /storefront/merchant-application/form": {
+    /** The application form, its choices and the requirements applicants see */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /storefront/merchant-application/submit": {
+    /** Submit: every answer is checked and the criteria in force evaluated */
+    params: never;
+    query: never;
+    body: {
+      confirmDecline?: boolean;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /storefront/merchant-application/withdraw": {
+    /** Withdraw the open application */
+    params: never;
     query: never;
     body: never;
     data: Record<string, unknown>;

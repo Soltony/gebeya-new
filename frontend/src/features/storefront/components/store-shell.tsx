@@ -270,6 +270,11 @@ function StoreFooter({
               </li>
             ) : null}
             <li>
+              <Link href="/store/sell" className={link}>
+                {t('footer.sell')}
+              </Link>
+            </li>
+            <li>
               <Link href="/login" className={link}>
                 {t('footer.merchantPortal')}
               </Link>

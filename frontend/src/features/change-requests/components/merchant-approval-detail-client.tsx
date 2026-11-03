@@ -29,6 +29,11 @@ import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permissi
 import { usePermissions } from '@/shared/gebeya/hooks/use-permissions';
 import { ArrowLeft, Loader2, Check, X, AlertTriangle, Image as ImageIcon } from 'lucide-react';
 import type { MerchantPendingChangeWithDetails } from '@/features/change-requests/types/merchant-approval-detail';
+import {
+  ONBOARDING_ENTITY_LABELS,
+  ONBOARDING_ENTITY_TYPES,
+  OnboardingChangeView,
+} from '@/features/merchant-onboarding/components/admin/onboarding-change-view';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
 const FIELD_LABELS: Record<string, string> = {
@@ -216,7 +221,7 @@ function getEntityLabel(entityType: string): string {
     case 'MerchantLocation':
       return 'Location';
     default:
-      return entityType;
+      return ONBOARDING_ENTITY_LABELS[entityType] ?? entityType;
   }
 }
 
@@ -267,6 +272,7 @@ export default function MerchantApprovalDetailClient({
   }, [parsedPayload]);
 
   const isDiscount = change.entityType === 'MerchantDiscountRule';
+  const onboarding = (ONBOARDING_ENTITY_TYPES as readonly string[]).includes(change.entityType);
   const discountLabels: DiscountLabels | undefined = isDiscount ? parsedPayload?.labels : undefined;
 
   const requestDescription = useMemo(() => {
@@ -543,8 +549,13 @@ export default function MerchantApprovalDetailClient({
         </Card>
       )}
 
+      {/* Merchant self-registration: its own views (application approval, new criteria) */}
+      {onboarding && (
+        <OnboardingChangeView entityType={change.entityType} payload={change.payload} />
+      )}
+
       {/* CREATE detail */}
-      {change.changeType === 'CREATE' && data && (
+      {!onboarding && change.changeType === 'CREATE' && data && (
         <Card>
           <CardHeader>
             <CardTitle>New {getEntityLabel(change.entityType)} Details</CardTitle>
@@ -571,7 +582,7 @@ export default function MerchantApprovalDetailClient({
       )}
 
       {/* UPDATE detail - show changes side by side */}
-      {change.changeType === 'UPDATE' && changedFields && (
+      {!onboarding && change.changeType === 'UPDATE' && changedFields && (
         <Card>
           <CardHeader>
             <CardTitle>Changes to {getEntityLabel(change.entityType)}</CardTitle>

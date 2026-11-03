@@ -19,6 +19,7 @@ import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import { Eye, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { formatDistanceToNow } from 'date-fns';
+import { ONBOARDING_ENTITY_LABELS } from '@/features/merchant-onboarding/components/admin/onboarding-change-view';
 
 interface ChangeRow {
   id: string;
@@ -57,7 +58,7 @@ export function MerchantApprovalsClient({ changes: initial }: { changes: ChangeR
       case 'MerchantLocation':
         return 'Location';
       default:
-        return entityType;
+        return ONBOARDING_ENTITY_LABELS[entityType] ?? entityType;
     }
   };
 

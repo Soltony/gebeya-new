@@ -1,0 +1,143 @@
+{
+  "merchantOnboarding": {
+    "meta": {
+      "title": "Sell on Gebeya",
+      "description": "Apply to sell on Gebeya, the marketplace of Nib International Bank: reach customers in the NIB super app, on Telegram and on the web.",
+      "applyTitle": "Merchant application"
+    },
+    "nav": {
+      "sell": "Sell on Gebeya",
+      "back": "Back"
+    },
+    "landing": {
+      "eyebrow": "For businesses",
+      "benefitReach": "Reach more customers",
+      "benefitReachText": "Sell in the NIB super app, on Telegram and on the web, from one shop.",
+      "benefitPaid": "Get paid to your NIB account",
+      "benefitPaidText": "Customers pay when their order arrives; the money comes straight to your account.",
+      "benefitManage": "Manage it all in one place",
+      "benefitManageText": "Products, stock, discounts and orders in the merchant portal.",
+      "requirements": "Requirements",
+      "documents": "Have these ready",
+      "howTitle": "How it works",
+      "how1": "Apply online in a few minutes",
+      "how2": "We review your application and reply by SMS",
+      "how3": "Sign in to the merchant portal and add your products",
+      "verifyTitle": "Verify your phone to apply",
+      "verifyText": "We'll text you a 6-digit code. Your application is saved to this number, so you can come back to it any time.",
+      "closedTitle": "Applications are closed",
+      "checkStatus": "Already applied? Verify your phone to see your application.",
+      "readyTitle": "You're ready to apply",
+      "readyText": "It takes about 10 minutes. Your answers are saved as you go, so you can finish later.",
+      "start": "Start application",
+      "loadFailed": "We couldn't load the application form."
+    },
+    "status": {
+      "reference": "Reference {reference}",
+      "submitted": "Submitted {date}",
+      "DRAFT": {
+        "title": "Your application is saved",
+        "text": "Finish it and submit it when you're ready."
+      },
+      "IN_REVIEW": {
+        "title": "We're reviewing your application",
+        "text": "We'll let you know by SMS. This usually takes a few working days."
+      },
+      "INFO_REQUESTED": {
+        "title": "We need a little more information",
+        "text": "Please update your application and submit it again."
+      },
+      "APPROVAL_PENDING": {
+        "title": "Almost there",
+        "text": "Your application is being approved. We'll let you know by SMS."
+      },
+      "APPROVED": {
+        "title": "Welcome to Gebeya!",
+        "text": "Your application is approved. We sent your sign-in details to this phone by SMS."
+      },
+      "DECLINED": {
+        "title": "We couldn't approve your application",
+        "text": "Thank you for your interest in selling on Gebeya."
+      },
+      "WITHDRAWN": {
+        "title": "You withdrew your application",
+        "text": "You can start a new one when you're ready."
+      },
+      "continue": "Continue application",
+      "update": "Update application",
+      "portal": "Go to the merchant portal",
+      "withdraw": "Withdraw application",
+      "withdrawTitle": "Withdraw your application?",
+      "withdrawText": "It will no longer be reviewed. You can apply again later.",
+      "withdrawConfirm": "Withdraw",
+      "keep": "Keep it",
+      "reasons": "Requirements not met",
+      "message": "Message from our team",
+      "toUpdate": "Please check",
+      "reapplyFrom": "You can apply again from {date}.",
+      "applyAgain": "Start a new application"
+    },
+    "apply": {
+      "signInTitle": "Verify your phone to apply",
+      "currency": "ETB",
+      "step": "Step {current} of {total}",
+      "review": "Review",
+      "back": "Back",
+      "next": "Continue",
+      "saving": "Saving…",
+      "saved": "Saved",
+      "saveFailed": "Not saved yet — we'll try again",
+      "optional": "optional",
+      "choose": "Choose…",
+      "yes": "Yes",
+      "no": "No",
+      "search": "Search",
+      "noChoices": "No choices available right now.",
+      "selected": "{count} selected",
+      "upload": "Choose a file",
+      "uploadAnother": "Add another file",
+      "uploading": "Uploading…",
+      "remove": "Remove",
+      "view": "View",
+      "fileTypes": "{types} · up to {size} MB",
+      "pdf": "PDF",
+      "photo": "Photo",
+      "toUpdate": "Please update",
+      "requestedTitle": "Our team asked you to update your application",
+      "reviewTitle": "Check your application",
+      "reviewText": "Make sure everything is right, then submit. You can't change it while we review it.",
+      "edit": "Edit",
+      "notAnswered": "Not answered",
+      "accepted": "Accepted",
+      "files": "{count, plural, one {# file} other {# files}}",
+      "submit": "Submit application",
+      "fixFirst": "Some answers need your attention.",
+      "wouldDeclineTitle": "Your application doesn't meet these requirements",
+      "wouldDeclineText": "If an answer is a mistake, correct it. If not, you can still submit, but your application will be declined.",
+      "checkAnswers": "Check my answers",
+      "submitAnyway": "Submit anyway",
+      "notEditable": "This application can't be changed now.",
+      "seeApplication": "See your application"
+    },
+    "issues": {
+      "required": "Answer this question.",
+      "mustAccept": "Tick this box to continue.",
+      "unreadable": "This answer could not be read. Please enter it again.",
+      "tooShort": "Enter at least {limit} characters.",
+      "tooLong": "Enter at most {limit} characters.",
+      "pattern": "This answer isn't in the expected format.",
+      "email": "Enter a valid e-mail address.",
+      "phone": "Enter a valid phone number.",
+      "url": "Enter a valid web address.",
+      "accountNumber": "The account number starts with 7 and has 13 digits.",
+      "integer": "Enter a whole number.",
+      "tooSmall": "Enter {limit} or more.",
+      "tooLarge": "Enter {limit} or less.",
+      "notPast": "Pick today or an earlier date.",
+      "notFuture": "Pick today or a later date.",
+      "option": "Pick one of the choices.",
+      "tooFew": "Pick at least {limit}.",
+      "tooMany": "Pick at most {limit}."
+    }
+  }
+}

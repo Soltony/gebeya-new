@@ -340,6 +340,23 @@ export const appConfig = defineAppConfig({
           permissions: ['merchants:read', 'discounts:read'],
         },
         {
+          // Merchant self-registration: the review queue and its form and criteria.
+          id: 'gebeya-merchantApplications',
+          labelKey: 'gebeya.nav.merchantApplications',
+          descriptionKey: 'gebeya.nav.descriptions.merchantApplications',
+          href: '/admin/merchant-applications',
+          icon: 'ClipboardPen',
+          permissions: ['merchant-applications:read'],
+        },
+        {
+          id: 'gebeya-merchantRegistration',
+          labelKey: 'gebeya.nav.merchantRegistration',
+          descriptionKey: 'gebeya.nav.descriptions.merchantRegistration',
+          href: '/admin/merchant-registration',
+          icon: 'ListChecks',
+          permissions: ['merchant-registration:read'],
+        },
+        {
           id: 'gebeya-merchantsApprovals',
           labelKey: 'gebeya.nav.merchantsApprovals',
           descriptionKey: 'gebeya.nav.descriptions.merchantsApprovals',

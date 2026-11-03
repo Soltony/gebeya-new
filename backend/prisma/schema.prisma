@@ -1232,6 +1232,7 @@ model Merchant {
   users                 User[]
   discountRules         DiscountRule[]
   stockLocations        StockLocation[]
+  applications          MerchantApplication[]
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 }
@@ -2223,4 +2224,114 @@ model AffiliatePayout {
   @@index([batchId])
   @@index([status])
   @@index([affiliateId])
+}
+
+// --------------------------------------
+// MERCHANT SELF-REGISTRATION
+// --------------------------------------
+
+/// A published version of the merchant registration policy: the application
+/// form, the criteria and the decision settings (JSON, validated by
+/// modules/merchant-onboarding/application/policy.ts). The newest version is
+/// in force; every evaluation records the version it used.
+model MerchantRegistrationPolicyVersion {
+  id            String   @id @default(cuid())
+  version       Int      @unique
+  config        String   @db.NVarChar(Max)
+  /// What changed, in the maker's words.
+  note          String?  @db.NVarChar(1000)
+  publishedAt   DateTime @default(now())
+  /// Maker and checker of the approved change.
+  publishedById String?
+  approvedById  String?
+}
+
+/// A merchant's application: the answers of the applicant (the phone they
+/// verified with a one-time code), the latest evaluation and the decision.
+model MerchantApplication {
+  id               String                     @id @default(cuid())
+  /// Given to the applicant, e.g. MA-7KQ2X9.
+  reference        String                     @unique
+  /// 251XXXXXXXXX, verified by a one-time code.
+  phone            String
+  /// DRAFT, IN_REVIEW, INFO_REQUESTED, APPROVAL_PENDING, APPROVED, DECLINED, WITHDRAWN
+  status           String                     @default("DRAFT")
+  /// Copied from the answers for lists and search.
+  businessName     String?                    @db.NVarChar(200)
+  contactName      String?                    @db.NVarChar(200)
+  email            String?                    @db.NVarChar(200)
+  /// The branch the applicant chose; branch staff see their branch's applications.
+  branchId         String?
+  /// JSON { [question key]: answer }; a file question holds MerchantApplicationFile ids.
+  answers          String                     @default("{}") @db.NVarChar(Max)
+  /// The policy version of the latest evaluation.
+  policyVersion    Int?
+  /// JSON Evaluation (application/engine.ts) of the latest submission or re-evaluation.
+  evaluation       String?                    @db.NVarChar(Max)
+  /// PASS, REVIEW or DECLINE: the latest evaluation's outcome.
+  outcome          String?
+  score            Int?
+  /// What a reviewer asked for, or why they declined the application (the applicant reads it).
+  applicantMessage String?                    @db.NVarChar(2000)
+  /// JSON array of { en, am }: the requirements an automatic decline found unmet, when the
+  /// policy lets applicants see them.
+  declineReasons   String?                    @db.NVarChar(Max)
+  /// JSON array: keys of the questions a reviewer asked the applicant to revise.
+  requestedFields  String?                    @db.NVarChar(Max)
+  /// The approval waiting in Merchants approvals (dual control).
+  pendingChangeId  String?
+  merchantId       String?
+  merchant         Merchant?                  @relation(fields: [merchantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  /// The merchant user the approval created.
+  userId           String?
+  submittedAt      DateTime?
+  decidedAt        DateTime?
+  /// The staff member who decided, or SYSTEM for an automatic decision.
+  decidedById      String?
+  files            MerchantApplicationFile[]
+  events           MerchantApplicationEvent[]
+  createdAt        DateTime                   @default(now())
+  updatedAt        DateTime                   @updatedAt
+
+  @@index([phone, createdAt])
+  @@index([status, submittedAt])
+  @@index([branchId, status])
+  @@index([merchantId])
+}
+
+/// A document or photo an applicant uploaded for one question.
+model MerchantApplicationFile {
+  id            String              @id @default(cuid())
+  applicationId String
+  application   MerchantApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  /// The question it answers.
+  fieldKey      String              @db.NVarChar(40)
+  fileName      String              @db.NVarChar(260)
+  /// application/pdf, image/jpeg, image/png or image/webp, read from the content.
+  contentType   String              @db.NVarChar(100)
+  size          Int
+  content       Bytes
+  createdAt     DateTime            @default(now())
+
+  @@index([applicationId, fieldKey])
+}
+
+/// What happened to an application, and who did it (the applicant, staff or the system).
+model MerchantApplicationEvent {
+  id            String              @id @default(cuid())
+  applicationId String
+  application   MerchantApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  /// CREATED, SUBMITTED, RESUBMITTED, INFO_REQUESTED, REEVALUATED, NOTE, APPROVAL_SUBMITTED,
+  /// APPROVAL_REJECTED, APPROVED, DECLINED, WITHDRAWN
+  type          String              @db.NVarChar(40)
+  /// APPLICANT, STAFF or SYSTEM
+  actorType     String              @db.NVarChar(16)
+  actorId       String?
+  actorName     String?             @db.NVarChar(200)
+  message       String?             @db.NVarChar(2000)
+  /// JSON
+  details       String?             @db.NVarChar(Max)
+  createdAt     DateTime            @default(now())
+
+  @@index([applicationId, createdAt])
 }

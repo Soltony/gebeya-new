@@ -18,14 +18,14 @@ export const MERCHANT_ENTITY_TYPES = [
   'MerchantItem',
   'MerchantDiscountRule',
   'MerchantLocation',
+  // Merchant self-registration (modules/merchant-onboarding).
+  'MerchantApplication',
+  'MerchantRegistrationPolicy',
 ] as const;
 /** The general approvals screen shows everything except the three dedicated screens' types. */
 export const GENERAL_EXCLUDED_ENTITY_TYPES: readonly string[] = [
   ...REVERSAL_ENTITY_TYPES,
-  'Merchant',
-  'MerchantItem',
-  'MerchantDiscountRule',
-  'MerchantLocation',
+  ...MERCHANT_ENTITY_TYPES,
   ...PAYMENT_ENTITY_TYPES,
 ];
 /** Uploads keep their file content (the checker downloads the file). */

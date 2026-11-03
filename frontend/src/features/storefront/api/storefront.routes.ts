@@ -36,7 +36,7 @@ type IdParams = { id: string };
 const id = (params: IdParams) => encodeURIComponent(params.id);
 
 /** A web shop call that needs no session (catalogue, prices). */
-function storeForward<P = Record<string, string>>(spec: ForwardSpec<P>): RouteHandler<P> {
+export function storeForward<P = Record<string, string>>(spec: ForwardSpec<P>): RouteHandler<P> {
   return inZone(
     bffRoute<unknown, P>((base) => forward(backend(), base, spec, {})),
     'shopper',
@@ -44,7 +44,7 @@ function storeForward<P = Record<string, string>>(spec: ForwardSpec<P>): RouteHa
 }
 
 /** A web shop call with the shopper session; 401 without one (the shop then asks for the code). */
-function shopperForward<P = Record<string, string>>(spec: ForwardSpec<P>): RouteHandler<P> {
+export function shopperForward<P = Record<string, string>>(spec: ForwardSpec<P>): RouteHandler<P> {
   return inZone(
     bffRoute<unknown, P>(async (base) => {
       const shopper = await getShopperSession();
