@@ -7,8 +7,10 @@ import { useState } from 'react';
 import { cn } from '@/shared/lib/cn';
 import { useOrders, useShopper } from '../hooks/use-storefront';
 import { initials, orderRef, tintFor } from '../lib/format';
+import { useJustPlacedOnce } from '../lib/just-placed';
 import type { StoreOrder } from '../types';
 import { StatusPill } from './order-status';
+import { PlacedBanner } from './placed-banner';
 import { SignInGate } from './sign-in-gate';
 import { buttonClass, cardClass, EmptyState, Money } from './ui';
 
@@ -28,6 +30,8 @@ export function OrdersPage() {
   const signedIn = !!shopper.data?.phone;
   const orders = useOrders(signedIn);
   const [tab, setTab] = useState<Tab>('active');
+  // Straight from checkout with orders from several shops: say once that they went through.
+  const justPlaced = useJustPlacedOnce();
 
   if (shopper.isLoading) return <OrdersSkeleton />;
   if (!signedIn)
@@ -48,6 +52,14 @@ export function OrdersPage() {
       <h1 className="text-2xl font-extrabold tracking-tight text-stone-900 sm:text-3xl">
         {t('orders.title')}
       </h1>
+
+      {justPlaced.length > 0 ? (
+        <PlacedBanner
+          count={justPlaced.length}
+          phone={shopper.data?.phone ?? ''}
+          className="mt-5"
+        />
+      ) : null}
 
       {orders.isError && !orders.data ? (
         <EmptyState

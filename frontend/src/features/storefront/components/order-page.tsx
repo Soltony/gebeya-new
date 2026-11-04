@@ -16,6 +16,7 @@ import {
   useShopper,
 } from '../hooks/use-storefront';
 import { orderRef } from '../lib/format';
+import { useJustPlacedOnce } from '../lib/just-placed';
 import { storeErrorMessage } from '../lib/store-errors';
 import type { StoreOrder } from '../types';
 import {
@@ -26,6 +27,7 @@ import {
   StatusPill,
 } from './order-status';
 import { chosenPaymentOption, NibNote, PaymentPanel, paymentPollInterval } from './payment-panel';
+import { PlacedBanner } from './placed-banner';
 import { SignInGate } from './sign-in-gate';
 import { buttonClass, cardClass, EmptyState, Money, useMoney } from './ui';
 
@@ -35,6 +37,8 @@ export function OrderPage({ orderId }: Readonly<{ orderId: string }>) {
   const signedIn = !!shopper.data?.phone;
   const query = useOrder(orderId, signedIn);
   const order = query.data;
+  // Straight from checkout: say once that the order went through.
+  const justPlaced = useJustPlacedOnce().includes(orderId);
   usePaymentPoll(orderId, signedIn && order ? paymentPollInterval(order.payment) : false);
 
   // Tell the customer the moment the bank confirms their payment.
@@ -66,10 +70,10 @@ export function OrderPage({ orderId }: Readonly<{ orderId: string }>) {
     );
   }
   if (!order) return <OrderSkeleton />;
-  return <OrderView order={order} />;
+  return <OrderView order={order} placedBy={justPlaced ? (shopper.data?.phone ?? '') : null} />;
 }
 
-function OrderView({ order }: Readonly<{ order: StoreOrder }>) {
+function OrderView({ order, placedBy }: Readonly<{ order: StoreOrder; placedBy: string | null }>) {
   const t = useTranslations('storefront');
   const format = useFormatter();
   const money = useMoney();
@@ -113,6 +117,8 @@ function OrderView({ order }: Readonly<{ order: StoreOrder }>) {
         <ArrowLeft className="h-4 w-4" />
         {t('order.back')}
       </Link>
+
+      {placedBy !== null ? <PlacedBanner count={1} phone={placedBy} className="mb-5 mt-4" /> : null}
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
         <div>

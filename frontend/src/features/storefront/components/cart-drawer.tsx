@@ -92,16 +92,7 @@ export function CartDrawer() {
                 {t('checkout')}
                 <ArrowRight className="h-4 w-4" />
               </Link>
-              <div className="flex items-center justify-between text-sm">
-                <Link
-                  href="/store/cart"
-                  onClick={close}
-                  className="font-medium text-secondary hover:underline"
-                >
-                  {t('viewCart')}
-                </Link>
-                <span className="text-xs text-stone-500">{t('noChargeYet')}</span>
-              </div>
+              <p className="text-center text-xs text-stone-500">{t('noChargeYet')}</p>
             </div>
           </>
         )}
