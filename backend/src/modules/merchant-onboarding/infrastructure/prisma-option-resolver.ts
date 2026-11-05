@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '#core/infrastructure/prisma/prisma.service.js';
-import { PRIVILEGED_ROLE_NAMES } from '#modules/roles/domain/role-permissions.js';
+import {
+  isMerchantPortalRole,
+  parseStoredPermissions,
+  PRIVILEGED_ROLE_NAMES,
+} from '#modules/roles/domain/role-permissions.js';
 import type {
   BuilderOptions,
   OptionResolver,
@@ -86,10 +90,12 @@ export class PrismaOptionResolver implements OptionResolver {
         name: t.name,
         items: items.get(t.code) ?? [],
       })),
-      // A self-registered merchant never gets an administrator's role.
+      // A self-registered merchant gets a merchant portal role, never one of the bank's.
       roles: roles
         .filter(
-          (r) => !PRIVILEGED_ROLE_NAMES.includes(r.name.trim()) && !r.permissions.includes('"*"'),
+          (r) =>
+            !PRIVILEGED_ROLE_NAMES.includes(r.name.trim()) &&
+            isMerchantPortalRole(parseStoredPermissions(r.permissions), r.name),
         )
         .map((r) => r.name),
     };

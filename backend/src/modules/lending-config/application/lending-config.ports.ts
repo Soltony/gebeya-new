@@ -16,6 +16,8 @@ export interface LendingConfigStore {
   >;
   updateProduct(id: string, data: Record<string, unknown>): Promise<unknown>;
   deleteEligibilityFilter(productId: string): Promise<'NONE' | 'DELETED'>;
+  /** The provider a product belongs to (null when there is no such product). */
+  productProviderId(productId: string): Promise<string | null>;
   loanCycle(productId: string): Promise<unknown>;
   activeTerms(providerId: string): Promise<unknown>;
   deliveryAgreement(providerId: string): Promise<unknown>;

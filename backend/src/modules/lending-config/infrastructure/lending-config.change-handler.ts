@@ -8,7 +8,18 @@ import type {
   PendingChangeRecord,
 } from '#modules/change-requests/application/change-request.ports.js';
 import { originalStatusOf } from '#modules/change-requests/domain/change-payload.js';
+import type { GebeyaActor } from '#modules/gebeya-core/application/gebeya-actor.js';
+import { forbidden } from '#modules/gebeya-core/application/gebeya-error.js';
 import { DEFAULT_LEDGER_ACCOUNTS } from '../domain/provider-defaults.js';
+
+function parsePayload(payload: string): { created?: any; updated?: any } {
+  try {
+    const data: unknown = JSON.parse(payload);
+    return data && typeof data === 'object' ? (data as { created?: any; updated?: any }) : {};
+  } catch {
+    return {};
+  }
+}
 
 /**
  * Maker–checker for lending configuration: providers (with their ledger and the
@@ -24,8 +35,62 @@ export class LendingConfigChangeHandler implements ChangeHandler {
 
   constructor(private readonly db: PrismaService) {}
 
+  /**
+   * Staff tied to a loan provider request changes to their own provider's
+   * configuration only, and none to the bank-wide tax: checked before the entity
+   * is put in its pending state (an update request disables a product at once).
+   */
+  async assertProviderScope(
+    change: { entityType: string; entityId?: string | null; changeType: string; payload?: string },
+    actor: GebeyaActor,
+  ): Promise<void> {
+    const own = actor.isSuperAdmin ? null : actor.loanProviderId;
+    if (!own) return;
+    const data = parsePayload(change.payload ?? '');
+    const created = data.created ?? {};
+    const updated = data.updated ?? {};
+    const productProvider = async (id: string | null | undefined) =>
+      id
+        ? ((await this.db.db.loanProduct.findUnique({ where: { id }, select: { providerId: true } }))
+            ?.providerId ?? null)
+        : null;
+    const touched: Array<string | null | undefined> = [];
+    switch (change.entityType) {
+      case 'LoanProvider':
+        if (change.changeType === 'CREATE') throw forbidden('Only bank staff can add a loan provider.');
+        touched.push(change.entityId);
+        break;
+      case 'LoanProduct':
+        if (change.changeType === 'CREATE') {
+          touched.push(created.providerId);
+        } else {
+          touched.push(await productProvider(change.entityId));
+          if (updated.providerId !== undefined) touched.push(updated.providerId);
+        }
+        break;
+      case 'LoanCycleConfig':
+        touched.push(await productProvider(change.entityId));
+        break;
+      case 'TermsAndConditions':
+      case 'DeliveryAgreementTemplate':
+        touched.push(updated.providerId ?? created.providerId);
+        break;
+      case 'Tax':
+        throw forbidden('Tax is set for the whole bank: only bank staff can change it.');
+      default:
+        return;
+    }
+    if (touched.some((providerId) => providerId !== own)) {
+      throw forbidden('You can only change your own provider.');
+    }
+  }
+
   /** Update/delete requests put the entity in its pending state while the change waits. */
-  async onSubmit(change: { entityType: string; entityId?: string | null; changeType: string }): Promise<void> {
+  async onSubmit(
+    change: { entityType: string; entityId?: string | null; changeType: string; payload?: string },
+    actor?: GebeyaActor,
+  ): Promise<void> {
+    if (actor) await this.assertProviderScope(change, actor);
     const { entityType, entityId, changeType } = change;
     if (!entityId || (changeType !== 'UPDATE' && changeType !== 'DELETE')) return;
     const db = this.db.db;

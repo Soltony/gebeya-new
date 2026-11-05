@@ -311,7 +311,11 @@ export class UssdController {
 
   private authorize(req: Request): void {
     const expected = this.config.gebeya.ussdApiToken;
-    if (!expected) return;
+    if (!expected) {
+      // Borrower data by phone number: never open to anyone in production.
+      if (this.config.app.env === 'production') throw gebeyaError(401, 'Not authorized');
+      return;
+    }
     const header = req.headers['x-ussd-token'];
     const given = Buffer.from(typeof header === 'string' ? header : '');
     const wanted = Buffer.from(expected);

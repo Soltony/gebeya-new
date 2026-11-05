@@ -53,26 +53,49 @@ export class LendingConfigUseCases {
     return configs;
   }
 
-  updateProduct(id: string, data: Record<string, unknown>) {
-    return this.store.updateProduct(id, data);
+  /** Staff tied to a loan provider act on their own provider only. */
+  private assertOwnProvider(actor: GebeyaActor, providerId: string | null | undefined) {
+    if (actor.isSuperAdmin || !actor.loanProviderId) return;
+    if (providerId !== actor.loanProviderId) {
+      throw forbidden('You can only manage your own provider.');
+    }
   }
 
-  async deleteEligibilityFilter(productId: string) {
+  private async assertOwnProduct(actor: GebeyaActor, productId: string) {
+    if (actor.isSuperAdmin || !actor.loanProviderId) return;
+    this.assertOwnProvider(actor, await this.store.productProviderId(productId));
+  }
+
+  /**
+   * The settings screen's direct write: switching a product on or off. Only the
+   * status (everything else goes through maker–checker; the original wrote any
+   * field it was sent, the provider included).
+   */
+  async updateProduct(actor: GebeyaActor, id: string, status: 'Active' | 'Disabled') {
+    await this.assertOwnProduct(actor, id);
+    return this.store.updateProduct(id, { status });
+  }
+
+  async deleteEligibilityFilter(actor: GebeyaActor, productId: string) {
+    await this.assertOwnProduct(actor, productId);
     const outcome = await this.store.deleteEligibilityFilter(productId);
     return outcome === 'NONE'
       ? { message: 'No filter to delete.' }
       : { message: 'Eligibility filter and list deleted successfully.' };
   }
 
-  loanCycle(productId: string) {
+  async loanCycle(actor: GebeyaActor, productId: string) {
+    await this.assertOwnProduct(actor, productId);
     return this.store.loanCycle(productId);
   }
 
-  activeTerms(providerId: string) {
+  activeTerms(actor: GebeyaActor, providerId: string) {
+    this.assertOwnProvider(actor, providerId);
     return this.store.activeTerms(providerId);
   }
 
-  deliveryAgreement(providerId: string) {
+  deliveryAgreement(actor: GebeyaActor, providerId: string) {
+    this.assertOwnProvider(actor, providerId);
     return this.store.deliveryAgreement(providerId);
   }
 
@@ -81,6 +104,7 @@ export class LendingConfigUseCases {
     if (!input.providerId || !input.content) {
       throw badRequest('Provider ID and content are required');
     }
+    this.assertOwnProvider(actor, input.providerId);
     const nextVersion = await this.store.nextDeliveryAgreementVersion(input.providerId);
     const pending = await this.changes.submit({
       entityType: 'DeliveryAgreementTemplate',

@@ -6,19 +6,32 @@
 import { type NextRequest, NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
 import bcrypt from 'bcryptjs';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
+import { callerHoldsRole, isSuperAdminCaller } from './assignable-roles.js';
 
 /** /api/districts/branch-users — branch staff accounts. */
 export function branchUsersRoute(deps: ScriptDeps) {
   const { prisma, createAuditLog, console, sendSms, env, getUserFromSession } = deps;
 
-  /** The branch staff account the change is about (never a Super Admin's, unless by one). */
-  async function branchStaff(id: string, actor: { role?: string | null }) {
+  type Actor = { role?: string | null; branchId?: string | null; permissions?: any };
+
+  /** Staff tied to a branch manage that branch's staff only. */
+  const ownBranchOnly = (actor: Actor): string | null =>
+    isSuperAdminCaller(actor) ? null : (actor.branchId ?? null);
+
+  /**
+   * The branch staff account the change is about: never one whose role carries a
+   * permission the actor lacks (a Super Admin's included), and, for staff tied to a
+   * branch, one of their own branch.
+   */
+  async function branchStaff(id: string, actor: Actor) {
     const target = await prisma.user.findFirst({
       where: { id, branchId: { not: null }, deletedAt: null },
       include: { role: true },
     });
     if (!target) return null;
-    if (target.role.name === 'Super Admin' && actor.role !== 'Super Admin') return null;
+    if (!callerHoldsRole(actor, target.role)) return null;
+    const branch = ownBranchOnly(actor);
+    if (branch && target.branchId !== branch) return null;
     return target;
   }
   async function GET(req: NextRequest) {
@@ -28,7 +41,7 @@ export function branchUsersRoute(deps: ScriptDeps) {
     }
     try {
       const { searchParams } = new URL(req.url);
-      const branchId = searchParams.get('branchId');
+      const branchId = ownBranchOnly(user) ?? searchParams.get('branchId');
 
       const users = await prisma.user.findMany({
         where: {
@@ -98,9 +111,22 @@ export function branchUsersRoute(deps: ScriptDeps) {
       }
 
       // Vertical escalation prevention
-      if (user.role !== 'Super Admin' && (role.name === 'Super Admin' || role.name === 'Admin')) {
+      if (!isSuperAdminCaller(user) && (role.name === 'Super Admin' || role.name === 'Admin')) {
         return NextResponse.json(
           { error: 'You cannot assign a higher-privileged role' },
+          { status: 403 },
+        );
+      }
+      if (!callerHoldsRole(user, role)) {
+        return NextResponse.json(
+          { error: 'You cannot assign a role whose permissions you do not hold' },
+          { status: 403 },
+        );
+      }
+      const ownBranch = ownBranchOnly(user);
+      if (ownBranch && branchId !== ownBranch) {
+        return NextResponse.json(
+          { error: 'You can only create users for your own branch' },
           { status: 403 },
         );
       }
@@ -199,6 +225,13 @@ export function branchUsersRoute(deps: ScriptDeps) {
       if (!id) return NextResponse.json({ error: 'ID is required' }, { status: 400 });
       if (!(await branchStaff(id, user)))
         return NextResponse.json({ error: 'User not found' }, { status: 404 });
+      const ownBranch = ownBranchOnly(user);
+      if (ownBranch && branchId !== undefined && branchId !== ownBranch) {
+        return NextResponse.json(
+          { error: 'You can only keep users in your own branch' },
+          { status: 403 },
+        );
+      }
 
       const updated = await prisma.user.update({
         where: { id },

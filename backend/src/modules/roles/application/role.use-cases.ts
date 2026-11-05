@@ -24,6 +24,22 @@ import {
   type PermissionDefinition,
   type RoleRepository,
 } from '../domain/role.repository.js';
+import { isReservedRole } from '../domain/role-permissions.js';
+
+/**
+ * A few role names carry privileges of their own (Super Admin, Admin, Auditor):
+ * only a super user gives a role such a name or code.
+ */
+function assertNameAllowed(
+  authz: AuthorizationService,
+  principal: Principal,
+  name: string | undefined,
+  code?: string,
+): void {
+  if (principal.permissions.includes('*') || !isReservedRole(name, code)) return;
+  authz.recordDenial(principal, `role-name:${name ?? code}`);
+  throw new ForbiddenError('Only a Super Admin can use this role name.');
+}
 
 /**
  * Role management use cases (one class per operation). Every change that grants
@@ -101,6 +117,7 @@ export class CreateRoleUseCase implements UseCase<CreateRoleInput, Role> {
       if (await this.roles.findByCode(input.code)) {
         throw new ConflictError('A role with this code already exists.', { field: 'code' });
       }
+      assertNameAllowed(this.authz, input.principal, input.name, input.code);
       await assertKnownAndGrantable(this.roles, this.authz, input.principal, input.permissions);
       const role = Role.create(
         {
@@ -140,6 +157,9 @@ export class UpdateRoleUseCase implements UseCase<UpdateRoleInput, Role> {
       if (!role.assertVersion(input.version))
         throw new ConcurrencyError('Role', role.id, input.version);
       const before = role.permissionCodes.join(',');
+      if (input.name !== undefined && input.name.trim() !== role.name) {
+        assertNameAllowed(this.authz, input.principal, input.name);
+      }
       if (input.permissions) {
         const added = input.permissions.filter((p) => !role.permissionCodes.includes(p));
         await assertKnownAndGrantable(this.roles, this.authz, input.principal, added);

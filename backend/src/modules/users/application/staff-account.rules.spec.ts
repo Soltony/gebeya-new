@@ -59,12 +59,21 @@ describe('Gebeya staff-account rules', () => {
 
   it('only a Super Admin manages a Super Admin account', () => {
     const superAccount = { permissions: ['*'] } as unknown as User;
-    const staffAccount = { permissions: ['reports:read'] } as unknown as User;
+    const staffAccount = { permissions: ['users:create'] } as unknown as User;
     expect(() => assertManageable(PROVIDER_ADMIN, superAccount)).toThrow(
       'Only a Super Admin can manage a Super Admin account.',
     );
+    // The provider-scoped grant covers the same permission on an unassigned account.
     expect(() => assertManageable(PROVIDER_ADMIN, staffAccount)).not.toThrow();
     expect(() => assertManageable(SUPER, superAccount)).not.toThrow();
+  });
+
+  it('nobody manages an account holding a permission they do not hold', () => {
+    const reporter = { permissions: ['reports:read'] } as unknown as User;
+    expect(() => assertManageable(PROVIDER_ADMIN, reporter)).toThrow(
+      'You cannot manage an account with permissions you do not hold.',
+    );
+    expect(() => assertManageable(SUPER, reporter)).not.toThrow();
   });
 
   it('keeps the phone number as the sign-in name', () => {

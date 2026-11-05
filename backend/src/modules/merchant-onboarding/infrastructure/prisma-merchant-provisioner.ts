@@ -6,7 +6,11 @@ import {
 } from '#core/application/ports/password-hasher.port.js';
 import { PrismaService } from '#core/infrastructure/prisma/prisma.service.js';
 import { refused } from '#modules/gebeya-core/application/gebeya-error.js';
-import { PRIVILEGED_ROLE_NAMES } from '#modules/roles/domain/role-permissions.js';
+import {
+  isMerchantPortalRole,
+  parseStoredPermissions,
+  PRIVILEGED_ROLE_NAMES,
+} from '#modules/roles/domain/role-permissions.js';
 import { generateTemporaryPassword } from '#modules/users/application/user-admin.use-cases.js';
 import type {
   MerchantProvisioner,
@@ -109,9 +113,14 @@ export class PrismaMerchantProvisioner implements MerchantProvisioner {
       throw refused(`A self-registered merchant cannot be given the ${roleName} role.`);
     const role = await db.role.findFirst({
       where: { name: roleName, deletedAt: null },
-      select: { id: true },
+      select: { id: true, name: true, permissions: true },
     });
     if (!role) throw refused(`There is no role named “${roleName}” for the merchant user.`);
+    // An outside applicant gets the merchant portal and nothing of the bank's own.
+    if (!isMerchantPortalRole(parseStoredPermissions(role.permissions), role.name))
+      throw refused(
+        `The ${roleName} role gives more than the merchant portal: a self-registered merchant cannot be given it.`,
+      );
     if (!email) throw refused('The application has no e-mail address for the merchant user.');
     // Unique even among deleted accounts.
     const taken = await db.user.findFirst({

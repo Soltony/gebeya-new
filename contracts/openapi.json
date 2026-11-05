@@ -46925,7 +46925,18 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": {},
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "Active",
+                      "Disabled"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "status"
+                ],
                 "type": "object"
               }
             }

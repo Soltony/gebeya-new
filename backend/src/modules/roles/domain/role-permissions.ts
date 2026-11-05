@@ -95,6 +95,76 @@ export const CORE_ROLE_NAMES: readonly string[] = [SUPER_ADMIN_ROLE_NAME, 'Admin
 /** Only a Super Admin assigns these roles (original /api/users). */
 export const PRIVILEGED_ROLE_NAMES: readonly string[] = [SUPER_ADMIN_ROLE_NAME, 'Admin'];
 
+/**
+ * Role names that carry privileges of their own, whatever flags the role
+ * stores: Super Admin (everything), Admin (every provider on the dashboard)
+ * and Auditor (audit details). Only a Super Admin creates a role with one of
+ * these names (or a code derived from one), or renames a role to one, so
+ * nobody grants through a name what they could not grant through flags.
+ */
+export const RESERVED_ROLE_NAMES: readonly string[] = [SUPER_ADMIN_ROLE_NAME, 'Admin', 'Auditor'];
+
+/** Whether a role name or code is one of the reserved roles (case and spacing ignored). */
+export function isReservedRole(name: string | null | undefined, code?: string | null): boolean {
+  const reserved = RESERVED_ROLE_NAMES.map((n) => deriveRoleCode(n));
+  return (
+    (!!name && reserved.includes(deriveRoleCode(name))) ||
+    (!!code && reserved.includes(code.trim().toUpperCase()))
+  );
+}
+
+/** Granted `module.action` flags of a stored role (`*` when it is the super-user role). */
+export function grantedFlags(stored: StoredPermissions, roleName?: string | null): string[] {
+  if (roleName?.trim() === SUPER_ADMIN_ROLE_NAME || stored['*']?.['*']) return ['*'];
+  const out: string[] = [];
+  for (const [module, actions] of Object.entries(stored)) {
+    for (const [action, granted] of Object.entries(actions)) {
+      if (granted) out.push(`${module}.${action}`);
+    }
+  }
+  return out;
+}
+
+/**
+ * What a merchant's own staff may hold: the merchant portal (their items,
+ * discounts, orders, stock and dashboard) and a view of their discount
+ * settlements. A role with nothing beyond this is a "merchant portal role":
+ * branch staff may give it to the users of their branch's merchants, and
+ * merchant self-registration may give it to an approved applicant.
+ */
+const MERCHANT_PORTAL_FLAGS: Record<string, readonly string[]> = {
+  merchants: ['create', 'read', 'update', 'delete'],
+  'merchant-dashboard': ['create', 'read', 'update', 'delete'],
+  'discount-settlements': ['read'],
+};
+
+export function isMerchantPortalRole(stored: StoredPermissions, roleName?: string | null): boolean {
+  const flags = grantedFlags(stored, roleName);
+  if (flags.includes('*') || isReservedRole(roleName)) return false;
+  return flags.every((flag) => {
+    const [module, action] = flag.split('.');
+    return !!module && !!action && (MERCHANT_PORTAL_FLAGS[module] ?? []).includes(action);
+  });
+}
+
+/**
+ * Whether someone holding `held` flags holds every flag of a stored role,
+ * i.e. may give that role to an account or manage an account that has it.
+ * The super-user role is held by nobody but a super user.
+ */
+export function holdsRoleFlags(
+  held: (module: string, action: string) => boolean,
+  stored: StoredPermissions,
+  roleName?: string | null,
+): boolean {
+  const flags = grantedFlags(stored, roleName);
+  if (flags.includes('*')) return false;
+  return flags.every((flag) => {
+    const [module, action] = flag.split('.');
+    return !!module && !!action && held(module, action);
+  });
+}
+
 const ACCESS_CONTROL = 'access-control';
 
 /** User administration codes each Access Control flag opens. */

@@ -14,6 +14,7 @@ import {
   notFound,
 } from '#modules/gebeya-core/application/gebeya-error.js';
 import {
+  checkerModuleFor,
   collectProviderIds,
   describeGeneralChange,
   describePaymentChange,
@@ -168,6 +169,11 @@ export class DecideChangeRequestUseCase {
     if (!change) throw notFound('Change request not found.');
     if (change.createdById === actor.id) {
       throw forbidden('You cannot approve or reject your own changes.');
+    }
+    // A checker decides the changes of their own approvals screen only (the
+    // original accepted any of the four checker flags for every kind of change).
+    if (!actor.can(checkerModuleFor(change.entityType), 'update')) {
+      throw forbidden('You are not authorized to decide this kind of change.');
     }
     if (change.status !== 'PENDING') throw conflict('This change has already been processed.');
     if (!input.approved && !input.rejectionReason) {

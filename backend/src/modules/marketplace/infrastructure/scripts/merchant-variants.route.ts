@@ -1,10 +1,39 @@
-/* Moved from gebeya/src/app/api/merchants/variants/route.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
+/* Moved from gebeya/src/app/api/merchants/variants/route.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts),
+   except that merchant and branch staff reach only their own items' variants (the
+   original let any merchant user change or delete any merchant's variants and prices). */
 import { type NextRequest, NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
 /** /api/merchants/variants — item variants. */
 export function merchantVariantsRoute(deps: ScriptDeps) {
   const { prisma, createAuditLog, console, getUserFromSession } = deps;
+
+  type Staff = { merchantId: string | null; branchId: string | null };
+
+  /** Items a merchant's own users (their merchant) or branch staff (their branch) reach. */
+  const itemScope = (user: Staff) =>
+    user.merchantId
+      ? { merchantId: user.merchantId }
+      : user.branchId
+        ? { merchant: { branchId: user.branchId } }
+        : {};
+
+  async function ownItem(user: Staff, itemId: unknown): Promise<boolean> {
+    if (typeof itemId !== 'string' || !itemId) return false;
+    return !!(await prisma.item.findFirst({
+      where: { id: itemId, ...itemScope(user) },
+      select: { id: true },
+    }));
+  }
+
+  async function ownVariant(user: Staff, variantId: unknown): Promise<boolean> {
+    if (typeof variantId !== 'string' || !variantId) return false;
+    return !!(await prisma.itemVariant.findFirst({
+      where: { id: variantId, item: itemScope(user) },
+      select: { id: true },
+    }));
+  }
+
   async function GET(req: NextRequest) {
     const user = await getUserFromSession();
     if (!user) return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
@@ -12,7 +41,7 @@ export function merchantVariantsRoute(deps: ScriptDeps) {
     try {
       const { searchParams } = new URL(req.url);
       const itemId = searchParams.get('itemId');
-      const where: any = {};
+      const where: any = { item: itemScope(user) };
       if (itemId) where.itemId = itemId;
 
       const variants = await prisma.itemVariant.findMany({
@@ -40,6 +69,9 @@ export function merchantVariantsRoute(deps: ScriptDeps) {
           { error: 'itemId, name, and price are required' },
           { status: 400 },
         );
+      }
+      if (!(await ownItem(user, itemId))) {
+        return NextResponse.json({ error: 'Item not found' }, { status: 404 });
       }
 
       const variant = await prisma.itemVariant.create({
@@ -77,6 +109,9 @@ export function merchantVariantsRoute(deps: ScriptDeps) {
     try {
       const { id, name, size, color, material, price, status } = await req.json();
       if (!id) return NextResponse.json({ error: 'ID is required' }, { status: 400 });
+      if (!(await ownVariant(user, id))) {
+        return NextResponse.json({ error: 'Variant not found' }, { status: 404 });
+      }
 
       const updated = await prisma.itemVariant.update({
         where: { id },
@@ -113,6 +148,9 @@ export function merchantVariantsRoute(deps: ScriptDeps) {
       const { searchParams } = new URL(req.url);
       const id = searchParams.get('id');
       if (!id) return NextResponse.json({ error: 'ID is required' }, { status: 400 });
+      if (!(await ownVariant(user, id))) {
+        return NextResponse.json({ error: 'Variant not found' }, { status: 404 });
+      }
 
       await prisma.itemVariant.delete({ where: { id } });
       await createAuditLog({

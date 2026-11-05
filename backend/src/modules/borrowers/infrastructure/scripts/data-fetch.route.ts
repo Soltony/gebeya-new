@@ -31,6 +31,13 @@ export function dataFetchRoute(deps: ScriptDeps) {
     if (!user.permissions?.['scoring-engine']?.update) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
+    // One setting for every provider: staff tied to a provider may not change it.
+    if (user.loanProviderId && user.role !== 'Super Admin') {
+      return NextResponse.json(
+        { error: 'These settings apply to every provider: only bank staff can change them.' },
+        { status: 403 },
+      );
+    }
 
     try {
       const checked = validateDataFetchSettings(await req.json());

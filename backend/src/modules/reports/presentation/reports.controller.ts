@@ -128,6 +128,9 @@ export class AdminOverviewController extends BaseController {
   }
 
   @Get('dashboard')
+  // The Dashboard module: without it a user not tied to a provider (a merchant's
+  // staff, say) would see the whole portfolio's figures.
+  @RequireAnyPermission('dashboard:read')
   @ApiOperation({
     summary: 'Dashboard figures: overall and per provider (admins), or the user’s provider',
   })

@@ -193,12 +193,23 @@ describe('Gebeya staff accounts on AppCore user administration', () => {
   it('signs the user out when the role or the status changes, not for other edits', async () => {
     const staff = account('staff', { loanProviderId: 'p1', roleCodes: ['MERCHANT'] });
     const { update, sessions } = setup([staff]);
+    // Managing a merchant user takes the merchant permissions it carries.
+    const admin = principal(
+      [
+        'access-control:create',
+        'access-control:read',
+        'access-control:update',
+        'reports:read',
+        'merchants:read',
+      ],
+      'p1',
+    );
 
-    await update.execute({ principal: PROVIDER_ADMIN, id: 'staff', version: 1, fullName: 'A B' });
+    await update.execute({ principal: admin, id: 'staff', version: 1, fullName: 'A B' });
     expect(sessions.terminateAllForUser).not.toHaveBeenCalled();
 
     await update.execute({
-      principal: PROVIDER_ADMIN,
+      principal: admin,
       id: 'staff',
       version: 1,
       roles: ['REPORTER'],
@@ -206,7 +217,7 @@ describe('Gebeya staff accounts on AppCore user administration', () => {
     expect(sessions.terminateAllForUser).toHaveBeenLastCalledWith('staff', 'role_changed');
 
     await update.execute({
-      principal: PROVIDER_ADMIN,
+      principal: admin,
       id: 'staff',
       version: 1,
       status: 'DISABLED',
@@ -232,7 +243,11 @@ describe('Gebeya staff accounts on AppCore user administration', () => {
   it('resets a password to a generated one sent by SMS (the original reset)', async () => {
     const staff = account('staff', { loanProviderId: 'p1' });
     const { reset, credentials, sessions } = setup([staff]);
-    const resetter = principal(['access-control:update'], 'p1');
+    // Without the account's own permissions, no reset (it would hand them over).
+    await expect(
+      reset.execute(principal(['access-control:update'], 'p1'), 'staff'),
+    ).rejects.toThrow('You cannot manage an account with permissions you do not hold.');
+    const resetter = principal(['access-control:update', 'reports:read'], 'p1');
     const result = await reset.execute(resetter, 'staff');
     expect(result.smsSent).toBe(true);
     const sent = (credentials.passwordReset as ReturnType<typeof vi.fn>).mock.calls[0]!;

@@ -8,11 +8,18 @@ export function merchantsRoute(deps: ScriptDeps) {
   const { prisma, createAuditLog, console, getUserFromSession } = deps;
   async function GET() {
     const user = await getUserFromSession();
-    if (!user) return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    // The Merchants and Branch pages (account numbers and contacts are not for everyone).
+    if (!user || !(user.permissions?.['merchants']?.read || user.permissions?.['branch']?.read)) {
+      return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    }
 
     try {
-      // Branch-scoped users only see merchants belonging to their branch
-      const where = user.branchId ? { branchId: user.branchId } : {};
+      // A merchant's own users see their merchant; branch-scoped users their branch's.
+      const where = user.merchantId
+        ? { id: user.merchantId }
+        : user.branchId
+          ? { branchId: user.branchId }
+          : {};
       const merchants = await prisma.merchant.findMany({ where, orderBy: { createdAt: 'desc' } });
       return NextResponse.json(merchants);
     } catch (error) {
@@ -27,6 +34,10 @@ export function merchantsRoute(deps: ScriptDeps) {
       !user ||
       !(user.permissions?.['merchants']?.create || user.permissions?.['branch']?.create)
     ) {
+      return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    }
+    if (user.merchantId) {
+      // A merchant's own users manage their merchant, they do not add others.
       return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
     }
 
@@ -136,6 +147,10 @@ export function merchantsRoute(deps: ScriptDeps) {
       if (user.branchId && existing.branchId !== user.branchId) {
         return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
       }
+      // A merchant's own users can only change their own merchant
+      if (user.merchantId && existing.id !== user.merchantId) {
+        return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+      }
 
       // Validate updated fields
       const finalAccountNumber =
@@ -235,6 +250,10 @@ export function merchantsRoute(deps: ScriptDeps) {
 
       // Branch-scoped users can only delete merchants that belong to their branch
       if (user.branchId && existing.branchId !== user.branchId) {
+        return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+      }
+      // A merchant's own users can only remove their own merchant
+      if (user.merchantId && existing.id !== user.merchantId) {
         return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
       }
 

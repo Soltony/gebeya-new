@@ -28,6 +28,17 @@ export const GENERAL_EXCLUDED_ENTITY_TYPES: readonly string[] = [
   ...MERCHANT_ENTITY_TYPES,
   ...PAYMENT_ENTITY_TYPES,
 ];
+
+/**
+ * The checker module of the screen that lists a change: deciding it takes that
+ * module's update flag (holding another queue's flag is not enough).
+ */
+export function checkerModuleFor(entityType: string): string {
+  if ((REVERSAL_ENTITY_TYPES as readonly string[]).includes(entityType)) return 'reversal-approval';
+  if ((PAYMENT_ENTITY_TYPES as readonly string[]).includes(entityType)) return 'payment-approvals';
+  if ((MERCHANT_ENTITY_TYPES as readonly string[]).includes(entityType)) return 'merchants-approvals';
+  return 'approvals';
+}
 /** Uploads keep their file content (the checker downloads the file). */
 const UPLOAD_ENTITY_TYPES = ['EligibilityList', 'DataProvisioningUpload'];
 

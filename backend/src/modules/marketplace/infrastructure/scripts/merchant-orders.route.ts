@@ -34,7 +34,10 @@ export function merchantOrdersRoute(deps: ScriptDeps) {
 
   async function GET(req: NextRequest) {
     const user = await getUserFromSession();
-    if (!user) return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    // Orders carry customers' names, phones and addresses: the Merchants (or Orders) module only.
+    if (!user || !(user.permissions?.['merchants']?.read || user.permissions?.['orders']?.read)) {
+      return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    }
 
     try {
       const { searchParams } = new URL(req.url);
