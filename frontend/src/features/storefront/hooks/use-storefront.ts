@@ -2,14 +2,16 @@
 
 import {
   keepPreviousData,
+  type QueryClient,
   useMutation,
   useQueries,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { apiFetch } from '@/infrastructure/api/api-fetch';
+import { hasNews, useSeenOrders } from '../lib/seen-orders';
 import { isSignedOut } from '../lib/store-errors';
 import type {
   CartRequest,
@@ -169,14 +171,47 @@ export function useOrders(enabled: boolean) {
   return query;
 }
 
+/**
+ * Ids of the shopper's orders with news they haven't opened yet (see
+ * lib/seen-orders): the badge on Orders and the marks on My orders. Empty
+ * when signed out, and until this browser's seen list has loaded.
+ */
+export function useOrderNews(): ReadonlySet<string> {
+  const shopper = useShopper();
+  const signedIn = !!shopper.data?.phone;
+  const { data } = useOrders(signedIn);
+  const seen = useSeenOrders((s) => s.seen);
+  const ready = useSeenOrders((s) => s.ready);
+  return useMemo(
+    () =>
+      new Set(
+        ready && signedIn && data ? data.filter((o) => hasNews(o, seen)).map((o) => o.id) : [],
+      ),
+    [data, ready, seen, signedIn],
+  );
+}
+
+/** An order fetched on its own also updates its entry in My orders (and so the Orders badge). */
+function updateListedOrder(qc: QueryClient, order: StoreOrder) {
+  qc.setQueryData<StoreOrder[]>(storeKeys.orders, (list) =>
+    list?.map((o) => (o.id === order.id ? order : o)),
+  );
+}
+
 /** Merchants update the status from the admin panel: an open order page stays current. */
 const ORDER_REFRESH_MS = 20_000;
 
 export function useOrder(id: string, enabled: boolean) {
+  const qc = useQueryClient();
   const query = useQuery({
     queryKey: storeKeys.order(id),
-    queryFn: async ({ signal }) =>
-      (await apiFetch<StoreOrder>(`${BASE}/orders/${encodeURIComponent(id)}`, { signal })).data,
+    queryFn: async ({ signal }) => {
+      const order = (
+        await apiFetch<StoreOrder>(`${BASE}/orders/${encodeURIComponent(id)}`, { signal })
+      ).data;
+      updateListedOrder(qc, order);
+      return order;
+    },
     enabled,
     refetchInterval: ({ state }) =>
       state.data?.status === 'DELIVERED' || state.data?.status === 'CANCELLED'
@@ -204,6 +239,7 @@ export function usePaymentPoll(id: string, interval: number | false) {
         })
       ).data;
       qc.setQueryData(storeKeys.order(id), order);
+      updateListedOrder(qc, order);
       return order;
     },
     enabled: interval !== false,
@@ -222,7 +258,11 @@ export function usePlaceOrder() {
           body: request,
         })
       ).data,
-    onSuccess: () => qc.invalidateQueries({ queryKey: storeKeys.orders, exact: true }),
+    onSuccess: (order) => {
+      // The shopper is looking at it right now: a new order is not news to them.
+      useSeenOrders.getState().markSeen(order.id, order.status);
+      return qc.invalidateQueries({ queryKey: storeKeys.orders, exact: true });
+    },
     onError: (error) => {
       if (isSignedOut(error)) qc.setQueryData(storeKeys.session, { phone: null });
     },
@@ -257,7 +297,10 @@ export function usePay(id: string) {
           timeoutMs: 120_000,
         })
       ).data,
-    onSuccess: (order) => qc.setQueryData(storeKeys.order(id), order),
+    onSuccess: (order) => {
+      qc.setQueryData(storeKeys.order(id), order);
+      updateListedOrder(qc, order);
+    },
     onError: () => qc.invalidateQueries({ queryKey: storeKeys.order(id) }),
   });
 }

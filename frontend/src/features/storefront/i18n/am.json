@@ -23,7 +23,8 @@
       "language": "ቋንቋ",
       "breadcrumb": "የገጽ መንገድ",
       "scrollBack": "ወደ ኋላ ሸብልል",
-      "scrollForward": "ወደ ፊት ሸብልል"
+      "scrollForward": "ወደ ፊት ሸብልል",
+      "ordersNews": "ትዕዛዞች፣ {count, plural, one {# አዲስ መረጃ} other {# አዲስ መረጃዎች}}"
     },
     "search": {
       "placeholder": "ምርቶችንና ሱቆችን ይፈልጉ",
@@ -50,7 +51,6 @@
       "allProducts": "ሁሉም ምርቶች",
       "showMore": "ተጨማሪ አሳይ",
       "itemsCount": "{count, plural, one {# ዕቃ} other {# ዕቃዎች}}",
-      "seeAll": "ሁሉንም ይመልከቱ",
       "emptyTitle": "መደርደሪያዎቹ እየተሞሉ ነው",
       "emptyText": "እስካሁን ምንም ምርት የለም። እባክዎ በቅርቡ ይመለሱ።"
     },
@@ -202,6 +202,8 @@
       "moreItems": "{count, plural, one {+ # ተጨማሪ ዕቃ} other {+ # ተጨማሪ ዕቃዎች}}",
       "paid": "ተከፍሏል",
       "payNow": "አሁን ይክፈሉ",
+      "newUpdate": "አዲስ መረጃ",
+      "tabNews": "(አዲስ መረጃ አለ)",
       "loadFailed": "ትዕዛዞችዎን መጫን አልቻልንም።"
     },
     "order": {

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { cn } from '@/shared/lib/cn';
-import { useOrders, useShopper } from '../hooks/use-storefront';
+import { useOrderNews, useOrders, useShopper } from '../hooks/use-storefront';
 import { initials, orderRef, tintFor } from '../lib/format';
 import { useJustPlacedOnce } from '../lib/just-placed';
 import type { StoreOrder } from '../types';
@@ -14,7 +14,8 @@ import { PlacedBanner } from './placed-banner';
 import { SignInGate } from './sign-in-gate';
 import { buttonClass, cardClass, EmptyState, Money } from './ui';
 
-type Tab = 'active' | 'completed' | 'cancelled';
+const TABS = ['active', 'completed', 'cancelled'] as const;
+type Tab = (typeof TABS)[number];
 
 const tabOf = (order: StoreOrder): Tab =>
   order.status === 'DELIVERED'
@@ -29,7 +30,8 @@ export function OrdersPage() {
   const shopper = useShopper();
   const signedIn = !!shopper.data?.phone;
   const orders = useOrders(signedIn);
-  const [tab, setTab] = useState<Tab>('active');
+  const news = useOrderNews();
+  const [picked, setPicked] = useState<Tab | null>(null);
   // Straight from checkout with orders from several shops: say once that they went through.
   const justPlaced = useJustPlacedOnce();
 
@@ -39,7 +41,14 @@ export function OrdersPage() {
 
   const all = orders.data ?? [];
   const counts: Record<Tab, number> = { active: 0, completed: 0, cancelled: 0 };
-  for (const order of all) counts[tabOf(order)] += 1;
+  const hasNews: Record<Tab, boolean> = { active: false, completed: false, cancelled: false };
+  for (const order of all) {
+    counts[tabOf(order)] += 1;
+    if (news.has(order.id)) hasNews[tabOf(order)] = true;
+  }
+  // Nothing active, but a merchant cancelled or delivered something: open where the news is.
+  const tab =
+    picked ?? (counts.active === 0 ? (TABS.find((id) => hasNews[id]) ?? 'active') : 'active');
   const shown = all.filter((o) => tabOf(o) === tab);
   const tabs: Array<{ id: Tab; label: string }> = [
     { id: 'active', label: t('orders.tabActive') },
@@ -97,24 +106,37 @@ export function OrdersPage() {
                 type="button"
                 role="tab"
                 aria-selected={tab === id}
-                onClick={() => setTab(id)}
+                onClick={() => setPicked(id)}
                 className={cn(
-                  'flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition',
+                  'relative flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition',
                   tab === id
                     ? 'bg-white text-stone-900 shadow-sm'
                     : 'text-stone-500 hover:text-stone-800',
                 )}
               >
                 {label}
+                {/* How many orders, not news: it stays as long as they do. */}
                 {counts[id] > 0 ? (
                   <span
                     className={cn(
-                      'rounded-full px-1.5 text-[11px] tabular-nums',
-                      tab === id ? 'bg-shop text-stone-900' : 'bg-stone-200 text-stone-600',
+                      'rounded-full px-1.5 text-[11px] tabular-nums text-stone-600',
+                      tab === id ? 'bg-stone-100' : 'bg-stone-200',
                     )}
                   >
                     {counts[id]}
                   </span>
+                ) : null}
+                {hasNews[id] ? (
+                  <>
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-shop ring-2',
+                        tab === id ? 'ring-white' : 'ring-stone-100',
+                      )}
+                    />
+                    <span className="sr-only">{t('orders.tabNews')}</span>
+                  </>
                 ) : null}
               </button>
             ))}
@@ -125,7 +147,9 @@ export function OrdersPage() {
                 {t('orders.emptyTab')}
               </p>
             ) : (
-              shown.map((order) => <OrderCard key={order.id} order={order} />)
+              shown.map((order) => (
+                <OrderCard key={order.id} order={order} isNew={news.has(order.id)} />
+              ))
             )}
           </div>
         </>
@@ -134,7 +158,7 @@ export function OrdersPage() {
   );
 }
 
-function OrderCard({ order }: Readonly<{ order: StoreOrder }>) {
+function OrderCard({ order, isNew }: Readonly<{ order: StoreOrder; isNew: boolean }>) {
   const t = useTranslations('storefront');
   const format = useFormatter();
   const shop = order.merchant?.name ?? '';
@@ -146,6 +170,7 @@ function OrderCard({ order }: Readonly<{ order: StoreOrder }>) {
       className={cn(
         cardClass,
         'group flex items-center gap-4 p-4 transition hover:-translate-y-0.5 hover:shadow-md sm:p-5',
+        isNew && 'ring-2 ring-shop/70',
       )}
     >
       <span
@@ -161,6 +186,12 @@ function OrderCard({ order }: Readonly<{ order: StoreOrder }>) {
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-semibold text-stone-900">{shop}</span>
           <span className="text-xs font-medium text-stone-400">{orderRef(order.id)}</span>
+          {isNew ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-shop-soft px-2 py-0.5 text-[11px] font-bold text-shop-deeper">
+              <span className="h-1.5 w-1.5 rounded-full bg-shop-deep" aria-hidden />
+              {t('orders.newUpdate')}
+            </span>
+          ) : null}
         </div>
         <p className="truncate text-sm text-stone-700">
           {first ? `${first.quantity} × ${first.item.name}` : ''}

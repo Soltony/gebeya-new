@@ -17,6 +17,7 @@ import {
 } from '../hooks/use-storefront';
 import { orderRef } from '../lib/format';
 import { useJustPlacedOnce } from '../lib/just-placed';
+import { useSeenOrders } from '../lib/seen-orders';
 import { storeErrorMessage } from '../lib/store-errors';
 import type { StoreOrder } from '../types';
 import {
@@ -40,6 +41,14 @@ export function OrderPage({ orderId }: Readonly<{ orderId: string }>) {
   // Straight from checkout: say once that the order went through.
   const justPlaced = useJustPlacedOnce().includes(orderId);
   usePaymentPoll(orderId, signedIn && order ? paymentPollInterval(order.payment) : false);
+
+  // Opening the order is seeing its news: the badge on Orders clears (and stays clear while it's open).
+  const markSeen = useSeenOrders((s) => s.markSeen);
+  const seenReady = useSeenOrders((s) => s.ready);
+  const status = order?.status;
+  useEffect(() => {
+    if (seenReady && status) markSeen(orderId, status);
+  }, [markSeen, orderId, seenReady, status]);
 
   // Tell the customer the moment the bank confirms their payment.
   const previous = useRef(order?.payment.state);
