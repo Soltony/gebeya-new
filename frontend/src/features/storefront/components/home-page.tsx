@@ -1,14 +1,6 @@
 'use client';
 
-import {
-  ArrowRight,
-  LayoutGrid,
-  RefreshCw,
-  ShieldCheck,
-  Smartphone,
-  Store,
-  Truck,
-} from 'lucide-react';
+import { ArrowRight, LayoutGrid, RefreshCw, ShieldCheck, Store } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -71,9 +63,7 @@ export function HomePage() {
   return (
     <>
       <Hero showcase={showcase} />
-      <div className="mx-auto max-w-7xl space-y-14 px-4 sm:px-6">
-        <ValueProps />
-
+      <div className="mx-auto max-w-7xl space-y-14 px-4 pt-10 sm:px-6">
         {isError && !data ? (
           <EmptyState
             icon={<RefreshCw className="h-8 w-8" />}
@@ -339,33 +329,6 @@ function Showcase({ items }: Readonly<{ items: CatalogItem[] }>) {
         );
       })}
     </div>
-  );
-}
-
-function ValueProps() {
-  const t = useTranslations('storefront.home');
-  const values = [
-    { icon: ShieldCheck, title: t('valueVerified'), text: t('valueVerifiedText') },
-    { icon: Truck, title: t('valueDelivery'), text: t('valueDeliveryText') },
-    { icon: Smartphone, title: t('valuePhone'), text: t('valuePhoneText') },
-  ];
-  return (
-    <section className="no-scrollbar relative z-10 -mx-4 -mt-8 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 sm:pb-0">
-      {values.map(({ icon: Icon, title, text }) => (
-        <div
-          key={title}
-          className="flex w-[80%] shrink-0 snap-start items-start gap-3 rounded-2xl bg-white p-4 shadow-[0_8px_30px_rgba(28,25,23,0.06)] ring-1 ring-stone-200/70 sm:w-auto"
-        >
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-shop-soft text-shop-deeper">
-            <Icon className="h-5 w-5" />
-          </span>
-          <div>
-            <p className="text-sm font-semibold text-stone-900">{title}</p>
-            <p className="mt-0.5 text-xs leading-relaxed text-stone-600">{text}</p>
-          </div>
-        </div>
-      ))}
-    </section>
   );
 }
 
