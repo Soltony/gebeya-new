@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
 import { Loader2 } from 'lucide-react';
 import { Suspense } from 'react';
-import { EarnPage } from '@/features/affiliates/components/earn/earn-page';
+import { EarnPage } from '@/features/referral-points/components/earn/earn-page';
 import { sessionBorrowerId, type SearchParams } from '@/features/gebeya-core/api/borrower-pages';
 
 export const metadata: Metadata = { title: 'Earn' };
 
-/** gebeya/src/app/earn/page.tsx */
+/** The mini app's Earn page: points, the referral code and what it earned. */
 export default async function Page({
   searchParams,
 }: Readonly<{ searchParams: Promise<SearchParams> }>) {

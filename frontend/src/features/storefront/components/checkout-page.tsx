@@ -16,6 +16,11 @@ import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 import { cn } from '@/shared/lib/cn';
 import { toast } from '@/shared/ui/toaster';
+import {
+  CheckoutExtras,
+  useCheckoutExtras,
+} from '@/features/referral-points/components/checkout/checkout-extras';
+import { webShopEarnApi } from '@/features/referral-points/lib/earn-api';
 import { useCartQuotes } from '../hooks/use-cart-quotes';
 import { usePlaceOrder, useShopper } from '../hooks/use-storefront';
 import { useCart, useCartHydrated } from '../lib/cart-store';
@@ -71,6 +76,18 @@ export function CheckoutPage() {
 
   const phone = changingPhone ? null : (shopper.data?.phone ?? null);
 
+  // One shop's order (one order): loyalty points and a referral code can go with it.
+  const single = cart.groups.length === 1 ? cart.groups[0]! : null;
+  const extras = useCheckoutExtras({
+    items: single?.request.items ?? [],
+    paymentType: 'DIRECT',
+    enabled: !!single && !!phone && cart.ready,
+    api: webShopEarnApi,
+  });
+  const pointsChosen = !!single && extras.usePoints && extras.points > 0;
+  const pointsDiscount = pointsChosen ? (extras.quote?.pointsDiscount ?? 0) : 0;
+  const toPay = pointsChosen && extras.total !== null ? extras.total : cart.total;
+
   if (!hydrated || leaving) {
     return (
       <div className="mx-auto max-w-6xl animate-pulse space-y-4 px-4 pt-10 sm:px-6" aria-hidden>
@@ -95,7 +112,7 @@ export function CheckoutPage() {
   }
 
   const ordersCount = cart.groups.length;
-  const canPlace = !!phone && cart.ready && !placing;
+  const canPlace = !!phone && cart.ready && !placing && !(pointsChosen && !extras.ready);
 
   const focusPhone = () => {
     phoneStep.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -112,8 +129,15 @@ export function CheckoutPage() {
     const failures: FailedOrder[] = [];
     for (const group of cart.groups) {
       try {
-        const order = await placeOrder.mutateAsync(group.request);
-        done.push({ shop: group.merchant.name, orderId: order.id, total: group.total });
+        const withExtras = group === single;
+        const order = await placeOrder.mutateAsync(
+          withExtras ? { ...group.request, ...extras.orderFields() } : group.request,
+        );
+        done.push({
+          shop: group.merchant.name,
+          orderId: order.id,
+          total: withExtras ? toPay : group.total,
+        });
         removeMerchant(group.merchant.id);
       } catch (error) {
         failures.push({ shop: group.merchant.name, message: storeErrorMessage(error, t) });
@@ -210,6 +234,14 @@ export function CheckoutPage() {
             )}
           </div>
 
+          {phone && single ? (
+            <CheckoutExtras extras={extras} paymentType="DIRECT" />
+          ) : phone && cart.groups.length > 1 ? (
+            <p className="rounded-3xl bg-stone-50 p-4 text-sm text-stone-600 ring-1 ring-stone-100 sm:px-6">
+              {t('checkout.pointsOneShop')}
+            </p>
+          ) : null}
+
           <section className={cn(cardClass, 'flex items-start gap-3 p-5 sm:p-6')}>
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-shop-soft text-shop-deep">
               <Smartphone className="h-5 w-5" />
@@ -224,7 +256,7 @@ export function CheckoutPage() {
 
         <aside className={cn(cardClass, 'hidden h-fit space-y-4 p-5 lg:sticky lg:top-24 lg:block')}>
           <h2 className="text-base font-bold text-stone-900">{t('checkout.summary')}</h2>
-          <Summary cart={cart} />
+          <Summary cart={cart} pointsDiscount={pointsDiscount} toPay={toPay} />
           <button
             type="button"
             onClick={() => void place()}
@@ -261,7 +293,7 @@ export function CheckoutPage() {
           <div className="min-w-0 flex-1">
             <p className="text-xs text-stone-500">{t('checkout.orders', { count: ordersCount })}</p>
             <Money
-              amount={cart.total}
+              amount={toPay}
               className={cn(
                 'block truncate text-lg font-extrabold text-stone-900',
                 !cart.ready && 'opacity-60',
@@ -285,7 +317,11 @@ export function CheckoutPage() {
   );
 }
 
-function Summary({ cart }: Readonly<{ cart: ReturnType<typeof useCartQuotes> }>) {
+function Summary({
+  cart,
+  pointsDiscount,
+  toPay,
+}: Readonly<{ cart: ReturnType<typeof useCartQuotes>; pointsDiscount: number; toPay: number }>) {
   const t = useTranslations('storefront.cart');
   return (
     <div className="space-y-2 text-sm">
@@ -306,10 +342,18 @@ function Summary({ cart }: Readonly<{ cart: ReturnType<typeof useCartQuotes> }>)
           </span>
         </div>
       ) : null}
+      {pointsDiscount > 0 ? (
+        <div className="flex items-baseline justify-between text-emerald-700">
+          <span>{t('loyaltyPoints')}</span>
+          <span>
+            −<Money amount={pointsDiscount} />
+          </span>
+        </div>
+      ) : null}
       <div className="flex items-baseline justify-between border-t border-stone-100 pt-3">
         <span className="font-semibold text-stone-800">{t('total')}</span>
         <Money
-          amount={cart.total}
+          amount={toPay}
           className={cn('text-2xl font-extrabold text-stone-900', !cart.ready && 'opacity-60')}
         />
       </div>

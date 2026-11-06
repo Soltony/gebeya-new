@@ -57,7 +57,6 @@ const BORROWER_API_PREFIXES = [
   '/api/eligibility',
   '/api/shop',
   '/api/earn',
-  '/api/referral-code',
 ];
 
 /** The web shop's pages and BFF routes. */

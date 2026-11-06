@@ -107,4 +107,55 @@ export class TelegramMiniAppController {
   pay(@Req() req: Request, @Param('id', zod(EntityIdSchema)) id: string): R {
     return runHandler(this.h.pay, req, { id });
   }
+
+  @Post('orders/:id/delivery-code')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'An order paid entirely with points: send its delivery code by SMS',
+  })
+  sendDeliveryCode(@Req() req: Request, @Param('id', zod(EntityIdSchema)) id: string): R {
+    return runHandler(this.h.sendDeliveryCode, req, { id });
+  }
+
+  @Post('orders/:id/confirm-delivery')
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      'An order paid entirely with points: confirm the delivery with the code (body { code })',
+  })
+  confirmDelivery(@Req() req: Request, @Param('id', zod(EntityIdSchema)) id: string): R {
+    return runHandler(this.h.confirmDelivery, req, { id });
+  }
+
+  @Get('earn')
+  @ApiOperation({ summary: 'My points (first page of history) and my referral code' })
+  earn(@Req() req: Request): R {
+    return runHandler(this.h.earn, req, {});
+  }
+
+  @Get('earn/points')
+  @ApiOperation({ summary: 'My points history (?page=)' })
+  earnPoints(@Req() req: Request): R {
+    return runHandler(this.h.earnPoints, req, {});
+  }
+
+  @Get('earn/orders')
+  @ApiOperation({ summary: 'Orders placed with my referral code (?page=)' })
+  earnOrders(@Req() req: Request): R {
+    return runHandler(this.h.earnOrders, req, {});
+  }
+
+  @Post('earn/register')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Get my referral code' })
+  earnRegister(@Req() req: Request): R {
+    return runHandler(this.h.earnRegister, req, {});
+  }
+
+  @Post('earn/validate-code')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Check a referral code before ordering (body { code })' })
+  earnValidateCode(@Req() req: Request): R {
+    return runHandler(this.h.earnValidateCode, req, {});
+  }
 }

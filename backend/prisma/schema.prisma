@@ -1398,6 +1398,8 @@ model Order {
   orderItems            OrderItem[]
   deliveryOtps          DeliveryOtp[]
   directPendingPayments DirectPendingPayment[]
+  /// The referral code used on this order (modules/referrals); the column is on OrderReferral.
+  referral              OrderReferral?
   createdAt             DateTime         @default(now())
   updatedAt             DateTime         @updatedAt
 
@@ -2424,4 +2426,223 @@ model DiscountSettlementLine {
 
   @@index([settlementId])
   @@index([orderId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Affiliate Referral (modules/referrals). A referral code belongs to one
+// order; affiliates earn points (modules/points), never cash. New tables only:
+// the original application's Affiliate* tables are left untouched.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// An affiliate: a customer who registered on the Earn page, or an agent staff
+/// added. Either way a customer account, whose points wallet gets its earnings.
+model ReferralAffiliate {
+  id                String          @id @default(cuid())
+  /// Borrower.id (the phone number) of the customer account: also the wallet owner.
+  customerId        String          @unique @db.NVarChar(50)
+  /// What buyers enter at checkout: 4–16 letters or digits, upper case.
+  code              String          @unique @db.NVarChar(16)
+  name              String          @db.NVarChar(200)
+  /// SELF (registered on the Earn page) or ADMIN (added by staff).
+  source            String          @db.NVarChar(10)
+  /// ACTIVE or INACTIVE (codes of an inactive affiliate are refused and earn nothing).
+  status            String          @default("ACTIVE") @db.NVarChar(10)
+  statusReason      String?         @db.NVarChar(500)
+  /// Staff who added it (ADMIN), and who last changed its status.
+  createdById       String?
+  statusChangedById String?
+  statusChangedAt   DateTime?
+  referrals         OrderReferral[]
+  commissions       ReferralCommission[]
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([status])
+}
+
+/// The referral code used on one order. Written with the order, in the same
+/// database transaction; only its status changes afterwards.
+model OrderReferral {
+  id           String            @id @default(cuid())
+  orderId      String            @unique
+  order        Order             @relation(fields: [orderId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  affiliateId  String
+  affiliate    ReferralAffiliate @relation(fields: [affiliateId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  /// The buyer (Order.borrowerId).
+  customerId   String            @db.NVarChar(50)
+  codeUsed     String            @db.NVarChar(16)
+  /// ReferralRuleSetVersion.version in force when the order was placed.
+  ruleVersion  Int
+  /// DIRECT or BNPL when the order was placed.
+  paymentType  String            @db.NVarChar(10)
+  /// ATTRIBUTED (waiting for the order to qualify), EARNED, NOT_ELIGIBLE or CANCELLED.
+  status       String            @default("ATTRIBUTED") @db.NVarChar(20)
+  statusReason String?           @db.NVarChar(500)
+  commission   ReferralCommission?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  @@index([affiliateId, createdAt])
+  @@index([customerId])
+  @@index([status])
+}
+
+/// The earning rules of the referral program, one row per approved change
+/// (maker-checker); the highest version is in force.
+model ReferralRuleSetVersion {
+  id              String   @id @default(cuid())
+  version         Int      @unique
+  /// JSON, validated by modules/referrals/domain/referral-rules.ts.
+  config          String   @db.NVarChar(Max)
+  createdById     String
+  approvedById    String
+  changeRequestId String?
+  createdAt       DateTime @default(now())
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Points & Rewards (modules/points): one wallet per customer, an insert-only
+// ledger, redemptions at checkout and the global exchange rate. Points are
+// whole numbers; Birr amounts are exact decimals. New tables only.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// A customer's points wallet (one per Borrower.id). Every change is a
+/// PointsTransaction row written in the same database transaction.
+model PointsWallet {
+  id              String              @id @default(cuid())
+  /// Borrower.id (the phone number).
+  customerId      String              @unique @db.NVarChar(50)
+  /// Earned, waiting for the return window.
+  pendingPoints   Int                 @default(0)
+  /// Spendable. Below zero only after a reversal of points already spent.
+  availablePoints Int                 @default(0)
+  /// Held for open orders.
+  reservedPoints  Int                 @default(0)
+  totalEarned     Int                 @default(0)
+  totalRedeemed   Int                 @default(0)
+  totalReversed   Int                 @default(0)
+  totalAdjusted   Int                 @default(0)
+  /// Bumped by every change; the update that bumps it also locks the row.
+  version         Int                 @default(0)
+  transactions    PointsTransaction[]
+  redemptions     PointsRedemption[]
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+}
+
+/// The points ledger. Rows are inserted, never updated or deleted.
+model PointsTransaction {
+  id             String       @id @default(cuid())
+  /// Shown to people and staff, e.g. PTS-261105-7F3K9QAB.
+  reference      String       @unique @db.NVarChar(30)
+  /// One row per business event (EARN:<commissionId>, RESERVE:<orderId>, ADJUST:<changeId>…).
+  idempotencyKey String       @unique @db.NVarChar(200)
+  walletId       String
+  wallet         PointsWallet @relation(fields: [walletId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  /// EARN_PENDING, EARN_RELEASE, EARN_CANCEL, REVERSAL, RESERVE, RESERVE_RELEASE, REDEEM, REDEEM_REFUND, ADJUST.
+  type           String       @db.NVarChar(20)
+  /// The signed headline amount shown to people.
+  points         Int
+  pendingDelta   Int          @default(0)
+  availableDelta Int          @default(0)
+  reservedDelta  Int          @default(0)
+  /// Balances after this row.
+  pendingAfter   Int
+  availableAfter Int
+  reservedAfter  Int
+  /// REFERRAL_COMMISSION, ORDER or ADJUSTMENT, and its id.
+  sourceType     String       @db.NVarChar(30)
+  sourceId       String       @db.NVarChar(200)
+  /// Exchange-rate snapshot and Birr value (redemption rows).
+  ratePoints     Int?
+  rateBirrCents  Int?
+  birrAmount     Decimal?     @db.Decimal(18, 2)
+  status         String       @default("POSTED") @db.NVarChar(10)
+  note           String?      @db.NVarChar(500)
+  /// Adjustments: the maker and the checker.
+  createdById    String?
+  approvedById   String?
+  createdAt      DateTime     @default(now())
+
+  @@index([walletId, createdAt])
+  @@index([sourceType, sourceId])
+  @@index([type, createdAt])
+}
+
+/// Points used as a discount on one order.
+model PointsRedemption {
+  id             String       @id @default(cuid())
+  orderId        String       @unique
+  walletId       String
+  wallet         PointsWallet @relation(fields: [walletId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  customerId     String       @db.NVarChar(50)
+  /// The app's idempotency key for the checkout request.
+  requestId      String       @unique @db.NVarChar(100)
+  points         Int
+  /// The Birr value of the points: the discount on the order.
+  discountAmount Decimal      @db.Decimal(18, 2)
+  /// The exchange rate and policy version used.
+  ratePoints     Int
+  rateBirrCents  Int
+  configVersion  Int
+  /// DIRECT or BNPL.
+  paymentType    String       @db.NVarChar(10)
+  /// RESERVED, REDEEMED, RELEASED or REFUNDED.
+  status         String       @default("RESERVED") @db.NVarChar(10)
+  refundedPoints Int          @default(0)
+  closedAt       DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([status])
+  @@index([customerId])
+}
+
+/// The global exchange rate and redemption policy, one row per approved change.
+model PointsConfigurationVersion {
+  id                   String   @id @default(cuid())
+  version              Int      @unique
+  /// ratePoints points are worth rateBirrCents / 100 ETB (e.g. 10 points = 100 cents = 1 ETB).
+  ratePoints           Int
+  rateBirrCents        Int
+  redemptionEnabled    Boolean
+  minRedemptionPoints  Int
+  /// Most of an order's amount points may pay, 1–100 (100 = full redemption).
+  maxRedemptionPercent Decimal  @db.Decimal(5, 2)
+  createdById          String
+  approvedById         String
+  changeRequestId      String?
+  createdAt            DateTime @default(now())
+}
+
+/// The points one order earned for its affiliate. orderId is unique, so an
+/// order earns once whatever happens to the job.
+model ReferralCommission {
+  id               String            @id @default(cuid())
+  orderId          String            @unique
+  orderReferralId  String            @unique
+  orderReferral    OrderReferral     @relation(fields: [orderReferralId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  affiliateId      String
+  affiliate        ReferralAffiliate @relation(fields: [affiliateId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  /// The wallet the points went to: the affiliate's customer account.
+  walletCustomerId String            @db.NVarChar(50)
+  ruleVersion      Int
+  /// The rules (and any cap applied) that produced this row, as JSON.
+  ruleSnapshot     String            @db.NVarChar(Max)
+  /// What the points were worked out on: paid or financed in money, after every discount.
+  eligibleAmount   Decimal           @db.Decimal(18, 2)
+  points           Int
+  /// Points taken back by partial refunds.
+  reversedPoints   Int               @default(0)
+  /// PENDING (return window), AVAILABLE, CANCELLED (before available) or REVERSED (after).
+  status           String            @default("PENDING") @db.NVarChar(10)
+  holdUntil        DateTime
+  availableAt      DateTime?
+  closedAt         DateTime?
+  reason           String?           @db.NVarChar(500)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@index([affiliateId, createdAt])
+  @@index([status, holdUntil])
 }

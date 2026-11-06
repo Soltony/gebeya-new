@@ -28,6 +28,7 @@ import {
 } from './order-status';
 import { chosenPaymentOption, NibNote, PaymentPanel, paymentPollInterval } from './payment-panel';
 import { PlacedBanner } from './placed-banner';
+import { PointsDeliveryPanel } from './points-delivery-panel';
 import { SignInGate } from './sign-in-gate';
 import { buttonClass, cardClass, EmptyState, Money, useMoney } from './ui';
 
@@ -188,6 +189,14 @@ function OrderView({ order, placedBy }: Readonly<{ order: StoreOrder; placedBy: 
                 );
               })}
             </ul>
+            {order.loyaltyPoints ? (
+              <div className="flex items-baseline justify-between border-t border-stone-100 px-5 py-3 text-sm text-emerald-700">
+                <span>{t('order.loyaltyPoints')}</span>
+                <span>
+                  −<Money amount={order.loyaltyPoints.amount} />
+                </span>
+              </div>
+            ) : null}
             <div className="flex items-baseline justify-between border-t border-stone-100 bg-stone-50/70 px-5 py-4">
               <span className="font-semibold text-stone-800">{t('order.total')}</span>
               <Money amount={order.totalAmount} className="text-lg font-extrabold text-stone-900" />
@@ -222,15 +231,19 @@ function OrderView({ order, placedBy }: Readonly<{ order: StoreOrder; placedBy: 
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
-          <PaymentPanel
-            order={order}
-            busy={pay.isPending}
-            chosen={chosen}
-            onChoose={setPickedMethod}
-            onPay={() => setAsking('pay')}
-            onResend={() => setAsking('resend')}
-          />
-          {payment.state === 'UNPAID' && payment.canPay && chosen ? (
+          {order.pointsOnly ? (
+            <PointsDeliveryPanel order={order} />
+          ) : (
+            <PaymentPanel
+              order={order}
+              busy={pay.isPending}
+              chosen={chosen}
+              onChoose={setPickedMethod}
+              onPay={() => setAsking('pay')}
+              onResend={() => setAsking('resend')}
+            />
+          )}
+          {!order.pointsOnly && payment.state === 'UNPAID' && payment.canPay && chosen ? (
             <NibNote text={chosenYagout ? t('checkout.yagoutNote') : t('checkout.nibNote')} />
           ) : null}
           {cancellable ? (

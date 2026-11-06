@@ -105,13 +105,45 @@ export interface StorefrontQuote {
     quantity: number;
     unitPrice: number;
     discountAmount: number;
-    /** What makes up discountAmount, and who offers each. */
-    discounts: Array<{ ruleId: string; name: string; scope: 'BANK' | 'MERCHANT'; amount: number }>;
+    /** What makes up discountAmount, and who offers each (type LOYALTY_POINTS: the customer's points). */
+    discounts: Array<{
+      ruleId: string;
+      name: string;
+      scope: 'BANK' | 'MERCHANT';
+      type?: string;
+      amount: number;
+    }>;
     lineTotal: number;
   }>;
+  /** After merchant and bank discounts. */
+  totalBeforePoints?: number;
+  /** What the loyalty points asked for take off (0 without). */
+  pointsDiscount?: number;
+  /** What is left to pay. */
   totalAmount: number;
   currency: string;
   requiresMerchantConfirmation: boolean;
+  /** The signed-in customer's loyalty points for this cart (null when unknown). */
+  points?: StorefrontQuotePoints | null;
+}
+
+export interface StorefrontQuotePoints {
+  enabled: boolean;
+  available: number;
+  minPoints: number;
+  maxPoints: number;
+  maxDiscount: number;
+  rate: { points: number; birr: number };
+  rateText: string;
+  applied: { points: number; discount: number } | null;
+  error: string | null;
+}
+
+/** A referral code and loyalty points on an order (optional). */
+export interface StorefrontCheckoutOptions {
+  redeemPoints?: number | null;
+  requestId?: string | null;
+  referralCode?: string | null;
 }
 
 export interface StorefrontOrderPayment {
@@ -157,7 +189,12 @@ export interface StorefrontOrder {
     item: { id: string; name: string };
     variant: { name: string } | null;
     optionSelections: Array<{ optionValue: { label: string; group: { name: string } } }>;
+    discounts: Array<{ name: string; scope: string; type: string; value: number; amount: number }>;
   }>;
+  /** Loyalty points used on the order (null when none). */
+  loyaltyPoints: { points: number; amount: number } | null;
+  /** Paid entirely with points: nothing to pay; the customer confirms the delivery with a code. */
+  pointsOnly: boolean;
   payment: StorefrontOrderPayment;
 }
 
@@ -177,8 +214,22 @@ export interface Storefront {
   /** Null when the item does not exist or is not sold in the web shop. */
   item(id: string): Promise<StorefrontItemDetail | null>;
   quote(cart: StorefrontCart): Promise<StorefrontQuote>;
+  /** The signed-in customer's quote: their loyalty points, and the price with those asked for. */
+  quoteForCustomer(
+    phone: string,
+    cart: StorefrontCart,
+    redeemPoints?: number | null,
+  ): Promise<StorefrontQuote>;
   listOrders(phone: string): Promise<StorefrontOrder[]>;
-  placeOrder(phone: string, cart: StorefrontCart): Promise<{ id: string; status: string }>;
+  placeOrder(
+    phone: string,
+    cart: StorefrontCart,
+    options?: StorefrontCheckoutOptions,
+  ): Promise<{ id: string; status: string; paymentType?: string }>;
+  /** An order paid entirely with points: send its delivery code by SMS (devCode only when SMS is bypassed). */
+  sendDeliveryCode(phone: string, orderId: string): Promise<{ devCode?: string }>;
+  /** An order paid entirely with points: confirm the delivery with its code. */
+  confirmDelivery(phone: string, orderId: string, code: string): Promise<StorefrontOrder | null>;
   order(phone: string, orderId: string): Promise<StorefrontOrder | null>;
   cancelOrder(phone: string, orderId: string, reason: string): Promise<void>;
   /** The order after asking the bank about unfinished prompts (in the background). */

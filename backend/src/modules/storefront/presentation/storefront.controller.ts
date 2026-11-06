@@ -26,11 +26,17 @@ import {
   CancelOrderSchema,
   CartSchema,
   CatalogQuerySchema,
+  CustomerQuoteSchema,
+  DeliveryCodeSchema,
   PayOrderSchema,
+  PlaceOrderSchema,
   type CancelOrderBody,
   type CartBody,
   type CatalogQuery,
+  type CustomerQuoteBody,
+  type DeliveryCodeBody,
   type PayOrderBody,
+  type PlaceOrderBody,
 } from './storefront.schemas.js';
 
 const ORDER_NOT_FOUND = 'Order not found.';
@@ -80,6 +86,24 @@ export class StorefrontController extends BaseController {
     return this.ok(await this.shop.quote(cart));
   }
 
+  @Post('orders/customer-quote')
+  @ShopperAccess()
+  @ApiAuth()
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      'Price a cart for the signed-in shopper: their loyalty points, and the total with redeemPoints taken off last',
+  })
+  @ApiZodBody(CustomerQuoteSchema)
+  @ApiEnvelope(200, 'Quote with points')
+  async customerQuote(
+    @Shopper() shopper: ShopperContext,
+    @Body(zod(CustomerQuoteSchema)) body: CustomerQuoteBody,
+  ): Promise<ApiResult<StorefrontQuote>> {
+    const { redeemPoints, ...cart } = body;
+    return this.ok(await this.shop.quoteForCustomer(shopper.phone, cart, redeemPoints));
+  }
+
   @Get('orders')
   @ShopperAccess()
   @ApiAuth()
@@ -93,14 +117,52 @@ export class StorefrontController extends BaseController {
   @ShopperAccess()
   @ApiAuth()
   @HttpCode(201)
-  @ApiOperation({ summary: 'Place an order with one merchant (paid on delivery)' })
-  @ApiZodBody(CartSchema)
-  @ApiEnvelope(201, '{ id, status }')
+  @ApiOperation({
+    summary:
+      'Place an order with one merchant (paid on delivery; optional referralCode, and redeemPoints with a requestId)',
+  })
+  @ApiZodBody(PlaceOrderSchema)
+  @ApiEnvelope(201, '{ id, status, paymentType }')
   async placeOrder(
     @Shopper() shopper: ShopperContext,
-    @Body(zod(CartSchema)) cart: CartBody,
-  ): Promise<ApiResult<{ id: string; status: string }>> {
-    return this.ok(await this.shop.placeOrder(shopper.phone, cart));
+    @Body(zod(PlaceOrderSchema)) body: PlaceOrderBody,
+  ): Promise<ApiResult<{ id: string; status: string; paymentType?: string }>> {
+    const { referralCode, redeemPoints, requestId, ...cart } = body;
+    return this.ok(
+      await this.shop.placeOrder(shopper.phone, cart, { referralCode, redeemPoints, requestId }),
+    );
+  }
+
+  @Post('orders/:id/delivery-code')
+  @ShopperAccess()
+  @ApiAuth()
+  @HttpCode(200)
+  @ApiOperation({ summary: 'An order paid entirely with points: send its delivery code by SMS' })
+  @ApiEnvelope(200, '{ sent }')
+  async sendDeliveryCode(
+    @Shopper() shopper: ShopperContext,
+    @Param('id', zod(EntityIdSchema)) id: string,
+  ): Promise<ApiResult<{ sent: true; devCode?: string }>> {
+    return this.ok({ sent: true, ...(await this.shop.sendDeliveryCode(shopper.phone, id)) });
+  }
+
+  @Post('orders/:id/confirm-delivery')
+  @ShopperAccess()
+  @ApiAuth()
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'An order paid entirely with points: confirm the delivery with its code',
+  })
+  @ApiZodBody(DeliveryCodeSchema)
+  @ApiEnvelope(200, 'Order')
+  async confirmDelivery(
+    @Shopper() shopper: ShopperContext,
+    @Param('id', zod(EntityIdSchema)) id: string,
+    @Body(zod(DeliveryCodeSchema)) body: DeliveryCodeBody,
+  ): Promise<ApiResult<StorefrontOrder>> {
+    const order = await this.shop.confirmDelivery(shopper.phone, id, body.code);
+    if (!order) throw notFound(ORDER_NOT_FOUND);
+    return this.ok(order);
   }
 
   @Get('orders/:id')

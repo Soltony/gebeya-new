@@ -1,0 +1,167 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { orderRef } from '#modules/marketplace/domain/order-status.js';
+import { addisMonthStart } from '../domain/addis-time.js';
+import { describeRules } from '../domain/referral-rules.js';
+import { ReferralRulesService } from './referral-rules.service.js';
+import {
+  REFERRAL_REPORTS,
+  type ReferralReports,
+  type ReferredOrderFilter,
+  type ReferredOrderRow,
+  type ReportPeriod,
+} from './referral-reports.ports.js';
+import {
+  CUSTOMER_DIRECTORY,
+  REFERRAL_STORE,
+  type CustomerDirectory,
+  type ReferralStore,
+} from './referral.ports.js';
+
+/** Where one of their referred orders stands, as the affiliate reads it. */
+export type CustomerReferralState =
+  'WAITING' | 'PENDING' | 'AVAILABLE' | 'NOT_ELIGIBLE' | 'CANCELLED' | 'TAKEN_BACK';
+
+export interface CustomerReferredOrder {
+  /** "#A1B2C3": the end of the order id, nothing about the buyer. */
+  reference: string;
+  placedAt: Date;
+  state: CustomerReferralState;
+  /** Points earned (net of any taken back); null before the order qualifies. */
+  points: number | null;
+  /** PENDING: when the points become available. */
+  availableOn: Date | null;
+  /** Plain words for the state. */
+  note: string;
+}
+
+/** Plain words for a referred order, for its affiliate. */
+export function customerView(row: ReferredOrderRow): CustomerReferredOrder {
+  const base = { reference: orderRef(row.orderId), placedAt: row.placedAt };
+  const c = row.commission;
+  if (row.status === 'ATTRIBUTED')
+    return {
+      ...base,
+      state: 'WAITING',
+      points: null,
+      availableOn: null,
+      note: 'Waiting for the order to be delivered and paid.',
+    };
+  if (row.status === 'CANCELLED')
+    return {
+      ...base,
+      state: 'CANCELLED',
+      points: null,
+      availableOn: null,
+      note: 'The order was cancelled.',
+    };
+  if (row.status === 'NOT_ELIGIBLE' || !c)
+    return {
+      ...base,
+      state: 'NOT_ELIGIBLE',
+      points: null,
+      availableOn: null,
+      note: row.statusReason ?? 'This order does not earn points.',
+    };
+  const net = c.points - c.reversedPoints;
+  switch (c.status) {
+    case 'PENDING':
+      return {
+        ...base,
+        state: 'PENDING',
+        points: c.points,
+        availableOn: c.holdUntil,
+        note: 'Pending until the return period ends.',
+      };
+    case 'AVAILABLE':
+      return {
+        ...base,
+        state: 'AVAILABLE',
+        points: net,
+        availableOn: null,
+        note: c.reversedPoints
+          ? `${c.reversedPoints} points were taken back after a partial refund.`
+          : 'Added to your points.',
+      };
+    case 'CANCELLED':
+      return {
+        ...base,
+        state: 'CANCELLED',
+        points: 0,
+        availableOn: null,
+        note: 'The order was cancelled or returned, so no points were added.',
+      };
+    default:
+      return {
+        ...base,
+        state: 'TAKEN_BACK',
+        points: net,
+        availableOn: null,
+        note: 'The points were taken back because the order was refunded.',
+      };
+  }
+}
+
+/** The program's figures for staff, and an affiliate's own referred orders. */
+@Injectable()
+export class ReferralReportService {
+  constructor(
+    @Inject(REFERRAL_REPORTS) private readonly reports: ReferralReports,
+    @Inject(REFERRAL_STORE) private readonly store: ReferralStore,
+    @Inject(CUSTOMER_DIRECTORY) private readonly customers: CustomerDirectory,
+    private readonly rules: ReferralRulesService,
+  ) {}
+
+  async overview(period: ReportPeriod, now = new Date()) {
+    const [figures, current, pendingChange, earnedThisMonth, earnedAllTime] = await Promise.all([
+      this.reports.figures(period),
+      this.rules.current(),
+      this.rules.hasPendingChange(),
+      this.store.earnedPoints({ since: addisMonthStart(now) }),
+      this.store.earnedPoints({}),
+    ]);
+    const { budgetPoints, monthlyCapPoints } = current.rules;
+    return {
+      period: { from: period.from ?? null, to: period.to ?? null },
+      ...figures,
+      program: {
+        open: current.version > 0 && current.rules.enabled,
+        ruleVersion: current.version,
+        description: describeRules(current.rules),
+        pendingChange,
+        earnedThisMonth,
+        earnedAllTime,
+        monthlyCapPoints,
+        budget:
+          budgetPoints == null
+            ? null
+            : {
+                points: budgetPoints,
+                used: earnedAllTime,
+                left: Math.max(0, budgetPoints - earnedAllTime),
+              },
+      },
+    };
+  }
+
+  referredOrders(filter: ReferredOrderFilter) {
+    return this.reports.referredOrders(filter);
+  }
+
+  /** The signed-in customer's referred orders, if they are an affiliate. Nothing about the buyers. */
+  async forCustomer(
+    customerId: string,
+    page = 1,
+    pageSize = 20,
+  ): Promise<{ rows: CustomerReferredOrder[]; total: number }> {
+    const affiliate = await this.store.findAffiliateByCustomer(
+      await this.customers.phonesOf(customerId),
+    );
+    if (!affiliate) return { rows: [], total: 0 };
+    const { rows, total } = await this.reports.referredOrders({
+      affiliateId: affiliate.id,
+      page,
+      pageSize,
+    });
+    return { rows: rows.map(customerView), total };
+  }
+}

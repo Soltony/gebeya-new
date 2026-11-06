@@ -49,6 +49,7 @@
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
+    "test:e2e:local": "node scripts/e2e-local.mjs",
     "test:e2e:cov": "vitest run --config vitest.e2e.config.ts --coverage",
     "check": "npm run typecheck && npm run lint && npm test && npm run contract:check",
     "prisma:generate": "prisma generate",

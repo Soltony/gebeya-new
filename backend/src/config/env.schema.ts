@@ -259,7 +259,7 @@ const envFields = z.object({
   /**
    * Background jobs of the original worker to run in this backend, comma separated:
    * interest-accrual, penalty-accrual, npl, provider-distribution, cbs-npl-upload,
-   * cbs-npl-retry, nib-push-reconcile, telegram-bot, affiliate-service (empty = none).
+   * cbs-npl-retry, nib-push-reconcile, telegram-bot, referral-points (empty = none).
    * Needs JOBS_ENABLED.
    */
   GEBEYA_JOBS: csv.default([]),
@@ -352,16 +352,6 @@ const envFields = z.object({
   NIB_PUSH_TRANSFER_TIMEOUT_SECONDS: optionalNumber(z.coerce.number().int().min(10).max(110)),
   /** Seconds a status check may take (default 20). */
   NIB_PUSH_STATUS_TIMEOUT_SECONDS: optionalNumber(z.coerce.number().int().min(5).max(60)),
-
-  // ── Gebeya: affiliate program ──────────────────────────────────────────────
-  /** Minutes between commission runs of affiliate-service (default 1440, a day). */
-  AFFILIATE_JOB_INTERVAL_MINUTES: optionalNumber(z.coerce.number().min(0)),
-  /** CBS transfer endpoint for affiliate payouts and points transfers (default EXTERNAL_DISBURSEMENT_URL). */
-  AFFILIATE_PAYOUT_URL: optionalUrl,
-  /** CBS provider id that debits the Affiliate Program account when the account has none (default FORCE_PROVIDER_ID, then PRO0002). */
-  AFFILIATE_PAYOUT_PROVIDER_ID: optionalText,
-  /** "true": text people when a payout reaches their account (uses SMS_URL, the real gateway). */
-  AFFILIATE_PAYOUT_SMS: optionalText.pipe(z.enum(['true', 'false']).optional()),
 
   // ── Gebeya: YagoutPay wallet push payments ─────────────────────────────────
   /** Checkout page (UAT: https://uatcheckout.yagoutpay.com/ms-transaction-core-1-0/paymentRedirection/checksumGatewayPage). */

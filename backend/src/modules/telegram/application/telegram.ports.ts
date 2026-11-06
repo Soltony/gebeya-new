@@ -19,5 +19,14 @@ export interface TelegramHandlers {
   cancelOrder: RouteHandler<IdParams>;
   paymentStatus: RouteHandler<IdParams>;
   pay: RouteHandler<IdParams>;
+  /** Orders paid entirely with loyalty points: the delivery code. */
+  sendDeliveryCode: RouteHandler<IdParams>;
+  confirmDelivery: RouteHandler<IdParams>;
+  /** The Earn screen: points, the referral code and the orders placed with it. */
+  earn: RouteHandler;
+  earnPoints: RouteHandler;
+  earnOrders: RouteHandler;
+  earnRegister: RouteHandler;
+  earnValidateCode: RouteHandler;
 }
 export const TELEGRAM_HANDLERS = Symbol('TelegramHandlers');

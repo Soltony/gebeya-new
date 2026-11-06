@@ -29,6 +29,7 @@ import {
 } from '@/shared/gebeya/lib/order-status';
 import { useTelegram } from '@/features/telegram/components/telegram-provider';
 import { useBackButton, useMainButton } from '@/features/telegram/components/use-telegram-buttons';
+import { PointsDelivery } from '@/features/telegram/components/points-delivery';
 import { BackBar } from '@/features/telegram/components/back-bar';
 import { statusTone } from '@/features/telegram/components/order-status-badge';
 import {
@@ -382,13 +383,17 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
           {order.status !== 'CANCELLED' && <Tracker status={order.status as OrderStatus} />}
         </div>
 
-        <PaymentCard
-          order={order}
-          answered={answered}
-          onResend={canResend ? pay : null}
-          resending={paying}
-          onOpenCheckout={openCheckout}
-        />
+        {order.pointsOnly ? (
+          <PointsDelivery order={order} onDelivered={setOrder} />
+        ) : (
+          <PaymentCard
+            order={order}
+            answered={answered}
+            onResend={canResend ? pay : null}
+            resending={paying}
+            onOpenCheckout={openCheckout}
+          />
+        )}
 
         {canPay && methods.length > 1 && (
           <MethodPicker
@@ -436,6 +441,14 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
               </div>
             );
           })}
+          {order.loyaltyPoints ? (
+            <div className="flex items-baseline justify-between p-3.5 text-[15px]">
+              <span>Loyalty points</span>
+              <span className="tg-tone tg-tone-text tabular-nums" data-tone="green">
+                −{formatEtb(order.loyaltyPoints.amount)}
+              </span>
+            </div>
+          ) : null}
           <div className="flex items-baseline justify-between p-3.5 text-[17px] font-semibold">
             <span>Total</span>
             <span className="tabular-nums">{formatEtb(order.totalAmount)}</span>

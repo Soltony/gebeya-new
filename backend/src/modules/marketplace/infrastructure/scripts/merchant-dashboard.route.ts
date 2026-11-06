@@ -2,6 +2,7 @@
 import { NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
 import { startOfDay, endOfDay, subDays, format } from 'date-fns';
 import { stockScript } from '#modules/marketplace/infrastructure/scripts/stock.script.js';
+import { LOYALTY_POINTS_DISCOUNT } from '#modules/marketplace/domain/points-discount.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
 /** GET /api/merchants/dashboard — the merchant’s sales dashboard. */
@@ -28,8 +29,9 @@ export function merchantDashboardRoute(deps: ScriptDeps) {
         topItems: [],
         recentOrders: [],
         ordersByStatus: { pending: 0, confirmed: 0, delivered: 0, cancelled: 0 },
-        paymentTypeBreakdown: { bnpl: 0, direct: 0 },
+        paymentTypeBreakdown: { bnpl: 0, direct: 0, points: 0 },
         lowStock: [],
+        loyaltyPoints: { totalDiscount: 0, todaysDiscount: 0, orderValueBeforePoints: 0 },
       });
     }
 
@@ -42,10 +44,29 @@ export function merchantDashboardRoute(deps: ScriptDeps) {
       const orders = await prisma.order.findMany({
         where: { merchantId },
         include: {
-          orderItems: { include: { item: true } },
+          orderItems: {
+            include: {
+              item: true,
+              discounts: {
+                where: { type: LOYALTY_POINTS_DISCOUNT.type },
+                select: { amount: true },
+              },
+            },
+          },
         },
         orderBy: { createdAt: 'desc' },
       });
+
+      // Loyalty points the customer used: bank-funded and paid to the merchant
+      // through Discount Settlements. Revenue is net of them, as of bank discounts.
+      const round2 = (v: number) => Math.round(v * 100) / 100;
+      const pointsDiscountOf = (o: (typeof orders)[number]) =>
+        round2(
+          o.orderItems.reduce(
+            (sum, oi) => sum + oi.discounts.reduce((s, d) => s + d.amount, 0),
+            0,
+          ),
+        );
 
       const totalOrders = orders.length;
       const confirmedOrders = orders.filter(
@@ -70,6 +91,17 @@ export function merchantDashboardRoute(deps: ScriptDeps) {
       const todaysRevenue = todaysOrders
         .filter((o) => o.status === 'DELIVERED')
         .reduce((sum, o) => sum + o.totalAmount, 0);
+
+      const totalPointsDiscount = round2(
+        orders
+          .filter((o) => o.status === 'DELIVERED')
+          .reduce((sum, o) => sum + pointsDiscountOf(o), 0),
+      );
+      const todaysPointsDiscount = round2(
+        todaysOrders
+          .filter((o) => o.status === 'DELIVERED')
+          .reduce((sum, o) => sum + pointsDiscountOf(o), 0),
+      );
 
       // Revenue over last 30 days for chart
       const revenueByDay: { date: string; revenue: number; orders: number }[] = [];
@@ -117,6 +149,7 @@ export function merchantDashboardRoute(deps: ScriptDeps) {
         id: o.id,
         status: o.status,
         totalAmount: o.totalAmount,
+        pointsDiscount: pointsDiscountOf(o),
         paymentType: o.paymentType,
         itemCount: o.orderItems.length,
         createdAt: o.createdAt,
@@ -133,6 +166,7 @@ export function merchantDashboardRoute(deps: ScriptDeps) {
       // Payment type breakdown
       const bnplOrders = orders.filter((o) => o.paymentType === 'BNPL').length;
       const directOrders = orders.filter((o) => o.paymentType === 'DIRECT').length;
+      const pointsOrders = orders.filter((o) => o.paymentType === 'POINTS').length;
 
       // Tracked items at or below their low-stock alert, emptiest first.
       const lowStock = (await listStockLevels({ item: { merchantId, trackInventory: true } }))
@@ -161,8 +195,14 @@ export function merchantDashboardRoute(deps: ScriptDeps) {
         topItems,
         recentOrders,
         ordersByStatus,
-        paymentTypeBreakdown: { bnpl: bnplOrders, direct: directOrders },
+        paymentTypeBreakdown: { bnpl: bnplOrders, direct: directOrders, points: pointsOrders },
         lowStock,
+        // Delivered orders: what the bank owes for points, and the order value before them.
+        loyaltyPoints: {
+          totalDiscount: totalPointsDiscount,
+          todaysDiscount: todaysPointsDiscount,
+          orderValueBeforePoints: round2(totalRevenue + totalPointsDiscount),
+        },
       });
     } catch (error) {
       console.error('Error fetching merchant dashboard:', error);

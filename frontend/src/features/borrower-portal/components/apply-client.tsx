@@ -21,6 +21,11 @@ import {
 } from '@/features/borrower-portal/components/mini/ui';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import {
+  CheckoutExtras,
+  useCheckoutExtras,
+} from '@/features/referral-points/components/checkout/checkout-extras';
+import { formatEtb } from '@/shared/gebeya/lib/order-status';
 type Step = 'calculator' | 'details';
 
 export function ApplyClient({
@@ -98,6 +103,31 @@ export function ApplyClient({
     checkActive();
   }, [borrowerId]);
 
+  // Pay later: a referral code and loyalty points come before the loan plan's
+  // figures, since the loan finances what is left after the points.
+  const isBnplCheckout = Boolean(searchParams.get('itemId'));
+  const checkoutLines = isBnplCheckout
+    ? [
+        {
+          itemId: searchParams.get('itemId') ?? '',
+          quantity: parseInt(searchParams.get('qty') || '1', 10) || 1,
+          optionSelections: (searchParams.get('optionValueIds') || '')
+            .split(',')
+            .filter(Boolean)
+            .map((optionValueId) => ({ optionValueId })),
+        },
+      ]
+    : [];
+  const extras = useCheckoutExtras({
+    items: checkoutLines,
+    paymentType: 'BNPL',
+    productId: selectedProduct?.id,
+    enabled: isBnplCheckout && !!selectedProduct && step === 'calculator',
+  });
+  const pointsChosen = extras.usePoints && extras.points > 0;
+  const urlAmount = searchParams.get('amount') ? parseFloat(searchParams.get('amount')!) : undefined;
+  const financed = pointsChosen && extras.total !== null ? extras.total : urlAmount;
+
   const eligibilityResult = useMemo(() => {
     const min = searchParams.get('min');
     const max = searchParams.get('max');
@@ -124,6 +154,13 @@ export function ApplyClient({
 
     // Prevent double-submission
     if (isSubmitting) {
+      return;
+    }
+    if (pointsChosen && !extras.ready) {
+      toast({
+        title: 'One moment',
+        description: 'We are working out the price with your points. Please try again.',
+      });
       return;
     }
 
@@ -157,6 +194,7 @@ export function ApplyClient({
             loanAmount: details.loanAmount,
             creditAccount: selectedAccount?.accountNumber || '',
             items: [{ itemId, quantity: qty, optionSelections }],
+            ...extras.orderFields(),
           }),
         });
 
@@ -312,6 +350,19 @@ export function ApplyClient({
       case 'calculator':
         if (selectedProduct) {
           return (
+            <>
+              {isBnpl ? (
+                <>
+                  <CheckoutExtras extras={extras} paymentType="BNPL" />
+                  {pointsChosen && extras.quote && extras.quote.pointsDiscount > 0 ? (
+                    <p className="px-1 text-[13px] text-stone-600">
+                      {formatEtb(extras.quote.totalBeforePoints)} − loyalty points{' '}
+                      {formatEtb(extras.quote.pointsDiscount)}: the loan finances{' '}
+                      <strong className="text-stone-900">{formatEtb(extras.quote.totalAmount)}</strong>.
+                    </p>
+                  ) : null}
+                </>
+              ) : null}
             <LoanOfferAndCalculator
               product={selectedProduct}
               taxConfigs={taxConfigs || []}
@@ -321,10 +372,9 @@ export function ApplyClient({
               providerColor={provider.colorHex}
               isSubmitting={isSubmitting}
               isBnplOrder={isBnpl}
-              bnplAmount={
-                searchParams.get('amount') ? parseFloat(searchParams.get('amount')!) : undefined
-              }
+              bnplAmount={financed}
             />
+            </>
           );
         }
         if (productId && !selectedProduct) {

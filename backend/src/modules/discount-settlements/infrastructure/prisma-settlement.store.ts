@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '#generated/prisma/client.js';
 import { PrismaService } from '#core/infrastructure/prisma/prisma.service.js';
 import { conflict } from '#modules/gebeya-core/application/gebeya-error.js';
+import { LOYALTY_POINTS_DISCOUNT } from '#modules/marketplace/domain/points-discount.js';
 import {
   DiscountsTakenError,
   PaymentReferenceTakenError,
@@ -303,11 +304,13 @@ export class PrismaSettlementStore implements SettlementStore {
     }
     return rows.map((row) => {
       const rule = ruleOf.get(row.discountRuleId);
+      // Loyalty points are not a discount rule: the customer's points, always in use.
+      const loyalty = row.discountRuleId === LOYALTY_POINTS_DISCOUNT.ruleId;
       return {
         discountRuleId: row.discountRuleId,
         // The name as it reads now; a removed rule keeps the name its orders recorded.
-        name: rule?.name ?? row.name,
-        ruleStatus: rule?.status ?? null,
+        name: loyalty ? LOYALTY_POINTS_DISCOUNT.name : (rule?.name ?? row.name),
+        ruleStatus: loyalty ? 'ACTIVE' : (rule?.status ?? null),
         orders: Number(row.orders ?? 0),
         totals: stateTotals(row),
       };

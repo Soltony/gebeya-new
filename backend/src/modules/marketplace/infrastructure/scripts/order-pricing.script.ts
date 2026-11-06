@@ -3,6 +3,10 @@ import {
   applyDiscounts,
   type AppliedDiscount,
 } from '#modules/marketplace/domain/discount-engine.js';
+import {
+  LOYALTY_POINTS_DISCOUNT,
+  splitPointsDiscount,
+} from '#modules/marketplace/domain/points-discount.js';
 import { discountsScript } from '#modules/marketplace/infrastructure/scripts/discounts.script.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
@@ -49,6 +53,49 @@ export type PricedOrder = {
   /** True when any item needs the merchant to confirm stock before delivery. */
   requiresConfirmation: boolean;
 };
+
+const toCents = (amount: number) => Math.round(amount * 100);
+
+/**
+ * The order with loyalty points taken off as the last step (see
+ * domain/points-discount.ts): each line gets a LOYALTY_POINTS bank discount
+ * for its share, and the total drops by exactly `discountCents`.
+ */
+export function withPointsDiscount(
+  order: PricedOrder,
+  points: { points: number; discountCents: number },
+): PricedOrder {
+  const shares = splitPointsDiscount(
+    order.lines.map((line) => toCents(line.lineTotal)),
+    points.discountCents,
+    points.points,
+  );
+  const lines = order.lines.map((line, i) => {
+    const share = shares[i]!;
+    if (share.cents === 0) return line;
+    return {
+      ...line,
+      lineTotal: (toCents(line.lineTotal) - share.cents) / 100,
+      discountAmount: (toCents(line.discountAmount) + share.cents) / 100,
+      discounts: [
+        ...line.discounts,
+        {
+          ruleId: LOYALTY_POINTS_DISCOUNT.ruleId,
+          scope: LOYALTY_POINTS_DISCOUNT.scope,
+          name: LOYALTY_POINTS_DISCOUNT.name,
+          type: LOYALTY_POINTS_DISCOUNT.type,
+          value: share.points,
+          amount: share.cents / 100,
+        },
+      ],
+    };
+  });
+  return {
+    ...order,
+    lines,
+    totalAmount: (lines.reduce((sum, line) => sum + toCents(line.lineTotal), 0)) / 100,
+  };
+}
 
 /** Server-side pricing of order lines (stock, variants, discounts). */
 export function orderPricingScript(deps: ScriptDeps) {

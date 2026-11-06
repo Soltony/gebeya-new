@@ -67,7 +67,13 @@ interface DashboardData {
     createdAt: string;
   }[];
   ordersByStatus: { pending: number; confirmed: number; delivered: number; cancelled: number };
-  paymentTypeBreakdown: { bnpl: number; direct: number };
+  paymentTypeBreakdown: { bnpl: number; direct: number; points?: number };
+  /**
+   * Delivered orders: the customers' loyalty points the bank pays the shop for
+   * (through discount settlements), and the order value before them. Revenue
+   * is net of points, as it is of bank discounts.
+   */
+  loyaltyPoints?: { totalDiscount: number; todaysDiscount: number; orderValueBeforePoints: number };
   /** Tracked items at or below their low-stock alert, emptiest first. */
   lowStock?: {
     itemId: string;
@@ -141,6 +147,12 @@ export default function MerchantDashboardPage() {
             <p className="text-xs text-muted-foreground">
               From {data.deliveredOrders} delivered orders
             </p>
+            {data.loyaltyPoints && data.loyaltyPoints.totalDiscount > 0 ? (
+              <p className="mt-1 text-xs text-muted-foreground">
+                Order value {formatCurrency(data.loyaltyPoints.orderValueBeforePoints)} − loyalty
+                points {formatCurrency(data.loyaltyPoints.totalDiscount)} (paid to you by the bank)
+              </p>
+            ) : null}
           </CardContent>
         </Card>
 
@@ -187,6 +199,12 @@ export default function MerchantDashboardPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatCurrency(data.todaysRevenue)}</div>
+            {data.loyaltyPoints && data.loyaltyPoints.todaysDiscount > 0 ? (
+              <p className="text-xs text-muted-foreground">
+                + {formatCurrency(data.loyaltyPoints.todaysDiscount)} in loyalty points, paid by the
+                bank
+              </p>
+            ) : null}
           </CardContent>
         </Card>
 
@@ -223,6 +241,11 @@ export default function MerchantDashboardPage() {
               <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-300">
                 Direct: {data.paymentTypeBreakdown.direct}
               </Badge>
+              {data.paymentTypeBreakdown.points ? (
+                <Badge variant="outline" className="bg-violet-50 text-violet-700 border-violet-300">
+                  Points: {data.paymentTypeBreakdown.points}
+                </Badge>
+              ) : null}
             </div>
           </CardContent>
         </Card>

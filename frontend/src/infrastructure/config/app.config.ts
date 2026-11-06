@@ -255,7 +255,7 @@ export const appConfig = defineAppConfig({
           descriptionKey: 'gebeya.nav.descriptions.affiliates',
           href: '/admin/affiliates',
           icon: 'Handshake',
-          permissions: ['affiliates:read'],
+          permissions: ['affiliates:read', 'points:read'],
         },
       ],
     },

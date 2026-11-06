@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = 'dac445b1050ea3db';
+export const CONTRACT_HASH = '976c30d936f2afb5';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -827,158 +827,6 @@ export interface ApiOperations {
     data: Record<string, unknown>;
     paginated: false;
   };
-  "GET /affiliates": {
-    /** Affiliates (?search, programId, status) with referrals and money */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "POST /affiliates": {
-    /** Request a new affiliate (applied once a checker approves) */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "PUT /affiliates": {
-    /** Request a change to an affiliate (applied once a checker approves) */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "GET /affiliates/account": {
-    /** The Affiliate Program account: balance, ledger and points transfers */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "POST /affiliates/account": {
-    /** Account settings, freeze, funding; review, retry, confirm or release a points transfer */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "GET /affiliates/commissions": {
-    /** Commissions with totals per status (?status, programId, affiliateId, from, to, page) */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "GET /affiliates/options": {
-    /** Providers, products, merchants, categories and programs for the forms */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "GET /affiliates/payouts": {
-    /** Payout batches and withdrawals (?programId, status, kind) */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "POST /affiliates/payouts": {
-    /** Prepare, submit or cancel a batch; retry, confirm or release a payout; review a withdrawal */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "GET /affiliates/points": {
-    /** Points settings, totals, pending requests and history (?search, type) */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "POST /affiliates/points": {
-    /** Request a points adjustment or a points settings change */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "GET /affiliates/programs": {
-    /** Programs with their current settings and plain-language summary */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "POST /affiliates/programs": {
-    /** Request a new program (applied once a checker approves) */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "PUT /affiliates/programs": {
-    /** Request a change to a program (a new version once a checker approves) */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "POST /affiliates/programs/status": {
-    /** Pause a program (immediate) or request it to resume */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "GET /affiliates/referrals": {
-    /** Referred customers (?programId, affiliateId, status, search, page) */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "POST /affiliates/referrals": {
-    /** Reject a referral: everything it earned is taken back */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "GET /affiliates/reports": {
-    /** Performance per program and affiliate (?programId, from, to) */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "POST /affiliates/status": {
-    /** Suspend an affiliate (immediate) or request its reactivation */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
   "POST /applications": {
     /** Open a loan application */
     params: never;
@@ -1237,7 +1085,7 @@ export interface ApiOperations {
     paginated: false;
   };
   "POST /bnpl/orders": {
-    /** Place a BNPL or direct order */
+    /** Place a BNPL or direct order (optional referralCode; optional redeemPoints with a requestId) */
     params: never;
     query: never;
     body: never;
@@ -1245,7 +1093,7 @@ export interface ApiOperations {
     paginated: false;
   };
   "PUT /bnpl/orders": {
-    /** Confirm delivery or cancel an order */
+    /** Confirm delivery or cancel an order (an order paid entirely with points needs deliveryCode) */
     params: never;
     query: never;
     body: never;
@@ -1253,7 +1101,7 @@ export interface ApiOperations {
     paginated: false;
   };
   "POST /bnpl/quote": {
-    /** Price a basket as POST bnpl/orders will charge it (discounts included) */
+    /** Price a basket as POST bnpl/orders will charge it (discounts included; optional paymentType, productId and redeemPoints take loyalty points off last) */
     params: never;
     query: never;
     body: never;
@@ -1943,22 +1791,6 @@ export interface ApiOperations {
       toName?: string;
     };
     data: SentDocument;
-    paginated: false;
-  };
-  "GET /earn": {
-    /** The Earn page (?entry=1: only whether to show the Earn link) */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
-    paginated: false;
-  };
-  "POST /earn": {
-    /** Get or change one’s code, withdraw, use points (shop, loan, withdrawal), confirm a points delivery */
-    params: never;
-    query: never;
-    body: never;
-    data: Record<string, unknown>;
     paginated: false;
   };
   "POST /external/disbursement": {
@@ -2680,6 +2512,77 @@ export interface ApiOperations {
     data: PermissionDefinition[];
     paginated: false;
   };
+  "POST /points/adjustments": {
+    /** Submit a manual adjustment for approval */
+    params: never;
+    query: never;
+    body: {
+      phone: string;
+      points: number;
+      reason: string;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "PUT /points/config": {
+    /** Submit a new exchange rate and redemption policy for approval */
+    params: never;
+    query: never;
+    body: {
+      config: Record<string, unknown>;
+      note?: string | null;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /points/config/history": {
+    /** Every approved version of the exchange rate and redemption policy */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /points/me": {
+    /** My points: available, pending, reserved, their Birr value and my history */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /points/overview": {
+    /** Points outstanding and their value (the liability), and the settings in force */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /points/reconciliation": {
+    /** Check every wallet against its ledger and every redemption against its order */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /points/transactions": {
+    /** The ledger (?customerId=&type=&search=&page=&pageSize=) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /points/wallets": {
+    /** Wallets (?search=phone&page=&pageSize=) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
   "PATCH /reference-data/items/{id}": {
     /** Update an item (codes are permanent); 202 when it needs approval */
     params: { id: string };
@@ -2806,19 +2709,112 @@ export interface ApiOperations {
     data: ReferenceDataItem;
     paginated: false;
   };
-  "GET /referral-code": {
-    /** Whether the customer can still enter a referral code */
+  "GET /referrals/affiliates": {
+    /** Affiliates (?status=&source=&search=&page=&pageSize=) */
     params: never;
     query: never;
     body: never;
     data: Record<string, unknown>;
     paginated: false;
   };
-  "POST /referral-code": {
-    /** Enter a referral code (once) */
+  "POST /referrals/affiliates": {
+    /** Add an affiliate (an agent) by the phone number of its customer account */
+    params: never;
+    query: never;
+    body: {
+      code?: string | null;
+      name?: string | null;
+      phone: string;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /referrals/affiliates/{id}": {
+    /** One affiliate */
+    params: { id: string };
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /referrals/affiliates/{id}/status": {
+    /** Activate or deactivate an affiliate (immediate, audited) */
+    params: { id: string };
+    query: never;
+    body: {
+      reason?: string | null;
+      status: "ACTIVE" | "INACTIVE";
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /referrals/me": {
+    /** My referral code, or whether I can get one, and how the program works */
     params: never;
     query: never;
     body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /referrals/me/orders": {
+    /** Orders placed with my code and the points they earn (?page=&pageSize=) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /referrals/me/register": {
+    /** Get my referral code (no approval needed) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /referrals/orders": {
+    /** Referred orders and their points (?affiliateId=&status=&from=&to=&search=&page=&pageSize=) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /referrals/overview": {
+    /** The program at a glance (?from=&to= days, Addis Ababa): affiliates, referred orders, points earned, top affiliates, budget */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /referrals/rules": {
+    /** The earning rules in force, their history and whether a change waits */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "PUT /referrals/rules": {
+    /** Submit new earning rules for approval */
+    params: never;
+    query: never;
+    body: {
+      config: Record<string, unknown>;
+      note?: string | null;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /referrals/validate-code": {
+    /** Check a referral code before placing an order */
+    params: never;
+    query: never;
+    body: {
+      code: string;
+      paymentType: "DIRECT" | "BNPL";
+    };
     data: Record<string, unknown>;
     paginated: false;
   };
@@ -3413,6 +3409,48 @@ export interface ApiOperations {
     data: Record<string, unknown>;
     paginated: false;
   };
+  "GET /storefront/earn": {
+    /** My points (first page of history) and my referral code */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /storefront/earn/orders": {
+    /** Orders placed with my referral code (?page=) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /storefront/earn/points": {
+    /** My points history (?page=) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /storefront/earn/register": {
+    /** Get my referral code */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /storefront/earn/validate-code": {
+    /** Check a referral code before placing an order */
+    params: never;
+    query: never;
+    body: {
+      code: string;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
   "GET /storefront/merchant-application": {
     /** The phone's latest application and whether a new one can start */
     params: never;
@@ -3502,7 +3540,7 @@ export interface ApiOperations {
     paginated: false;
   };
   "POST /storefront/orders": {
-    /** Place an order with one merchant (paid on delivery) */
+    /** Place an order with one merchant (paid on delivery; optional referralCode, and redeemPoints with a requestId) */
     params: never;
     query: never;
     body: {
@@ -3514,6 +3552,9 @@ export interface ApiOperations {
         quantity: number;
         variantId?: string | null;
       }>;
+      redeemPoints?: number | null;
+      referralCode?: string | null;
+      requestId?: string | null;
     };
     data: Record<string, unknown>;
     paginated: false;
@@ -3536,6 +3577,24 @@ export interface ApiOperations {
     data: Record<string, unknown>;
     paginated: false;
   };
+  "POST /storefront/orders/{id}/confirm-delivery": {
+    /** An order paid entirely with points: confirm the delivery with its code */
+    params: { id: string };
+    query: never;
+    body: {
+      code: string;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /storefront/orders/{id}/delivery-code": {
+    /** An order paid entirely with points: send its delivery code by SMS */
+    params: { id: string };
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
   "GET /storefront/orders/{id}/pay": {
     /** The order with its payment state (polled while the PIN is entered) */
     params: { id: string };
@@ -3550,6 +3609,24 @@ export interface ApiOperations {
     query: never;
     body: {
       method?: string;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /storefront/orders/customer-quote": {
+    /** Price a cart for the signed-in shopper: their loyalty points, and the total with redeemPoints taken off last */
+    params: never;
+    query: never;
+    body: {
+      items: Array<{
+        itemId: string;
+        optionSelections?: {
+          optionValueId: string;
+        }[];
+        quantity: number;
+        variantId?: string | null;
+      }>;
+      redeemPoints?: number | null;
     };
     data: Record<string, unknown>;
     paginated: false;
@@ -3595,6 +3672,46 @@ export interface ApiOperations {
     data: unknown;
     paginated: false;
   };
+  "GET /tg/earn": {
+    /** My points (first page of history) and my referral code */
+    params: never;
+    query: never;
+    body: never;
+    data: unknown;
+    paginated: false;
+  };
+  "GET /tg/earn/orders": {
+    /** Orders placed with my referral code (?page=) */
+    params: never;
+    query: never;
+    body: never;
+    data: unknown;
+    paginated: false;
+  };
+  "GET /tg/earn/points": {
+    /** My points history (?page=) */
+    params: never;
+    query: never;
+    body: never;
+    data: unknown;
+    paginated: false;
+  };
+  "POST /tg/earn/register": {
+    /** Get my referral code */
+    params: never;
+    query: never;
+    body: never;
+    data: unknown;
+    paginated: false;
+  };
+  "POST /tg/earn/validate-code": {
+    /** Check a referral code before ordering (body { code }) */
+    params: never;
+    query: never;
+    body: never;
+    data: unknown;
+    paginated: false;
+  };
   "GET /tg/me": {
     /** The Telegram user and their link to a borrower */
     params: never;
@@ -3629,6 +3746,22 @@ export interface ApiOperations {
   };
   "POST /tg/orders/{id}/cancel": {
     /** Cancel an order */
+    params: { id: string };
+    query: never;
+    body: never;
+    data: unknown;
+    paginated: false;
+  };
+  "POST /tg/orders/{id}/confirm-delivery": {
+    /** An order paid entirely with points: confirm the delivery with the code (body { code }) */
+    params: { id: string };
+    query: never;
+    body: never;
+    data: unknown;
+    paginated: false;
+  };
+  "POST /tg/orders/{id}/delivery-code": {
+    /** An order paid entirely with points: send its delivery code by SMS */
     params: { id: string };
     query: never;
     body: never;

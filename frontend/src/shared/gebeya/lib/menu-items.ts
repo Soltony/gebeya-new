@@ -188,7 +188,7 @@ export const allMenuItems: MenuItem[] = [
   },
   {
     path: '/admin/affiliates',
-    label: 'Affiliates',
+    label: 'Referrals & Points',
     icon: Handshake,
     roles: ['Super Admin', 'Loan Manager'],
   },

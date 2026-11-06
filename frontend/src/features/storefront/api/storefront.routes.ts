@@ -80,6 +80,34 @@ export const cancelOrder = shopperForward<IdParams>(
 /** /api/store/orders/[id]/pay (GET status, POST send the USSD payment prompt) */
 export const pay = shopperForward<IdParams>(({ params }) => `/storefront/orders/${id(params)}/pay`);
 
+/** /api/store/customer-quote — the signed-in shopper's price with their loyalty points. */
+export const customerQuote = shopperForward('/storefront/orders/customer-quote');
+
+/** /api/store/orders/[id]/delivery-code — an order paid entirely with points: text the code. */
+export const deliveryCode = shopperForward<IdParams>(
+  ({ params }) => `/storefront/orders/${id(params)}/delivery-code`,
+);
+
+/** /api/store/orders/[id]/confirm-delivery — an order paid entirely with points: { code }. */
+export const confirmDelivery = shopperForward<IdParams>(
+  ({ params }) => `/storefront/orders/${id(params)}/confirm-delivery`,
+);
+
+/** /api/store/earn — the shopper's points and referral code. */
+export const earn = shopperForward('/storefront/earn');
+
+/** /api/store/earn/points — the points history (?page=). */
+export const earnPoints = shopperForward('/storefront/earn/points');
+
+/** /api/store/earn/orders — orders placed with the shopper's code (?page=). */
+export const earnOrders = shopperForward('/storefront/earn/orders');
+
+/** /api/store/earn/register — get a referral code. */
+export const earnRegister = shopperForward('/storefront/earn/register');
+
+/** /api/store/earn/validate-code — check a referral code before ordering. */
+export const earnValidateCode = shopperForward('/storefront/earn/validate-code');
+
 const codeBody = z.object({ phone: z.string().trim().min(9).max(20) });
 const verifyBody = codeBody.extend({ code: z.string().trim().min(1).max(12) });
 

@@ -32,7 +32,6 @@ const MOVED_FROM_GEBEYA = [
   'src/modules/gebeya-core/domain/types.ts',
   'src/modules/change-requests/domain/change-payload.ts',
   'src/modules/{lending-config,scoring,organization}/infrastructure/*.change-handler.ts',
-  'src/modules/affiliates/application/{config,engine,earn-rules,schemas}{,.spec}.ts',
 ];
 
 // Pure libraries and their unit tests moved verbatim from Loan's Credit_scoring
@@ -119,6 +118,17 @@ export default tseslint.config(
       '@typescript-eslint/no-unsafe-assignment': 'off',
       '@typescript-eslint/no-unsafe-member-access': 'off',
       '@typescript-eslint/no-unsafe-argument': 'off',
+    },
+  },
+  {
+    // In-memory test doubles of modules' ports (used by specs only): they
+    // implement async ports synchronously.
+    files: ['src/modules/*/testing/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-unsafe-assignment': 'off',
+      '@typescript-eslint/no-unsafe-member-access': 'off',
+      '@typescript-eslint/no-unsafe-argument': 'off',
+      '@typescript-eslint/require-await': 'off',
     },
   },
   {

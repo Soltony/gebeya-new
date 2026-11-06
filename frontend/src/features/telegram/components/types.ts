@@ -92,5 +92,9 @@ export type CustomerOrder = {
     variant: { name: string } | null;
     optionSelections: Array<{ optionValue: { label: string; group: { name: string } } }>;
   }>;
+  /** Loyalty points used on the order (null when none). */
+  loyaltyPoints?: { points: number; amount: number } | null;
+  /** Paid entirely with points: nothing to pay; the delivery is confirmed with a code. */
+  pointsOnly?: boolean;
   payment: TelegramOrderPayment;
 };

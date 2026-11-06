@@ -3,13 +3,14 @@
 /* Moved from gebeya/src/components/telegram/tg-tabs.tsx; imports adapted to AppCore. */
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Package, Store } from 'lucide-react';
+import { Gift, Package, Store } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
 import { useTelegram } from '@/features/telegram/components/telegram-provider';
 
 const TABS = [
   { href: '/tg', label: 'Shop', icon: Store },
   { href: '/tg/orders', label: 'My orders', icon: Package },
+  { href: '/tg/earn', label: 'Earn', icon: Gift },
 ];
 
 /**
@@ -24,7 +25,7 @@ export function TgTabs() {
     <>
       <div className="h-16" aria-hidden />
       <nav aria-label="Main" className="tg-tabbar fixed inset-x-0 bottom-0 z-30">
-        <ul className="mx-auto grid max-w-lg grid-cols-2">
+        <ul className="mx-auto grid max-w-lg grid-cols-3">
           {TABS.map(({ href, label, icon: Icon }) => {
             const active = href === '/tg' ? pathname === '/tg' : pathname.startsWith(href);
             return (

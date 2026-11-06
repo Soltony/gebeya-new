@@ -10,19 +10,30 @@ import {
   stockScript,
 } from '#modules/marketplace/infrastructure/scripts/stock.script.js';
 import { customerNotificationsScript } from '#modules/storefront/infrastructure/scripts/customer-notifications.script.js';
-import { transfersScript } from '#modules/affiliates/infrastructure/scripts/transfers.script.js';
+import { loyaltyPointsScript } from '#modules/marketplace/infrastructure/scripts/loyalty-points.script.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
+import {
+  NO_CHECKOUT_POINTS,
+  type CheckoutPoints,
+} from '#modules/marketplace/application/checkout-points.port.js';
+
+/** Optional order steps provided by other modules. */
+export interface MerchantOrdersExtensions {
+  /** Loyalty points on orders (modules/points): released on cancel, spent on delivery. */
+  points?: CheckoutPoints;
+}
 
 const DEFAULT_PAGE_SIZE = 20;
 
 const MAX_PAGE_SIZE = 100;
 
 /** /api/merchants/orders — orders for merchants and admins; status changes. */
-export function merchantOrdersRoute(deps: ScriptDeps) {
+export function merchantOrdersRoute(deps: ScriptDeps, extensions: MerchantOrdersExtensions = {}) {
+  const points = extensions.points ?? NO_CHECKOUT_POINTS;
   const { prisma, createAuditLog, console, getUserFromSession } = deps;
+  const { orderUsesPoints, directPaymentCompleted } = loyaltyPointsScript(deps);
   const { notifyOrderUpdate } = customerNotificationsScript(deps);
   const { syncOrderStock, notifyLowStockLater } = stockScript(deps);
-  const { releasePointsOrder } = transfersScript(deps);
   function parsePositiveInt(value: string | null, fallback: number) {
     const parsed = Number.parseInt(value || '', 10);
     if (!Number.isFinite(parsed) || parsed < 1) {
@@ -132,7 +143,7 @@ export function merchantOrdersRoute(deps: ScriptDeps) {
                       select: { locationName: true, quantity: true, status: true },
                     },
                     // What came off the line, and who funds it (BANK or MERCHANT).
-                    discounts: { select: { name: true, scope: true, amount: true } },
+                    discounts: { select: { name: true, scope: true, type: true, amount: true } },
                   },
                 },
               },
@@ -225,6 +236,35 @@ export function merchantOrdersRoute(deps: ScriptDeps) {
         }
       }
 
+      // Loyalty points on the order: the bank pays the merchant for them once
+      // the order is delivered, so delivery needs the order's money first.
+      const usesPoints = await orderUsesPoints(id);
+      if (usesPoints) {
+        if (order.status === 'CANCELLED' && status !== 'CANCELLED') {
+          return NextResponse.json(
+            {
+              error:
+                "A cancelled order paid partly with points can't be reopened: its points were returned. The customer can order again.",
+            },
+            { status: 400 },
+          );
+        }
+        if (
+          status === 'DELIVERED' &&
+          order.status !== 'DELIVERED' &&
+          order.paymentType === 'DIRECT' &&
+          !(await directPaymentCompleted(id))
+        ) {
+          return NextResponse.json(
+            {
+              error:
+                'This order is paid partly with points. It is marked delivered when the customer’s payment completes.',
+            },
+            { status: 400 },
+          );
+        }
+      }
+
       const updateData: any = { status };
       if (status === 'CANCELLED') {
         updateData.cancelReason = cancelReason || 'Item not available';
@@ -261,13 +301,12 @@ export function merchantOrdersRoute(deps: ScriptDeps) {
           .catch(() => {});
       }
 
-      // A cancelled points order gives the customer's points back (the
-      // affiliate payouts job catches it if this fails).
-      if (status === 'CANCELLED' && order.paymentType === 'POINTS' && order.status !== 'CANCELLED') {
-        await releasePointsOrder(id, updateData.cancelReason, user.id).catch((e) =>
-          console.error('Failed to return points of cancelled order:', e),
-        );
-      }
+      // Loyalty points: released when cancelled, spent when delivered (never
+      // fails the request; the points job settles what this misses).
+      if (usesPoints && status === 'CANCELLED' && order.status !== 'CANCELLED')
+        await points.orderCancelled(id, updateData.cancelReason);
+      if (usesPoints && status === 'DELIVERED' && order.status !== 'DELIVERED')
+        await points.orderDelivered(id);
 
       await createAuditLog({
         actorId: user.id,

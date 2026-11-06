@@ -23,7 +23,8 @@
       "language": "ቋንቋ",
       "breadcrumb": "የገጽ መንገድ",
       "scrollBack": "ወደ ኋላ ሸብልል",
-      "scrollForward": "ወደ ፊት ሸብልል"
+      "scrollForward": "ወደ ፊት ሸብልል",
+      "earn": "ነጥቦች እና ሪፈራል"
     },
     "search": {
       "placeholder": "ምርቶችንና ሱቆችን ይፈልጉ",
@@ -140,7 +141,8 @@
       "fixToContinue": "ከመቀጠልዎ በፊት አንዳንድ ዕቃዎች ትኩረትዎን ይፈልጋሉ።",
       "decrease": "ብዛት ቀንስ",
       "increase": "ብዛት ጨምር",
-      "noChargeYet": "እስኪደርስ ምንም ክፍያ አይወሰድም።"
+      "noChargeYet": "እስኪደርስ ምንም ክፍያ አይወሰድም።",
+      "loyaltyPoints": "የታማኝነት ነጥቦች"
     },
     "checkout": {
       "title": "ትዕዛዝ ማጠናቀቂያ",
@@ -164,7 +166,9 @@
       "failedGroup": "{shop}፦ {message}",
       "retryFailed": "እንደገና ይሞክሩ",
       "failedKept": "እነዚያ ዕቃዎች አሁንም በቅርጫትዎ ውስጥ አሉ።",
-      "yagoutNote": "በYagoutPay ገጽ በቴሌብር፣ በኤም-ፔሳ፣ በሲቢኢ ብር፣ በካቻ ወይም በሚያቀርበው ሌላ አማራጭ መክፈል ይችላሉ።"
+      "yagoutNote": "በYagoutPay ገጽ በቴሌብር፣ በኤም-ፔሳ፣ በሲቢኢ ብር፣ በካቻ ወይም በሚያቀርበው ሌላ አማራጭ መክፈል ይችላሉ።",
+      "pointsTitle": "ነጥቦች እና የሪፈራል ኮድ",
+      "pointsOneShop": "ነጥቦች እና የሪፈራል ኮዶች መጠቀም የሚቻለው ትዕዛዝዎ ከአንድ ሱቅ ሲሆን ነው።"
     },
     "auth": {
       "title": "በስልክዎ ይግቡ",
@@ -227,7 +231,15 @@
       "keep": "ትዕዛዙን አቆይ",
       "confirmCancel": "አዎ፣ ሰርዝ",
       "cancelled": "ትዕዛዙ ተሰርዟል",
-      "continueShopping": "መገብየትዎን ይቀጥሉ"
+      "continueShopping": "መገብየትዎን ይቀጥሉ",
+      "loyaltyPoints": "የታማኝነት ነጥቦች",
+      "paidWithPoints": "በነጥቦችዎ ተከፍሏል",
+      "pointsOnlyText": "የሚከፍሉት የለም። ሲደርስ በኤስኤምኤስ በምንልክልዎ ኮድ መድረሱን ያረጋግጡ።",
+      "sendCode": "የማድረሻ ኮዱን ይላኩልኝ",
+      "codeSent": "ኮድ በኤስኤምኤስ ልከንልዎታል።",
+      "codeLabel": "የማድረሻ ኮድ",
+      "confirmDelivery": "መድረሱን ያረጋግጡ",
+      "delivered": "መድረሱ ተረጋግጧል"
     },
     "status": {
       "PENDING_MERCHANT_CONFIRMATION": "ነጋዴውን በመጠባበቅ ላይ",
@@ -332,6 +344,12 @@
       "backToOrder": "ወደ ትዕዛዝዎ ይመለሱ",
       "backToTelegram": "ወደ ቴሌግራም ይመለሱ",
       "closePage": "ይህን ገጽ ዘግተው ወደ ቴሌግራም መመለስ ይችላሉ።"
+    },
+    "earn": {
+      "title": "ነጥቦች እና ሪፈራል",
+      "subtitle": "ኮድዎን ያጋሩ፣ ጓደኞችዎ ሲያዝዙ ነጥብ ያግኙ፣ በክፍያ ጊዜም ነጥቦችዎን ይጠቀሙ።",
+      "signInTitle": "ነጥቦችዎ እና የሪፈራል ኮድዎ",
+      "signInText": "ነጥቦችዎን ለማየት እና የሪፈራል ኮድዎን ለማግኘት ስልክ ቁጥርዎን ያስገቡ።"
     }
   }
 }

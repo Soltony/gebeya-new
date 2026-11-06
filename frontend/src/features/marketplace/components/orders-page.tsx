@@ -102,16 +102,25 @@ type MerchantOrderRow = {
     }>;
     /** Where a stock-tracked line's units are held (or came from, once delivered). */
     stockAllocations?: Array<{ locationName: string; quantity: number; status: string }>;
-    /** Discounts taken off the line; the bank funds BANK ones, the merchant its own. */
-    discounts?: Array<{ name: string; scope: 'BANK' | 'MERCHANT'; amount: number }>;
+    /**
+     * Discounts taken off the line; the bank funds BANK ones, the merchant its
+     * own. Type LOYALTY_POINTS is the customer's points, also bank-funded.
+     */
+    discounts?: Array<{ name: string; scope: 'BANK' | 'MERCHANT'; type?: string; amount: number }>;
   }>;
 };
 
-/** The order's discounts per funder, for the line under its total. */
+/**
+ * The order's discounts per funder, for the line under its total. Loyalty
+ * points are bank-funded but shown apart from the bank's discount rules.
+ */
 function discountsByFunder(order: MerchantOrderRow) {
-  const totals = { BANK: 0, MERCHANT: 0 };
+  const totals = { BANK: 0, MERCHANT: 0, POINTS: 0 };
   for (const line of order.orderItems) {
-    for (const discount of line.discounts ?? []) totals[discount.scope] += discount.amount;
+    for (const discount of line.discounts ?? []) {
+      if (discount.type === 'LOYALTY_POINTS') totals.POINTS += discount.amount;
+      else totals[discount.scope] += discount.amount;
+    }
   }
   return totals;
 }
@@ -647,6 +656,13 @@ export default function MerchantOrdersPage() {
                                 {funded.BANK > 0 && (
                                   <div className="text-xs font-normal text-muted-foreground">
                                     Bank discount −{formatOrderAmount(funded.BANK, order.currency)}
+                                  </div>
+                                )}
+                                {funded.POINTS > 0 && (
+                                  <div className="text-xs font-normal text-muted-foreground">
+                                    Loyalty points −
+                                    {formatOrderAmount(funded.POINTS, order.currency)}
+                                    <span className="block">paid to you by the bank</span>
                                   </div>
                                 )}
                               </>

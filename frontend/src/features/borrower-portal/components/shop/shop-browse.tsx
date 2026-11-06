@@ -17,8 +17,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
-import { EarnLink } from '@/features/affiliates/components/earn/earn-link';
-import { ReferralCodeCard } from '@/features/affiliates/components/earn/referral-code-card';
+import { EarnLink } from '@/features/referral-points/components/earn/earn-link';
 import {
   MiniHeader,
   MiniTabBar,
@@ -196,7 +195,6 @@ export function ShopBrowse({ hasActiveLoan = false }: { hasActiveLoan?: boolean 
           </Link>
         )}
 
-        <ReferralCodeCard />
 
         {!filtered && !hasActiveLoan && (
           <div className="mini-rise grid grid-cols-2 gap-3">
