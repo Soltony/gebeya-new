@@ -1,5 +1,6 @@
 import type { Principal } from '#core/application/security/principal.js';
 import { ForbiddenError, ValidationError } from '#core/domain/errors/app-error.js';
+import { grantsUnscoped } from '#modules/authorization/domain/permission.js';
 import { PRIVILEGED_ROLE_NAMES } from '#modules/roles/domain/role-permissions.js';
 import type { User } from '../domain/user.entity.js';
 import type { RoleSummary, UserRepository } from '../domain/user.repository.js';
@@ -47,9 +48,27 @@ export function assertProviderAssignable(
   }
 }
 
+/** `users:read:provider` → `users:read`: the permission a scoped code is a slice of. */
+const unscoped = (code: string): string => code.split(':').slice(0, 2).join(':');
+
+/**
+ * Only a Super Admin manages a Super Admin account, and nobody else manages an
+ * account holding a permission they do not hold themselves: editing its phone
+ * number or setting its password would hand them that account's powers (the
+ * same rule as assigning roles). Scopes are compared by the permission they
+ * slice, so provider or branch administrators keep managing their own staff.
+ */
 export function assertManageable(principal: Principal, user: User): void {
-  if (!isSuperUser(principal) && user.permissions.includes('*')) {
+  if (isSuperUser(principal)) return;
+  if (user.permissions.includes('*')) {
     throw new ForbiddenError('Only a Super Admin can manage a Super Admin account.');
+  }
+  const held = principal.permissions.map(unscoped);
+  const beyond = user.permissions
+    .map(unscoped)
+    .filter((perm) => !held.some((h) => h === perm || grantsUnscoped(h, perm)));
+  if (beyond.length) {
+    throw new ForbiddenError('You cannot manage an account with permissions you do not hold.');
   }
 }
 

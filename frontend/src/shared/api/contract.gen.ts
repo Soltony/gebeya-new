@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = '976c30d936f2afb5';
+export const CONTRACT_HASH = 'a0671844f23980ae';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -1847,7 +1847,9 @@ export interface ApiOperations {
     /** Direct product update (status toggle from the settings screen) */
     params: { id: string };
     query: never;
-    body: Record<string, unknown>;
+    body: {
+      status: "Active" | "Disabled";
+    };
     data: Record<string, unknown>;
     paginated: false;
   };

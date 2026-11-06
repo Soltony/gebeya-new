@@ -25,7 +25,8 @@ import {
 import { LendingConfigUseCases } from '../application/lending-config.use-cases.js';
 
 /** Product fields the settings screen may change directly (status toggles and the like). */
-const ProductUpdateSchema = z.record(z.string(), z.unknown());
+/** The status toggle is the only direct product write (the rest goes through approval). */
+const ProductUpdateSchema = z.object({ status: z.enum(['Active', 'Disabled']) });
 const AgreementSchema = z.object({ content: z.string().optional() });
 const DisbursementControlSchema = z.object({ enabled: z.boolean() });
 
@@ -67,43 +68,51 @@ export class LendingConfigController extends BaseController {
   @ApiZodBody(ProductUpdateSchema)
   @ApiEnvelope(200, 'Updated product')
   async updateProduct(
+    @Actor() actor: GebeyaActor,
     @Param('id', zod(EntityIdSchema)) id: string,
-    @Body(zod(ProductUpdateSchema)) body: Record<string, unknown>,
+    @Body(zod(ProductUpdateSchema)) body: z.infer<typeof ProductUpdateSchema>,
   ): Promise<ApiResult<unknown>> {
-    const { id: _ignored, ...data } = body;
-    return this.ok(await this.lending.updateProduct(id, data));
+    return this.ok(await this.lending.updateProduct(actor, id, body.status));
   }
 
   @Delete('products/:id/eligibility-filter')
   @RequireAnyPermission('settings:update', 'settings:delete')
   @ApiEnvelope(200, '{ message }')
   async deleteEligibilityFilter(
+    @Actor() actor: GebeyaActor,
     @Param('id', zod(EntityIdSchema)) id: string,
   ): Promise<ApiResult<unknown>> {
-    return this.ok(await this.lending.deleteEligibilityFilter(id));
+    return this.ok(await this.lending.deleteEligibilityFilter(actor, id));
   }
 
   @Get('products/:id/loan-cycle')
   @RequirePermissions('settings:read')
   @ApiEnvelope(200, 'Loan cycle configuration (or null)')
-  async loanCycle(@Param('id', zod(EntityIdSchema)) id: string): Promise<ApiResult<unknown>> {
-    return this.ok(await this.lending.loanCycle(id));
+  async loanCycle(
+    @Actor() actor: GebeyaActor,
+    @Param('id', zod(EntityIdSchema)) id: string,
+  ): Promise<ApiResult<unknown>> {
+    return this.ok(await this.lending.loanCycle(actor, id));
   }
 
   @Get('providers/:id/terms')
   @RequirePermissions('settings:read')
   @ApiEnvelope(200, 'Active terms and conditions (or null)')
-  async terms(@Param('id', zod(EntityIdSchema)) id: string): Promise<ApiResult<unknown>> {
-    return this.ok(await this.lending.activeTerms(id));
+  async terms(
+    @Actor() actor: GebeyaActor,
+    @Param('id', zod(EntityIdSchema)) id: string,
+  ): Promise<ApiResult<unknown>> {
+    return this.ok(await this.lending.activeTerms(actor, id));
   }
 
   @Get('providers/:id/delivery-agreement')
   @RequirePermissions('settings:read')
   @ApiEnvelope(200, '{ template, content, pending }')
   async deliveryAgreement(
+    @Actor() actor: GebeyaActor,
     @Param('id', zod(EntityIdSchema)) id: string,
   ): Promise<ApiResult<unknown>> {
-    return this.ok(await this.lending.deliveryAgreement(id));
+    return this.ok(await this.lending.deliveryAgreement(actor, id));
   }
 
   @Post('providers/:id/delivery-agreement')

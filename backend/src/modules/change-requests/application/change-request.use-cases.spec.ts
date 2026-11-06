@@ -11,7 +11,15 @@ import {
   InMemoryChangeHandlerRegistry,
 } from './change-request.use-cases.js';
 
-const checker = { id: 'checker-1' } as GebeyaActor;
+/** A checker holding the given module flags (`module:action`). */
+function checkerWith(...flags: string[]): GebeyaActor {
+  return {
+    id: 'checker-1',
+    can: (module: string, action: string) => flags.includes(`${module}:${action}`),
+  } as GebeyaActor;
+}
+// Affiliate changes are on the general approvals screen.
+const checker = checkerWith('approvals:update');
 const client = { ipAddress: '10.0.0.1', userAgent: 'test' };
 
 function change(overrides: Partial<PendingChangeRecord> = {}): PendingChangeRecord {
@@ -88,5 +96,34 @@ describe('DecideChangeRequestUseCase', () => {
       ),
     ).rejects.toThrow('You cannot approve or reject your own changes.');
     expect(handler.onReject).not.toHaveBeenCalled();
+  });
+
+  it("decides only the changes of the checker's own approvals screen", async () => {
+    const cases: Array<[string, string]> = [
+      ['AffiliatePayoutBatch', 'approvals:update'],
+      ['LoanReversal', 'reversal-approval:update'],
+      ['PendingPaymentResolve', 'payment-approvals:update'],
+      ['Merchant', 'merchants-approvals:update'],
+    ];
+    for (const [entityType, flag] of cases) {
+      const others = cases.map(([, f]) => f).filter((f) => f !== flag);
+      const refused = setup(change({ entityType }));
+      await expect(
+        refused.useCase.execute(
+          checkerWith(...others),
+          { changeId: 'change-1', approved: true },
+          client,
+        ),
+      ).rejects.toThrow('You are not authorized to decide this kind of change.');
+      expect(refused.store.claim).not.toHaveBeenCalled();
+
+      const allowed = setup(change({ entityType }));
+      await allowed.useCase.execute(
+        checkerWith(flag),
+        { changeId: 'change-1', approved: true },
+        client,
+      );
+      expect(allowed.handler.apply).toHaveBeenCalledTimes(1);
+    }
   });
 });

@@ -152,7 +152,7 @@ describe('the Orders list: what the bank pays the merchant', () => {
       fakeScriptDeps({
         prisma: prisma as never,
         getUserFromSession: async () =>
-          ({ id: 'm1', merchantId: 'shop1', permissions: {} }) as never,
+          ({ id: 'm1', merchantId: 'shop1', permissions: { orders: { read: true } } }) as never,
       }),
     );
     return { findMany, get: () => route.GET({ url: 'http://x/api/merchants/orders' } as never) };

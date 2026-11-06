@@ -24,6 +24,19 @@ import {
   getLockRemainingMs,
 } from '#modules/gebeya-core/infrastructure/rate-limiter.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
+import { callerHoldsRole, isMerchantPortal, isSuperAdminCaller } from './assignable-roles.js';
+
+/**
+ * The account fields an update may change. Everything else (role, provider,
+ * merchant, password) has its own checks below; nothing else is writable, so
+ * a request cannot set `roleId`, `branchId`, `deletedAt` and the like directly.
+ */
+const userUpdateSchema = z.object({
+  fullName: z.string().trim().min(1, 'Full name is required').optional(),
+  email: z.string().trim().email('Invalid email address').optional(),
+  phoneNumber: phoneNumberSchema.optional(),
+  status: z.enum(['Active', 'Inactive']).optional(),
+});
 
 const userSchema = z.object({
   fullName: z.string().min(1, 'Full name is required'),
@@ -51,24 +64,36 @@ export function usersRoute(deps: ScriptDeps) {
 
   /**
    * Who may change an account here (the original checked the provider only): a Super
-   * Admin's account only a Super Admin; staff acting through their branch permission
-   * (no Access Control flag) only the merchant users of their branch, the accounts the
-   * Branch page lists.
+   * Admin's account only a Super Admin; with the Access Control flag, only accounts
+   * whose role carries no permission the caller lacks (no taking over a more powerful
+   * account by resetting its password or phone); with the branch permission alone,
+   * only the merchant users of their branch, the accounts the Branch page lists.
    */
   async function manageDenied(
     user: { role?: string | null; branchId?: string | null; permissions?: any },
-    target: { merchantId: string | null; role: { name: string } | null },
+    target: {
+      merchantId: string | null;
+      role: { name: string; permissions: string | null } | null;
+    },
     action: 'update' | 'delete',
   ) {
-    if (target.role?.name === 'Super Admin' && user.role !== 'Super Admin') {
+    if (target.role?.name === 'Super Admin' && !isSuperAdminCaller(user)) {
       return NextResponse.json(
         { error: 'Only a Super Admin can manage a Super Admin account.' },
         { status: 403 },
       );
     }
-    if (user.permissions?.['access-control']?.[action]) return null;
+    if (isSuperAdminCaller(user)) return null;
+    if (user.permissions?.['access-control']?.[action]) {
+      return target.role && !callerHoldsRole(user, target.role)
+        ? NextResponse.json(
+            { error: 'You cannot manage an account with permissions you do not hold.' },
+            { status: 403 },
+          )
+        : null;
+    }
     const ownBranchMerchant =
-      user.branchId && target.merchantId
+      user.branchId && target.merchantId && target.role && isMerchantPortal(target.role)
         ? await prisma.merchant.findFirst({
             where: { id: target.merchantId, branchId: user.branchId },
             select: { id: true },
@@ -93,6 +118,11 @@ export function usersRoute(deps: ScriptDeps) {
     try {
       // Horizontal access control: non-super-admins can only see users of their own provider or unassigned users
       const whereClause: any = { deletedAt: null };
+      if (!hasAccessControl && !user.branchId) {
+        // The branch permission without a branch covers no merchant's users (it
+        // used to fall through to every account).
+        return NextResponse.json([]);
+      }
       if (user.branchId && !hasAccessControl) {
         // Branch users can only see merchant-role users tied to merchants of their branch
         const branchMerchants = await prisma.merchant.findMany({
@@ -225,11 +255,31 @@ export function usersRoute(deps: ScriptDeps) {
       }
 
       // Vertical Escalation Prevention
-      if (user.role !== 'Super Admin' && (role.name === 'Super Admin' || role.name === 'Admin')) {
+      if (!isSuperAdminCaller(user) && (role.name === 'Super Admin' || role.name === 'Admin')) {
         return NextResponse.json(
           { error: 'You cannot create a user with a higher-privileged role.' },
           { status: 403 },
         );
+      }
+      if (!isSuperAdminCaller(user)) {
+        if (user.permissions?.['access-control']?.create) {
+          // As on Roles & permissions and Users: only roles whose permissions you hold.
+          if (!callerHoldsRole(user, role)) {
+            return NextResponse.json(
+              { error: 'You cannot create a user with a role whose permissions you do not hold.' },
+              { status: 403 },
+            );
+          }
+        } else if (!user.branchId || !merchantId || !isMerchantPortal(role)) {
+          // The branch permission alone: merchant users of the branch's merchants only.
+          return NextResponse.json(
+            {
+              error:
+                'With the branch permission you can only create merchant users for merchants of your branch.',
+            },
+            { status: 403 },
+          );
+        }
       }
       // Horizontal Escalation Prevention
       if (user.role !== 'Super Admin' && providerId && providerId !== user.loanProviderId) {
@@ -396,11 +446,26 @@ export function usersRoute(deps: ScriptDeps) {
     const userAgent = req.headers.get('user-agent') || 'N/A';
     try {
       const body = await req.json();
-      const { id, role: roleName, providerId, merchantId, password, ...userData } = body;
+      const { id, role: roleName, providerId, merchantId, password } = body ?? {};
 
       if (!id) {
         throw new Error('User ID is required for an update.');
       }
+      const fields = userUpdateSchema.safeParse({
+        fullName: body.fullName,
+        email: body.email,
+        phoneNumber: body.phoneNumber,
+        status: body.status,
+      });
+      if (!fields.success) {
+        return NextResponse.json(
+          { error: 'Invalid request', issues: fields.error.issues },
+          { status: 400 },
+        );
+      }
+      const userData: Record<string, unknown> = Object.fromEntries(
+        Object.entries(fields.data).filter(([, value]) => value !== undefined),
+      );
 
       const existingUser = await prisma.user.findUnique({
         where: { id },
@@ -409,7 +474,7 @@ export function usersRoute(deps: ScriptDeps) {
           status: true,
           deletedAt: true,
           merchantId: true,
-          role: { select: { name: true } },
+          role: { select: { name: true, permissions: true } },
         },
       });
       if (!existingUser || existingUser.deletedAt) {
@@ -458,9 +523,20 @@ export function usersRoute(deps: ScriptDeps) {
         }
 
         // Vertical Escalation Prevention
-        if (user.role !== 'Super Admin' && (role.name === 'Super Admin' || role.name === 'Admin')) {
+        if (!isSuperAdminCaller(user) && (role.name === 'Super Admin' || role.name === 'Admin')) {
           return NextResponse.json(
             { error: 'You cannot assign a higher-privileged role.' },
+            { status: 403 },
+          );
+        }
+        const assignable =
+          isSuperAdminCaller(user) ||
+          (user.permissions?.['access-control']?.update
+            ? callerHoldsRole(user, role)
+            : isMerchantPortal(role));
+        if (!assignable) {
+          return NextResponse.json(
+            { error: 'You cannot assign a role whose permissions you do not hold.' },
             { status: 403 },
           );
         }
@@ -508,6 +584,30 @@ export function usersRoute(deps: ScriptDeps) {
 
       // Handle merchantId relationship
       if (merchantId !== undefined) {
+        if (!isSuperAdminCaller(user)) {
+          const branchOnly = !user.permissions?.['access-control']?.update;
+          if (branchOnly && !merchantId) {
+            // Unlinked, a merchant role would cover every merchant.
+            return NextResponse.json(
+              { error: 'A merchant user must stay linked to a merchant of your branch.' },
+              { status: 403 },
+            );
+          }
+          if (merchantId && (branchOnly || user.branchId)) {
+            const ownBranch = user.branchId
+              ? await prisma.merchant.findFirst({
+                  where: { id: merchantId, branchId: user.branchId },
+                  select: { id: true },
+                })
+              : null;
+            if (!ownBranch) {
+              return NextResponse.json(
+                { error: 'You can only assign users to merchants in your branch.' },
+                { status: 403 },
+              );
+            }
+          }
+        }
         dataToUpdate.merchantId = merchantId || null;
       }
 

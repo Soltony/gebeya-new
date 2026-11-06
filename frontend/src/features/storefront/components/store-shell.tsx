@@ -7,8 +7,10 @@ import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Suspense, useEffect, type ReactNode } from 'react';
 import { cn } from '@/shared/lib/cn';
+import { useOrderNews } from '../hooks/use-storefront';
 import { useBrowseMemory } from '../lib/browse-memory';
 import { cartCount, rehydrateStores, useCart } from '../lib/cart-store';
+import { useSeenOrders } from '../lib/seen-orders';
 import { AccountMenu, LanguageSwitch } from './account-menu';
 import { CartDrawer } from './cart-drawer';
 import { SearchBox } from './search-box';
@@ -31,7 +33,7 @@ export function StoreShell({
   const pathname = usePathname();
   const tabBar = !hasActionBar(pathname);
 
-  useEffect(() => rehydrateStores([useCart, useBrowseMemory]), []);
+  useEffect(() => rehydrateStores([useCart, useBrowseMemory, useSeenOrders]), []);
 
   return (
     <div className="store-app flex min-h-dvh flex-col">
@@ -100,13 +102,7 @@ function StoreHeader({ compactOnPhone }: Readonly<{ compactOnPhone: boolean }>) 
         </div>
         <nav className="ml-auto flex items-center gap-0.5" aria-label={t('nav.account')}>
           <LanguageSwitch />
-          <Link
-            href="/store/orders"
-            className="hidden h-10 items-center gap-2 rounded-full px-3 text-sm font-medium text-stone-700 transition hover:bg-stone-100 md:inline-flex"
-          >
-            <Package className="h-5 w-5" />
-            {t('nav.orders')}
-          </Link>
+          <OrdersLink />
           <AccountMenu />
           <CartButton />
         </nav>
@@ -119,6 +115,39 @@ function StoreHeader({ compactOnPhone }: Readonly<{ compactOnPhone: boolean }>) 
         </div>
       )}
     </header>
+  );
+}
+
+/** A count of orders with news the shopper hasn't opened (see lib/seen-orders). */
+function NewsBadge({ count, className }: Readonly<{ count: number; className?: string }>) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'absolute flex h-4 min-w-4 items-center justify-center rounded-full bg-shop px-1 text-[10px] font-bold tabular-nums text-stone-900 ring-2 ring-white',
+        className,
+      )}
+    >
+      {count > 9 ? '9+' : count}
+    </span>
+  );
+}
+
+function OrdersLink() {
+  const t = useTranslations('storefront.nav');
+  const news = useOrderNews().size;
+  return (
+    <Link
+      href="/store/orders"
+      aria-label={news ? t('ordersNews', { count: news }) : undefined}
+      className="hidden h-10 items-center gap-2 rounded-full px-3 text-sm font-medium text-stone-700 transition hover:bg-stone-100 md:inline-flex"
+    >
+      <span className="relative">
+        <Package className="h-5 w-5" />
+        {news ? <NewsBadge count={news} className="-right-1 -top-1.5" /> : null}
+      </span>
+      {t('orders')}
+    </Link>
   );
 }
 
@@ -154,6 +183,7 @@ function TabBar() {
   const t = useTranslations('storefront.nav');
   const pathname = usePathname();
   const count = useCart((s) => cartCount(s.lines));
+  const news = useOrderNews().size;
   const tabs = [
     { href: '/store', label: t('home'), icon: House, active: pathname === '/store' },
     {
@@ -174,6 +204,7 @@ function TabBar() {
       label: t('orders'),
       icon: Package,
       active: pathname.startsWith('/store/orders'),
+      news,
     },
   ];
   return (
@@ -182,11 +213,12 @@ function TabBar() {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg md:hidden"
     >
       <ul className="grid grid-cols-4">
-        {tabs.map(({ href, label, icon: Icon, active, badge }) => (
+        {tabs.map(({ href, label, icon: Icon, active, badge, news: tabNews }) => (
           <li key={href}>
             <Link
               href={href}
               aria-current={active ? 'page' : undefined}
+              aria-label={tabNews ? t('ordersNews', { count: tabNews }) : undefined}
               className={cn(
                 'relative flex h-[4.25rem] flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors',
                 active ? 'text-stone-900' : 'text-stone-500',
@@ -204,6 +236,7 @@ function TabBar() {
                     {badge}
                   </span>
                 ) : null}
+                {tabNews ? <NewsBadge count={tabNews} className="-top-0.5 right-2" /> : null}
               </span>
               {label}
             </Link>

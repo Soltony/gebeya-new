@@ -46,7 +46,9 @@ export function inventoryRoute(deps: ScriptDeps) {
    */
   async function GET(req: NextRequest) {
     const user = await getUserFromSession();
-    if (!user) return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    if (!user || !(user.permissions?.['merchants']?.read || user.permissions?.['branch']?.read)) {
+      return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    }
 
     try {
       const { searchParams } = new URL(req.url);
@@ -243,7 +245,9 @@ export function inventoryMovementsRoute(deps: ScriptDeps) {
   /** GET /api/inventory/movements?itemId=&merchantId=&locationId=&orderId=&take= (newest first). */
   async function GET(req: NextRequest) {
     const user = await getUserFromSession();
-    if (!user) return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    if (!user || !(user.permissions?.['merchants']?.read || user.permissions?.['branch']?.read)) {
+      return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    }
 
     try {
       const { searchParams } = new URL(req.url);

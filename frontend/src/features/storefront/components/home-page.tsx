@@ -10,7 +10,7 @@ import { useCatalog } from '../hooks/use-storefront';
 import { useBrowseMemory } from '../lib/browse-memory';
 import { discountPercent } from '../lib/format';
 import type { CatalogItem } from '../types';
-import { CategoryTile } from './category-tile';
+import { CategoryChip, CategoryChipsSkeleton } from './category-chip';
 import {
   itemHref,
   ProductCard,
@@ -81,26 +81,27 @@ export function HomePage() {
           />
         ) : null}
 
+        {isLoading ? <CategoryChipsSkeleton /> : null}
         {data && data.categories.length > 0 ? (
-          <section>
-            <SectionTitle
-              title={t('home.categories')}
-              action={<SeeAll href="/store/search" label={t('home.seeAll')} />}
+          // One slim row: swipes sideways on phones, wraps on wider screens.
+          <nav
+            aria-label={t('home.categories')}
+            className="no-scrollbar -mx-4 flex gap-2.5 overflow-x-auto px-4 py-1 sm:-mx-6 sm:px-6 md:mx-0 md:flex-wrap md:overflow-visible md:px-0"
+          >
+            <CategoryChip
+              name={t('browse.allProducts')}
+              href="/store/search"
+              icon={LayoutGrid}
+              tint="bg-stone-900 text-white"
             />
-            <Rail label={t('home.categories')}>
-              <div role="listitem" className="shrink-0 snap-start">
-                <CategoryTile name={t('browse.all')} href="/store/search" icon={LayoutGrid} />
-              </div>
-              {data.categories.map((category) => (
-                <div role="listitem" key={category.id} className="shrink-0 snap-start">
-                  <CategoryTile
-                    name={category.name}
-                    href={`/store/search?category=${encodeURIComponent(category.id)}`}
-                  />
-                </div>
-              ))}
-            </Rail>
-          </section>
+            {data.categories.map((category) => (
+              <CategoryChip
+                key={category.id}
+                name={category.name}
+                href={`/store/search?category=${encodeURIComponent(category.id)}`}
+              />
+            ))}
+          </nav>
         ) : null}
 
         {shops.length > 0 ? (
@@ -172,18 +173,6 @@ export function HomePage() {
         ) : null}
       </div>
     </>
-  );
-}
-
-function SeeAll({ href, label }: Readonly<{ href: string; label: string }>) {
-  return (
-    <Link
-      href={href}
-      className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-secondary hover:underline"
-    >
-      {label}
-      <ArrowRight className="h-4 w-4" />
-    </Link>
   );
 }
 

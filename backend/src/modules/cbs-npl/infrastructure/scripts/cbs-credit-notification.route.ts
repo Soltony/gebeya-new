@@ -3,6 +3,14 @@ import { type NextRequest, NextResponse } from '#modules/gebeya-core/infrastruct
 import { cbsNplScript } from '#modules/cbs-npl/infrastructure/scripts/cbs-npl.script.js';
 import type { CbsCreditNotificationPayload } from '#modules/cbs-npl/domain/cbs-types.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
+import { timingSafeEqual } from 'node:crypto';
+
+/** Constant-time comparison of a presented token with the shared one. */
+function tokenMatches(given: string | undefined, expected: string): boolean {
+  const a = Buffer.from(given ?? '');
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 /** POST /api/cbs/notifications/credit — the CBS reports a credit on an NPL account (shared-token webhook). */
 export function cbsCreditNotificationRoute(deps: ScriptDeps) {
@@ -29,9 +37,13 @@ export function cbsCreditNotificationRoute(deps: ScriptDeps) {
         ?.replace(/^bearer\s+/i, '')
         .trim();
       const headerToken = req.headers.get('x-cbs-token')?.trim();
-      if (auth !== expected && headerToken !== expected) {
+      if (!tokenMatches(auth, expected) && !tokenMatches(headerToken, expected)) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
       }
+    } else if (env.NODE_ENV === 'production') {
+      // Credits NPL accounts: without the shared token nobody can be trusted.
+      console.error('[CBS-NPL][Webhook] CBS_NPL_INBOUND_TOKEN is not set; refusing the notification');
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
     let body: CbsCreditNotificationPayload;

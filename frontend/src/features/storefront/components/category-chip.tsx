@@ -16,6 +16,7 @@ import {
   Laptop,
   MonitorSmartphone,
   type LucideIcon,
+  PawPrint,
   Shirt,
   ShoppingBasket,
   Smartphone,
@@ -54,34 +55,51 @@ const ICONS: Array<[RegExp, LucideIcon]> = [
   [/\bcars?\b|automotive|vehicle|መኪና/i, Car],
   [/tool|hardware|construction|መሣሪያ/i, Wrench],
   [/gift|ስጦታ/i, Gift],
+  [/livestock|animal|cattle|goat|sheep|poultry|\bpets?\b|ከብት|እንስሳ|በግ|ፍየል/i, PawPrint],
 ];
 
 export function categoryIcon(name: string): LucideIcon {
   return ICONS.find(([pattern]) => pattern.test(name))?.[1] ?? LayoutGrid;
 }
 
-export function CategoryTile({
+/** A category as a compact pill: a small tinted icon and the name on one line. */
+export function CategoryChip({
   name,
   href,
-  active,
   icon,
-}: Readonly<{ name: string; href: string; active?: boolean; icon?: LucideIcon }>) {
+  tint,
+}: Readonly<{ name: string; href: string; icon?: LucideIcon; tint?: string }>) {
   const Icon = icon ?? categoryIcon(name);
   return (
     <Link
       href={href}
-      aria-current={active ? 'true' : undefined}
-      className="group flex w-20 flex-col items-center gap-2 text-center focus-visible:outline-none sm:w-24"
+      className="inline-flex h-11 shrink-0 items-center gap-2.5 rounded-full bg-white py-1 pl-1 pr-4 text-sm font-semibold text-stone-800 ring-1 ring-stone-200 transition hover:-translate-y-0.5 hover:shadow-md hover:ring-stone-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-shop-deep"
     >
       <span
         className={cn(
-          'flex h-16 w-16 items-center justify-center rounded-2xl ring-1 ring-stone-900/5 transition duration-300 group-hover:-translate-y-1 group-hover:shadow-lg group-focus-visible:ring-2 group-focus-visible:ring-shop-deep sm:h-20 sm:w-20',
-          active ? 'bg-shop text-stone-900' : tintFor(name),
+          'flex h-9 w-9 shrink-0 items-center justify-center rounded-full',
+          tint ?? tintFor(name),
         )}
+        aria-hidden
       >
-        <Icon className="h-7 w-7 sm:h-8 sm:w-8" strokeWidth={1.6} />
+        <Icon className="h-[18px] w-[18px]" strokeWidth={1.8} />
       </span>
-      <span className="line-clamp-2 text-xs font-medium leading-tight text-stone-700">{name}</span>
+      <span className="whitespace-nowrap">{name}</span>
     </Link>
+  );
+}
+
+/** Placeholder pills while the catalog loads, so the row doesn't push the page down when it arrives. */
+export function CategoryChipsSkeleton() {
+  return (
+    <div className="flex gap-2.5 overflow-hidden" aria-hidden>
+      {[28, 24, 32, 26, 30].map((w, i) => (
+        <span
+          key={i}
+          className="h-11 shrink-0 animate-pulse rounded-full bg-stone-200/70"
+          style={{ width: `${w * 4}px` }}
+        />
+      ))}
+    </div>
   );
 }

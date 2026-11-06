@@ -70,8 +70,20 @@ export class ScriptAdminOverview implements AdminOverviewQueries {
   }
 
   /** gebeya/src/app/admin/layout.tsx getProviders(). */
+  /**
+   * Every signed-in staff member's layout loads this (for the accent colour), so
+   * only display fields: no account numbers, capital or balances.
+   */
   async allProviders(): Promise<LoanProvider[]> {
     const providers = await this.deps.prisma.loanProvider.findMany({
+      select: {
+        id: true,
+        name: true,
+        icon: true,
+        colorHex: true,
+        displayOrder: true,
+        status: true,
+      },
       orderBy: {
         displayOrder: 'asc',
       },

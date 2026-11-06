@@ -99,6 +99,14 @@ export class PrismaLendingConfigStore {
     });
   }
 
+  async productProviderId(productId: string): Promise<string | null> {
+    const product = await this.db.loanProduct.findUnique({
+      where: { id: productId },
+      select: { providerId: true },
+    });
+    return product?.providerId ?? null;
+  }
+
   /** Removes a product's eligibility filter and its uploaded list (and the list's rows). */
   async deleteEligibilityFilter(productId: string): Promise<'NONE' | 'DELETED'> {
     const product = await this.db.loanProduct.findUnique({ where: { id: productId } });

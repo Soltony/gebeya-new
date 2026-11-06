@@ -24,7 +24,8 @@
       "breadcrumb": "Breadcrumb",
       "scrollBack": "Scroll back",
       "scrollForward": "Scroll forward",
-      "earn": "Points & referrals"
+      "earn": "Points & referrals",
+      "ordersNews": "Orders, {count, plural, one {# update} other {# updates}}"
     },
     "search": {
       "placeholder": "Search products and shops",
@@ -51,7 +52,6 @@
       "allProducts": "All products",
       "showMore": "Show more",
       "itemsCount": "{count, plural, one {# item} other {# items}}",
-      "seeAll": "See all",
       "emptyTitle": "The shelves are being stocked",
       "emptyText": "No products are available yet. Please check back soon."
     },
@@ -206,6 +206,8 @@
       "moreItems": "{count, plural, one {+ # more item} other {+ # more items}}",
       "paid": "Paid",
       "payNow": "Pay now",
+      "newUpdate": "New update",
+      "tabNews": "(has updates)",
       "loadFailed": "We couldn’t load your orders."
     },
     "order": {
