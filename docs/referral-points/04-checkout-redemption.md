@@ -74,6 +74,19 @@ Added: `loyaltyPoints: { totalDiscount, todaysDiscount, orderValueBeforePoints }
 Merchant Orders lines now carry the discount `type`, so the screen can show
 points apart from bank discounts.
 
+**Where the bank's payment stands.** The Orders list (`GET /merchants/orders`)
+gives each order `bankPays`: what the bank pays the merchant for it (its bank
+discounts and loyalty points: `amount`, of which `points`), its `state` and
+the `settlement` holding it (`reference`, `status`, `paidOn`,
+`paymentReference`), or `null` when the bank funds nothing on the order. The
+state is Discount Settlements' own rule (`lineState`), so the two screens
+agree: `PENDING_DELIVERY` → `DUE` → `PENDING_APPROVAL` → `APPROVED` → `PAID`, or
+`CANCELLED`; `attention` marks a settled discount whose order is no longer
+delivered. The response also says who is looking (`viewer`: `MERCHANT` or
+`STAFF`). The dashboard adds `bankPays: { toCome, paid, afterDelivery }` over all
+the merchant's orders. Both are read-only; if the settlements can't be read,
+the orders and the figures are returned without them.
+
 ## Order lifecycle
 
 | Event | Points | Merchant |

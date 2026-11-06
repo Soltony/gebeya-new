@@ -11,6 +11,8 @@ import {
 } from '#modules/marketplace/infrastructure/scripts/stock.script.js';
 import { customerNotificationsScript } from '#modules/storefront/infrastructure/scripts/customer-notifications.script.js';
 import { loyaltyPointsScript } from '#modules/marketplace/infrastructure/scripts/loyalty-points.script.js';
+import { bankFundingScript } from '#modules/marketplace/infrastructure/scripts/bank-funding.script.js';
+import { bankPaysOf, type FundingSettlement } from '#modules/marketplace/domain/bank-funding.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 import {
   NO_CHECKOUT_POINTS,
@@ -34,6 +36,7 @@ export function merchantOrdersRoute(deps: ScriptDeps, extensions: MerchantOrders
   const { orderUsesPoints, directPaymentCompleted } = loyaltyPointsScript(deps);
   const { notifyOrderUpdate } = customerNotificationsScript(deps);
   const { syncOrderStock, notifyLowStockLater } = stockScript(deps);
+  const { settlementsOfOrders } = bankFundingScript(deps);
   function parsePositiveInt(value: string | null, fallback: number) {
     const parsed = Number.parseInt(value || '', 10);
     if (!Number.isFinite(parsed) || parsed < 1) {
@@ -143,7 +146,16 @@ export function merchantOrdersRoute(deps: ScriptDeps, extensions: MerchantOrders
                       select: { locationName: true, quantity: true, status: true },
                     },
                     // What came off the line, and who funds it (BANK or MERCHANT).
-                    discounts: { select: { name: true, scope: true, type: true, amount: true } },
+                    discounts: {
+                      select: {
+                        id: true,
+                        name: true,
+                        scope: true,
+                        type: true,
+                        discountRuleId: true,
+                        amount: true,
+                      },
+                    },
                   },
                 },
               },
@@ -152,8 +164,30 @@ export function merchantOrdersRoute(deps: ScriptDeps, extensions: MerchantOrders
               take: pageSize,
             });
 
+      // What the bank pays the merchant for each order (bank discounts and
+      // loyalty points) and where that payment stands in Discount Settlements.
+      // Without it the screen shows the discounts only, as before.
+      let settlements: Map<string, FundingSettlement> | null = null;
+      try {
+        settlements = await settlementsOfOrders(orders.map((o) => o.id));
+      } catch (error) {
+        console.error('Could not read discount settlements for orders:', error);
+      }
+      const data = settlements
+        ? orders.map((o) => ({
+            ...o,
+            bankPays: bankPaysOf(
+              o.status,
+              o.orderItems.flatMap((line) => line.discounts),
+              settlements,
+            ),
+          }))
+        : orders;
+
       return NextResponse.json({
-        data: orders,
+        data,
+        // Who is looking: a merchant's own orders ("the bank pays you") or staff.
+        viewer: user.merchantId ? 'MERCHANT' : 'STAFF',
         pagination: {
           page: safePage,
           pageSize,

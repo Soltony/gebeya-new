@@ -155,9 +155,12 @@ UPDATE [dbo].[Order] SET status = 'DELIVERED', updatedAt = SYSUTCDATETIME() WHER
    delivery code** (filled in for you) → **Confirm delivery** → *Delivery
    confirmed*. A: 100 available, 10,000 spent.
 5. Staff **Discount settlements**: a **Loyalty points** discount of 1,000 ETB
-   is *Due* to the merchant. Merchant Orders shows *Loyalty points −1,000,
-   paid to you by the bank*; the merchant dashboard shows the order value and
-   the points apart from revenue.
+   is *Due* to the merchant. Merchant Orders shows *Loyalty points −1,000* and
+   🟠 *Bank owes you 1,000.00 ETB · Due*; the merchant dashboard shows the
+   order value and the points apart from revenue, and *From the bank: 1,000
+   still to come · 0 paid*. Prepare, approve and record the payment of that
+   settlement: the label moves to *awaiting approval*, *approved*, then 🟢
+   *Bank paid you* with the date and the bank's reference.
 6. **Points & rewards → Run reconciliation**: *Everything agrees*.
 
 ### 2.6 Telegram (without Telegram)

@@ -101,10 +101,10 @@ checkout); add `referral-points` to `GEBEYA_JOBS` (the redemption job must run
 while redemption is on). Neither codes nor points are accepted at checkout
 before their first approved settings.
 
-**Tests:** backend `npx vitest run`: 101 files, 927 tests pass (the old
+**Tests:** backend `npx vitest run`: 103 files, 946 tests pass (the old
 program's own tests left with it). End to end on SQL Server
 (`npm run test:e2e:local -- test/referral-points.e2e-spec.ts`): 11 of 11,
-across all three channels. Frontend `npx vitest run`: 81 files, 1,775 tests
+across all three channels. Frontend `npx vitest run`: 83 files, 1,786 tests
 pass. Backend and frontend typechecks, lint (no errors), `api:check`,
 `contract:check` and `project:check` pass.
 

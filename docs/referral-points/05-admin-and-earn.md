@@ -51,11 +51,26 @@ to one order and is entered at checkout.
 
 ## Merchant screens
 
-- **Orders:** points appear as their own line, *Loyalty points −X, paid to you
-  by the bank*, apart from shop and bank discounts.
+- **Orders:** points appear as their own line, *Loyalty points −X*, apart from
+  shop and bank discounts. Under them, a label says what the bank pays the
+  merchant for the order (bank discounts and points together) and where that
+  payment stands in Discount Settlements:
+
+  | State | Label (merchant; staff read "the merchant") |
+  |---|---|
+  | Not delivered | ⚪ *Bank will pay you X* · after the order is delivered |
+  | Delivered, in no settlement | 🟠 *Bank owes you X* · due, paid in the next discount settlement |
+  | In a settlement | 🟠 *Bank owes you X* · in settlement DS-…, awaiting approval |
+  | Approved | 🔵 *Bank owes you X* · settlement DS-… approved: payment on its way |
+  | Paid | 🟢 *Bank paid you X* · paid on (date) · bank ref (FT…) · DS-… |
+  | Cancelled | ⚪ *Nothing owed by the bank* |
+
+  A red line warns when a settled order is no longer delivered. Hovering
+  explains how the bank pays.
 - **Dashboard (D4):** revenue stays net; the revenue card adds *Order value X −
-  loyalty points Y (paid to you by the bank)*, today's revenue adds the points
-  of the day, and Payment types counts points-only orders.
+  loyalty points Y* and a *From the bank* box: *X still to come · Y paid*, plus
+  what orders on their way will add once delivered. Today's revenue adds the
+  points of the day, and Payment types counts points-only orders.
 
 ## Backend added in this phase (read-only)
 

@@ -110,3 +110,99 @@ describe('the Orders screen and loyalty points', () => {
     expect(points.orderCancelled).not.toHaveBeenCalled();
   });
 });
+
+describe('the Orders list: what the bank pays the merchant', () => {
+  const pointsOff = {
+    id: 'd1',
+    name: 'Loyalty points',
+    scope: 'BANK',
+    type: 'LOYALTY_POINTS',
+    discountRuleId: 'LOYALTY_POINTS',
+    amount: 1,
+  };
+  const shopOff = {
+    id: 'd2',
+    name: 'Shop sale',
+    scope: 'MERCHANT',
+    type: 'FIXED',
+    discountRuleId: 'r2',
+    amount: 3,
+  };
+  const orderRow = (id: string, status: string, discounts: Row[]) => ({
+    id,
+    status,
+    totalAmount: 0,
+    paymentType: 'POINTS',
+    orderItems: [{ id: `${id}-line`, discounts }],
+  });
+
+  function list(lines: () => Promise<Row[]>) {
+    const findMany = vi.fn(lines);
+    const prisma = {
+      order: {
+        count: vi.fn(async () => 2),
+        findMany: vi.fn(async () => [
+          orderRow('o1', 'DELIVERED', [pointsOff]),
+          orderRow('o2', 'DELIVERED', [shopOff]),
+        ]),
+      },
+      discountSettlementLine: { findMany },
+    };
+    const route = merchantOrdersRoute(
+      fakeScriptDeps({
+        prisma: prisma as never,
+        getUserFromSession: async () =>
+          ({ id: 'm1', merchantId: 'shop1', permissions: {} }) as never,
+      }),
+    );
+    return { findMany, get: () => route.GET({ url: 'http://x/api/merchants/orders' } as never) };
+  }
+
+  it('says where the bank’s payment stands, from Discount Settlements', async () => {
+    const { findMany, get } = list(async () => [
+      {
+        orderItemDiscountId: 'd1',
+        settlement: {
+          reference: 'DS-1',
+          status: 'PAID',
+          paidOn: '2026-11-06',
+          paymentReference: 'FT1',
+        },
+      },
+    ]);
+    const body = (await get()).body as Row;
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { orderId: { in: ['o1', 'o2'] }, live: true } }),
+    );
+    expect(body.data[0].bankPays).toEqual({
+      amount: 1,
+      points: 1,
+      state: 'PAID',
+      settlement: {
+        reference: 'DS-1',
+        status: 'PAID',
+        paidOn: '2026-11-06',
+        paymentReference: 'FT1',
+      },
+      attention: false,
+    });
+    expect(body.viewer).toBe('MERCHANT');
+    // The shop's own discount: nothing from the bank.
+    expect(body.data[1].bankPays).toBeNull();
+  });
+
+  it('a delivered order in no settlement yet is due', async () => {
+    const body = (await list(async () => []).get()).body as Row;
+    expect(body.data[0].bankPays).toMatchObject({ amount: 1, state: 'DUE', settlement: null });
+  });
+
+  it('still lists the orders when the settlements can’t be read', async () => {
+    const res = await list(async () => {
+      throw new Error('timeout');
+    }).get();
+    expect(res.status).toBe(200);
+    const body = res.body as Row;
+    expect(body.data).toHaveLength(2);
+    expect(body.data[0]).not.toHaveProperty('bankPays');
+  });
+});

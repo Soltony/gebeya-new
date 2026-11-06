@@ -2,13 +2,16 @@
 import { NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
 import { startOfDay, endOfDay, subDays, format } from 'date-fns';
 import { stockScript } from '#modules/marketplace/infrastructure/scripts/stock.script.js';
-import { LOYALTY_POINTS_DISCOUNT } from '#modules/marketplace/domain/points-discount.js';
+import { isLoyaltyPointsDiscount } from '#modules/marketplace/domain/points-discount.js';
+import { bankPaysTotals, type BankPaysTotals } from '#modules/marketplace/domain/bank-funding.js';
+import { bankFundingScript } from '#modules/marketplace/infrastructure/scripts/bank-funding.script.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
 /** GET /api/merchants/dashboard — the merchant’s sales dashboard. */
 export function merchantDashboardRoute(deps: ScriptDeps) {
   const { prisma, console, getUserFromSession } = deps;
   const { listStockLevels } = stockScript(deps);
+  const { settlementsOfMerchant } = bankFundingScript(deps);
   async function GET() {
     const user = await getUserFromSession();
     if (!user) return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
@@ -32,6 +35,7 @@ export function merchantDashboardRoute(deps: ScriptDeps) {
         paymentTypeBreakdown: { bnpl: 0, direct: 0, points: 0 },
         lowStock: [],
         loyaltyPoints: { totalDiscount: 0, todaysDiscount: 0, orderValueBeforePoints: 0 },
+        bankPays: { toCome: 0, paid: 0, afterDelivery: 0 },
       });
     }
 
@@ -47,9 +51,10 @@ export function merchantDashboardRoute(deps: ScriptDeps) {
           orderItems: {
             include: {
               item: true,
+              // Bank-funded: the bank's discounts and loyalty points.
               discounts: {
-                where: { type: LOYALTY_POINTS_DISCOUNT.type },
-                select: { amount: true },
+                where: { scope: 'BANK' },
+                select: { id: true, scope: true, type: true, discountRuleId: true, amount: true },
               },
             },
           },
@@ -57,13 +62,14 @@ export function merchantDashboardRoute(deps: ScriptDeps) {
         orderBy: { createdAt: 'desc' },
       });
 
-      // Loyalty points the customer used: bank-funded and paid to the merchant
+      // Loyalty points the customer used: bank-funded, owed to the merchant
       // through Discount Settlements. Revenue is net of them, as of bank discounts.
       const round2 = (v: number) => Math.round(v * 100) / 100;
       const pointsDiscountOf = (o: (typeof orders)[number]) =>
         round2(
           o.orderItems.reduce(
-            (sum, oi) => sum + oi.discounts.reduce((s, d) => s + d.amount, 0),
+            (sum, oi) =>
+              sum + oi.discounts.filter(isLoyaltyPointsDiscount).reduce((s, d) => s + d.amount, 0),
             0,
           ),
         );
@@ -182,6 +188,21 @@ export function merchantDashboardRoute(deps: ScriptDeps) {
           lowStockThreshold: level.lowStockThreshold,
         }));
 
+      // What the bank pays the merchant (bank discounts and loyalty points),
+      // by where it stands in Discount Settlements. Left out if it can't be read.
+      let bankPays: BankPaysTotals | null = null;
+      try {
+        bankPays = bankPaysTotals(
+          orders.map((o) => ({
+            status: o.status,
+            discounts: o.orderItems.flatMap((oi) => oi.discounts),
+          })),
+          await settlementsOfMerchant(merchantId),
+        );
+      } catch (error) {
+        console.error('Could not read discount settlements for the dashboard:', error);
+      }
+
       return NextResponse.json({
         totalOrders,
         totalRevenue,
@@ -203,6 +224,7 @@ export function merchantDashboardRoute(deps: ScriptDeps) {
           todaysDiscount: todaysPointsDiscount,
           orderValueBeforePoints: round2(totalRevenue + totalPointsDiscount),
         },
+        bankPays,
       });
     } catch (error) {
       console.error('Error fetching merchant dashboard:', error);

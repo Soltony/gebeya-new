@@ -74,6 +74,12 @@ interface DashboardData {
    * is net of points, as it is of bank discounts.
    */
   loyaltyPoints?: { totalDiscount: number; todaysDiscount: number; orderValueBeforePoints: number };
+  /**
+   * What the bank pays the shop (bank discounts and loyalty points) through
+   * Discount Settlements: owed on delivered orders and not paid yet, paid, and
+   * owed once the orders on their way are delivered. Null if unavailable.
+   */
+  bankPays?: { toCome: number; paid: number; afterDelivery: number } | null;
   /** Tracked items at or below their low-stock alert, emptiest first. */
   lowStock?: {
     itemId: string;
@@ -83,6 +89,34 @@ interface DashboardData {
     available: number;
     lowStockThreshold: number | null;
   }[];
+}
+
+/**
+ * Under the revenue: what the bank still owes the shop and what it has paid,
+ * for its discounts and the customers' loyalty points.
+ */
+function BankPaysSummary({ pays }: Readonly<{ pays: DashboardData['bankPays'] }>) {
+  if (!pays || pays.toCome + pays.paid + pays.afterDelivery === 0) return null;
+  return (
+    <div
+      className="mt-2 rounded-md border bg-muted/40 px-2 py-1.5 text-xs"
+      title="The bank pays you its discounts and the customers' loyalty points through Discount Settlements, after each order is delivered."
+    >
+      <p className="font-medium">From the bank</p>
+      <p className="text-muted-foreground">
+        <span className="font-medium text-amber-700">
+          {formatCurrency(pays.toCome)} still to come
+        </span>
+        {' · '}
+        <span className="font-medium text-emerald-700">{formatCurrency(pays.paid)} paid</span>
+      </p>
+      {pays.afterDelivery > 0 ? (
+        <p className="text-muted-foreground">
+          + {formatCurrency(pays.afterDelivery)} once orders on their way are delivered
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 export default function MerchantDashboardPage() {
@@ -150,9 +184,10 @@ export default function MerchantDashboardPage() {
             {data.loyaltyPoints && data.loyaltyPoints.totalDiscount > 0 ? (
               <p className="mt-1 text-xs text-muted-foreground">
                 Order value {formatCurrency(data.loyaltyPoints.orderValueBeforePoints)} − loyalty
-                points {formatCurrency(data.loyaltyPoints.totalDiscount)} (paid to you by the bank)
+                points {formatCurrency(data.loyaltyPoints.totalDiscount)}
               </p>
             ) : null}
+            <BankPaysSummary pays={data.bankPays} />
           </CardContent>
         </Card>
 
@@ -201,7 +236,7 @@ export default function MerchantDashboardPage() {
             <div className="text-2xl font-bold">{formatCurrency(data.todaysRevenue)}</div>
             {data.loyaltyPoints && data.loyaltyPoints.todaysDiscount > 0 ? (
               <p className="text-xs text-muted-foreground">
-                + {formatCurrency(data.loyaltyPoints.todaysDiscount)} in loyalty points, paid by the
+                + {formatCurrency(data.loyaltyPoints.todaysDiscount)} in loyalty points, from the
                 bank
               </p>
             ) : null}
