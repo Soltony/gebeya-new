@@ -7,11 +7,18 @@
  * super-admin account and the manual-repayment policy) plus the AppCore
  * reference data lists. An existing database (e.g. a restored BNPLDB copy)
  * keeps every role, user and policy it already has: roles and users are only
- * created when missing, and the super-admin password is never reset.
+ * created when missing.
+ *
+ * The super admin's first password is SEED_SUPER_ADMIN_PASSWORD when set (it
+ * must meet the policy below), otherwise a random one printed once; it must be
+ * changed at the first sign-in. No password is written in this file. A super
+ * admin seeded by an earlier release, whose password was published in this
+ * file and who has never signed in since, gets a new password the same way.
  *
  * NEVER run against production.
  */
 import 'dotenv/config';
+import { randomBytes, randomInt } from 'node:crypto';
 import { PrismaMssql } from '@prisma/adapter-mssql';
 import bcrypt from 'bcryptjs';
 import { PrismaClient } from '../src/generated/prisma/client.js';
@@ -24,6 +31,11 @@ if (process.env.NODE_ENV === 'production') {
 
 const prisma = new PrismaClient({ adapter: new PrismaMssql(process.env.DATABASE_URL!) });
 const SEED_ACTOR = 'system:seed';
+/**
+ * Who set the super admin's current password when the seed did: this release.
+ * Earlier releases left `system:seed`, with the password that was in this file.
+ */
+const SEED_PASSWORD_ACTOR = 'system:seed:password';
 
 type Flags = { create: boolean; read: boolean; update: boolean; delete: boolean; approve?: boolean };
 const all: Flags = { create: true, read: true, update: true, delete: true };
@@ -111,25 +123,82 @@ async function seedRoles(): Promise<Map<string, string>> {
   return ids;
 }
 
-async function seedSuperAdmin(roleId: string): Promise<boolean> {
+/** At least 12 characters with upper- and lower-case letters, a digit and a symbol. */
+const isStrongPassword = (password: string): boolean =>
+  password.length >= 12 &&
+  /[a-z]/.test(password) &&
+  /[A-Z]/.test(password) &&
+  /\d/.test(password) &&
+  /[^A-Za-z0-9]/.test(password);
+
+/** 28 characters from the CSPRNG, one of each kind the policy asks for among them. */
+function generatePassword(): string {
+  const pick = (alphabet: string) => alphabet[randomInt(alphabet.length)]!;
+  const chars = [
+    ...randomBytes(18).toString('base64url'),
+    pick('ABCDEFGHJKLMNPQRSTUVWXYZ'),
+    pick('abcdefghijkmnopqrstuvwxyz'),
+    pick('23456789'),
+    pick('!@#$%^&*'),
+  ];
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [chars[i], chars[j]] = [chars[j]!, chars[i]!];
+  }
+  return chars.join('');
+}
+
+/** SEED_SUPER_ADMIN_PASSWORD when set, otherwise a random password to print once. */
+function initialAdminPassword(): { password: string; generated: boolean } {
+  const configured = process.env.SEED_SUPER_ADMIN_PASSWORD?.trim();
+  if (!configured) return { password: generatePassword(), generated: true };
+  if (!isStrongPassword(configured)) {
+    throw new Error(
+      'SEED_SUPER_ADMIN_PASSWORD must have at least 12 characters, with upper- and lower-case letters, a digit and a symbol.',
+    );
+  }
+  return { password: configured, generated: false };
+}
+
+type AdminOutcome =
+  | { action: 'kept' }
+  | { action: 'created' | 'rotated'; password: string; generated: boolean };
+
+async function seedSuperAdmin(roleId: string): Promise<AdminOutcome> {
   const existing = await prisma.user.findFirst({
     where: { OR: [{ email: 'admin@example.com' }, { phoneNumber: '0900000000' }] },
   });
-  if (existing) return false;
+  // Seeded by an earlier release and never signed in since (the forced change
+  // is still pending, nobody else set a password): its password is public.
+  const stillOnPublishedPassword =
+    existing?.createdBy === SEED_ACTOR &&
+    existing.updatedBy === SEED_ACTOR &&
+    existing.passwordChangeRequired;
+  if (existing && !stillOnPublishedPassword) return { action: 'kept' };
+
+  const { password, generated } = initialAdminPassword();
+  const hash = await bcrypt.hash(password, 12);
+  if (existing) {
+    await prisma.user.update({
+      where: { id: existing.id },
+      data: { password: hash, passwordChangeRequired: true, updatedBy: SEED_PASSWORD_ACTOR },
+    });
+    return { action: 'rotated', password, generated };
+  }
   await prisma.user.create({
     data: {
       fullName: 'Super Admin',
       email: 'admin@example.com',
       phoneNumber: '0900000000',
-      password: await bcrypt.hash('SuperAdm!2025', 12),
+      password: hash,
       passwordChangeRequired: true,
       status: 'Active',
       roleId,
       createdBy: SEED_ACTOR,
-      updatedBy: SEED_ACTOR,
+      updatedBy: SEED_PASSWORD_ACTOR,
     },
   });
-  return true;
+  return { action: 'created', password, generated };
 }
 
 /** Manual repayment policy. Created once; a bank-tuned policy survives a re-seed. */
@@ -193,15 +262,24 @@ async function seedReferenceData(): Promise<number> {
 
 async function main(): Promise<void> {
   const roles = await seedRoles();
-  const createdAdmin = await seedSuperAdmin(roles.get('Super Admin')!);
+  const admin = await seedSuperAdmin(roles.get('Super Admin')!);
   await seedManualRepaymentPolicy();
   const lists = await seedReferenceData();
   console.log(
     `Seeded ${ROLES.length} standard roles (missing ones created), ` +
-      `${createdAdmin ? 'the super-admin account' : 'no new accounts'}, the manual repayment policy and ${lists} reference lists.`,
+      `${admin.action === 'created' ? 'the super-admin account' : 'no new accounts'}, the manual repayment policy and ${lists} reference lists.`,
   );
-  if (createdAdmin) {
-    console.log('Super admin: phone 0900000000 / SuperAdm!2025 (change it at first sign-in).');
+  if (admin.action !== 'kept') {
+    if (admin.action === 'rotated') {
+      console.log(
+        'The super admin had never signed in and still had the password published by an earlier release: it has a new one.',
+      );
+    }
+    console.log(
+      admin.generated
+        ? `Super admin: phone 0900000000, password ${admin.password} (shown once; change it at the first sign-in).`
+        : 'Super admin: phone 0900000000, password from SEED_SUPER_ADMIN_PASSWORD (change it at the first sign-in).',
+    );
   }
 }
 

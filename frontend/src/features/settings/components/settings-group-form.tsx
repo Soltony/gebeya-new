@@ -20,6 +20,7 @@ import {
 } from '@/shared/ui/form';
 import { NumberField, SelectField, SwitchField, TextareaField } from '@/shared/ui/form-fields';
 import { toast } from '@/shared/ui/toaster';
+import { fileNameProblem } from '@/shared/lib/file-names';
 import { useUpdateSettings } from '../hooks/use-settings';
 import type { SettingDefinition, SettingValue } from '../types';
 
@@ -266,7 +267,10 @@ function ImageSetting({ disabled, ...props }: Readonly<CustomFieldProps>) {
         const value = typeof field.value === 'string' ? field.value : null;
         const choose = (file: File | undefined) => {
           if (!file) return;
-          if (!['image/png', 'image/jpeg'].includes(file.type)) {
+          if (
+            !['image/png', 'image/jpeg'].includes(file.type) ||
+            fileNameProblem(file.name, ['png', 'jpg', 'jpeg'])
+          ) {
             toast.error(t('image.type'));
             return;
           }

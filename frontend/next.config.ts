@@ -14,7 +14,10 @@ const nextConfig: NextConfig = {
   // The floating dev badge overlaps the sidebar user card.
   devIndicators: false,
   // pino uses worker threads / dynamic requires — keep it out of the bundle.
-  serverExternalPackages: ['pino', 'pino-pretty'],
+  // exceljs (browsers get its prebuilt bundle) pulls in unzipper, whose S3
+  // helper requires an optional @aws-sdk/client-s3 that nothing here calls:
+  // Node loads it at run time instead of the bundler resolving it at build time.
+  serverExternalPackages: ['pino', 'pino-pretty', 'exceljs'],
   experimental: {
     // Gebeya uploads (application documents, data provisioning sheets) are up
     // to 10 MB; requests pass the proxy, whose default limit is 10 MB in total.

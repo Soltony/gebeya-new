@@ -2,6 +2,7 @@
 import { type NextRequest, NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
 import { z, ZodError } from 'zod';
 import { Prisma } from '#generated/prisma/client.js';
+import { checkUpload, decodeBase64 } from '#core/domain/uploads.js';
 import { parseDayEnd, parseDayStart } from '#modules/gebeya-core/domain/as-of-date.js';
 import {
   handleApiError,
@@ -162,6 +163,31 @@ export function manualRepaymentsRoute(deps: ScriptDeps) {
 
     try {
       const body = entrySchema.parse(await req.json());
+      // The receipt is what it claims: well-formed base64 whose bytes are a JPG,
+      // PNG or WebP image or a PDF of the declared type, its real size within the
+      // limit, and a name hiding no other extension (kept rebuilt from the type).
+      let attachment: { name: string; type: string; size: number; data: string } | null = null;
+      if (body.attachment) {
+        const bytes = decodeBase64(body.attachment.data);
+        const upload = bytes
+          ? checkUpload({
+              bytes,
+              name: body.attachment.name,
+              claimedType: body.attachment.type,
+              allowed: ['jpeg', 'png', 'webp', 'pdf'],
+              maxBytes: MAX_ATTACHMENT_BYTES,
+            })
+          : ({ ok: false, message: 'The file could not be read.' } as const);
+        if (!upload.ok) {
+          return NextResponse.json({ error: `Attachment: ${upload.message}` }, { status: 400 });
+        }
+        attachment = {
+          name: upload.name,
+          type: upload.mime,
+          size: upload.size,
+          data: bytes!.toString('base64'),
+        };
+      }
       const referenceNumber = normalizeReference(body.referenceNumber);
       const paymentDate = new Date(body.paymentDate);
 
@@ -245,10 +271,10 @@ export function manualRepaymentsRoute(deps: ScriptDeps) {
           referenceKey: activeReferenceKey(body.paymentSource, referenceNumber),
           paymentDate,
           remarks: body.remarks?.trim() || null,
-          attachmentName: body.attachment?.name ?? null,
-          attachmentType: body.attachment?.type ?? null,
-          attachmentSize: body.attachment?.size ?? null,
-          attachmentData: body.attachment?.data ?? null,
+          attachmentName: attachment?.name ?? null,
+          attachmentType: attachment?.type ?? null,
+          attachmentSize: attachment?.size ?? null,
+          attachmentData: attachment?.data ?? null,
           status: 'PENDING_APPROVAL',
           balanceBefore: balance.total,
           principalBefore: balance.principal,

@@ -17,6 +17,7 @@ import { Textarea } from '@/shared/shadcn/textarea';
 import { Briefcase, Home, PersonStanding, type LucideIcon, Upload } from 'lucide-react';
 import { cn } from '@/shared/gebeya/lib/utils';
 import type { LoanProduct } from '@/shared/gebeya/lib/types';
+import { checkFileName } from '@/shared/lib/file-names';
 import {
   Select,
   SelectContent,
@@ -35,6 +36,8 @@ interface AddProductDialogProps {
     >,
   ) => void;
 }
+
+const ICON_EXTENSIONS = ['svg', 'png', 'jpg', 'jpeg'];
 
 const icons: { name: string; component: LucideIcon }[] = [
   { name: 'PersonStanding', component: PersonStanding },
@@ -55,7 +58,10 @@ export function AddProductDialog({ isOpen, onClose, onAddProduct }: AddProductDi
 
   const handleCustomIconUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (
+    const nameError = file ? checkFileName(file.name, ICON_EXTENSIONS) : null;
+    if (nameError) {
+      alert(nameError);
+    } else if (
       file &&
       (file.type === 'image/svg+xml' || file.type === 'image/png' || file.type === 'image/jpeg')
     ) {

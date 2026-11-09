@@ -1,5 +1,6 @@
 /* Moved from gebeya/src/lib/fetch-utils.ts; imports adapted to AppCore. */
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { hasHiddenActiveExtension } from '@/shared/lib/file-names';
 export async function extractErrorMessage(response: Response, defaultMsg: string) {
   if (response.status === 401)
     return 'You must be signed in to perform this action. Please sign in and try again.';
@@ -48,7 +49,8 @@ export async function postPendingChange(
             if (approxBytes > MAX_FILE_SIZE) {
               throw new Error('File upload failed. Please try again.');
             }
-            if (!allowedExt.test(fileName)) {
+            // One .xlsx extension, nothing executable hidden in front of it.
+            if (!allowedExt.test(fileName) || hasHiddenActiveExtension(fileName)) {
               throw new Error('File upload failed. Please try again.');
             }
           }

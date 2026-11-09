@@ -4,7 +4,14 @@ import { appConfig } from '@/infrastructure/config/app.config';
 import type { NavItem } from '@/infrastructure/config/navigation';
 import { env } from '@/infrastructure/config/env';
 import { logger } from '@/infrastructure/logging/logger';
-import { CSRF_COOKIE, isValidCsrfToken, issueCsrfToken } from '@/infrastructure/security/csrf';
+import {
+  CSRF_COOKIE,
+  CSRF_FORWARD_HEADER,
+  csrfCookieOptions,
+  isValidCsrfToken,
+  issueCsrfToken,
+  LEGACY_CSRF_COOKIE,
+} from '@/infrastructure/security/csrf';
 import { rateLimit } from '@/infrastructure/security/rate-limit';
 import { buildCsp } from '@/infrastructure/security/security-headers';
 import {
@@ -41,7 +48,8 @@ import {
  *   4. enforces idle timeout, refreshes backend tokens before expiry and
  *      forwards the refreshed session cookie to the current request
  *   5. redirects unauthenticated users away from protected routes
- *   6. issues the CSRF token cookie
+ *   6. issues the CSRF token cookie (httpOnly) and hands the token to the
+ *      route handlers (GET /api/csrf gives it to the page's scripts)
  *
  * Gebeya routes (features/gebeya-core/api/zones.ts) are public (integration
  * callbacks, Telegram Mini App), or need the borrower session of the mini app
@@ -53,7 +61,9 @@ const PUBLIC_PREFIXES = [
   '/forgot-password',
   '/reset-password',
   '/api/auth',
+  '/api/csrf',
   '/api/locale',
+  '/api/ui-preferences',
   '/api/client-errors',
   '/forbidden',
   '/api/health',
@@ -69,8 +79,14 @@ const CORRELATION_ID = /^[A-Za-z0-9._:-]{8,64}$/;
 const sessionMaxAge = appConfig.auth.sessionMaxAgeHours * 3600;
 /** Telegram Web frames the Telegram Mini App (/tg). */
 const TELEGRAM_WEB_ORIGINS = ['https://web.telegram.org'];
-/** YagoutPay's checkout, UAT and production. */
-const YAGOUT_CHECKOUT_ORIGINS = ['https://*.yagoutpay.com'];
+/**
+ * YagoutPay's checkout, production and UAT: exactly the hosts the backend
+ * accepts in YAGOUTPAY_POST_URL (yagout-checkout config.script.ts).
+ */
+const YAGOUT_CHECKOUT_ORIGINS = [
+  'https://checkout.yagoutpay.com',
+  'https://uatcheckout.yagoutpay.com',
+];
 const NO_BORROWER: BorrowerOutcome = { data: null, cookie: null, clear: false };
 const NO_SHOPPER: ShopperOutcome = { data: null, cookie: null, clear: false };
 /** Where visitors without a staff session land: the web shop. */
@@ -320,12 +336,21 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
   const redirect = zone === null ? pageRedirect(req, session.data) : null;
   if (redirect) return redirect;
 
+  // ── CSRF token: the browser's own while its signature holds, else a new one ─
+  const presentedCsrf = req.cookies.get(CSRF_COOKIE)?.value;
+  const csrfToken =
+    presentedCsrf && isValidCsrfToken(presentedCsrf, e.CSRF_SECRET)
+      ? presentedCsrf
+      : issueCsrfToken(e.CSRF_SECRET);
+
   // ── Forward the request with correlation id, nonce and refreshed cookie ───
   const headers = new Headers(req.headers);
   headers.set('x-correlation-id', correlationId);
   headers.set('x-pathname', pathname);
   headers.set('x-nonce', nonce);
   headers.set('content-security-policy', csp);
+  // Always set here, so a value the browser sent under this name never gets through.
+  headers.set(CSRF_FORWARD_HEADER, csrfToken);
   if (session.refreshedCookies || session.clearSession) {
     headers.set('cookie', forwardedCookies(cookies, session));
   }
@@ -343,14 +368,14 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
   writeBorrowerCookie(res, borrower);
   writeShopperCookie(res, shopper);
 
-  // CSRF token (double-submit) — readable by our JS on purpose; it is not a credential.
-  if (!isValidCsrfToken(req.cookies.get(CSRF_COOKIE)?.value, e.CSRF_SECRET)) {
-    res.cookies.set(CSRF_COOKIE, issueCsrfToken(e.CSRF_SECRET), {
-      httpOnly: false,
-      secure: !isDev,
-      sameSite: 'strict',
-      path: '/',
-    });
+  // CSRF token cookie (signed double-submit). httpOnly: page scripts get the
+  // token from GET /api/csrf, never from the cookie.
+  if (csrfToken !== presentedCsrf) {
+    res.cookies.set(CSRF_COOKIE, csrfToken, csrfCookieOptions(!isDev));
+  }
+  // The script-readable cookie of earlier releases.
+  if (CSRF_COOKIE !== LEGACY_CSRF_COOKIE && req.cookies.has(LEGACY_CSRF_COOKIE)) {
+    res.cookies.delete(LEGACY_CSRF_COOKIE);
   }
   return res;
 }

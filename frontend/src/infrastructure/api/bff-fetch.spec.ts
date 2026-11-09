@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CSRF_COOKIE, CSRF_HEADER, SESSION_EXPIRED_EVENT } from './api-fetch';
+import { CSRF_HEADER, SESSION_EXPIRED_EVENT } from './api-fetch';
 import { bffFetch } from './bff-fetch';
+import { CSRF_TOKEN_PATH, forgetCsrfToken } from './csrf-token';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -9,15 +10,27 @@ const json = (body: unknown, status = 200) =>
 describe('bffFetch (the moved Gebeya screens’ fetch)', () => {
   const calls: Array<{ url: string; init: RequestInit }> = [];
   let reply: Response;
+  /** Answers before `reply`, in order. */
+  let queued: Response[];
+  /** What GET /api/csrf hands out, in order. */
+  let tokens: string[];
+  let tokenRequests: number;
 
   beforeEach(() => {
     calls.length = 0;
-    document.cookie = `${CSRF_COOKIE}=${encodeURIComponent('nonce.sig')}`;
+    queued = [];
+    tokens = ['nonce.sig'];
+    tokenRequests = 0;
+    forgetCsrfToken();
     vi.stubGlobal(
       'fetch',
       vi.fn((input: RequestInfo | URL, init: RequestInit = {}) => {
+        if (String(input) === CSRF_TOKEN_PATH) {
+          tokenRequests += 1;
+          return Promise.resolve(json({ success: true, data: { token: tokens.shift() } }));
+        }
         calls.push({ url: String(input), init });
-        return Promise.resolve(reply);
+        return Promise.resolve(queued.shift() ?? reply);
       }),
     );
   });
@@ -81,6 +94,48 @@ describe('bffFetch (the moved Gebeya screens’ fetch)', () => {
     expect(del.get(CSRF_HEADER)).toBe('nonce.sig');
     expect(get.get('x-correlation-id')).toBeTruthy();
     expect(calls[1]!.init.credentials).toBe('same-origin');
+  });
+
+  it('asks the BFF for the token once (its cookie is httpOnly) and reuses it', async () => {
+    reply = json({ success: true, data: null });
+    await bffFetch('/api/merchants', { method: 'POST', body: '{}' });
+    await bffFetch('/api/merchants', { method: 'PUT', body: '{}' });
+    expect(tokenRequests).toBe(1);
+    expect(calls.map((c) => new Headers(c.init.headers).get(CSRF_HEADER))).toEqual([
+      'nonce.sig',
+      'nonce.sig',
+    ]);
+  });
+
+  it('sends a refused call once more with a fresh token', async () => {
+    tokens = ['old.sig', 'new.sig'];
+    queued = [
+      json(
+        { success: false, error: { code: 'CSRF_FAILED', message: 'Refresh' }, correlationId: 'c' },
+        403,
+      ),
+    ];
+    reply = json({ success: true, data: { saved: true } });
+    const res = await bffFetch('/api/merchants', { method: 'POST', body: '{}' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ saved: true });
+    expect(calls.map((c) => new Headers(c.init.headers).get(CSRF_HEADER))).toEqual([
+      'old.sig',
+      'new.sig',
+    ]);
+  });
+
+  it('gives up after one fresh token', async () => {
+    const refusal = () =>
+      json(
+        { success: false, error: { code: 'CSRF_FAILED', message: 'Refresh' }, correlationId: 'c' },
+        403,
+      );
+    tokens = ['a.sig', 'b.sig', 'c.sig'];
+    queued = [refusal(), refusal()];
+    const res = await bffFetch('/api/merchants', { method: 'POST', body: '{}' });
+    expect(res.status).toBe(403);
+    expect(calls).toHaveLength(2);
   });
 
   it('passes files and other non-envelope answers through untouched', async () => {

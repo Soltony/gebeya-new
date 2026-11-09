@@ -133,6 +133,11 @@ function buildConfig(): NextAuthConfig {
     basePath: '/api/auth',
     session: { strategy: 'jwt', maxAge: sessionMaxAge },
     jwt: { maxAge: sessionMaxAge },
+    // Auth.js's own cookies (callback URL, CSRF token, PKCE/state/nonce) are
+    // Secure, httpOnly and __Secure-/__Host- prefixed in production. Left to
+    // itself, Auth.js decides from the request URL, which behind a reverse
+    // proxy that does not forward the scheme reads http:// and drops Secure.
+    useSecureCookies: process.env.NODE_ENV === 'production',
     cookies: {
       sessionToken: { name: SESSION_COOKIE, options: sessionCookieOptions(sessionMaxAge) },
     },

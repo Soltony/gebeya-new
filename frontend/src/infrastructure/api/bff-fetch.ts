@@ -1,4 +1,5 @@
-import { CSRF_COOKIE, CSRF_HEADER, SESSION_EXPIRED_EVENT } from '@/infrastructure/api/api-fetch';
+import { CSRF_HEADER, SESSION_EXPIRED_EVENT } from '@/infrastructure/api/api-fetch';
+import { CSRF_FAILED, csrfToken, forgetCsrfToken } from '@/infrastructure/api/csrf-token';
 import { isApiErrorResponse, SESSION_ENDING_CODES, type ApiSuccessResponse } from '@/shared/types';
 
 /**
@@ -29,17 +30,28 @@ export async function bffFetch(
   );
   if (!headers.has('x-correlation-id')) headers.set('x-correlation-id', crypto.randomUUID());
   headers.set('x-requested-with', 'appcore');
-  if (method !== 'GET' && method !== 'HEAD') {
-    const csrf = readCookie(CSRF_COOKIE);
-    if (csrf) headers.set(CSRF_HEADER, csrf);
-  }
+  const mutating = method !== 'GET' && method !== 'HEAD';
+  const send = async () => {
+    const attempt = new Headers(headers);
+    if (mutating) {
+      const csrf = await csrfToken();
+      if (csrf) attempt.set(CSRF_HEADER, csrf);
+    }
+    return fetch(input, {
+      cache: 'no-store',
+      ...init,
+      headers: attempt,
+      credentials: 'same-origin',
+    });
+  };
 
-  const res = await fetch(input, {
-    cache: 'no-store',
-    ...init,
-    headers,
-    credentials: 'same-origin',
-  });
+  let res = await send();
+  // The BFF no longer knows the token: refused before anything happened, so
+  // send it once more with a fresh one (when the body can be sent again).
+  if (mutating && res.status === 403 && resendable(input, init) && (await isCsrfRefusal(res))) {
+    forgetCsrfToken();
+    res = await send();
+  }
   if (!(res.headers.get('content-type') ?? '').includes('application/json')) return res;
 
   let payload: unknown;
@@ -102,8 +114,17 @@ function json(res: Response, body: unknown): Response {
   });
 }
 
-function readCookie(name: string): string | undefined {
-  if (typeof document === 'undefined') return undefined;
-  const match = document.cookie.split('; ').find((c) => c.startsWith(`${name}=`));
-  return match ? decodeURIComponent(match.slice(name.length + 1)) : undefined;
+/** A Request object or a stream is used up by the first attempt. */
+function resendable(input: RequestInfo | URL, init: RequestInit): boolean {
+  const stream = typeof ReadableStream !== 'undefined' && init.body instanceof ReadableStream;
+  return !(input instanceof Request) && !stream;
+}
+
+async function isCsrfRefusal(res: Response): Promise<boolean> {
+  try {
+    const payload: unknown = await res.clone().json();
+    return isApiErrorResponse(payload) && payload.error.code === CSRF_FAILED;
+  } catch {
+    return false;
+  }
 }

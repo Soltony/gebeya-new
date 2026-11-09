@@ -111,6 +111,7 @@ import {
 } from './scoring-fields';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { fileNameProblem } from '@/shared/lib/file-names';
 
 export interface ScoringHistoryItem {
   id: string;
@@ -1458,9 +1459,9 @@ function DataProvisioningTab({
       const allowedTypes = ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
 
       const fileName = file.name || '';
-      const ext = fileName.split('.').pop()?.toLowerCase();
 
-      if (ext !== 'xlsx') {
+      // One .xlsx extension, nothing executable hidden in front of it.
+      if (fileNameProblem(fileName, ['xlsx'])) {
         throw new Error(t('upload.onlyXlsx'));
       }
 

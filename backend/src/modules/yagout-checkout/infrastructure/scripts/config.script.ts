@@ -22,7 +22,12 @@ const REQUIRED = [
 const DEFAULT_AGGREGATOR_ID = 'yagout';
 
 /** The hand-off page's Content-Security-Policy only lets forms post to these hosts. */
-const YAGOUTPAY_HOST = /(^|\.)yagoutpay\.com$/i;
+/**
+ * YagoutPay's checkout hosts, production and UAT. The web app's CSP lets the
+ * hand-off page post to these two only (frontend proxy.ts), so a third host
+ * must be added in both places.
+ */
+const YAGOUTPAY_HOSTS = ['checkout.yagoutpay.com', 'uatcheckout.yagoutpay.com'];
 
 /** What the document allows in email_id. */
 const CUSTOMER_EMAIL = /^[A-Za-z0-9._]+@[A-Za-z0-9._]+$/;
@@ -70,9 +75,9 @@ export function yagoutCheckoutConfigScript(deps: ScriptDeps) {
     } catch {
       throw new YagoutCheckoutConfigError('YAGOUTPAY_POST_URL is not a URL.');
     }
-    if (url.protocol !== 'https:' || !YAGOUTPAY_HOST.test(url.hostname)) {
+    if (url.protocol !== 'https:' || !YAGOUTPAY_HOSTS.includes(url.hostname.toLowerCase())) {
       throw new YagoutCheckoutConfigError(
-        'YAGOUTPAY_POST_URL must be an https address on yagoutpay.com.',
+        `YAGOUTPAY_POST_URL must be an https address on ${YAGOUTPAY_HOSTS.join(' or ')}.`,
       );
     }
     return raw;

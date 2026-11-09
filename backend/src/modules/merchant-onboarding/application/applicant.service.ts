@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { AppError } from '#core/domain/errors/app-error.js';
+import { decodeBase64, hasHiddenActiveExtension } from '#core/domain/uploads.js';
 import { BusinessAudit } from '#modules/gebeya-core/application/business-audit.js';
 import { conflict, notFound, refused } from '#modules/gebeya-core/application/gebeya-error.js';
 import {
@@ -234,7 +235,12 @@ export class ApplicantService {
     );
     if (!field) throw refused('This question does not take files.');
     const application = await this.editable(phone, policy);
-    const content = Buffer.from(input.content, 'base64');
+    if (hasHiddenActiveExtension(input.fileName))
+      throw refused(
+        'The file name has more than one extension. Rename it so it ends in a single extension.',
+      );
+    const content = decodeBase64(input.content);
+    if (!content) throw refused('The file could not be read. Choose it again.');
     if (content.length === 0) throw refused('The file is empty.');
     const limitMb = Math.min(field.maxSizeMb, MAX_FILE_MB);
     if (content.length > limitMb * 1024 * 1024)

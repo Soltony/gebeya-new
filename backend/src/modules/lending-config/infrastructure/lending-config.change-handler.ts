@@ -9,8 +9,10 @@ import type {
 } from '#modules/change-requests/application/change-request.ports.js';
 import { originalStatusOf } from '#modules/change-requests/domain/change-payload.js';
 import type { GebeyaActor } from '#modules/gebeya-core/application/gebeya-actor.js';
-import { forbidden } from '#modules/gebeya-core/application/gebeya-error.js';
+import { badRequest, forbidden, notFound } from '#modules/gebeya-core/application/gebeya-error.js';
+import { validateIconValue } from '#modules/gebeya-core/infrastructure/validators.js';
 import { DEFAULT_LEDGER_ACCOUNTS } from '../domain/provider-defaults.js';
+import { checkTaxFields, taxFieldsOf } from '../application/tax-change.js';
 
 function parsePayload(payload: string): { created?: any; updated?: any } {
   try {
@@ -85,12 +87,66 @@ export class LendingConfigChangeHandler implements ChangeHandler {
     }
   }
 
+  /**
+   * A tax change carries a valid tax (rate 0–100 %, known components) and an
+   * update or deletion names an existing tax: refused before it is queued.
+   */
+  private async checkTaxChange(change: {
+    entityId?: string | null;
+    changeType: string;
+    payload?: string;
+  }): Promise<void> {
+    if (change.changeType === 'CREATE' || change.changeType === 'UPDATE') {
+      const check = checkTaxFields(taxFieldsOf(change.changeType, parsePayload(change.payload ?? '')));
+      if (!check.ok) throw badRequest(check.message);
+    }
+    if (change.changeType === 'UPDATE' || change.changeType === 'DELETE') {
+      if (!change.entityId) throw badRequest('Name the tax to change.');
+      const tax = await this.db.db.tax.findUnique({
+        where: { id: change.entityId },
+        select: { id: true },
+      });
+      if (!tax) throw notFound('Tax not found.');
+    }
+  }
+
+  /**
+   * A provider's or product's icon is a built-in icon's name or an uploaded
+   * image whose content is checked (validateIconValue). One that is already
+   * stored is left alone, so an older icon does not block other edits.
+   */
+  private async checkIconChange(change: {
+    entityType: string;
+    entityId?: string | null;
+    changeType: string;
+    payload?: string;
+  }): Promise<void> {
+    if (change.changeType !== 'CREATE' && change.changeType !== 'UPDATE') return;
+    const data = parsePayload(change.payload ?? '');
+    const icon: unknown = (change.changeType === 'CREATE' ? data.created : data.updated)?.icon;
+    if (icon === undefined || icon === null || icon === '') return;
+    if (change.changeType === 'UPDATE' && change.entityId) {
+      const where = { where: { id: change.entityId }, select: { icon: true } };
+      const stored =
+        change.entityType === 'LoanProvider'
+          ? await this.db.db.loanProvider.findUnique(where)
+          : await this.db.db.loanProduct.findUnique(where);
+      if (stored?.icon === icon) return;
+    }
+    const error = validateIconValue(icon);
+    if (error) throw badRequest(error);
+  }
+
   /** Update/delete requests put the entity in its pending state while the change waits. */
   async onSubmit(
     change: { entityType: string; entityId?: string | null; changeType: string; payload?: string },
     actor?: GebeyaActor,
   ): Promise<void> {
     if (actor) await this.assertProviderScope(change, actor);
+    if (change.entityType === 'Tax') await this.checkTaxChange(change);
+    if (change.entityType === 'LoanProvider' || change.entityType === 'LoanProduct') {
+      await this.checkIconChange(change);
+    }
     const { entityType, entityId, changeType } = change;
     if (!entityId || (changeType !== 'UPDATE' && changeType !== 'DELETE')) return;
     const db = this.db.db;
@@ -617,16 +673,21 @@ export class LendingConfigChangeHandler implements ChangeHandler {
         return;
       }
       case 'Tax': {
-        if (changeType === "UPDATE") {
-          await prisma.tax.update({
-            where: { id: entityId },
-            data: { ...data.updated, status: "ACTIVE" },
-          });
-        } else if (changeType === "CREATE") {
-          const { id, ...creationData } = data.created;
-          await prisma.tax.create({
-            data: { ...creationData, status: "ACTIVE" },
-          });
+        if (changeType === "UPDATE" || changeType === "CREATE") {
+          // Checked again: a change queued before the rules existed may break them.
+          // Only the tax's own fields are written (never ids or other keys).
+          const check = checkTaxFields(taxFieldsOf(changeType, data));
+          if (!check.ok) {
+            throw badRequest(`${check.message} Reject this change; the maker can submit a corrected one.`);
+          }
+          if (changeType === "UPDATE") {
+            await prisma.tax.update({
+              where: { id: entityId },
+              data: { ...check.fields, status: "ACTIVE" },
+            });
+          } else {
+            await prisma.tax.create({ data: { ...check.fields, status: "ACTIVE" } });
+          }
         } else if (changeType === "DELETE") {
           await prisma.tax.delete({ where: { id: entityId } });
         }

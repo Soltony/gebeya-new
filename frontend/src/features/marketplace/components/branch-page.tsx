@@ -47,11 +47,13 @@ import { PlusCircle, Upload, Pencil, Trash2, Eye, EyeOff, RotateCcw, Send } from
 import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permission';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { checkFileName } from '@/shared/lib/file-names';
 type TabKey = 'merchants' | 'merchant-users' | 'product-categories';
 
 // --- Validation helpers ---
 const PHONE_REGEX = /^(09\d{8}|9\d{8}|\+2519\d{8})$/;
 const ACCOUNT_NUMBER_REGEX = /^7\d{12}$/;
+const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
 
 function validateAccountNumber(value: string): string | null {
   if (!value.trim()) return 'Account number is required.';
@@ -641,6 +643,16 @@ export default function BranchPage() {
                                     toast({
                                       title: 'Invalid file type',
                                       description: 'Please upload a JPEG, PNG, GIF, or WebP image.',
+                                      variant: 'destructive',
+                                    });
+                                    e.target.value = '';
+                                    return;
+                                  }
+                                  const nameError = checkFileName(file.name, IMAGE_EXTENSIONS);
+                                  if (nameError) {
+                                    toast({
+                                      title: 'Invalid file name',
+                                      description: nameError,
                                       variant: 'destructive',
                                     });
                                     e.target.value = '';

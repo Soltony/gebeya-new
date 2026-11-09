@@ -19,6 +19,7 @@ import type { LoanProvider } from '@/shared/gebeya/lib/types';
 import { IconDisplay } from '@/shared/gebeya/components/icons';
 import { Switch } from '@/shared/shadcn/switch';
 import { Separator } from '@/shared/shadcn/separator';
+import { checkFileName } from '@/shared/lib/file-names';
 
 interface AddProviderDialogProps {
   isOpen: boolean;
@@ -31,6 +32,8 @@ interface AddProviderDialogProps {
   provider: LoanProvider | null;
   primaryColor?: string;
 }
+
+const ICON_EXTENSIONS = ['svg', 'png', 'jpg', 'jpeg'];
 
 const icons: { name: string; component: LucideIcon }[] = [
   { name: 'Building2', component: Building2 },
@@ -86,7 +89,10 @@ export function AddProviderDialog({
 
   const handleCustomIconUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (
+    const nameError = file ? checkFileName(file.name, ICON_EXTENSIONS) : null;
+    if (nameError) {
+      alert(nameError);
+    } else if (
       file &&
       (file.type === 'image/svg+xml' || file.type === 'image/png' || file.type === 'image/jpeg')
     ) {

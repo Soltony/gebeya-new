@@ -56,12 +56,20 @@ export function uploadFileOf(
   return { fileName: String(created.fileName ?? 'upload.xlsx'), base64: created.fileContent };
 }
 
-/** The payload with the file replaced by a reference to the stored file. */
-export function withStoredFile(payloadStr: string, fileId: string, size: number): string {
+/** The payload with the file replaced by a reference to the stored file (and the name it was stored under). */
+export function withStoredFile(
+  payloadStr: string,
+  fileId: string,
+  size: number,
+  fileName?: string,
+): string {
   const data = parse(payloadStr);
   if (!data?.created) return payloadStr;
   const { fileContent: _content, ...created } = data.created;
-  return JSON.stringify({ ...data, created: { ...created, fileId, fileSize: size } });
+  return JSON.stringify({
+    ...data,
+    created: { ...created, ...(fileName ? { fileName } : {}), fileId, fileSize: size },
+  });
 }
 
 /** The stored file a payload refers to (`created.fileId`), if any. */

@@ -57,6 +57,7 @@ import {
 import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permission';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { checkFileName } from '@/shared/lib/file-names';
 type TabKey = 'districts-branches' | 'branch-user-access';
 
 interface District {
@@ -789,9 +790,26 @@ export default function DistrictsPage() {
                                 <input
                                   ref={bulkFileInputRef}
                                   type="file"
-                                  accept=".xlsx,.xls"
+                                  accept=".xlsx"
                                   className="hidden"
-                                  onChange={(e) => setBulkFile(e.target.files?.[0] || null)}
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0] || null;
+                                    // The server reads .xlsx workbooks only.
+                                    const nameError = file
+                                      ? checkFileName(file.name, ['xlsx'])
+                                      : null;
+                                    if (nameError) {
+                                      toast({
+                                        title: 'Invalid file',
+                                        description: nameError,
+                                        variant: 'destructive',
+                                      });
+                                      e.target.value = '';
+                                      setBulkFile(null);
+                                      return;
+                                    }
+                                    setBulkFile(file);
+                                  }}
                                 />
                               </label>
                             </div>

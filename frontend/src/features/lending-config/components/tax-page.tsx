@@ -80,10 +80,11 @@ function TaxCard({
     setIsSaving(true);
     try {
       const numericRate = Number(config.rate);
-      if (isNaN(numericRate) || numericRate < 0) {
+      // The server enforces the same range.
+      if (!Number.isFinite(numericRate) || numericRate < 0 || numericRate > 100) {
         toast({
           title: 'Invalid Rate',
-          description: 'Tax rate must be a positive number.',
+          description: 'Tax rate must be a percentage between 0 and 100.',
           variant: 'destructive',
         });
         return;
@@ -158,6 +159,9 @@ function TaxCard({
           <Input
             id={`tax-rate-${config.id}`}
             type="number"
+            min={0}
+            max={100}
+            step="0.01"
             value={config.rate}
             onChange={(e) =>
               setConfig((prev) => ({ ...prev, rate: parseFloat(e.target.value) || 0 }))

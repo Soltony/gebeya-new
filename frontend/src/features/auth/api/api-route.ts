@@ -52,6 +52,24 @@ export interface PublicApiContext<P> extends BaseContext<P> {
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
+/**
+ * Whether a state-changing request comes from our own pages. No Origin header
+ * passes (the CSRF token is still required); an origin that does not parse as
+ * an http(s) URL — "null" from sandboxed frames and file: pages, or garbage —
+ * is a foreign one, refused with 403 like any other, never an error.
+ */
+export function isSameOrigin(origin: string | null, host: string | null): boolean {
+  if (origin === null) return true;
+  if (!host) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    return false;
+  }
+  return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && parsed.host === host;
+}
+
 function errorResponse(error: ApiClientError, path: string): NextResponse {
   const res = NextResponse.json(error.toEnvelope(path), { status: error.status || 500 });
   if (error.correlationId) res.headers.set('x-correlation-id', error.correlationId);
@@ -91,9 +109,10 @@ export function bffRoute<T, P>(
 
     try {
       if (options.csrf !== false && MUTATING.has(req.method)) {
-        const origin = h.get('origin');
-        const host = h.get('x-forwarded-host') ?? h.get('host');
-        const sameOrigin = !origin || new URL(origin).host === host;
+        const sameOrigin = isSameOrigin(
+          h.get('origin'),
+          h.get('x-forwarded-host') ?? h.get('host'),
+        );
         const csrfOk = verifyCsrf(
           (await cookies()).get(CSRF_COOKIE)?.value,
           h.get(CSRF_HEADER),

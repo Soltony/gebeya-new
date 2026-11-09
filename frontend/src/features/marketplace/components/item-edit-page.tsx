@@ -18,9 +18,15 @@ import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permission';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { checkFileName } from '@/shared/lib/file-names';
 import { AttributesEditor, SettingCheckbox, type AttributeDraft } from './attributes-editor';
 import { ItemStockCard, type ItemStockCardHandle } from './item-stock-card';
 import type { StockAttribute } from '../types';
+
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGES = 10;
 
 export default function EditItemPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -332,10 +338,34 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
               <Label>Images (first image is the main display image)</Label>
               <Input
                 type="file"
-                accept="image/*"
+                accept={IMAGE_TYPES.join(',')}
                 multiple
                 onChange={(e) => {
-                  const files = Array.from(e.target.files || []);
+                  // The same checks as a new item's images (the server checks them again).
+                  const files: File[] = [];
+                  for (const f of Array.from(e.target.files || [])) {
+                    const problem = !IMAGE_TYPES.includes(f.type)
+                      ? `"${f.name}" is not an allowed image type. Use JPEG, PNG, GIF, or WebP.`
+                      : (checkFileName(f.name, IMAGE_EXTENSIONS) ??
+                        (f.size > MAX_IMAGE_BYTES ? `"${f.name}" exceeds the 5 MB limit.` : null));
+                    if (problem) {
+                      toast({
+                        title: 'Image not added',
+                        description: problem,
+                        variant: 'destructive',
+                      });
+                      continue;
+                    }
+                    files.push(f);
+                  }
+                  if (files.length > MAX_IMAGES) {
+                    toast({
+                      title: 'Too many images',
+                      description: `A maximum of ${MAX_IMAGES} images is allowed.`,
+                      variant: 'destructive',
+                    });
+                    files.length = MAX_IMAGES;
+                  }
                   setImageFiles(files);
                   Promise.all(
                     files.map(

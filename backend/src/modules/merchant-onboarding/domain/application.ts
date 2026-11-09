@@ -116,7 +116,10 @@ export function sniffContentType(bytes: Uint8Array): ContentType | null {
   return null;
 }
 
-/** A file name safe to show and to send back as a download name. */
+/**
+ * A file name safe to show and to send back as a download name: one
+ * extension, the file's real one ("scan.final.png" holding a PDF → "scan_final.pdf").
+ */
 export function cleanFileName(name: string, type: ContentType): string {
   const extension = {
     'application/pdf': 'pdf',
@@ -127,6 +130,7 @@ export function cleanFileName(name: string, type: ContentType): string {
   const base = name
     .replace(/[\\/:*?"<>|\r\n\t]+/g, ' ')
     .replace(/\.[A-Za-z0-9]{1,5}$/, '')
+    .replace(/\.+/g, '_')
     .trim()
     .slice(0, 120);
   return `${base || 'document'}.${extension}`;

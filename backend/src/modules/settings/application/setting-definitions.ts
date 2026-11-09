@@ -1,5 +1,6 @@
 import type { SettingDefinition, SettingValue } from '#core/application/ports/settings.port.js';
 import type { FieldIssue } from '#core/domain/errors/app-error.js';
+import { checkUpload, parseDataUri } from '#core/domain/uploads.js';
 
 /** Settings the framework ships with. Features add their own with `settings.define()`. */
 export const CORE_SETTINGS: readonly SettingDefinition[] = [
@@ -187,6 +188,22 @@ const KEY = /^[a-z][a-z0-9]*\.[a-zA-Z][a-zA-Z0-9]*$/;
 const EMAIL = /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/;
 const COLOR = /^#[0-9a-fA-F]{6}$/;
 const IMAGE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
+/** The settings screen takes images up to 200 KB; this leaves room for re-encoding. */
+const MAX_IMAGE_BYTES = 512 * 1024;
+
+/** The data URI's content is a PNG or JPEG image of the type it declares (its signature, not its label). */
+function isImageOfItsType(value: string): boolean {
+  const image = parseDataUri(value);
+  return (
+    !!image &&
+    checkUpload({
+      bytes: image.bytes,
+      allowed: ['png', 'jpeg'],
+      maxBytes: MAX_IMAGE_BYTES,
+      claimedType: image.mime,
+    }).ok
+  );
+}
 
 export function assertDefinition(definition: SettingDefinition): void {
   if (!KEY.test(definition.key) || !definition.key.startsWith(`${definition.group}.`)) {
@@ -238,7 +255,7 @@ function textIssue(definition: SettingDefinition, value: string): string | null 
     case 'color':
       return COLOR.test(value) ? null : 'Use a 6-digit hex colour, e.g. #8B4E20';
     case 'image':
-      return IMAGE.test(value) ? null : 'Must be a PNG or JPEG image';
+      return IMAGE.test(value) && isImageOfItsType(value) ? null : 'Must be a PNG or JPEG image';
     default:
       return null;
   }

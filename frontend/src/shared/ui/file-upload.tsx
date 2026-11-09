@@ -3,6 +3,7 @@
 import { FileText, UploadCloud, X } from 'lucide-react';
 import { useId, useRef, useState, type DragEvent } from 'react';
 import { cn } from '@/shared/lib/cn';
+import { hasHiddenActiveExtension } from '@/shared/lib/file-names';
 import { formatBytes } from '@/shared/lib/format';
 import { Button } from './button';
 
@@ -46,6 +47,8 @@ export function FileUpload({
   const hintId = useId();
 
   const accepts = (file: File): boolean => {
+    // "invoice.php.pdf": a script's extension hidden in front of an allowed one.
+    if (hasHiddenActiveExtension(file.name)) return false;
     if (!accept) return true;
     return accept.split(',').some((rule) => {
       const r = rule.trim().toLowerCase();

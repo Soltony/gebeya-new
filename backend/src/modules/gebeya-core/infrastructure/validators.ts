@@ -1,6 +1,14 @@
-/* Moved unchanged from gebeya/src/lib/validators.ts. */
+/* Moved from gebeya/src/lib/validators.ts; the image checks now use core/domain/uploads. */
 import { type NextRequest, NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
 import { z, ZodError, type ZodSchema } from 'zod';
+import {
+  checkUpload,
+  IMAGE_KINDS,
+  isInertSvg,
+  parseDataUri,
+  UPLOAD_KINDS,
+  type UploadKind,
+} from '#core/domain/uploads.js';
 
 
 // Minimal list of common/compromised passwords to block locally.
@@ -113,70 +121,68 @@ export const scoringRulesSchema = z.object({
 // Image data-URI validation (used for merchant icons & item images)
 // ---------------------------------------------------------------------------
 
-const ALLOWED_IMAGE_MIME_TYPES = new Set([
-  'image/jpeg',
-  'image/png',
-  'image/gif',
-  'image/webp',
-]);
-
-// Magic-byte signatures for common image formats
-const IMAGE_SIGNATURES: Array<{ mime: string; bytes: number[] }> = [
-  { mime: 'image/jpeg', bytes: [0xFF, 0xD8, 0xFF] },
-  { mime: 'image/png',  bytes: [0x89, 0x50, 0x4E, 0x47] },
-  { mime: 'image/gif',  bytes: [0x47, 0x49, 0x46] },
-  { mime: 'image/webp', bytes: [0x52, 0x49, 0x46, 0x46] }, // RIFF header
-];
+const ALLOWED_IMAGE_MIME_TYPES: ReadonlySet<string> = new Set(
+  IMAGE_KINDS.map((kind) => UPLOAD_KINDS[kind].mime),
+);
 
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB per image
 
 /**
- * Validate a single base64 data-URI string.
+ * Validate a single base64 data-URI string: well-formed base64, an allowed
+ * image type, and content whose signature is that type (core/domain/uploads).
  * Returns `null` on success or an error message string.
  */
-export function validateImageDataUri(dataUri: string): string | null {
+export function validateImageDataUri(
+  dataUri: string,
+  allowed: readonly UploadKind[] = IMAGE_KINDS,
+): string | null {
   if (!dataUri || typeof dataUri !== 'string') {
     return 'Invalid image data.';
   }
 
-  // Must be a data URI
-  const match = dataUri.match(/^data:([^;]+);base64,(.+)$/);
-  if (!match) {
+  const parsed = parseDataUri(dataUri);
+  if (!parsed) {
     return 'Invalid image format. Please upload a valid image file.';
   }
-
-  const mimeType = match[1]!.toLowerCase();
-  const base64Data = match[2]!;
-
-  // MIME type allow-list
-  if (!ALLOWED_IMAGE_MIME_TYPES.has(mimeType)) {
-    return `File type "${mimeType}" is not allowed. Please upload a JPEG, PNG, GIF, or WebP image.`;
+  const allowedMimes: ReadonlySet<string> = new Set(allowed.map((kind) => UPLOAD_KINDS[kind].mime));
+  if (!allowedMimes.has(parsed.mime) || !ALLOWED_IMAGE_MIME_TYPES.has(parsed.mime)) {
+    const labels = allowed.map((kind) => UPLOAD_KINDS[kind].label).join(', ');
+    return `File type "${parsed.mime}" is not allowed. Please upload a ${labels} image.`;
   }
 
-  // Decode enough bytes to check magic signature & size
-  let buffer: Buffer;
-  try {
-    buffer = Buffer.from(base64Data, 'base64');
-  } catch {
-    return 'Could not decode file data. Please upload a valid image file.';
+  const check = checkUpload({
+    bytes: parsed.bytes,
+    allowed,
+    maxBytes: MAX_IMAGE_SIZE_BYTES,
+    claimedType: parsed.mime,
+  });
+  if (!check.ok) {
+    return check.message === 'The file content does not match its type.'
+      ? 'File content does not match the declared image type. Please upload a valid image file.'
+      : check.message;
   }
-
-  // Size check
-  if (buffer.length > MAX_IMAGE_SIZE_BYTES) {
-    return `Image exceeds the maximum allowed size of ${MAX_IMAGE_SIZE_BYTES / (1024 * 1024)} MB.`;
-  }
-
-  // Magic-byte verification — the declared MIME must match actual file content
-  const sig = IMAGE_SIGNATURES.find(s => s.mime === mimeType);
-  if (sig) {
-    const headerBytes = buffer.slice(0, sig.bytes.length);
-    const matches = sig.bytes.every((b, i) => headerBytes[i] === b);
-    if (!matches) {
-      return 'File content does not match the declared image type. Please upload a valid image file.';
-    }
-  }
-
   return null; // valid
+}
+
+/**
+ * A provider or product icon: the name of a built-in icon, or an uploaded
+ * PNG/JPEG/WebP/GIF image or an SVG that can only draw (no scripts, handlers
+ * or outside references). Returns `null` when acceptable, else the reason.
+ */
+export function validateIconValue(value: unknown, fieldLabel = 'Icon'): string | null {
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value !== 'string') return `${fieldLabel}: invalid value.`;
+  if (!value.startsWith('data:')) {
+    return /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(value) ? null : `${fieldLabel}: unknown icon.`;
+  }
+  const parsed = parseDataUri(value);
+  if (parsed?.mime === 'image/svg+xml') {
+    return parsed.bytes.length <= MAX_IMAGE_SIZE_BYTES && isInertSvg(parsed.bytes.toString('utf8'))
+      ? null
+      : `${fieldLabel}: the SVG must be a plain drawing (no scripts, event handlers or links).`;
+  }
+  const error = validateImageDataUri(value);
+  return error ? `${fieldLabel}: ${error}` : null;
 }
 
 /**

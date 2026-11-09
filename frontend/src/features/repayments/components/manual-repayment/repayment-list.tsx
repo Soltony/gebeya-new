@@ -31,6 +31,7 @@ import {
   SelectValue,
 } from '@/shared/shadcn/select';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
+import { useCspNonce } from '@/shared/ui/csp-nonce';
 import {
   MANUAL_REPAYMENT_STATUSES,
   MANUAL_REPAYMENT_STATUS_LABELS,
@@ -79,6 +80,8 @@ export function RepaymentList({
   onChanged?: () => void;
 }) {
   const { toast } = useToast();
+  // The print window inherits this page's CSP: its <style> needs the nonce.
+  const nonce = useCspNonce();
 
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<string>('ALL');
@@ -249,7 +252,7 @@ export function RepaymentList({
         );
       win.document
         .write(`<!doctype html><html><head><meta charset="utf-8"><title>${escape(title)}</title>
-        <style>
+        <style${nonce ? ` nonce="${escape(nonce)}"` : ''}>
           body{font-family:system-ui,Segoe UI,sans-serif;margin:24px;color:#111}
           h1{font-size:18px;margin:0 0 4px}
           p.meta{font-size:12px;color:#555;margin:0 0 16px}

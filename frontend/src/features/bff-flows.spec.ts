@@ -35,6 +35,9 @@ const {
   passwordPolicy,
   logout,
 } = await import('./auth/api/auth.routes');
+const { isSameOrigin } = await import('./auth/api/api-route');
+const { csrfToken } = await import('./auth/api/csrf.routes');
+const { CSRF_COOKIE, CSRF_FORWARD_HEADER } = await import('@/infrastructure/security/csrf');
 const { exportUsers, importUsers } = await import('./users/api/users.routes');
 const { quickSearch: search } = await import('./quick-search/api/search.routes');
 const { needsRefresh, refreshSession } = await import('./auth/api/session-refresh');
@@ -97,6 +100,44 @@ describe('sign-in routes', () => {
     expect((await post(login, { username: 'ada', password: 'x' })).status).toBe(500);
     expect((await post(login, { username: '' })).status).toBe(400);
     expect((await post(login, 'not json')).status).toBe(400);
+  });
+
+  it('refuses a "null" or malformed Origin with 403, never a server error', async () => {
+    for (const origin of ['null', 'not a url', 'https://evil.example', 'file:///x', '']) {
+      withCsrf();
+      bff.header('host', 'gebeya.local');
+      bff.header('origin', origin);
+      const res = await invoke(login, { method: 'POST', body: { username: 'ada', password: 'x' } });
+      expect(res.status, origin).toBe(403);
+      expect(res.json?.error?.code, origin).toBe('CSRF_FAILED');
+    }
+    expect(auth.signIn).not.toHaveBeenCalled();
+  });
+
+  it('tells its own origin from others', () => {
+    expect(isSameOrigin(null, 'gebeya.local')).toBe(true);
+    expect(isSameOrigin('https://gebeya.local', 'gebeya.local')).toBe(true);
+    expect(isSameOrigin('http://localhost:3000', 'localhost:3000')).toBe(true);
+    expect(isSameOrigin('https://gebeya.local.evil.example', 'gebeya.local')).toBe(false);
+    expect(isSameOrigin('null', 'gebeya.local')).toBe(false);
+    expect(isSameOrigin('javascript:alert(1)', 'gebeya.local')).toBe(false);
+    expect(isSameOrigin('https://gebeya.local', null)).toBe(false);
+  });
+
+  it('hands the page its CSRF token: the one the proxy forwards, else a valid cookie', async () => {
+    bff.header(CSRF_FORWARD_HEADER, 'from.proxy');
+    expect((await invoke(csrfToken, {})).json!.data).toEqual({ token: 'from.proxy' });
+
+    bff.reset();
+    withCsrf();
+    const cookieToken = (await invoke(csrfToken, {})).json!.data.token as string;
+    expect(cookieToken).toMatch(/^[\w-]+\.[\w-]+$/);
+
+    bff.reset();
+    bff.cookie(CSRF_COOKIE, 'forged.token');
+    const forged = await invoke(csrfToken, {});
+    expect(forged.status).toBe(503);
+    expect(forged.json!.data).toBeUndefined();
   });
 
   it('rate-limits sign-in attempts per address', async () => {

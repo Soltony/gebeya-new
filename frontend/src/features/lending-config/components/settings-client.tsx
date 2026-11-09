@@ -104,6 +104,7 @@ import Link from 'next/link';
 import { usePermissions } from '@/shared/gebeya/hooks/use-permissions';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { fileNameProblem } from '@/shared/lib/file-names';
 // Helper to safely parse JSON fields that might be strings
 const safeParseJson = (data: any, field: string, defaultValue: any) => {
   if (data && typeof data[field] === 'string') {
@@ -296,10 +297,9 @@ const ProductSettingsForm = ({
     const allowedExtensions = ['xlsx'];
 
     const fileName = file.name || '';
-    const ext = fileName.split('.').pop()?.toLowerCase();
 
-    // Validate file extension
-    if (!ext || !allowedExtensions.includes(ext)) {
+    // Validate file extension (one .xlsx, nothing executable hidden in front of it)
+    if (fileNameProblem(fileName, allowedExtensions)) {
       toast({
         title: 'Invalid file type',
         description: 'Only .xlsx files are allowed.',
@@ -2197,10 +2197,9 @@ function EligibilityTab({
     const allowedExtensions = ['xlsx'];
 
     const fileName = file.name || '';
-    const ext = fileName.split('.').pop()?.toLowerCase();
 
-    // Validate file extension
-    if (!ext || !allowedExtensions.includes(ext)) {
+    // Validate file extension (one .xlsx, nothing executable hidden in front of it)
+    if (fileNameProblem(fileName, allowedExtensions)) {
       toast({
         title: 'Invalid file type',
         description: 'Only .xlsx files are allowed.',

@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
+import { decodeBase64 } from '#core/domain/uploads.js';
 import { BaseController } from '#core/presentation/base.controller.js';
 import {
   ApiAuth,
@@ -120,7 +121,8 @@ export class DistrictsController extends BaseController {
     return this.ok(
       await this.branches.bulkCreate(actor, {
         districtId: body.districtId,
-        file: body.fileBase64 ? Buffer.from(body.fileBase64, 'base64') : undefined,
+        file: body.fileBase64 ? (decodeBase64(body.fileBase64) ?? Buffer.alloc(0)) : undefined,
+        fileName: body.fileName,
       }),
     );
   }

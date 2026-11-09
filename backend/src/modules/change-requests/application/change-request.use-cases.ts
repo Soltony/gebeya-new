@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { checkUpload, decodeBase64 } from '#core/domain/uploads.js';
 import { BusinessAudit } from '#modules/gebeya-core/application/business-audit.js';
 import type {
   ChangeRequestSubmitter,
@@ -82,6 +83,9 @@ export class ChangeRequestSubmitterService implements ChangeRequestSubmitter {
   }
 }
 
+/** Eligibility lists and provisioned data: the screens take workbooks up to 10 MB. */
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
 const ACTION_FOR: Record<string, 'create' | 'update' | 'delete'> = {
   CREATE: 'create',
   UPDATE: 'update',
@@ -102,17 +106,25 @@ export class SubmitChangeRequestUseCase {
     private readonly audit: BusinessAudit,
   ) {}
 
-  /** An upload's file goes to the file table; the payload keeps a reference to it. */
+  /**
+   * An upload's file goes to the file table; the payload keeps a reference to
+   * it. Only an .xlsx workbook is taken (by its content, not its name), under a
+   * name rebuilt from its type.
+   */
   private async storeFile(actor: GebeyaActor, entityType: string, payload: string) {
     const file = uploadFileOf(entityType, payload);
     if (!file) return payload;
-    const content = Buffer.from(file.base64, 'base64');
+    const content = decodeBase64(file.base64);
+    const upload = content
+      ? checkUpload({ bytes: content, name: file.fileName, allowed: ['xlsx'], maxBytes: MAX_UPLOAD_BYTES })
+      : ({ ok: false, message: 'The file could not be read.' } as const);
+    if (!upload.ok) throw badRequest(upload.message);
     const fileId = await this.files.save({
-      fileName: file.fileName,
-      content,
+      fileName: upload.name,
+      content: content!,
       createdById: actor.id,
     });
-    return withStoredFile(payload, fileId, content.length);
+    return withStoredFile(payload, fileId, upload.size, upload.name);
   }
 
   async execute(

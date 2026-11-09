@@ -1,11 +1,10 @@
 /* Moved from gebeya/src/app/api/applications/documents/route.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
 import { type NextRequest, NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
 import { z } from 'zod';
+import { checkUpload } from '#core/domain/uploads.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
-
-const ALLOWED_FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/jpg'];
 
 /** POST /api/applications/documents — upload a required document (PDF/JPG/PNG, 10 MB) for an application. */
 export function applicationDocumentsRoute(deps: ScriptDeps) {
@@ -41,16 +40,20 @@ export function applicationDocumentsRoute(deps: ScriptDeps) {
         );
       }
 
-      // **Security: File Type & Size Validation**
-      if (!ALLOWED_FILE_TYPES.includes(file.type)) {
+      // **Security: File Type & Size Validation** — what the file is comes from its
+      // first bytes (not the browser's word), its name may not hide another
+      // extension ("x.php.pdf"), and the name kept is rebuilt from the real type.
+      const buffer = Buffer.from(await file.arrayBuffer());
+      const upload = checkUpload({
+        bytes: buffer,
+        name: file.name,
+        claimedType: file.type,
+        allowed: ['pdf', 'jpeg', 'png'],
+        maxBytes: MAX_FILE_SIZE,
+      });
+      if (!upload.ok) {
         return NextResponse.json(
-          { error: `Invalid file type. Allowed types are: PDF, JPG, PNG.` },
-          { status: 400 },
-        );
-      }
-      if (file.size > MAX_FILE_SIZE) {
-        return NextResponse.json(
-          { error: 'File upload failed. Please try again.' },
+          { error: `${upload.message} Allowed types are: PDF, JPG, PNG (up to 10 MB).` },
           { status: 400 },
         );
       }
@@ -79,16 +82,14 @@ export function applicationDocumentsRoute(deps: ScriptDeps) {
       // The actor is the borrower associated with the application.
       const actorId = application.borrowerId;
 
-      const bytes = await file.arrayBuffer();
-      const buffer = Buffer.from(bytes);
       const base64Content = buffer.toString('base64');
-      const dataUri = `data:${file.type};base64,${base64Content}`;
+      const dataUri = `data:${upload.mime};base64,${base64Content}`;
 
       const upsertData = {
         loanApplicationId: applicationId,
         requiredDocumentId: requiredDocId,
-        fileName: file.name,
-        fileType: file.type,
+        fileName: upload.name,
+        fileType: upload.mime,
         fileContent: dataUri,
         status: 'PENDING', // Reset status on new upload
       };
@@ -112,7 +113,7 @@ export function applicationDocumentsRoute(deps: ScriptDeps) {
         action: 'DOCUMENT_UPLOADED',
         entity: 'LOAN_APPLICATION',
         entityId: applicationId,
-        details: { documentName: file.name, requiredDocumentId: requiredDocId },
+        details: { documentName: upload.name, requiredDocumentId: requiredDocId },
       });
 
       return NextResponse.json(newUpload, { status: 201 });

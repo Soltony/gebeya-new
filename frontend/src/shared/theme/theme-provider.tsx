@@ -10,10 +10,10 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { saveDisplayPreferences } from '@/shared/data/display-preferences';
 import {
   COLOR_MODE_CHANNEL,
   COLOR_MODES,
-  colorModeCookie,
   DARK_MEDIA_QUERY,
   parseColorMode,
   resolveColorMode,
@@ -98,7 +98,7 @@ export function ThemeProvider({
     (next: ColorMode) => {
       if (!canSwitch) return;
       setMode(next);
-      document.cookie = colorModeCookie(next, window.location.protocol === 'https:');
+      saveDisplayPreferences({ colorMode: next });
       if (typeof BroadcastChannel !== 'undefined') {
         const channel = new BroadcastChannel(COLOR_MODE_CHANNEL);
         channel.postMessage(next);

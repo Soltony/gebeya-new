@@ -83,10 +83,14 @@ To open the mini app without the super app during development, set `ALLOW_MINIAP
 
 On an empty database, `npm run db:seed` creates Gebeya's standard roles (with
 their permission flags), the manual-repayment policy, AppCore's reference data
-lists and one **Super Admin**: phone number `0900000000`, password
-`SuperAdm!2025`, which must be changed at the first sign-in. On a copy
-of the Gebeya database, the existing staff accounts sign in unchanged (phone
-number and password).
+lists and one **Super Admin** with phone number `0900000000`. Its password is
+`SEED_SUPER_ADMIN_PASSWORD` from the environment when set (at least 12
+characters with upper- and lower-case letters, a digit and a symbol), otherwise
+a random one that the seed prints once. It must be changed at the first
+sign-in. A Super Admin seeded by an earlier release that has never signed in
+gets a new password the same way, because the old one was published. On a
+copy of the Gebeya database, the existing staff accounts sign in unchanged
+(phone number and password).
 
 ## Features
 Each feature follows the same path: a component calls a TanStack Query hook, the hook calls `/api/*`, and the BFF calls NestJS. Every check is enforced by the backend. The permission checks in the UI only decide what to show.

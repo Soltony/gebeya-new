@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { checkUpload } from '#core/domain/uploads.js';
 import { BusinessAudit } from '#modules/gebeya-core/application/business-audit.js';
 import {
   CHANGE_REQUESTS,
@@ -17,6 +18,9 @@ import {
   type SpreadsheetReader,
 } from '#modules/gebeya-core/application/spreadsheet.port.js';
 import { DuplicateNameError, ORGANIZATION_STORE, type OrganizationStore } from './organization.ports.js';
+
+/** A branch list is a short sheet (name, status). */
+const MAX_BULK_FILE_BYTES = 5 * 1024 * 1024;
 
 /** Districts and branches (module key `branch`), moved from gebeya/src/app/api/districts. */
 @Injectable()
@@ -148,9 +152,20 @@ export class BranchUseCases {
    * (ACTIVE / INACTIVE, default ACTIVE); row 1 is the header. Names that already
    * exist in the district are skipped.
    */
-  async bulkCreate(actor: GebeyaActor, input: { districtId?: string; file?: Buffer }) {
+  async bulkCreate(
+    actor: GebeyaActor,
+    input: { districtId?: string; file?: Buffer; fileName?: string },
+  ) {
     if (!input.file) throw badRequest('File is required');
     if (!input.districtId) throw badRequest('District is required');
+    // An .xlsx workbook by its content (and name, when given) before it is parsed.
+    const upload = checkUpload({
+      bytes: input.file,
+      name: input.fileName,
+      allowed: ['xlsx'],
+      maxBytes: MAX_BULK_FILE_BYTES,
+    });
+    if (!upload.ok) throw badRequest(upload.message);
     const district = await this.store.findDistrict(input.districtId);
     if (!district) throw notFound('District not found');
 

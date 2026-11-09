@@ -60,6 +60,7 @@ import type {
 } from '@/features/repayments/components/manual-repayment/types';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { checkFileName } from '@/shared/lib/file-names';
 interface Attachment {
   name: string;
   type: (typeof ALLOWED_ATTACHMENT_TYPES)[number];
@@ -164,6 +165,11 @@ export function RepaymentEntry({
         description: 'Attach a JPG, PNG, WEBP image or a PDF.',
         variant: 'destructive',
       });
+      return;
+    }
+    const nameError = checkFileName(file.name, ['jpg', 'jpeg', 'png', 'webp', 'pdf']);
+    if (nameError) {
+      toast({ title: 'Unsupported file name', description: nameError, variant: 'destructive' });
       return;
     }
     if (file.size > MAX_ATTACHMENT_BYTES) {

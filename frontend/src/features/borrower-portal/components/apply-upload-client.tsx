@@ -43,6 +43,7 @@ import {
 import { Alert, AlertTitle, AlertDescription } from '@/shared/shadcn/alert';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { checkFileName } from '@/shared/lib/file-names';
 interface UploadClientProps {
   application: LoanApplication;
 }
@@ -84,6 +85,13 @@ export function UploadClient({ application: initialApplication }: UploadClientPr
   ) => {
     const file = event.target.files?.[0];
     if (!file) return;
+    // The server checks the name and the content again.
+    const nameError = checkFileName(file.name, ['pdf', 'jpg', 'jpeg', 'png']);
+    if (nameError) {
+      toast({ title: 'Error', description: nameError, variant: 'destructive' });
+      event.target.value = '';
+      return;
+    }
 
     setUploadStatus((prev) => ({ ...prev, [requiredDocId]: { isUploading: true } }));
 

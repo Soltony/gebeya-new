@@ -19,7 +19,10 @@ import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permissi
 import { useAuth } from '@/shared/gebeya/hooks/use-auth';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { checkFileName } from '@/shared/lib/file-names';
 import { AttributesEditor, SettingCheckbox, type AttributeDraft } from './attributes-editor';
+
+const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
 
 export default function NewItemPage() {
   useRequirePermission('merchants');
@@ -278,6 +281,15 @@ export default function NewItemPage() {
                       toast({
                         title: 'Invalid file type',
                         description: `"${f.name}" is not an allowed image type. Use JPEG, PNG, GIF, or WebP.`,
+                        variant: 'destructive',
+                      });
+                      continue;
+                    }
+                    const nameError = checkFileName(f.name, IMAGE_EXTENSIONS);
+                    if (nameError) {
+                      toast({
+                        title: 'Invalid file name',
+                        description: nameError,
                         variant: 'destructive',
                       });
                       continue;
