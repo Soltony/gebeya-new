@@ -40,6 +40,34 @@ export const CartSchema = z.object({
 });
 export type CartBody = z.infer<typeof CartSchema>;
 
+/** The cart, and the loyalty points the customer wants to use. */
+export const CustomerQuoteSchema = CartSchema.extend({
+  redeemPoints: z.number().int().min(0).max(1_000_000_000).nullish(),
+});
+export type CustomerQuoteBody = z.infer<typeof CustomerQuoteSchema>;
+
+/** The cart with an optional referral code and loyalty points (a request id with points). */
+export const PlaceOrderSchema = CartSchema.extend({
+  referralCode: z.string().trim().min(1).max(40).nullish(),
+  redeemPoints: z.number().int().min(1).max(1_000_000_000).nullish(),
+  requestId: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{8,64}$/)
+    .nullish(),
+});
+export type PlaceOrderBody = z.infer<typeof PlaceOrderSchema>;
+
+export const DeliveryCodeSchema = z.object({ code: z.string().trim().min(1).max(12) });
+export type DeliveryCodeBody = z.infer<typeof DeliveryCodeSchema>;
+
+export const EarnPageQuery = z.object({
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+});
+export type EarnPageQueryDto = z.infer<typeof EarnPageQuery>;
+
+export const ValidateCodeSchema = z.object({ code: z.string().trim().min(1).max(40) });
+export type ValidateCodeBody = z.infer<typeof ValidateCodeSchema>;
+
 export const CancelOrderSchema = z.object({
   reason: z.string().trim().max(500).optional(),
 });

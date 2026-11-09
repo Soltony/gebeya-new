@@ -33,6 +33,11 @@ import {
 } from '@/features/telegram/components/ui';
 import type { ItemDetail, OrderQuote } from '@/features/telegram/components/types';
 import { conditionalOffers, offerText } from '@/features/marketplace/lib/offers';
+import {
+  CheckoutExtras,
+  useCheckoutExtras,
+} from '@/features/referral-points/components/checkout/checkout-extras';
+import { telegramEarnApi } from '@/features/referral-points/lib/earn-api';
 import { availableForSelection, stockNotice } from '@/features/marketplace/lib/stock';
 
 const MAX_QUANTITY = 99;
@@ -126,7 +131,19 @@ export function ItemScreen({ itemId }: { itemId: string }) {
   }, [item, selected]);
 
   const estimatedTotal = unitPrice * quantity;
-  const total = quote?.totalAmount ?? estimatedTotal;
+  // Loyalty points and a referral code (customers with a linked phone).
+  const earnApi = useMemo(() => telegramEarnApi(api), [api]);
+  const extras = useCheckoutExtras({
+    items: cart.items,
+    paymentType: 'DIRECT',
+    enabled: Boolean(item && me?.phoneLinked && optionsComplete && quote),
+    api: earnApi,
+  });
+  const pointsChosen = extras.usePoints && extras.points > 0;
+  const pointsDiscount = pointsChosen ? (extras.quote?.pointsDiscount ?? 0) : 0;
+  const total =
+    pointsChosen && extras.total !== null ? extras.total : (quote?.totalAmount ?? estimatedTotal);
+  const paidByPoints = pointsChosen && extras.ready && total === 0;
   const discount = quote ? quote.lines.reduce((sum, l) => sum + l.discountAmount, 0) : 0;
   const soldOut = Boolean(item && !item.inStock);
 
@@ -145,6 +162,7 @@ export function ItemScreen({ itemId }: { itemId: string }) {
       return;
     }
     if (!quote) return;
+    if (pointsChosen && !extras.ready) return;
 
     if (!me?.phoneLinked) {
       const linked = await linkPhone();
@@ -152,9 +170,11 @@ export function ItemScreen({ itemId }: { itemId: string }) {
     }
 
     const ok = await confirm(
-      `${quantity} × ${clip(item.name, 70)}\nTotal ${formatEtb(quote.totalAmount)}\n\n` +
-        `Nothing is charged now. ${clip(item.merchant.name, 40)} will contact you about ` +
-        'delivery, and you pay when it arrives.',
+      `${quantity} × ${clip(item.name, 70)}\nTotal ${formatEtb(total)}\n\n` +
+        (paidByPoints
+          ? 'Your points pay for all of it. When it arrives, confirm the delivery with the code we text you.'
+          : `Nothing is charged now. ${clip(item.merchant.name, 40)} will contact you about ` +
+            'delivery, and you pay when it arrives.'),
       { title: 'Place this order?', okText: 'Place order' },
     );
     if (!ok) return;
@@ -163,7 +183,7 @@ export function ItemScreen({ itemId }: { itemId: string }) {
     try {
       const { order } = await api<{ order: { id: string } }>('/api/tg/orders', {
         method: 'POST',
-        body: JSON.stringify(cart),
+        body: JSON.stringify({ ...cart, ...extras.orderFields() }),
       });
       haptic('success');
       router.replace(`/tg/orders/${order.id}?placed=1`);
@@ -185,6 +205,10 @@ export function ItemScreen({ itemId }: { itemId: string }) {
     quantity,
     api,
     cart,
+    total,
+    paidByPoints,
+    pointsChosen,
+    extras,
     haptic,
     router,
     alert,
@@ -419,6 +443,10 @@ export function ItemScreen({ itemId }: { itemId: string }) {
 
         {item.description && <Description text={item.description} />}
 
+        {me?.phoneLinked && optionsComplete ? (
+          <CheckoutExtras extras={extras} paymentType="DIRECT" className="text-stone-900" />
+        ) : null}
+
         <Section title="Delivery and payment" bodyClassName="tg-divide">
           <InfoRow
             tone="green"
@@ -455,6 +483,16 @@ export function ItemScreen({ itemId }: { itemId: string }) {
               value={
                 <span className="tg-tone tg-tone-text" data-tone="green">
                   −{formatEtb(discount)}
+                </span>
+              }
+            />
+          )}
+          {pointsDiscount > 0 && (
+            <SummaryRow
+              label="Loyalty points"
+              value={
+                <span className="tg-tone tg-tone-text" data-tone="green">
+                  −{formatEtb(pointsDiscount)}
                 </span>
               }
             />

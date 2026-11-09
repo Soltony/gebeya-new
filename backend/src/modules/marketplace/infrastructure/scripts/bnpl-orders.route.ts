@@ -6,18 +6,61 @@ import {
 } from '#modules/loans/domain/loan-calculator.js';
 import { addDays } from 'date-fns';
 import { OrderPricingError } from '#modules/marketplace/infrastructure/scripts/order-pricing.script.js';
-import { orderPricingScript } from '#modules/marketplace/infrastructure/scripts/order-pricing.script.js';
+import {
+  orderPricingScript,
+  withPointsDiscount,
+} from '#modules/marketplace/infrastructure/scripts/order-pricing.script.js';
+import { loyaltyPointsScript } from '#modules/marketplace/infrastructure/scripts/loyalty-points.script.js';
+import { pointsDeliveryScript } from '#modules/marketplace/infrastructure/scripts/points-delivery.script.js';
 import {
   OutOfStockError,
   stockScript,
 } from '#modules/marketplace/infrastructure/scripts/stock.script.js';
 import { borrowerValidationScript } from '#modules/loans/infrastructure/scripts/borrower-validation.script.js';
-import { transfersScript } from '#modules/affiliates/infrastructure/scripts/transfers.script.js';
 import { MiniAppAuthError } from '#modules/gebeya-core/infrastructure/script-session.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
+import {
+  CheckoutReferralRefused,
+  NO_CHECKOUT_REFERRALS,
+  type CheckoutReferrals,
+} from '#modules/marketplace/application/checkout-referrals.port.js';
+import {
+  CheckoutPointsRefused,
+  NO_CHECKOUT_POINTS,
+  type CheckoutPoints,
+} from '#modules/marketplace/application/checkout-points.port.js';
+
+/** Optional checkout steps provided by other modules. */
+export interface BnplOrdersExtensions {
+  /** A referral code on the order (modules/referrals). Without it every code is refused. */
+  referrals?: CheckoutReferrals;
+  /** Loyalty points as a discount (modules/points). Without it points are refused. */
+  points?: CheckoutPoints;
+}
+
+/** An app-made id per checkout, kept for retries (required with points). */
+const REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/;
+
+/** What a placed order is answered with. */
+const PLACED_ORDER_INCLUDE = {
+  merchant: true,
+  orderItems: {
+    include: {
+      item: true,
+      variant: true,
+      optionSelections: { include: { optionValue: true } },
+      discounts: true,
+    },
+  },
+} as const;
+
+const isUniqueViolation = (error: unknown) =>
+  typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P2002';
 
 /** /api/bnpl/orders — the borrower’s orders; placing BNPL / direct orders; delivery confirmation and cancellation. */
-export function bnplOrdersRoute(deps: ScriptDeps) {
+export function bnplOrdersRoute(deps: ScriptDeps, extensions: BnplOrdersExtensions = {}) {
+  const referrals = extensions.referrals ?? NO_CHECKOUT_REFERRALS;
+  const points = extensions.points ?? NO_CHECKOUT_POINTS;
   const {
     prisma,
     console,
@@ -38,7 +81,8 @@ export function bnplOrdersRoute(deps: ScriptDeps) {
     notifyLowStockLater,
   } = stockScript(deps);
   const { validateBorrowerEligibility } = borrowerValidationScript(deps);
-  const { releasePointsOrder } = transfersScript(deps);
+  const { orderUsesPoints, minLoanCents, directPaymentCompleted } = loyaltyPointsScript(deps);
+  const pointsDelivery = pointsDeliveryScript(deps, points);
   async function GET(req: NextRequest) {
     try {
       const { searchParams } = new URL(req.url);
@@ -72,6 +116,7 @@ export function bnplOrdersRoute(deps: ScriptDeps) {
               item: { select: { id: true, name: true, imageUrl: true, price: true } },
               variant: true,
               optionSelections: { include: { optionValue: true } },
+              discounts: true,
             },
           },
         },
@@ -88,9 +133,64 @@ export function bnplOrdersRoute(deps: ScriptDeps) {
     }
   }
 
+  /** The order answer of PUT (the merchant's contacts and the items). */
+  const UPDATED_ORDER_INCLUDE = {
+    merchant: {
+      select: {
+        id: true,
+        name: true,
+        contactPersonName: true,
+        contactPersonPhone: true,
+        contactPersonEmail: true,
+        additionalContactInfo: true,
+      },
+    },
+    orderItems: { include: { item: { select: { id: true, name: true } } } },
+  } as const;
+
+  /**
+   * The customer confirms an order paid entirely with points with the code
+   * sent to their phone (POST /delivery-otp): the code is used, the order
+   * becomes DELIVERED and its stock leaves the shelf, in one transaction.
+   * Then its points are spent, and the bank owes the merchant for them.
+   */
+  async function confirmPointsOrder(order: { id: string; status: string }, deliveryCode: unknown) {
+    if (order.status !== 'ON_DELIVERY') {
+      return NextResponse.json(
+        { error: 'Order must be ON_DELIVERY to confirm delivery' },
+        { status: 400 },
+      );
+    }
+    const code = typeof deliveryCode === 'string' ? deliveryCode.trim() : '';
+    if (!code) {
+      return NextResponse.json(
+        { error: 'Enter the delivery code we sent you.', field: 'deliveryCode' },
+        { status: 400 },
+      );
+    }
+    const outcome = await pointsDelivery.confirm(order.id, code);
+    if (outcome === 'NOT_ON_DELIVERY') {
+      return NextResponse.json(
+        { error: 'Order must be ON_DELIVERY to confirm delivery' },
+        { status: 409 },
+      );
+    }
+    if (outcome === 'BAD_CODE') {
+      return NextResponse.json(
+        { error: 'Invalid or expired code.', field: 'deliveryCode' },
+        { status: 400 },
+      );
+    }
+    const updated = await prisma.order.findUnique({
+      where: { id: order.id },
+      include: UPDATED_ORDER_INCLUDE,
+    });
+    return NextResponse.json(updated);
+  }
+
   async function PUT(req: NextRequest) {
     try {
-      const { id, status, cancelReason } = await req.json();
+      const { id, status, cancelReason, deliveryCode } = await req.json();
       if (!id || !status)
         return NextResponse.json({ error: 'id and status are required' }, { status: 400 });
 
@@ -113,11 +213,34 @@ export function bnplOrdersRoute(deps: ScriptDeps) {
         return NextResponse.json({ error: 'Order not found' }, { status: 404 });
       }
 
-      // Points orders pay the merchant, so they are only delivered through the
-      // customer's own code confirmation on the Earn API.
+      // Loyalty points on the order (its LOYALTY_POINTS discount rows): the
+      // bank pays the merchant for them once the order is delivered.
+      const usesPoints = await orderUsesPoints(id);
+
+      // An order paid entirely with points has no payment: the customer's
+      // delivery code is what completes it.
+      if (status === 'DELIVERED' && order.paymentType === 'POINTS' && usesPoints) {
+        return confirmPointsOrder(order, deliveryCode);
+      }
+
+      // A points order without loyalty points (the retired affiliate program's
+      // test data) has nothing to confirm it: only its cancellation is allowed.
       if (status === 'DELIVERED' && order.paymentType === 'POINTS') {
         return NextResponse.json(
-          { error: 'Confirm this order with the delivery code in the app.' },
+          { error: 'This order can’t be confirmed. Please cancel it and order again.' },
+          { status: 400 },
+        );
+      }
+
+      // A direct order paid partly with points is delivered by its payment.
+      if (
+        status === 'DELIVERED' &&
+        order.paymentType === 'DIRECT' &&
+        usesPoints &&
+        !(await directPaymentCompleted(id))
+      ) {
+        return NextResponse.json(
+          { error: 'Pay for this order first. It is marked delivered when your payment completes.' },
           { status: 400 },
         );
       }
@@ -179,13 +302,10 @@ export function bnplOrdersRoute(deps: ScriptDeps) {
           .catch(() => {});
       }
 
-      // A cancelled points order gives the customer's points back (the
-      // affiliate payouts job catches it if this fails).
-      if (status === 'CANCELLED' && order.paymentType === 'POINTS') {
-        await releasePointsOrder(id, updateData.cancelReason, order.borrowerId).catch((e) =>
-          console.error('Failed to return points of cancelled order:', e),
-        );
-      }
+      // Loyalty points: released when cancelled, spent when delivered (never
+      // fails the request; the points job settles what this misses).
+      if (usesPoints && status === 'CANCELLED') await points.orderCancelled(id, updateData.cancelReason);
+      if (usesPoints && status === 'DELIVERED') await points.orderDelivered(id);
 
       // ── When delivery is confirmed, CREATE the full loan + accounting + disbursement ──
       if (status === 'DELIVERED' && order.loanApplicationId) {
@@ -601,12 +721,49 @@ export function bnplOrdersRoute(deps: ScriptDeps) {
     }
   }
 
+  /** The order an earlier checkout with this request id placed, as answered then; or null. */
+  async function orderOfRequest(customerId: string, requestId: string) {
+    let orderId: string | null;
+    try {
+      orderId = await points.orderOfRequest(customerId, requestId);
+    } catch (error) {
+      if (error instanceof CheckoutPointsRefused) {
+        return NextResponse.json({ error: error.message }, { status: error.status });
+      }
+      throw error;
+    }
+    if (!orderId) return null;
+    const order = await prisma.order.findUnique({
+      where: { id: orderId },
+      include: PLACED_ORDER_INCLUDE,
+    });
+    return order ? NextResponse.json(order, { status: 200 }) : null;
+  }
+
   async function POST(req: NextRequest) {
     try {
       const body = await req.json();
       const { borrowerId, merchantId, productId, loanAmount, creditAccount, items, paymentType } =
         body;
       const isDirectPayment = paymentType === 'DIRECT';
+      // An optional referral code; without one the order is placed exactly as before.
+      const referralCode =
+        typeof body.referralCode === 'string' && body.referralCode.trim()
+          ? body.referralCode.trim()
+          : null;
+      const referralInput = referralCode
+        ? {
+            buyerId: String(borrowerId),
+            code: referralCode,
+            paymentType: (isDirectPayment ? 'DIRECT' : 'BNPL') as 'DIRECT' | 'BNPL',
+          }
+        : null;
+      // Optional loyalty points; without them the order is placed exactly as before.
+      const redeemPoints =
+        body.redeemPoints === undefined || body.redeemPoints === null || body.redeemPoints === 0
+          ? null
+          : body.redeemPoints;
+      const requestId = typeof body.requestId === 'string' ? body.requestId.trim() : '';
 
       if (!borrowerId || !merchantId || !items?.length) {
         console.error('[api/bnpl/orders] Missing required order fields', {
@@ -630,6 +787,24 @@ export function bnplOrdersRoute(deps: ScriptDeps) {
           return NextResponse.json({ error: error.message }, { status: error.status });
         }
         throw error;
+      }
+
+      if (redeemPoints !== null) {
+        if (!Number.isInteger(redeemPoints) || redeemPoints <= 0) {
+          return NextResponse.json(
+            { error: 'Enter a whole number of points.', field: 'redeemPoints' },
+            { status: 400 },
+          );
+        }
+        if (!REQUEST_ID.test(requestId)) {
+          return NextResponse.json(
+            { error: 'requestId (8 to 64 letters, digits, - or _) is required with redeemPoints' },
+            { status: 400 },
+          );
+        }
+        // The app retried a checkout that went through: the same order again.
+        const placedBefore = await orderOfRequest(String(borrowerId), requestId);
+        if (placedBefore) return placedBefore;
       }
 
       if (!isDirectPayment && (!productId || !loanAmount)) {
@@ -687,9 +862,40 @@ export function bnplOrdersRoute(deps: ScriptDeps) {
         throw error;
       }
 
+      // Loyalty points come off last. The plan is checked against the wallet
+      // and the points settings now, and again when they are reserved.
+      const totalBeforePointsCents = Math.round(priced.totalAmount * 100);
+      const checkoutType: 'DIRECT' | 'BNPL' = isDirectPayment ? 'DIRECT' : 'BNPL';
+      let pointsPlan: { points: number; discountCents: number } | null = null;
+      let minFinancedCents: number | null = null;
+      if (redeemPoints !== null) {
+        if (!isDirectPayment) minFinancedCents = await minLoanCents(productId);
+        try {
+          pointsPlan = await points.plan({
+            customerId: String(borrowerId),
+            paymentType: checkoutType,
+            orderCents: totalBeforePointsCents,
+            minFinancedCents,
+            points: redeemPoints,
+          });
+        } catch (error) {
+          if (error instanceof CheckoutPointsRefused) {
+            return NextResponse.json(
+              { error: error.message, field: 'redeemPoints' },
+              { status: error.status },
+            );
+          }
+          throw error;
+        }
+        priced = withPointsDiscount(priced, pointsPlan);
+      }
+      // Paid entirely with points (direct orders only: BNPL keeps something to finance).
+      const orderPaymentType =
+        !isDirectPayment ? 'BNPL' : pointsPlan && priced.totalAmount === 0 ? 'POINTS' : 'DIRECT';
+
       // The loan pays the shop for the order, so it is the order's price as
       // charged now; a discount that started or ended since the borrower saw
-      // the price changes it.
+      // the price changes it. With points it is what is left after them.
       if (!isDirectPayment && Math.abs(Number(loanAmount) - priced.totalAmount) > 0.01) {
         return NextResponse.json(
           {
@@ -703,6 +909,21 @@ export function bnplOrdersRoute(deps: ScriptDeps) {
       // Refuse what stock cannot supply before a loan application exists for it.
       const stockProblem = await checkOrderStock(priced.lines);
       if (stockProblem) return NextResponse.json({ error: stockProblem }, { status: 409 });
+
+      // A referral code that can't be used is refused before anything is created.
+      if (referralInput) {
+        try {
+          await referrals.check(referralInput);
+        } catch (error) {
+          if (error instanceof CheckoutReferralRefused) {
+            return NextResponse.json(
+              { error: error.message, field: 'referralCode' },
+              { status: error.status },
+            );
+          }
+          throw error;
+        }
+      }
 
       // ── Create a LoanApplication with PENDING_DELIVERY status (BNPL only) ──
       // No loan is created yet — that happens on delivery confirmation.
@@ -728,24 +949,68 @@ export function bnplOrdersRoute(deps: ScriptDeps) {
               merchantId,
               loanApplicationId: loanApplication?.id || null,
               totalAmount: priced.totalAmount,
-              paymentType: isDirectPayment ? 'DIRECT' : 'BNPL',
+              paymentType: orderPaymentType,
               status: priced.requiresConfirmation ? 'PENDING_MERCHANT_CONFIRMATION' : 'ON_DELIVERY',
               orderItems: { create: toOrderItemsCreate(priced) },
             },
-            include: {
-              merchant: true,
-              orderItems: {
-                include: {
-                  item: true,
-                  variant: true,
-                  optionSelections: { include: { optionValue: true } },
-                },
-              },
-            },
+            include: PLACED_ORDER_INCLUDE,
           });
-          return { order, lowStock: await reserveOrderStock(tx, order.id) };
+          const lowStock = await reserveOrderStock(tx, order.id);
+          // The code is checked again and recorded with the order: both or neither.
+          if (referralInput) await referrals.attach({ ...referralInput, orderId: order.id }, tx);
+          // The points are reserved with the order (the wallet row is locked):
+          // both or neither.
+          if (pointsPlan) {
+            await points.reserve(
+              {
+                customerId: String(borrowerId),
+                paymentType: checkoutType,
+                orderCents: totalBeforePointsCents,
+                minFinancedCents,
+                orderId: order.id,
+                requestId,
+                plan: pointsPlan,
+                orderPaymentType,
+              },
+              tx,
+            );
+          }
+          return { order, lowStock };
         });
       } catch (error) {
+        const cancelLoanApplication = async () => {
+          if (loanApplication) {
+            await prisma.loanApplication
+              .update({ where: { id: loanApplication.id }, data: { status: 'CANCELLED' } })
+              .catch(() => {});
+          }
+        };
+        if (error instanceof CheckoutPointsRefused) {
+          await cancelLoanApplication();
+          return NextResponse.json(
+            { error: error.message, field: 'redeemPoints' },
+            { status: error.status },
+          );
+        }
+        // The same checkout placed at the same moment by a retry: answer with that order.
+        if (pointsPlan && isUniqueViolation(error)) {
+          const placedBefore = await orderOfRequest(String(borrowerId), requestId).catch(() => null);
+          if (placedBefore) {
+            await cancelLoanApplication();
+            return placedBefore;
+          }
+        }
+        if (error instanceof CheckoutReferralRefused) {
+          if (loanApplication) {
+            await prisma.loanApplication
+              .update({ where: { id: loanApplication.id }, data: { status: 'CANCELLED' } })
+              .catch(() => {});
+          }
+          return NextResponse.json(
+            { error: error.message, field: 'referralCode' },
+            { status: error.status },
+          );
+        }
         if (error instanceof OutOfStockError) {
           // Another order took the stock between the check above and now.
           if (loanApplication) {

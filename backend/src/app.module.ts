@@ -50,7 +50,8 @@ import { NibPushModule } from '#modules/nib-push/nib-push.module.js';
 import { YagoutCheckoutModule } from '#modules/yagout-checkout/yagout-checkout.module.js';
 import { TelegramModule } from '#modules/telegram/telegram.module.js';
 import { StorefrontModule } from '#modules/storefront/storefront.module.js';
-import { AffiliatesModule } from '#modules/affiliates/affiliates.module.js';
+import { PointsModule } from '#modules/points/points.module.js';
+import { ReferralsModule } from '#modules/referrals/referrals.module.js';
 import { MerchantOnboardingModule } from '#modules/merchant-onboarding/merchant-onboarding.module.js';
 import { DiscountSettlementsModule } from '#modules/discount-settlements/discount-settlements.module.js';
 import { DataFixesModule } from '#modules/data-fixes/data-fixes.module.js';
@@ -123,7 +124,8 @@ import { AccessControlModule } from '#modules/access-control/access-control.modu
     YagoutCheckoutModule,
     TelegramModule,
     StorefrontModule,
-    AffiliatesModule,
+    PointsModule,
+    ReferralsModule,
     MerchantOnboardingModule,
     DiscountSettlementsModule,
     DataFixesModule,

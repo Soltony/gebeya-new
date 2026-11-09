@@ -15,6 +15,7 @@ import { hasNews, useSeenOrders } from '../lib/seen-orders';
 import { isSignedOut } from '../lib/store-errors';
 import type {
   CartRequest,
+  PlaceOrderRequest,
   Catalog,
   CatalogFilters,
   ItemDetail,
@@ -251,9 +252,9 @@ export function usePaymentPoll(id: string, interval: number | false) {
 export function usePlaceOrder() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (request: CartRequest) =>
+    mutationFn: async (request: PlaceOrderRequest) =>
       (
-        await apiFetch<{ id: string; status: string }>(`${BASE}/orders`, {
+        await apiFetch<{ id: string; status: string; paymentType?: string }>(`${BASE}/orders`, {
           method: 'POST',
           body: request,
         })
@@ -302,5 +303,36 @@ export function usePay(id: string) {
       updateListedOrder(qc, order);
     },
     onError: () => qc.invalidateQueries({ queryKey: storeKeys.order(id) }),
+  });
+}
+
+/** An order paid entirely with points: text its delivery code (devCode only when SMS is bypassed). */
+export function useSendDeliveryCode(id: string) {
+  return useMutation({
+    mutationFn: async () =>
+      (
+        await apiFetch<{ sent: true; devCode?: string }>(
+          `${BASE}/orders/${encodeURIComponent(id)}/delivery-code`,
+          { method: 'POST' },
+        )
+      ).data,
+  });
+}
+
+/** An order paid entirely with points: confirm the delivery with its code. */
+export function useConfirmDelivery(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (code: string) =>
+      (
+        await apiFetch<StoreOrder>(`${BASE}/orders/${encodeURIComponent(id)}/confirm-delivery`, {
+          method: 'POST',
+          body: { code },
+        })
+      ).data,
+    onSuccess: (order) => {
+      qc.setQueryData(storeKeys.order(id), order);
+      void qc.invalidateQueries({ queryKey: storeKeys.orders, exact: true });
+    },
   });
 }

@@ -1,4 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import { CHECKOUT_POINTS, type CheckoutPoints } from '../application/checkout-points.port.js';
+import {
+  CHECKOUT_REFERRALS,
+  type CheckoutReferrals,
+} from '../application/checkout-referrals.port.js';
 import type {
   RouteHandler,
   RouteMethods,
@@ -45,22 +50,26 @@ export class ScriptMarketplaceHandlers implements MarketplaceHandlers {
   readonly itemImage: RouteHandler<{ id: string; index: string }>;
   readonly merchantLogo: RouteHandler<{ id: string }>;
 
-  constructor(scripts: ScriptDepsFactory) {
+  constructor(
+    scripts: ScriptDepsFactory,
+    @Inject(CHECKOUT_REFERRALS) referrals: CheckoutReferrals,
+    @Inject(CHECKOUT_POINTS) points: CheckoutPoints,
+  ) {
     const deps = scripts.create('Marketplace');
     this.merchants = merchantsRoute(deps);
     this.categories = merchantCategoriesRoute(deps);
     this.items = merchantItemsRoute(deps);
     this.variants = merchantVariantsRoute(deps);
     this.discountRules = discountRulesRoute(deps);
-    this.orders = merchantOrdersRoute(deps);
+    this.orders = merchantOrdersRoute(deps, { points });
     this.pendingChanges = merchantPendingChangesRoute(deps);
     this.dashboard = merchantDashboardRoute(deps);
     this.inventory = inventoryRoute(deps);
     this.inventoryMovements = inventoryMovementsRoute(deps);
     this.shop = shopRoute(deps);
     this.shopItem = shopItemRoute(deps).GET;
-    this.orderQuote = orderQuoteRoute(deps);
-    this.bnplOrders = bnplOrdersRoute(deps);
+    this.orderQuote = orderQuoteRoute(deps, { points });
+    this.bnplOrders = bnplOrdersRoute(deps, { referrals, points });
     this.deliveryAgreement = deliveryAgreementRoute(deps);
     this.deliveryOtp = deliveryOtpRoute(deps);
     this.itemImage = itemImageRoute(deps).GET;

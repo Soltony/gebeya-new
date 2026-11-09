@@ -321,9 +321,13 @@ export class ShopController extends BaseController {
   @Post('bnpl/quote')
   @HttpCode(200)
   @ApiOperation({
-    summary: 'Price a basket as POST bnpl/orders will charge it (discounts included)',
+    summary:
+      'Price a basket as POST bnpl/orders will charge it (discounts included; optional paymentType, productId and redeemPoints take loyalty points off last)',
   })
-  @ApiEnvelope(200, '{ lines, subtotal, discountAmount, totalAmount, currency }')
+  @ApiEnvelope(
+    200,
+    '{ lines, subtotal, discountAmount, totalBeforePoints, pointsDiscount, totalAmount, currency, points }',
+  )
   quote(@Req() req: Request): R {
     return runMethod(this.h.orderQuote, 'POST', req, {});
   }
@@ -336,14 +340,20 @@ export class ShopController extends BaseController {
   }
 
   @Post('bnpl/orders')
-  @ApiOperation({ summary: 'Place a BNPL or direct order' })
+  @ApiOperation({
+    summary:
+      'Place a BNPL or direct order (optional referralCode; optional redeemPoints with a requestId)',
+  })
   @ApiEnvelope(201, 'The order')
   placeOrder(@Req() req: Request): R {
     return runMethod(this.h.bnplOrders, 'POST', req, {});
   }
 
   @Put('bnpl/orders')
-  @ApiOperation({ summary: 'Confirm delivery or cancel an order' })
+  @ApiOperation({
+    summary:
+      'Confirm delivery or cancel an order (an order paid entirely with points needs deliveryCode)',
+  })
   @ApiEnvelope(200, 'The order')
   updateOrder(@Req() req: Request): R {
     return runMethod(this.h.bnplOrders, 'PUT', req, {});

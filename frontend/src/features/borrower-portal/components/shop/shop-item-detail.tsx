@@ -10,7 +10,10 @@ import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
 import { conditionalOffers, offerText } from '@/features/marketplace/lib/offers';
 import { availableForSelection, stockNotice } from '@/features/marketplace/lib/stock';
-import { PayWithPoints } from '@/features/affiliates/components/earn/pay-with-points';
+import {
+  CheckoutExtras,
+  useCheckoutExtras,
+} from '@/features/referral-points/components/checkout/checkout-extras';
 import {
   ActionBar,
   MiniHeader,
@@ -159,6 +162,24 @@ export function ShopItemDetail() {
     );
   };
 
+  // A referral code and loyalty points, chosen in the order sheet.
+  const checkoutLines = [
+    {
+      itemId,
+      quantity,
+      optionSelections: optionKey ? optionKey.split(',').map((optionValueId) => ({ optionValueId })) : [],
+    },
+  ];
+  const extras = useCheckoutExtras({
+    items: checkoutLines,
+    paymentType: 'DIRECT',
+    enabled: confirmOpen && !!item,
+  });
+  const pointsChosen = extras.usePoints && extras.points > 0;
+  const toPay = pointsChosen && extras.total !== null ? extras.total : totalPrice;
+  const pointsDiscount = pointsChosen ? (extras.quote?.pointsDiscount ?? 0) : 0;
+  const paidByPoints = pointsChosen && extras.ready && toPay === 0;
+
   const handlePlaceDirectOrder = async () => {
     if (placingOrder) return;
     setPlacingOrder(true);
@@ -175,6 +196,7 @@ export function ShopItemDetail() {
           merchantId: item.merchantId || item.merchant?.id,
           items: [{ itemId, quantity, optionSelections }],
           paymentType: 'DIRECT',
+          ...extras.orderFields(),
         }),
       });
 
@@ -182,12 +204,20 @@ export function ShopItemDetail() {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error || 'Failed to place order.');
       }
+      const placed = await res.json().catch(() => null);
 
       setConfirmOpen(false);
-      toast({
-        title: 'Order placed',
-        description: `${item.merchant?.name ?? 'The shop'} will confirm it. You pay when it arrives.`,
-      });
+      toast(
+        placed?.paymentType === 'POINTS'
+          ? {
+              title: 'Order placed with your points',
+              description: `${item.merchant?.name ?? 'The shop'} will confirm it. When it arrives, confirm the delivery with the code we send you.`,
+            }
+          : {
+              title: 'Order placed',
+              description: `${item.merchant?.name ?? 'The shop'} will confirm it. You pay when it arrives.`,
+            },
+      );
       router.push(tabHref.orders(borrowerId));
     } catch (e: any) {
       toast({
@@ -465,18 +495,6 @@ export function ShopItemDetail() {
                   </div>
                 </div>
               )}
-              <PayWithPoints
-                borrowerId={borrowerId}
-                merchantId={item.merchantId || item.merchant?.id}
-                merchantName={item.merchant?.name ?? 'The shop'}
-                itemId={itemId}
-                itemName={item.name}
-                quantity={quantity}
-                optionValueIds={Object.values(selectedOptions).filter(Boolean)}
-                total={totalPrice}
-                blocked={blocked}
-                ready={ready}
-              />
             </div>
           </section>
         </div>
@@ -550,7 +568,11 @@ export function ShopItemDetail() {
         open={confirmOpen}
         onOpenChange={(open) => !placingOrder && setConfirmOpen(open)}
         title="Place this order?"
-        description="Nothing is charged now. You pay when it arrives."
+        description={
+          paidByPoints
+            ? 'Your points pay for all of it. Nothing else is charged.'
+            : 'Nothing is charged now. You pay when it arrives.'
+        }
         footer={
           <div className="grid grid-cols-2 gap-2">
             <button
@@ -565,7 +587,7 @@ export function ShopItemDetail() {
               type="button"
               className={btn.primary}
               onClick={handlePlaceDirectOrder}
-              disabled={placingOrder}
+              disabled={placingOrder || (pointsChosen && !extras.ready)}
             >
               {placingOrder ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Place order'}
             </button>
@@ -593,13 +615,18 @@ export function ShopItemDetail() {
             </p>
           </div>
         </div>
+        <CheckoutExtras extras={extras} paymentType="DIRECT" className="mt-4" />
         <div className="mt-4 space-y-2 rounded-2xl bg-stone-50 p-4">
           {savedAmount > 0 && <Row label="Discount" value={`−${formatEtb(savedAmount)}`} />}
-          <Row strong label="Total" value={formatEtb(totalPrice)} />
+          {pointsDiscount > 0 && (
+            <Row label="Loyalty points" value={`−${formatEtb(pointsDiscount)}`} />
+          )}
+          <Row strong label={paidByPoints ? 'To pay' : 'Total'} value={formatEtb(toPay)} />
         </div>
         <p className="mt-3 text-[13px] leading-snug text-stone-600">
-          {item.merchant?.name ?? 'The shop'} confirms your order and arranges delivery. When it
-          arrives, confirm the delivery in My orders and pay in the NIB app.
+          {paidByPoints
+            ? `${item.merchant?.name ?? 'The shop'} confirms your order and arranges delivery. When it arrives, confirm the delivery in My orders with the code we send you.`
+            : `${item.merchant?.name ?? 'The shop'} confirms your order and arranges delivery. When it arrives, confirm the delivery in My orders and pay in the NIB app.`}
         </p>
       </MiniSheet>
     </div>

@@ -10,7 +10,7 @@ import { ChevronRight, HandCoins, ReceiptText, ShoppingBag } from 'lucide-react'
 import { cn } from '@/shared/lib/cn';
 import { IconDisplay } from '@/shared/gebeya/components/icons';
 import { RepaymentDialog } from '@/features/borrower-portal/components/loan/repayment-dialog';
-import { EarnLink } from '@/features/affiliates/components/earn/earn-link';
+import { EarnLink } from '@/features/referral-points/components/earn/earn-link';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import {
   computeActiveInstallmentDue,

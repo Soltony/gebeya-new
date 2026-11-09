@@ -64,6 +64,13 @@ export type CartRequest = {
   }>;
 };
 
+/** An order to place: the items, and an optional referral code and loyalty points. */
+export type PlaceOrderRequest = CartRequest & {
+  referralCode?: string;
+  redeemPoints?: number;
+  requestId?: string;
+};
+
 export type Quote = {
   merchant: { id: string; name: string };
   lines: Array<{
@@ -111,6 +118,10 @@ export type StoreOrder = {
     variant: { name: string } | null;
     optionSelections: Array<{ optionValue: { label: string; group: { name: string } } }>;
   }>;
+  /** Loyalty points used on the order (null when none). */
+  loyaltyPoints?: { points: number; amount: number } | null;
+  /** Paid entirely with points: nothing to pay; the delivery is confirmed with a code. */
+  pointsOnly?: boolean;
   payment: OrderPayment;
 };
 

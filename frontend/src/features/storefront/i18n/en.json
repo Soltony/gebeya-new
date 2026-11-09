@@ -24,6 +24,7 @@
       "breadcrumb": "Breadcrumb",
       "scrollBack": "Scroll back",
       "scrollForward": "Scroll forward",
+      "earn": "Points & referrals",
       "ordersNews": "Orders, {count, plural, one {# update} other {# updates}}"
     },
     "search": {
@@ -140,7 +141,8 @@
       "fixToContinue": "Some items need your attention before checkout.",
       "decrease": "Decrease quantity",
       "increase": "Increase quantity",
-      "noChargeYet": "Nothing is charged until delivery."
+      "noChargeYet": "Nothing is charged until delivery.",
+      "loyaltyPoints": "Loyalty points"
     },
     "checkout": {
       "title": "Checkout",
@@ -164,7 +166,9 @@
       "failedGroup": "{shop}: {message}",
       "retryFailed": "Try again",
       "failedKept": "Those items are still in your cart.",
-      "yagoutNote": "On YagoutPay’s page you can pay with telebirr, M-PESA, CBE Birr, Kacha or another option it offers."
+      "yagoutNote": "On YagoutPay’s page you can pay with telebirr, M-PESA, CBE Birr, Kacha or another option it offers.",
+      "pointsTitle": "Points and referral code",
+      "pointsOneShop": "Points and referral codes can be used when your order is from one shop."
     },
     "auth": {
       "title": "Sign in with your phone",
@@ -229,7 +233,15 @@
       "keep": "Keep order",
       "confirmCancel": "Yes, cancel",
       "cancelled": "Order cancelled",
-      "continueShopping": "Continue shopping"
+      "continueShopping": "Continue shopping",
+      "loyaltyPoints": "Loyalty points",
+      "paidWithPoints": "Paid with your points",
+      "pointsOnlyText": "Nothing to pay. When it arrives, confirm the delivery with the code we text you.",
+      "sendCode": "Text me the delivery code",
+      "codeSent": "We texted you a code.",
+      "codeLabel": "Delivery code",
+      "confirmDelivery": "Confirm delivery",
+      "delivered": "Delivery confirmed"
     },
     "status": {
       "PENDING_MERCHANT_CONFIRMATION": "Waiting for merchant",
@@ -334,6 +346,12 @@
       "backToOrder": "Back to your order",
       "backToTelegram": "Back to Telegram",
       "closePage": "You can close this page and go back to Telegram."
+    },
+    "earn": {
+      "title": "Points & referrals",
+      "subtitle": "Share your code, earn points when friends order, and spend your points at checkout.",
+      "signInTitle": "Your points and referral code",
+      "signInText": "Enter your phone number to see your points and get your referral code."
     }
   }
 }

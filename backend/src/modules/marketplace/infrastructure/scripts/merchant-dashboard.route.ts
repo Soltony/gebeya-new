@@ -2,12 +2,16 @@
 import { NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
 import { startOfDay, endOfDay, subDays, format } from 'date-fns';
 import { stockScript } from '#modules/marketplace/infrastructure/scripts/stock.script.js';
+import { isLoyaltyPointsDiscount } from '#modules/marketplace/domain/points-discount.js';
+import { bankPaysTotals, type BankPaysTotals } from '#modules/marketplace/domain/bank-funding.js';
+import { bankFundingScript } from '#modules/marketplace/infrastructure/scripts/bank-funding.script.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
 /** GET /api/merchants/dashboard — the merchant’s sales dashboard. */
 export function merchantDashboardRoute(deps: ScriptDeps) {
   const { prisma, console, getUserFromSession } = deps;
   const { listStockLevels } = stockScript(deps);
+  const { settlementsOfMerchant } = bankFundingScript(deps);
   async function GET() {
     const user = await getUserFromSession();
     if (!user) return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
@@ -28,8 +32,10 @@ export function merchantDashboardRoute(deps: ScriptDeps) {
         topItems: [],
         recentOrders: [],
         ordersByStatus: { pending: 0, confirmed: 0, delivered: 0, cancelled: 0 },
-        paymentTypeBreakdown: { bnpl: 0, direct: 0 },
+        paymentTypeBreakdown: { bnpl: 0, direct: 0, points: 0 },
         lowStock: [],
+        loyaltyPoints: { totalDiscount: 0, todaysDiscount: 0, orderValueBeforePoints: 0 },
+        bankPays: { toCome: 0, paid: 0, afterDelivery: 0 },
       });
     }
 
@@ -42,10 +48,31 @@ export function merchantDashboardRoute(deps: ScriptDeps) {
       const orders = await prisma.order.findMany({
         where: { merchantId },
         include: {
-          orderItems: { include: { item: true } },
+          orderItems: {
+            include: {
+              item: true,
+              // Bank-funded: the bank's discounts and loyalty points.
+              discounts: {
+                where: { scope: 'BANK' },
+                select: { id: true, scope: true, type: true, discountRuleId: true, amount: true },
+              },
+            },
+          },
         },
         orderBy: { createdAt: 'desc' },
       });
+
+      // Loyalty points the customer used: bank-funded, owed to the merchant
+      // through Discount Settlements. Revenue is net of them, as of bank discounts.
+      const round2 = (v: number) => Math.round(v * 100) / 100;
+      const pointsDiscountOf = (o: (typeof orders)[number]) =>
+        round2(
+          o.orderItems.reduce(
+            (sum, oi) =>
+              sum + oi.discounts.filter(isLoyaltyPointsDiscount).reduce((s, d) => s + d.amount, 0),
+            0,
+          ),
+        );
 
       const totalOrders = orders.length;
       const confirmedOrders = orders.filter(
@@ -70,6 +97,17 @@ export function merchantDashboardRoute(deps: ScriptDeps) {
       const todaysRevenue = todaysOrders
         .filter((o) => o.status === 'DELIVERED')
         .reduce((sum, o) => sum + o.totalAmount, 0);
+
+      const totalPointsDiscount = round2(
+        orders
+          .filter((o) => o.status === 'DELIVERED')
+          .reduce((sum, o) => sum + pointsDiscountOf(o), 0),
+      );
+      const todaysPointsDiscount = round2(
+        todaysOrders
+          .filter((o) => o.status === 'DELIVERED')
+          .reduce((sum, o) => sum + pointsDiscountOf(o), 0),
+      );
 
       // Revenue over last 30 days for chart
       const revenueByDay: { date: string; revenue: number; orders: number }[] = [];
@@ -117,6 +155,7 @@ export function merchantDashboardRoute(deps: ScriptDeps) {
         id: o.id,
         status: o.status,
         totalAmount: o.totalAmount,
+        pointsDiscount: pointsDiscountOf(o),
         paymentType: o.paymentType,
         itemCount: o.orderItems.length,
         createdAt: o.createdAt,
@@ -133,6 +172,7 @@ export function merchantDashboardRoute(deps: ScriptDeps) {
       // Payment type breakdown
       const bnplOrders = orders.filter((o) => o.paymentType === 'BNPL').length;
       const directOrders = orders.filter((o) => o.paymentType === 'DIRECT').length;
+      const pointsOrders = orders.filter((o) => o.paymentType === 'POINTS').length;
 
       // Tracked items at or below their low-stock alert, emptiest first.
       const lowStock = (await listStockLevels({ item: { merchantId, trackInventory: true } }))
@@ -148,6 +188,21 @@ export function merchantDashboardRoute(deps: ScriptDeps) {
           lowStockThreshold: level.lowStockThreshold,
         }));
 
+      // What the bank pays the merchant (bank discounts and loyalty points),
+      // by where it stands in Discount Settlements. Left out if it can't be read.
+      let bankPays: BankPaysTotals | null = null;
+      try {
+        bankPays = bankPaysTotals(
+          orders.map((o) => ({
+            status: o.status,
+            discounts: o.orderItems.flatMap((oi) => oi.discounts),
+          })),
+          await settlementsOfMerchant(merchantId),
+        );
+      } catch (error) {
+        console.error('Could not read discount settlements for the dashboard:', error);
+      }
+
       return NextResponse.json({
         totalOrders,
         totalRevenue,
@@ -161,8 +216,15 @@ export function merchantDashboardRoute(deps: ScriptDeps) {
         topItems,
         recentOrders,
         ordersByStatus,
-        paymentTypeBreakdown: { bnpl: bnplOrders, direct: directOrders },
+        paymentTypeBreakdown: { bnpl: bnplOrders, direct: directOrders, points: pointsOrders },
         lowStock,
+        // Delivered orders: what the bank owes for points, and the order value before them.
+        loyaltyPoints: {
+          totalDiscount: totalPointsDiscount,
+          todaysDiscount: todaysPointsDiscount,
+          orderValueBeforePoints: round2(totalRevenue + totalPointsDiscount),
+        },
+        bankPays,
       });
     } catch (error) {
       console.error('Error fetching merchant dashboard:', error);

@@ -35,6 +35,8 @@ import { ChevronLeft, ChevronRight, Loader2, Search, X } from 'lucide-react';
 import { extractErrorMessage } from '@/shared/gebeya/lib/fetch-utils';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { BankPaysNote } from '@/features/marketplace/components/bank-pays-note';
+import type { BankPays, OrdersViewer } from '@/features/marketplace/lib/bank-pays';
 type CancelDialogProps = {
   open: boolean;
   orderId: string;
@@ -102,16 +104,31 @@ type MerchantOrderRow = {
     }>;
     /** Where a stock-tracked line's units are held (or came from, once delivered). */
     stockAllocations?: Array<{ locationName: string; quantity: number; status: string }>;
-    /** Discounts taken off the line; the bank funds BANK ones, the merchant its own. */
-    discounts?: Array<{ name: string; scope: 'BANK' | 'MERCHANT'; amount: number }>;
+    /**
+     * Discounts taken off the line; the bank funds BANK ones, the merchant its
+     * own. Type LOYALTY_POINTS is the customer's points, also bank-funded.
+     */
+    discounts?: Array<{ name: string; scope: 'BANK' | 'MERCHANT'; type?: string; amount: number }>;
   }>;
+  /**
+   * What the bank pays the merchant for the order (bank discounts and loyalty
+   * points) and where it stands in Discount Settlements; null when the bank
+   * funds nothing, absent when it couldn't be read.
+   */
+  bankPays?: BankPays | null;
 };
 
-/** The order's discounts per funder, for the line under its total. */
+/**
+ * The order's discounts per funder, for the line under its total. Loyalty
+ * points are bank-funded but shown apart from the bank's discount rules.
+ */
 function discountsByFunder(order: MerchantOrderRow) {
-  const totals = { BANK: 0, MERCHANT: 0 };
+  const totals = { BANK: 0, MERCHANT: 0, POINTS: 0 };
   for (const line of order.orderItems) {
-    for (const discount of line.discounts ?? []) totals[discount.scope] += discount.amount;
+    for (const discount of line.discounts ?? []) {
+      if (discount.type === 'LOYALTY_POINTS') totals.POINTS += discount.amount;
+      else totals[discount.scope] += discount.amount;
+    }
   }
   return totals;
 }
@@ -127,6 +144,8 @@ type PaginationState = {
 
 type MerchantOrdersResponse = {
   data: MerchantOrderRow[];
+  /** A merchant looking at their own orders, or staff. */
+  viewer?: OrdersViewer;
   pagination: PaginationState;
 };
 
@@ -217,6 +236,7 @@ export default function MerchantOrdersPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [pagination, setPagination] = useState<PaginationState>(DEFAULT_PAGINATION);
+  const [viewer, setViewer] = useState<OrdersViewer>('STAFF');
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [cancelOrderId, setCancelOrderId] = useState<string | null>(null);
@@ -275,6 +295,7 @@ export default function MerchantOrdersPage() {
     const applyResponse = (response: MerchantOrdersResponse) => {
       startTransition(() => {
         setOrders(response.data);
+        setViewer(response.viewer ?? 'STAFF');
         setPagination(response.pagination);
         setPage((currentPage) =>
           currentPage === response.pagination.page ? currentPage : response.pagination.page,
@@ -649,6 +670,26 @@ export default function MerchantOrdersPage() {
                                     Bank discount −{formatOrderAmount(funded.BANK, order.currency)}
                                   </div>
                                 )}
+                                {funded.POINTS > 0 && (
+                                  <div className="text-xs font-normal text-muted-foreground">
+                                    Loyalty points −
+                                    {formatOrderAmount(funded.POINTS, order.currency)}
+                                  </div>
+                                )}
+                                {order.bankPays ? (
+                                  <BankPaysNote
+                                    pays={order.bankPays}
+                                    viewer={viewer}
+                                    formatAmount={(amount) =>
+                                      formatOrderAmount(amount, order.currency)
+                                    }
+                                  />
+                                ) : order.bankPays === undefined &&
+                                  funded.BANK + funded.POINTS > 0 ? (
+                                  <div className="text-xs font-normal text-muted-foreground">
+                                    Funded by the bank through Discount Settlements
+                                  </div>
+                                ) : null}
                               </>
                             );
                           })()}

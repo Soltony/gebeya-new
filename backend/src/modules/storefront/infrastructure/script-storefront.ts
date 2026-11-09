@@ -1,4 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  CHECKOUT_POINTS,
+  type CheckoutPoints,
+} from '#modules/marketplace/application/checkout-points.port.js';
+import {
+  CHECKOUT_REFERRALS,
+  type CheckoutReferrals,
+} from '#modules/marketplace/application/checkout-referrals.port.js';
 import { gebeyaError } from '#modules/gebeya-core/application/gebeya-error.js';
 import type { ScriptConsole } from '#modules/gebeya-core/infrastructure/script-deps.js';
 import { ScriptDepsFactory } from '#modules/gebeya-core/infrastructure/script-deps.js';
@@ -18,6 +26,7 @@ import type {
   Storefront,
   StorefrontCart,
   StorefrontCatalogResult,
+  StorefrontCheckoutOptions,
   StorefrontItemDetail,
   StorefrontOrder,
   StorefrontQuote,
@@ -53,12 +62,17 @@ export class ScriptStorefront implements Storefront {
   private readonly payments: ReturnType<typeof telegramPaymentsScript>;
   private readonly notifications: ReturnType<typeof webNotificationsScript>;
 
-  constructor(scripts: ScriptDepsFactory) {
+  constructor(
+    scripts: ScriptDepsFactory,
+    @Inject(CHECKOUT_POINTS) points: CheckoutPoints,
+    @Inject(CHECKOUT_REFERRALS) referrals: CheckoutReferrals,
+  ) {
     const deps = scripts.create('Storefront');
     this.console = deps.console;
     this.catalogs = catalogScript(deps);
     this.images = itemImagesScript(deps);
-    this.orders = telegramOrdersScript(deps, WEB_CHANNEL);
+    // Loyalty points and referral codes at checkout, as in the other channels.
+    this.orders = telegramOrdersScript(deps, WEB_CHANNEL, { points, referrals });
     this.payments = telegramPaymentsScript(deps, WEB_CHANNEL);
     this.notifications = webNotificationsScript(deps);
   }
@@ -133,19 +147,49 @@ export class ScriptStorefront implements Storefront {
     return refusals(() => this.orders.quoteTelegramOrder(cart));
   }
 
+  quoteForCustomer(
+    phone: string,
+    cart: StorefrontCart,
+    redeemPoints?: number | null,
+  ): Promise<StorefrontQuote> {
+    return refusals(() =>
+      this.orders.quoteTelegramOrder(cart, { customerId: phone, redeemPoints }),
+    );
+  }
+
   listOrders(phone: string): Promise<StorefrontOrder[]> {
     return this.orders.listTelegramOrders(phone);
   }
 
-  async placeOrder(phone: string, cart: StorefrontCart): Promise<{ id: string; status: string }> {
+  async placeOrder(
+    phone: string,
+    cart: StorefrontCart,
+    options: StorefrontCheckoutOptions = {},
+  ): Promise<{ id: string; status: string; paymentType?: string }> {
     if (!takeRateLimit(`web-order:${phone}`, ORDERS_PER_WINDOW, WINDOW_MS)) {
       throw gebeyaError(429, 'Too many orders in a short time. Please try again in a few minutes.');
     }
     const order = await refusals(() =>
-      this.orders.createTelegramOrder({ borrowerId: phone }, cart),
+      this.orders.createTelegramOrder({ borrowerId: phone }, cart, options),
     );
     void this.notifications.notifyWebOrderUpdate(order.id, 'CREATED');
-    return { id: order.id, status: order.status };
+    return { id: order.id, status: order.status, paymentType: order.paymentType };
+  }
+
+  sendDeliveryCode(phone: string, orderId: string): Promise<{ devCode?: string }> {
+    return refusals(() => this.orders.sendDeliveryCode({ borrowerId: phone }, orderId));
+  }
+
+  async confirmDelivery(
+    phone: string,
+    orderId: string,
+    code: string,
+  ): Promise<StorefrontOrder | null> {
+    const order = await refusals(() =>
+      this.orders.confirmDelivery({ borrowerId: phone }, orderId, code),
+    );
+    void this.notifications.notifyWebOrderUpdate(orderId, 'STATUS_CHANGED');
+    return order;
   }
 
   order(phone: string, orderId: string): Promise<StorefrontOrder | null> {

@@ -115,6 +115,20 @@ const PROGRESS: Array<{ label: string; reached: string[] }> = [
 import { Suspense } from 'react';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+
+/** Loyalty points used on an order (its LOYALTY_POINTS discounts): points and ETB, or null. */
+function loyaltyPointsOf(order: any): { points: number; amount: number } | null {
+  let points = 0;
+  let cents = 0;
+  for (const it of order?.orderItems ?? []) {
+    for (const d of it?.discounts ?? []) {
+      if (d?.type !== 'LOYALTY_POINTS') continue;
+      points += Number(d.value) || 0;
+      cents += Math.round((Number(d.amount) || 0) * 100);
+    }
+  }
+  return points > 0 ? { points, amount: cents / 100 } : null;
+}
 function BnplOrdersPageInner() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -342,17 +356,14 @@ function BnplOrdersPageInner() {
     if (!deliveryOrderId || !otpCode) return;
     setOtpVerifying(true);
     try {
-      // Points orders: the code, the delivery and the merchant's payment are
-      // confirmed together by the Earn API, for the logged-in customer only.
-      if (orders.find((o) => o.id === deliveryOrderId)?.paymentType === 'POINTS') {
-        const res = await bffFetch('/api/earn', {
-          method: 'POST',
+      const pointsOrder = orders.find((o) => o.id === deliveryOrderId);
+      // Paid entirely with loyalty points: the code and the delivery are
+      // confirmed together, for the logged-in customer only.
+      if (pointsOrder?.paymentType === 'POINTS' && loyaltyPointsOf(pointsOrder)) {
+        const res = await bffFetch('/api/bnpl/orders', {
+          method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'CONFIRM_POINTS_DELIVERY',
-            orderId: deliveryOrderId,
-            code: otpCode,
-          }),
+          body: JSON.stringify({ id: deliveryOrderId, status: 'DELIVERED', deliveryCode: otpCode }),
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
@@ -365,6 +376,10 @@ function BnplOrdersPageInner() {
         closeDeliveryDialog();
         load();
         return;
+      }
+      // A points order of the retired affiliate program (test data only) can't be confirmed.
+      if (pointsOrder?.paymentType === 'POINTS') {
+        throw new Error('This order can’t be confirmed. Please cancel it and order again.');
       }
       const verifyRes = await bffFetch('/api/delivery-otp', {
         method: 'PUT',
@@ -584,6 +599,7 @@ function BnplOrdersPageInner() {
           const unseen = Boolean(arrivedUnseen?.has(`${o.id}:${o.status}`));
           const imageUrl = firstImage(o.orderItems?.[0]?.item?.imageUrl);
           const cancellable = o.status !== 'DELIVERED' && o.status !== 'CANCELLED';
+          const loyalty = loyaltyPointsOf(o);
           return (
             <div key={o.id} className={cn(card, 'overflow-hidden')}>
               <button
@@ -624,7 +640,7 @@ function BnplOrdersPageInner() {
                       ) : points ? (
                         <>
                           <Coins className="h-3 w-3" />
-                          Pay with points
+                          Paid with points
                         </>
                       ) : (
                         <>
@@ -658,7 +674,7 @@ function BnplOrdersPageInner() {
                       {direct
                         ? `Got your items? Confirm the delivery, then pay ${fmtCurr(o.totalAmount)} ETB in the NIB app.`
                         : points
-                          ? 'Got your items? Confirm the delivery to pay the shop with your points.'
+                          ? 'Got your items? Confirm the delivery with the code we send you.'
                           : 'Got your items? Confirm the delivery to start your loan and pay the shop.'}
                     </p>
                   )}
@@ -684,6 +700,17 @@ function BnplOrdersPageInner() {
                       <dt className="text-stone-500">Placed</dt>
                       <dd className="text-stone-900">{fmtDate(o.createdAt)}</dd>
                     </div>
+                    {loyalty ? (
+                      <div className="flex justify-between gap-4">
+                        <dt className="text-stone-500">Loyalty points</dt>
+                        <dd className="text-right tabular-nums text-stone-900">
+                          −{fmtCurr(loyalty.amount)} ETB
+                          <span className="block text-[12px] text-stone-500">
+                            {loyalty.points.toLocaleString('en-US')} points
+                          </span>
+                        </dd>
+                      </div>
+                    ) : null}
                     <div className="flex justify-between gap-4">
                       <dt className="text-stone-500">Items</dt>
                       <dd className="text-right text-stone-900">

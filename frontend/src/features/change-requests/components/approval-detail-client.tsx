@@ -30,6 +30,14 @@ import type { User } from '@/shared/gebeya/lib/types';
 import ExcelJS from 'exceljs';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+
+/** Settings whose payload carries a plain-language summary; their raw config stays in Details. */
+const SUMMARIZED_CONFIG_ENTITIES = new Set([
+  'AffiliateProgram',
+  'ReferralRuleSet',
+  'PointsConfiguration',
+]);
+
 export default function ApprovalsDetailClient({
   change,
   currentUser,
@@ -86,7 +94,7 @@ export default function ApprovalsDetailClient({
         const before = original[k];
         const after = updated[k];
         // A program's summary says in words what changes; its raw settings stay in Details.
-        if (change.entityType === 'AffiliateProgram' && k === 'config') return;
+        if (SUMMARIZED_CONFIG_ENTITIES.has(change.entityType) && k === 'config') return;
         if (JSON.stringify(before) !== JSON.stringify(after)) out.push({ field: k, before, after });
       });
     }
@@ -1390,6 +1398,27 @@ export default function ApprovalsDetailClient({
               <p className="text-sm text-muted-foreground">{impact}</p>
             </CardContent>
           </Card>
+
+          {Array.isArray(parsedPayload?.summary) && parsedPayload.summary.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>What changes</CardTitle>
+                <CardDescription>In plain words, from what is in force to what is asked</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ul className="list-disc space-y-1 pl-5 text-sm">
+                  {parsedPayload.summary.map((line: unknown, i: number) => (
+                    <li key={i}>{String(line)}</li>
+                  ))}
+                </ul>
+                {parsedPayload.updated?.note ? (
+                  <p className="mt-3 text-sm text-muted-foreground">
+                    Note from the requester: {String(parsedPayload.updated.note)}
+                  </p>
+                ) : null}
+              </CardContent>
+            </Card>
+          )}
 
           <Card>
             <CardHeader>

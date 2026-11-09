@@ -5,15 +5,19 @@ import {
   NextResponse,
 } from '#modules/gebeya-core/infrastructure/route-script.js';
 import { telegramAuthScript } from '#modules/telegram/infrastructure/scripts/auth.script.js';
-import { TelegramOrderError } from '#modules/telegram/infrastructure/scripts/orders.script.js';
+import {
+  TelegramOrderError,
+  type ChannelCheckoutExtensions,
+} from '#modules/telegram/infrastructure/scripts/orders.script.js';
 import { telegramOrdersScript } from '#modules/telegram/infrastructure/scripts/orders.script.js';
 import { telegramNotificationsScript } from '#modules/telegram/infrastructure/scripts/notifications.script.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
 /** POST /api/tg/orders/:id/cancel — cancel an order. */
-export function tgOrderCancelRoute(deps: ScriptDeps) {
+export function tgOrderCancelRoute(deps: ScriptDeps, extensions: ChannelCheckoutExtensions = {}) {
   const { requireLinkedTelegramUser, telegramErrorResponse } = telegramAuthScript(deps);
-  const { cancelTelegramOrder } = telegramOrdersScript(deps);
+  // Cancelling gives the order's loyalty points back.
+  const { cancelTelegramOrder } = telegramOrdersScript(deps, undefined, extensions);
   const { notifyTelegramOrderUpdate } = telegramNotificationsScript(deps);
   /** POST /api/tg/orders/:id/cancel — Body: { reason?: string } */
   async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

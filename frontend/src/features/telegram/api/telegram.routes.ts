@@ -36,6 +36,31 @@ export const cancelOrder = telegramForward<IdParams>(
 /** /api/tg/orders/[id]/pay (GET status, POST push payment) */
 export const pay = telegramForward<IdParams>(({ params }) => `/tg/orders/${id(params)}/pay`);
 
+/** /api/tg/orders/[id]/delivery-code — an order paid entirely with points: text the code. */
+export const deliveryCode = telegramForward<IdParams>(
+  ({ params }) => `/tg/orders/${id(params)}/delivery-code`,
+);
+
+/** /api/tg/orders/[id]/confirm-delivery — an order paid entirely with points: { code }. */
+export const confirmDelivery = telegramForward<IdParams>(
+  ({ params }) => `/tg/orders/${id(params)}/confirm-delivery`,
+);
+
+/** /api/tg/earn — points and the referral code. */
+export const earn = telegramForward('/tg/earn');
+
+/** /api/tg/earn/points — the points history (?page=). */
+export const earnPoints = telegramForward('/tg/earn/points');
+
+/** /api/tg/earn/orders — orders placed with the customer's code (?page=). */
+export const earnOrders = telegramForward('/tg/earn/orders');
+
+/** /api/tg/earn/register — get a referral code. */
+export const earnRegister = telegramForward('/tg/earn/register');
+
+/** /api/tg/earn/validate-code — check a referral code before ordering. */
+export const earnValidateCode = telegramForward('/tg/earn/validate-code');
+
 /** /api/telegram/webhook — Telegram's updates (public URL; its secret-token header). */
 export const webhook = relayRoute({
   to: '/telegram/webhook',

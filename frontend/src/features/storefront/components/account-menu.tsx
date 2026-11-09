@@ -1,6 +1,6 @@
 'use client';
 
-import { Languages, LogOut, Package, UserRound } from 'lucide-react';
+import { Languages, LogOut, Gift, Package, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -108,6 +108,12 @@ export function AccountMenu() {
           <Link href="/store/orders">
             <Package className="mr-2 h-4 w-4" />
             {t('nav.myOrders')}
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className="rounded-xl">
+          <Link href="/store/earn">
+            <Gift className="mr-2 h-4 w-4" />
+            {t('nav.earn')}
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem
