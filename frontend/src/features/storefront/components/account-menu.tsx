@@ -26,7 +26,7 @@ import { formatPhone } from '../lib/format';
 import { PhoneVerification } from './phone-verification';
 
 const iconButton =
-  'inline-flex h-10 items-center gap-2 rounded-full px-3 text-sm font-medium text-stone-700 transition hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-shop-deep';
+  'inline-flex h-10 items-center gap-1.5 rounded-full px-2 text-sm font-medium sm:gap-2 sm:px-3 text-stone-700 transition hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-shop-deep';
 
 /** English ⇄ Amharic, labelled in the language it switches to. */
 export function LanguageSwitch({ className }: Readonly<{ className?: string }>) {

@@ -168,8 +168,9 @@ function OrderView({ order, placedBy }: Readonly<{ order: StoreOrder; placedBy: 
         <StatusPill status={order.status} className="text-sm" />
       </div>
 
+      {/* min-w-0: grid columns may shrink below their content, so long Amharic text wraps on narrow phones. */}
       <div className="mt-6 grid gap-5 lg:grid-cols-[1.4fr_1fr]">
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           <section className={cn(cardClass, 'p-5 sm:p-6')}>
             {order.status === 'CANCELLED' ? (
               <CancelledBanner
@@ -262,7 +263,7 @@ function OrderView({ order, placedBy }: Readonly<{ order: StoreOrder; placedBy: 
 
         <aside
           id="order-payment"
-          className="scroll-mt-28 space-y-4 lg:sticky lg:top-24 lg:self-start"
+          className="min-w-0 scroll-mt-28 space-y-4 lg:sticky lg:top-24 lg:self-start"
         >
           {order.pointsOnly ? (
             <PointsDeliveryPanel order={order} />

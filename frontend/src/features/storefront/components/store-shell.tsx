@@ -80,10 +80,11 @@ function StoreHeader({ compactOnPhone }: Readonly<{ compactOnPhone: boolean }>) 
   const t = useTranslations('storefront');
   return (
     <header className="sticky top-0 z-40 border-b border-stone-200/70 bg-white/90 backdrop-blur-lg">
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6">
+      {/* Phones: tighter spacing so the row fits 320px screens. */}
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
         <Link
           href="/store"
-          className="flex shrink-0 items-center gap-2.5 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-shop-deep"
+          className="flex shrink-0 items-center gap-2 rounded-full sm:gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-shop-deep"
         >
           <Image
             src="/brand/nib-logo.png"
@@ -166,7 +167,7 @@ function CartButton() {
       type="button"
       onClick={() => open(true)}
       aria-label={t('openCart', { count })}
-      className="relative inline-flex h-10 items-center gap-2 rounded-full bg-stone-900 pl-3 pr-3.5 text-sm font-semibold text-white transition hover:bg-stone-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-shop-deep focus-visible:ring-offset-2"
+      className="relative inline-flex h-10 items-center gap-1.5 rounded-full bg-stone-900 pl-2.5 pr-3 text-sm sm:gap-2 sm:pl-3 sm:pr-3.5 font-semibold text-white transition hover:bg-stone-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-shop-deep focus-visible:ring-offset-2"
     >
       <ShoppingBag className="h-4.5 w-4.5" />
       <span className="hidden sm:inline">{t('cart')}</span>
