@@ -252,7 +252,7 @@ function Detail({ data }: Readonly<{ data: ApplicationDetail }>) {
               className="text-destructive hover:text-destructive"
               onClick={() => setDialog('decline')}
             >
-              <XCircle className="mr-1 h-4 w-4" /> Decline
+              <XCircle className="mr-1 h-4 w-4" /> Block
             </Button>
           ) : null}
           {actions.approve ? (
@@ -464,7 +464,7 @@ function Detail({ data }: Readonly<{ data: ApplicationDetail }>) {
         busy={action.isPending}
         onClose={() => setDialog(null)}
         onDecline={(reason) =>
-          run({ kind: 'decline', body: { reason } }, 'Declined; the applicant was told by SMS')
+          run({ kind: 'decline', body: { reason } }, 'Blocked; the applicant was told by SMS')
         }
       />
     </div>
@@ -893,7 +893,7 @@ function DeclineDialog({
     <Dialog open={open} onOpenChange={(o) => (o ? undefined : onClose())}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Decline the application</DialogTitle>
+          <DialogTitle>Block the application</DialogTitle>
           <DialogDescription>
             The applicant reads your reason on the application page and is told by SMS. They may
             apply again after the waiting period of the settings.
@@ -919,7 +919,7 @@ function DeclineDialog({
             ) : (
               <XCircle className="mr-1 h-4 w-4" />
             )}
-            Decline
+            Block
           </Button>
         </DialogFooter>
       </DialogContent>
