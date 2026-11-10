@@ -27,7 +27,15 @@ import {
   OrderProgress,
   StatusPill,
 } from './order-status';
-import { chosenPaymentOption, NibNote, PaymentPanel, paymentPollInterval } from './payment-panel';
+import { useActionBar } from '../lib/action-bar';
+import {
+  chosenPaymentOption,
+  NibNote,
+  PaymentBar,
+  PaymentPanel,
+  paymentPollInterval,
+  payNowMethods,
+} from './payment-panel';
 import { PlacedBanner } from './placed-banner';
 import { PointsDeliveryPanel } from './points-delivery-panel';
 import { SignInGate } from './sign-in-gate';
@@ -105,6 +113,19 @@ function OrderView({ order, placedBy }: Readonly<{ order: StoreOrder; placedBy: 
   const resendWith = payment.via ?? chosen;
   const chosenYagout = chosen?.kind === 'YAGOUT_CHECKOUT';
   const resendYagout = resendWith?.kind === 'YAGOUT_CHECKOUT';
+  useActionBar(payNowMethods(order).length > 0);
+
+  // Paid from the phone bar: the next step (check your phone) is in the panel further down.
+  const paymentState = payment.state;
+  const lastPaymentState = useRef(paymentState);
+  useEffect(() => {
+    if (lastPaymentState.current === 'UNPAID' && paymentState === 'AWAITING_PIN') {
+      document
+        .getElementById('order-payment')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    lastPaymentState.current = paymentState;
+  }, [paymentState]);
 
   const startPayment = (option: typeof chosen) => {
     if (!option) return;
@@ -239,7 +260,10 @@ function OrderView({ order, placedBy }: Readonly<{ order: StoreOrder; placedBy: 
           ) : null}
         </div>
 
-        <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+        <aside
+          id="order-payment"
+          className="scroll-mt-28 space-y-4 lg:sticky lg:top-24 lg:self-start"
+        >
           {order.pointsOnly ? (
             <PointsDeliveryPanel order={order} />
           ) : (
@@ -271,6 +295,16 @@ function OrderView({ order, placedBy }: Readonly<{ order: StoreOrder; placedBy: 
           </Link>
         </aside>
       </div>
+
+      <PaymentBar
+        order={order}
+        busy={pay.isPending}
+        chosen={chosen}
+        onPay={(methodId) => {
+          setPickedMethod(methodId);
+          setAsking('pay');
+        }}
+      />
 
       <ConfirmDialog
         open={asking === 'pay'}

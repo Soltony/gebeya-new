@@ -253,8 +253,9 @@ export function PaymentPanel({
           })}
         </p>
       ) : null}
+      {/* Phones pay from the bottom bar (PaymentBar). */}
       {canPay && choosing ? (
-        <fieldset className="mt-4">
+        <fieldset className="mt-4 hidden md:block">
           <legend className="text-xs font-semibold uppercase tracking-wide text-stone-500">
             {t('methodsTitle')}
           </legend>
@@ -297,7 +298,7 @@ export function PaymentPanel({
           type="button"
           onClick={onPay}
           disabled={busy || !chosen}
-          className={cn(buttonClass.primary, 'mt-4 h-12 w-full text-base')}
+          className={cn(buttonClass.primary, 'mt-4 hidden h-12 w-full text-base md:flex')}
         >
           {busy ? (
             <Loader2 className="h-5 w-5 animate-spin" />
@@ -309,6 +310,69 @@ export function PaymentPanel({
         </button>
       ) : null}
     </section>
+  );
+}
+
+/** Ways to pay right now: none unless the order is waiting for a new payment. */
+export function payNowMethods(order: StoreOrder): PaymentOption[] {
+  const { payment } = order;
+  if (order.pointsOnly || !payment.canPay || payment.state !== 'UNPAID') return [];
+  return payment.methods ?? [];
+}
+
+/**
+ * Phones: paying stays in reach at the bottom of the screen. One button per
+ * method, so picking one is paying with it (the page then asks to confirm).
+ */
+export function PaymentBar({
+  order,
+  busy,
+  chosen,
+  onPay,
+}: Readonly<{
+  order: StoreOrder;
+  busy: boolean;
+  chosen: PaymentOption | null;
+  onPay: (methodId: string) => void;
+}>) {
+  const t = useTranslations('storefront.payment');
+  const money = useMoney();
+  const optionLabel = usePaymentOptionLabel();
+  const methods = payNowMethods(order);
+  if (methods.length === 0) return null;
+  const choosing = methods.length > 1;
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2.5 backdrop-blur-lg md:hidden">
+      {choosing ? (
+        <div className="mb-2 flex items-baseline justify-between gap-3">
+          <p className="text-xs text-stone-500">{t('methodsTitle')}</p>
+          <Money
+            amount={order.payment.amount}
+            className="truncate text-base font-extrabold text-stone-900"
+          />
+        </div>
+      ) : null}
+      <div className={cn('grid gap-2.5', choosing && 'grid-cols-2')}>
+        {methods.map((method, i) => (
+          <button
+            key={method.id}
+            type="button"
+            onClick={() => onPay(method.id)}
+            disabled={busy}
+            className={cn(i === 0 ? buttonClass.primary : buttonClass.brown, 'h-12 px-3')}
+          >
+            {busy && method.id === chosen?.id ? (
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+            ) : method.kind === 'YAGOUT_CHECKOUT' ? (
+              <Wallet className="h-4 w-4 shrink-0" />
+            ) : (
+              <Landmark className="h-4 w-4 shrink-0" />
+            )}
+            {choosing ? optionLabel(method) : t('pay', { amount: money(order.payment.amount) })}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 

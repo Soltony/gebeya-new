@@ -8,7 +8,7 @@ import {
 } from '@/shared/gebeya/lib/payment-summary';
 import { renderApp } from '@/testing/render';
 import type { OrderPayment, StoreOrder } from '../types';
-import { chosenPaymentOption, PaymentPanel } from './payment-panel';
+import { chosenPaymentOption, PaymentBar, PaymentPanel } from './payment-panel';
 
 const yagout = YAGOUT_PAYMENT_OPTION;
 
@@ -178,5 +178,51 @@ describe('chosenPaymentOption', () => {
     expect(chosenPaymentOption(p, null)?.id).toBe('yagout');
     expect(chosenPaymentOption(payment(), null)?.id).toBe('nib');
     expect(chosenPaymentOption(payment({ methods: [] }), null)).toBeNull();
+  });
+});
+
+describe('PaymentBar (phones)', () => {
+  function renderBar(o: StoreOrder) {
+    const onPay = vi.fn();
+    renderApp(
+      <PaymentBar
+        order={o}
+        busy={false}
+        chosen={chosenPaymentOption(o.payment, null)}
+        onPay={onPay}
+      />,
+    );
+    return onPay;
+  }
+
+  it('has one button per method, and tapping one pays with it', () => {
+    const onPay = renderBar(order(payment()));
+    expect(screen.getByRole('button', { name: 'NIB Bank' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'YagoutPay' }));
+    expect(onPay).toHaveBeenCalledWith('yagout');
+  });
+
+  it('with one method, a single Pay button', () => {
+    const onPay = renderBar(order(payment({ methods: [NIB_PAYMENT_OPTION] })));
+    fireEvent.click(screen.getByRole('button', { name: /^Pay / }));
+    expect(onPay).toHaveBeenCalledWith('nib');
+  });
+
+  it('is not shown while a payment is under way', () => {
+    renderBar(
+      order(
+        payment({
+          state: 'AWAITING_PIN',
+          canPay: true,
+          promptSentAt: new Date(Date.now() - 1_000_000).toISOString(),
+        }),
+      ),
+    );
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('is not shown for an order paid with points', () => {
+    renderBar({ ...order(payment()), pointsOnly: true });
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });

@@ -8,6 +8,7 @@ import { useTranslations } from 'next-intl';
 import { Suspense, useEffect, type ReactNode } from 'react';
 import { cn } from '@/shared/lib/cn';
 import { useOrderNews } from '../hooks/use-storefront';
+import { usePageHasActionBar } from '../lib/action-bar';
 import { useBrowseMemory } from '../lib/browse-memory';
 import { cartCount, rehydrateStores, useCart } from '../lib/cart-store';
 import { useSeenOrders } from '../lib/seen-orders';
@@ -31,7 +32,10 @@ export function StoreShell({
 }: Readonly<{ children: ReactNode; telegramUrl: string | null; privacyUrl: string | null }>) {
   const t = useTranslations('storefront.nav');
   const pathname = usePathname();
-  const tabBar = !hasActionBar(pathname);
+  const pathBar = hasActionBar(pathname);
+  // Some pages show a bar only for part of their life (an order while it can be paid).
+  const pageBar = usePageHasActionBar();
+  const tabBar = !pathBar && !pageBar;
 
   useEffect(() => rehydrateStores([useCart, useBrowseMemory, useSeenOrders]), []);
 
@@ -43,7 +47,8 @@ export function StoreShell({
       >
         {t('skipToContent')}
       </a>
-      <StoreHeader compactOnPhone={!tabBar} />
+      {/* By path only: the search row doesn't come and go once the page's data loads. */}
+      <StoreHeader compactOnPhone={pathBar} />
       <main id="store-main" className="flex-1">
         {children}
       </main>
