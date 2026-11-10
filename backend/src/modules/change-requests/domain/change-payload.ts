@@ -363,8 +363,13 @@ export function merchantEntityName(payload: string): string {
   return p?.created?.name || p?.updated?.name || p?.original?.name || '—';
 }
 
-/** The original status kept in the payload, restored when a change is rejected. */
+/**
+ * The status a rejected update or deletion gives back to the entity: the one
+ * the server recorded when the change was submitted (`statusBeforeChange`),
+ * or, for a change queued before it did, the one in the payload's `original`.
+ */
 export function originalStatusOf(payload: string): string | null {
   const parsed = parse(payload ?? '{}');
+  if (typeof parsed?.statusBeforeChange === 'string') return parsed.statusBeforeChange;
   return parsed?.original?.status ?? parsed?.created?.status ?? null;
 }

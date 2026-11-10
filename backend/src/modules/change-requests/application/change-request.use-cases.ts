@@ -136,8 +136,13 @@ export class SubmitChangeRequestUseCase {
     if (!actor.canEntity(input.entityType, requiredAction)) {
       throw forbidden('Not authorized to perform this action');
     }
-    await this.handlers.handlerFor(input.entityType)?.onSubmit?.(input, actor);
-    const payload = await this.storeFile(actor, input.entityType, input.payload);
+    // The handler may rebuild the payload (e.g. the entity's current state from the database).
+    const rebuilt = await this.handlers.handlerFor(input.entityType)?.onSubmit?.(input, actor);
+    const payload = await this.storeFile(
+      actor,
+      input.entityType,
+      typeof rebuilt === 'string' ? rebuilt : input.payload,
+    );
 
     const created = await this.store.create({
       entityType: input.entityType,

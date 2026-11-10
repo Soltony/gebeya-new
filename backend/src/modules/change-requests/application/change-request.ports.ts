@@ -25,7 +25,10 @@ export interface ChangeHandler {
   /**
    * Generic submissions (POST /change-requests) only: validate the payload and
    * put the entity in its pending state (e.g. a provider becomes PENDING_APPROVAL).
-   * `actor` is the maker. Throw an AppError to refuse the submission.
+   * `actor` is the maker. Throw an AppError to refuse the submission. Return a
+   * payload to store it in place of the maker's: one rebuilt by the server,
+   * e.g. with the entity's state before the change read from the database
+   * rather than taken from the maker's browser.
    */
   onSubmit?(
     change: {
@@ -35,7 +38,7 @@ export interface ChangeHandler {
       payload: string;
     },
     actor: GebeyaActor,
-  ): Promise<void>;
+  ): Promise<string | void>;
   /** Applies an approved change. */
   apply(change: PendingChangeRecord, ctx: ChangeActorContext): Promise<void>;
   /**

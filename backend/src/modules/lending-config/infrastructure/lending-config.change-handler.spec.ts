@@ -4,18 +4,43 @@ import type { PendingChangeRecord } from '#modules/change-requests/application/c
 import type { GebeyaActor } from '#modules/gebeya-core/application/gebeya-actor.js';
 import { LendingConfigChangeHandler } from './lending-config.change-handler.js';
 
-/** A fake Prisma with one stored tax, `tax-1`. */
+/** A fake Prisma with one stored tax, `tax-1`, and one disabled loan product, `product-1`. */
 function handler() {
+  const storedTax = {
+    id: 'tax-1',
+    name: 'VAT',
+    rate: 15,
+    appliedTo: '["serviceFee","interest"]',
+    isInclusive: false,
+    status: 'ACTIVE',
+  };
   const tax = {
     findUnique: vi.fn(({ where }: { where: { id: string } }) =>
-      Promise.resolve(where.id === 'tax-1' ? { id: 'tax-1' } : null),
+      Promise.resolve(where.id === 'tax-1' ? storedTax : null),
     ),
     create: vi.fn(() => Promise.resolve({})),
     update: vi.fn(() => Promise.resolve({})),
   };
-  const prisma = { db: { tax }, client: { tax } } as unknown as PrismaService;
-  return { handler: new LendingConfigChangeHandler(prisma), tax };
+  const loanProduct = {
+    findUnique: vi.fn(({ where }: { where: { id: string } }) =>
+      Promise.resolve(where.id === 'product-1' ? { status: 'Disabled' } : null),
+    ),
+    update: vi.fn(() => Promise.resolve({})),
+  };
+  const prisma = {
+    db: { tax, loanProduct },
+    client: { tax, loanProduct },
+  } as unknown as PrismaService;
+  return { handler: new LendingConfigChangeHandler(prisma), tax, loanProduct, storedTax };
 }
+
+/** An update of `tax-1` as the tax screen sends it: `original` is the tax the page showed. */
+const taxUpdate = (original: Record<string, unknown> | null, updated: Record<string, unknown>) => ({
+  entityType: 'Tax',
+  changeType: 'UPDATE',
+  entityId: 'tax-1',
+  payload: JSON.stringify({ original, updated, created: null }),
+});
 
 const bankStaff = { isSuperAdmin: true, loanProviderId: null } as unknown as GebeyaActor;
 const context = { actorId: 'checker-1', ipAddress: '10.0.0.1', userAgent: 'test' };
@@ -64,7 +89,91 @@ describe('tax changes (maker–checker)', () => {
         message: expect.stringContaining('rate'),
       });
     }
-    await expect(h.onSubmit(submitted(15), bankStaff)).resolves.toBeUndefined();
+    const queuedPayload: unknown = JSON.parse((await h.onSubmit(submitted(15), bankStaff))!);
+    expect(queuedPayload).toEqual({
+      original: null,
+      updated: null,
+      created: {
+        name: 'Test tax rate validation',
+        rate: 15,
+        appliedTo: '["serviceFee","interest"]',
+        isInclusive: false,
+        status: 'ACTIVE',
+      },
+    });
+  });
+
+  it('queues an update with the tax as stored and the checked new fields', async () => {
+    const { handler: h, tax, storedTax } = handler();
+    const payload = await h.onSubmit(
+      taxUpdate(
+        // The page's copy: components in another order, a key that is not a tax field.
+        { ...storedTax, appliedTo: '["interest","serviceFee"]', note: 'not a tax field' },
+        {
+          id: 'another-id',
+          name: ' VAT ',
+          rate: 12,
+          appliedTo: '["interest","interest"]',
+          isInclusive: false,
+          status: 'PENDING_APPROVAL',
+          providerId: 'p-1',
+        },
+      ),
+      bankStaff,
+    );
+    const queuedPayload: unknown = JSON.parse(payload!);
+    expect(queuedPayload).toEqual({
+      original: storedTax,
+      updated: {
+        id: 'tax-1',
+        name: 'VAT',
+        rate: 12,
+        appliedTo: '["interest"]',
+        isInclusive: false,
+        status: 'ACTIVE',
+      },
+      created: null,
+      statusBeforeChange: 'ACTIVE',
+    });
+    expect(tax.update).toHaveBeenCalledWith({
+      where: { id: 'tax-1' },
+      data: { status: 'PENDING_APPROVAL' },
+    });
+  });
+
+  /**
+   * The retest of 2026-11-10 sent a valid update whose `original` held a rate
+   * of -10,000,000. The before-state is the database's: one that disagrees with
+   * it is refused, never queued for the checker to see.
+   */
+  it('refuses an update whose original disagrees with the stored tax', async () => {
+    const { handler: h, tax, storedTax } = handler();
+    for (const original of [
+      { ...storedTax, rate: -10000000 },
+      { ...storedTax, status: 'INACTIVE' },
+      { ...storedTax, id: 'another-tax' },
+    ]) {
+      await expect(
+        h.onSubmit(taxUpdate(original, { ...storedTax, rate: 12 }), bankStaff),
+        JSON.stringify(original),
+      ).rejects.toMatchObject({ code: 'CONFLICT' });
+    }
+    expect(tax.update).not.toHaveBeenCalled();
+  });
+
+  it('queues a deletion with the tax as stored', async () => {
+    const { handler: h, storedTax } = handler();
+    const payload = await h.onSubmit(
+      {
+        entityType: 'Tax',
+        changeType: 'DELETE',
+        entityId: 'tax-1',
+        payload: JSON.stringify({ original: { ...storedTax, rate: -5 } }),
+      },
+      bankStaff,
+    );
+    const queuedPayload: unknown = JSON.parse(payload!);
+    expect(queuedPayload).toEqual({ original: storedTax, statusBeforeChange: 'ACTIVE' });
   });
 
   it('refuses an update or deletion of a tax that does not exist', async () => {
@@ -119,5 +228,47 @@ describe('tax changes (maker–checker)', () => {
     const legacy = queued({ payload: submitted(-1000000).payload });
     await expect(h.apply(legacy, context)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     expect(tax.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('rejected changes', () => {
+  it('restore the status recorded at submission, not one the payload names', async () => {
+    const { handler: h, loanProduct } = handler();
+    // A disabled product, sent with `original.status` "Active" to be activated by a rejection.
+    const payload = await h.onSubmit(
+      {
+        entityType: 'LoanProduct',
+        changeType: 'UPDATE',
+        entityId: 'product-1',
+        payload: JSON.stringify({
+          original: { status: 'Active' },
+          updated: { name: 'Salary advance', status: 'Active' },
+        }),
+      },
+      bankStaff,
+    );
+    expect(JSON.parse(payload!)).toMatchObject({
+      original: { status: 'Active' },
+      statusBeforeChange: 'Disabled',
+    });
+    await h.onReject(
+      queued({ entityType: 'LoanProduct', entityId: 'product-1', changeType: 'UPDATE', payload: payload! }),
+    );
+    expect(loanProduct.update).toHaveBeenLastCalledWith({
+      where: { id: 'product-1' },
+      data: { status: 'Disabled' },
+    });
+  });
+
+  it("use the payload's original status for a change queued before the server recorded one", async () => {
+    const { handler: h, tax } = handler();
+    await h.onReject(
+      queued({
+        changeType: 'UPDATE',
+        entityId: 'tax-1',
+        payload: JSON.stringify({ original: { status: 'ACTIVE' } }),
+      }),
+    );
+    expect(tax.update).toHaveBeenCalledWith({ where: { id: 'tax-1' }, data: { status: 'ACTIVE' } });
   });
 });

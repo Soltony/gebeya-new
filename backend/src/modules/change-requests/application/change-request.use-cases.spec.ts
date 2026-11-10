@@ -3,12 +3,14 @@ import type { BusinessAudit } from '#modules/gebeya-core/application/business-au
 import type { GebeyaActor } from '#modules/gebeya-core/application/gebeya-actor.js';
 import type {
   ChangeHandler,
+  ChangeRequestFiles,
   ChangeRequestStore,
   PendingChangeRecord,
 } from './change-request.ports.js';
 import {
   DecideChangeRequestUseCase,
   InMemoryChangeHandlerRegistry,
+  SubmitChangeRequestUseCase,
 } from './change-request.use-cases.js';
 
 /** A checker holding the given module flags (`module:action`). */
@@ -125,5 +127,37 @@ describe('DecideChangeRequestUseCase', () => {
       );
       expect(allowed.handler.apply).toHaveBeenCalledTimes(1);
     }
+  });
+});
+
+describe('SubmitChangeRequestUseCase', () => {
+  it('queues the payload the handler rebuilt, not the one the maker sent', async () => {
+    const store = {
+      create: vi.fn((data: object) => Promise.resolve({ id: 'change-9', ...data })),
+    };
+    const handler: ChangeHandler = {
+      entityTypes: ['Tax'],
+      onSubmit: vi.fn(() => Promise.resolve('{"original":{"rate":15}}')),
+      apply: vi.fn(() => Promise.resolve()),
+    };
+    const registry = new InMemoryChangeHandlerRegistry();
+    registry.register(handler);
+    const audit = { log: vi.fn(() => Promise.resolve()) };
+    const useCase = new SubmitChangeRequestUseCase(
+      store as unknown as ChangeRequestStore,
+      registry,
+      {} as ChangeRequestFiles,
+      audit as unknown as BusinessAudit,
+    );
+    const maker = { id: 'maker-1', canEntity: () => true } as unknown as GebeyaActor;
+    await useCase.execute(maker, {
+      entityType: 'Tax',
+      entityId: 'tax-1',
+      changeType: 'UPDATE',
+      payload: '{"original":{"rate":-10000000}}',
+    });
+    expect(store.create).toHaveBeenCalledWith(
+      expect.objectContaining({ payload: '{"original":{"rate":15}}' }),
+    );
   });
 });

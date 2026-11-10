@@ -9,18 +9,58 @@ import type {
 } from '#modules/change-requests/application/change-request.ports.js';
 import { originalStatusOf } from '#modules/change-requests/domain/change-payload.js';
 import type { GebeyaActor } from '#modules/gebeya-core/application/gebeya-actor.js';
-import { badRequest, forbidden, notFound } from '#modules/gebeya-core/application/gebeya-error.js';
+import { badRequest, conflict, forbidden, notFound } from '#modules/gebeya-core/application/gebeya-error.js';
 import { validateIconValue } from '#modules/gebeya-core/infrastructure/validators.js';
 import { DEFAULT_LEDGER_ACCOUNTS } from '../domain/provider-defaults.js';
 import { checkTaxFields, taxFieldsOf } from '../application/tax-change.js';
 
-function parsePayload(payload: string): { created?: any; updated?: any } {
+type ChangePayload = { original?: any; created?: any; updated?: any };
+
+function parsePayload(payload: string): ChangePayload {
   try {
     const data: unknown = JSON.parse(payload);
-    return data && typeof data === 'object' ? (data as { created?: any; updated?: any }) : {};
+    return data && typeof data === 'object' ? (data as ChangePayload) : {};
   } catch {
     return {};
   }
+}
+
+/** A tax as the Tax table holds it, and as the tax screen sends it in `original`. */
+const TAX_COLUMNS = {
+  id: true,
+  name: true,
+  rate: true,
+  appliedTo: true,
+  isInclusive: true,
+  status: true,
+} as const;
+
+type StoredTax = { id: string; name: string | null; rate: number; appliedTo: string; isInclusive: boolean; status: string };
+
+/** A JSON list of loan components, compared as a set (its order means nothing). */
+function componentSet(value: unknown): string {
+  if (typeof value !== 'string') return JSON.stringify(value ?? null);
+  try {
+    const list: unknown = JSON.parse(value);
+    if (Array.isArray(list) && list.every((item) => typeof item === 'string')) {
+      return JSON.stringify([...new Set(list)].sort());
+    }
+  } catch {
+    /* compared as written */
+  }
+  return value;
+}
+
+/** The fields of the maker's `original` that disagree with the tax as stored. */
+function staleTaxFields(sent: unknown, stored: StoredTax): string[] {
+  if (!sent || typeof sent !== 'object') return [];
+  const claimed = sent as Record<string, unknown>;
+  return (Object.keys(TAX_COLUMNS) as (keyof StoredTax)[]).filter((field) => {
+    if (!(field in claimed)) return false;
+    return field === 'appliedTo'
+      ? componentSet(claimed[field]) !== componentSet(stored[field])
+      : (claimed[field] ?? null) !== (stored[field] ?? null);
+  });
 }
 
 /**
@@ -88,26 +128,84 @@ export class LendingConfigChangeHandler implements ChangeHandler {
   }
 
   /**
-   * A tax change carries a valid tax (rate 0–100 %, known components) and an
-   * update or deletion names an existing tax: refused before it is queued.
+   * A tax change as the server queues it, rebuilt from what it checked: the new
+   * fields (rate 0–100 %, known components) and, for an update or deletion, the
+   * tax as stored. The checker is shown, and a rejection restores, the tax as it
+   * is, never as the maker's browser described it. An update whose `original`
+   * disagrees with the stored tax comes from a stale page, or was edited on the
+   * way: refused, to be submitted again from a fresh page.
    */
-  private async checkTaxChange(change: {
+  private async taxPayload(change: {
     entityId?: string | null;
     changeType: string;
     payload?: string;
-  }): Promise<void> {
+  }): Promise<string> {
+    const data = parsePayload(change.payload ?? '');
+    let fields = {};
     if (change.changeType === 'CREATE' || change.changeType === 'UPDATE') {
-      const check = checkTaxFields(taxFieldsOf(change.changeType, parsePayload(change.payload ?? '')));
+      const check = checkTaxFields(taxFieldsOf(change.changeType, data));
       if (!check.ok) throw badRequest(check.message);
+      fields = check.fields;
     }
-    if (change.changeType === 'UPDATE' || change.changeType === 'DELETE') {
-      if (!change.entityId) throw badRequest('Name the tax to change.');
-      const tax = await this.db.db.tax.findUnique({
-        where: { id: change.entityId },
-        select: { id: true },
-      });
-      if (!tax) throw notFound('Tax not found.');
+    if (change.changeType === 'CREATE') {
+      return JSON.stringify({ original: null, updated: null, created: { ...fields, status: 'ACTIVE' } });
     }
+    if (!change.entityId) throw badRequest('Name the tax to change.');
+    const stored = await this.db.db.tax.findUnique({
+      where: { id: change.entityId },
+      select: TAX_COLUMNS,
+    });
+    if (!stored) throw notFound('Tax not found.');
+    if (change.changeType !== 'UPDATE') {
+      return JSON.stringify({ original: stored, statusBeforeChange: stored.status });
+    }
+    const stale = staleTaxFields(data.original, stored);
+    if (stale.length) {
+      throw conflict(
+        `This tax has changed since the page was loaded (${stale.join(', ')}). Reload the page and submit the change again.`,
+      );
+    }
+    return JSON.stringify({
+      original: stored,
+      updated: { id: stored.id, ...fields, status: 'ACTIVE' },
+      created: null,
+      statusBeforeChange: stored.status,
+    });
+  }
+
+  /**
+   * A provider or product update/deletion, with the status the entity has now
+   * (`statusBeforeChange`): what a rejection restores, never a status named in
+   * the maker's payload. The rest of the payload is kept as sent.
+   */
+  private async withStatusBeforeChange(change: {
+    entityType: string;
+    entityId?: string | null;
+    changeType: string;
+    payload?: string;
+  }): Promise<string | undefined> {
+    const { entityType, entityId, changeType } = change;
+    if (entityType !== 'LoanProvider' && entityType !== 'LoanProduct') return undefined;
+    if (changeType !== 'UPDATE' && changeType !== 'DELETE') return undefined;
+    if (!entityId) throw badRequest('Name the record to change.');
+    const query = { where: { id: entityId }, select: { status: true } };
+    const stored =
+      entityType === 'LoanProvider'
+        ? await this.db.db.loanProvider.findUnique(query)
+        : await this.db.db.loanProduct.findUnique(query);
+    if (!stored) {
+      throw notFound(entityType === 'LoanProvider' ? 'Loan provider not found.' : 'Loan product not found.');
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(change.payload ?? '');
+    } catch {
+      parsed = undefined;
+    }
+    const readable = !!parsed && typeof parsed === 'object' && !Array.isArray(parsed);
+    if (!readable && changeType === 'UPDATE') throw badRequest('The change could not be read.');
+    const data = readable ? (parsed as Record<string, unknown>) : {};
+    return JSON.stringify({ ...data, statusBeforeChange: stored.status });
   }
 
   /**
@@ -137,18 +235,27 @@ export class LendingConfigChangeHandler implements ChangeHandler {
     if (error) throw badRequest(error);
   }
 
-  /** Update/delete requests put the entity in its pending state while the change waits. */
+  /**
+   * Checks a submitted change; an update/delete puts the entity in its pending
+   * state while the change waits. Returns the payload to queue when the server
+   * rebuilt it: a tax change entirely (taxPayload), a provider's or product's
+   * with its current status (withStatusBeforeChange), read before the pending
+   * state replaces it.
+   */
   async onSubmit(
     change: { entityType: string; entityId?: string | null; changeType: string; payload?: string },
     actor?: GebeyaActor,
-  ): Promise<void> {
+  ): Promise<string | undefined> {
     if (actor) await this.assertProviderScope(change, actor);
-    if (change.entityType === 'Tax') await this.checkTaxChange(change);
     if (change.entityType === 'LoanProvider' || change.entityType === 'LoanProduct') {
       await this.checkIconChange(change);
     }
+    const payload =
+      change.entityType === 'Tax'
+        ? await this.taxPayload(change)
+        : await this.withStatusBeforeChange(change);
     const { entityType, entityId, changeType } = change;
-    if (!entityId || (changeType !== 'UPDATE' && changeType !== 'DELETE')) return;
+    if (!entityId || (changeType !== 'UPDATE' && changeType !== 'DELETE')) return payload;
     const db = this.db.db;
     if (entityType === 'LoanProvider') {
       await db.loanProvider.update({ where: { id: entityId }, data: { status: 'PENDING_APPROVAL' } });
@@ -157,6 +264,7 @@ export class LendingConfigChangeHandler implements ChangeHandler {
     } else if (entityType === 'Tax') {
       await db.tax.update({ where: { id: entityId }, data: { status: 'PENDING_APPROVAL' } });
     }
+    return payload;
   }
 
   /** A rejected update/delete restores the entity's original status. */
