@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = 'a0671844f23980ae';
+export const CONTRACT_HASH = 'af2a0a377bd022a9';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -2127,7 +2127,7 @@ export interface ApiOperations {
     paginated: false;
   };
   "GET /merchants": {
-    /** Merchants (branch users: their branch) */
+    /** Merchant records, for bank staff (branch users: their branch; merchant users: 403) */
     params: never;
     query: never;
     body: never;
@@ -2265,6 +2265,14 @@ export interface ApiOperations {
   "GET /merchants/items/{id}/catalog": {
     /** An item as the shop shows it (admin item page) */
     params: { id: string };
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /merchants/options": {
+    /** Merchants a picker may offer: id, name, bnplEnabled (merchant users: their own) */
+    params: never;
     query: never;
     body: never;
     data: Record<string, unknown>;

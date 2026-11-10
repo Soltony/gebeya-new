@@ -71,7 +71,7 @@ export default function NewItemPage() {
 
   useEffect(() => {
     Promise.all([
-      bffFetch('/api/merchants').then((r) => r.json()),
+      bffFetch('/api/merchants/options').then((r) => r.json()),
       bffFetch('/api/merchants/categories').then((r) => r.json()),
     ]).then(([m, c]) => {
       setMerchants(Array.isArray(m) ? m : []);

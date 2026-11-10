@@ -5,8 +5,11 @@ import { relayRoute } from '@/features/gebeya-core/api/relay';
 
 // ── Staff (merchant administration; changes go through maker–checker) ───────
 
-/** /api/merchants (?id= for one) */
+/** /api/merchants — merchant records, for bank staff (merchant users are refused). */
 export const merchants = staffForward('/merchants');
+
+/** /api/merchants/options — id, name and BNPL of the merchants a picker may offer (merchant users: their own). */
+export const merchantOptions = staffForward('/merchants/options');
 
 /** /api/merchants/categories */
 export const categories = staffForward('/merchants/categories');

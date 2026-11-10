@@ -1,9 +1,18 @@
-/* Moved from gebeya/src/app/api/merchants/route.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
+/* Moved from gebeya/src/app/api/merchants/route.ts (see gebeya-core/infrastructure/script-deps.ts),
+   except that the merchant records are for bank staff only: a merchant's own users are
+   refused (their screens read /merchants/options), and branch staff keep to their branch. */
 import { type NextRequest, NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
 import { validateImageField } from '#modules/gebeya-core/infrastructure/validators.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
-/** /api/merchants — merchants (branch scoped). */
+/**
+ * A merchant's own users are refused on every method: the merchant records
+ * (account numbers, contacts, branch) belong to the bank's Branch and Merchants
+ * pages, and the merchant portal reads what it needs from /merchants/options.
+ */
+const notForMerchantUsers = () => NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+
+/** /api/merchants — merchant records for bank staff (branch staff: their branch's). */
 export function merchantsRoute(deps: ScriptDeps) {
   const { prisma, createAuditLog, console, getUserFromSession } = deps;
   async function GET() {
@@ -12,14 +21,11 @@ export function merchantsRoute(deps: ScriptDeps) {
     if (!user || !(user.permissions?.['merchants']?.read || user.permissions?.['branch']?.read)) {
       return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
     }
+    if (user.merchantId) return notForMerchantUsers();
 
     try {
-      // A merchant's own users see their merchant; branch-scoped users their branch's.
-      const where = user.merchantId
-        ? { id: user.merchantId }
-        : user.branchId
-          ? { branchId: user.branchId }
-          : {};
+      // Branch-scoped users see their branch's merchants; head office every merchant.
+      const where = user.branchId ? { branchId: user.branchId } : {};
       const merchants = await prisma.merchant.findMany({ where, orderBy: { createdAt: 'desc' } });
       return NextResponse.json(merchants);
     } catch (error) {
@@ -36,10 +42,7 @@ export function merchantsRoute(deps: ScriptDeps) {
     ) {
       return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
     }
-    if (user.merchantId) {
-      // A merchant's own users manage their merchant, they do not add others.
-      return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
-    }
+    if (user.merchantId) return notForMerchantUsers();
 
     try {
       const body = await req.json();
@@ -123,6 +126,7 @@ export function merchantsRoute(deps: ScriptDeps) {
     ) {
       return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
     }
+    if (user.merchantId) return notForMerchantUsers();
 
     try {
       const body = await req.json();
@@ -145,10 +149,6 @@ export function merchantsRoute(deps: ScriptDeps) {
 
       // Branch-scoped users can only update merchants that belong to their branch
       if (user.branchId && existing.branchId !== user.branchId) {
-        return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
-      }
-      // A merchant's own users can only change their own merchant
-      if (user.merchantId && existing.id !== user.merchantId) {
         return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
       }
 
@@ -239,6 +239,7 @@ export function merchantsRoute(deps: ScriptDeps) {
     ) {
       return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
     }
+    if (user.merchantId) return notForMerchantUsers();
 
     try {
       const { searchParams } = new URL(req.url);
@@ -250,10 +251,6 @@ export function merchantsRoute(deps: ScriptDeps) {
 
       // Branch-scoped users can only delete merchants that belong to their branch
       if (user.branchId && existing.branchId !== user.branchId) {
-        return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
-      }
-      // A merchant's own users can only remove their own merchant
-      if (user.merchantId && existing.id !== user.merchantId) {
         return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
       }
 

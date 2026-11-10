@@ -71,7 +71,7 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
 
   useEffect(() => {
     Promise.all([
-      bffFetch('/api/merchants').then((r) => r.json()),
+      bffFetch('/api/merchants/options').then((r) => r.json()),
       bffFetch('/api/merchants/categories').then((r) => r.json()),
       bffFetch(`/api/shop/${id}`).then((r) => r.json()),
     ]).then(([m, c, item]) => {

@@ -57,10 +57,22 @@ export class MarketplaceAdminController extends BaseController {
   // ── merchants ──────────────────────────────────────────────────────────────
   @Get('merchants')
   @AuthenticatedOnly()
-  @ApiOperation({ summary: 'Merchants (branch users: their branch)' })
+  @ApiOperation({
+    summary: 'Merchant records, for bank staff (branch users: their branch; merchant users: 403)',
+  })
   @ApiEnvelope(200, 'Merchants')
   listMerchants(@Req() req: Request): R {
     return runMethod(this.h.merchants, 'GET', req, {});
+  }
+
+  @Get('merchants/options')
+  @AuthenticatedOnly()
+  @ApiOperation({
+    summary: 'Merchants a picker may offer: id, name, bnplEnabled (merchant users: their own)',
+  })
+  @ApiEnvelope(200, 'Merchant options')
+  merchantOptions(@Req() req: Request): R {
+    return runHandler(this.h.merchantOptions, req, {});
   }
 
   @Post('merchants')

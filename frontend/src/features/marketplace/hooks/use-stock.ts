@@ -74,7 +74,8 @@ export function useMerchantOptions(enabled: boolean) {
   return useQuery({
     queryKey: ['stock', 'merchants'],
     queryFn: async ({ signal }) =>
-      (await apiFetch<Array<{ id: string; name: string }>>('/api/merchants', { signal })).data,
+      (await apiFetch<Array<{ id: string; name: string }>>('/api/merchants/options', { signal }))
+        .data,
     enabled,
     staleTime: 60_000,
   });

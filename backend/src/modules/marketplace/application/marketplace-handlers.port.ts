@@ -12,7 +12,10 @@ type IdParams = { id: string };
  * BNPL / direct orders and delivery confirmation; item photos.
  */
 export interface MarketplaceHandlers {
+  /** Merchant records: bank staff only. */
   merchants: RouteMethods;
+  /** The merchants a picker may offer (id, name, BNPL); merchant users: their own. */
+  merchantOptions: RouteHandler;
   categories: RouteMethods;
   items: RouteMethods;
   variants: RouteMethods;

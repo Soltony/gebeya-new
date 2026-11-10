@@ -23,6 +23,7 @@ import { merchantLogoRoute } from './scripts/merchant-logo.route.js';
 import { merchantOrdersRoute } from './scripts/merchant-orders.route.js';
 import { merchantPendingChangesRoute } from './scripts/merchant-pending-changes.route.js';
 import { merchantVariantsRoute } from './scripts/merchant-variants.route.js';
+import { merchantOptionsRoute } from './scripts/merchant-options.route.js';
 import { merchantsRoute } from './scripts/merchants.route.js';
 import { orderQuoteRoute } from './scripts/order-quote.route.js';
 import { shopItemRoute } from './scripts/shop-item.route.js';
@@ -32,6 +33,7 @@ import { shopRoute } from './scripts/shop.route.js';
 @Injectable()
 export class ScriptMarketplaceHandlers implements MarketplaceHandlers {
   readonly merchants: RouteMethods;
+  readonly merchantOptions: RouteHandler;
   readonly categories: RouteMethods;
   readonly items: RouteMethods;
   readonly variants: RouteMethods;
@@ -57,6 +59,7 @@ export class ScriptMarketplaceHandlers implements MarketplaceHandlers {
   ) {
     const deps = scripts.create('Marketplace');
     this.merchants = merchantsRoute(deps);
+    this.merchantOptions = merchantOptionsRoute(deps).GET;
     this.categories = merchantCategoriesRoute(deps);
     this.items = merchantItemsRoute(deps);
     this.variants = merchantVariantsRoute(deps);
