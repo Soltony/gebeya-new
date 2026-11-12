@@ -3,10 +3,12 @@ import { NextResponse } from '#modules/gebeya-core/infrastructure/route-script.j
 import { MiniAppAuthError } from '#modules/gebeya-core/infrastructure/script-session.js';
 import type { NextRequest } from '#modules/gebeya-core/infrastructure/route-script.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
+import { bankAccountsScript } from './bank-accounts.script.js';
 
 /** /api/phone-accounts — the borrower's linked accounts and the active one. */
 export function phoneAccountsRoute(deps: ScriptDeps) {
-  const { prisma, console, requireMiniAppAuthContext } = deps;
+  const { prisma, console, requireMiniAppAuthContext, isMiniAppBypassEnabled } = deps;
+  const { bankAccountNumbers } = bankAccountsScript(deps);
   // GET /api/phone-accounts?phoneNumber=...
   async function GET(req: NextRequest) {
     try {
@@ -56,6 +58,28 @@ export function phoneAccountsRoute(deps: ScriptDeps) {
       }
 
       const accNum = String(accountNumber);
+
+      // Only an account the bank registers to this phone (the list the account
+      // selector offers): the active account feeds the customer info, statement
+      // figures, scoring and NPL collection, so it is never taken on the client's word.
+      if (!isMiniAppBypassEnabled()) {
+        const registered = await bankAccountNumbers(String(phoneNumber));
+        if (!registered) {
+          return NextResponse.json(
+            { error: 'Could not verify the account with the bank. Please try again.' },
+            { status: 502 },
+          );
+        }
+        if (!registered.has(accNum.trim())) {
+          console.warn(
+            `[phone-accounts][POST] refused: account not registered to phone ${phoneNumber}`,
+          );
+          return NextResponse.json(
+            { error: 'This account is not registered to your phone number.' },
+            { status: 403 },
+          );
+        }
+      }
 
       // If setting active, deactivate others for this phone first
       return await prisma.$transaction(async (tx) => {

@@ -268,7 +268,13 @@ export function discountRulesRoute(deps: ScriptDeps) {
 
   async function GET() {
     const user = await getUserFromSession();
-    if (!user) return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    // The Discounts page: the Merchants flag (merchant discounts) or the Discounts flag (bank's).
+    if (
+      !user ||
+      !(user.permissions?.['merchants']?.read || user.permissions?.['discounts']?.read)
+    ) {
+      return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    }
 
     try {
       const now = new Date();

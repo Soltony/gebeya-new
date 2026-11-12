@@ -7,7 +7,10 @@ export function merchantCategoriesRoute(deps: ScriptDeps) {
   const { prisma, createAuditLog, console, getUserFromSession } = deps;
   async function GET() {
     const user = await getUserFromSession();
-    if (!user) return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    // The Branch page and the item forms of the Merchants pages.
+    if (!user || !(user.permissions?.['merchants']?.read || user.permissions?.['branch']?.read)) {
+      return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    }
 
     try {
       const categories = await prisma.productCategory.findMany({ orderBy: { createdAt: 'desc' } });

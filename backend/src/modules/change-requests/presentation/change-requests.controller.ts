@@ -136,13 +136,13 @@ export class ChangeRequestsController extends BaseController {
     @Actor() actor: GebeyaActor,
     @Param('id', zod(EntityIdSchema)) id: string,
   ): Promise<ApiResult<unknown>> {
-    const canRead =
-      actor.can('approvals', 'read') ||
-      actor.can('approvals', 'update') ||
+    const mayRead = (module: string) =>
+      actor.can(module, 'read') ||
+      actor.can(module, 'update') ||
       actor.isSuperAdmin ||
       actor.hasRole('Auditor');
-    if (!canRead) throw forbidden('Forbidden');
-    return this.ok(await this.queries.raw(id));
+    if (!mayRead('approvals')) throw forbidden('Forbidden');
+    return this.ok(await this.queries.raw(id, mayRead));
   }
 
   @Post(':id/decision')

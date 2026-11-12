@@ -20,11 +20,32 @@ import {
 import { ApiZodBody, zod } from '#core/presentation/pipes/zod-validation.pipe.js';
 import {
   AuthenticatedOnly,
+  RequireAnyPermission,
   RequirePermissions,
 } from '#modules/authorization/presentation/authorization.decorators.js';
 import { ApprovalGateService } from '../application/approval-gate.service.js';
-import { ApprovalUseCases, type ApprovalAccess } from '../application/approval.use-cases.js';
+import {
+  ApprovalUseCases,
+  PENDING_BADGE_READERS,
+  READ_ALL_PERMISSION,
+  type ApprovalAccess,
+} from '../application/approval.use-cases.js';
 import type { ApprovalRequest } from '../domain/approval-request.js';
+
+/**
+ * Who may read the approval policy, which names every four-eyes action and the
+ * permissions of its checkers (the segregation-of-duties matrix): approvers, and
+ * the screens that show it — the approval notices of the Users, Roles and
+ * Reference data forms, and Compliance › Policies.
+ */
+export const APPROVAL_POLICY_READERS: readonly string[] = [
+  READ_ALL_PERMISSION,
+  'approvals:approve',
+  'compliance:read',
+  'users:read',
+  'roles:read',
+  'reference-data:read',
+];
 
 // ── Contract ─────────────────────────────────────────────────────────────────
 
@@ -150,7 +171,13 @@ const PendingSchema = z.object({
 const ApproveSchema = z.strictObject({ comment: z.string().trim().max(1000).nullish() });
 const RejectSchema = z.strictObject({ comment: z.string().trim().min(3).max(1000) });
 
-/** Maker–checker inbox, request details and decisions. */
+/**
+ * Maker–checker inbox, request details and decisions. The personal views (inbox,
+ * mine, history, summary, a request the caller made or may decide, withdrawing
+ * one's own request) are open to every staff session and filtered to the
+ * caller; the policy, the pending-change badges and the decisions need
+ * permissions of their own.
+ */
 @ApiTags('Approvals')
 @ApiAuth()
 @ApiStandardErrors()
@@ -187,6 +214,7 @@ export class ApprovalsController extends BaseController {
   }
 
   @Get('policy')
+  @RequireAnyPermission(...APPROVAL_POLICY_READERS)
   @ApiOperation({ summary: 'Which actions require a checker (and who may decide them)' })
   @ApiEnvelope(200, 'Policy', { type: 'array', items: ApprovalPolicyEntryDto.ref })
   policy(): ApiResult<Array<ApiDto<typeof ApprovalPolicyEntryDto>>> {
@@ -194,12 +222,17 @@ export class ApprovalsController extends BaseController {
   }
 
   @Get('pending')
-  @ApiOperation({ summary: 'Pending requests for the given records (resource id → approval id)' })
+  @RequireAnyPermission(...PENDING_BADGE_READERS)
+  @ApiOperation({
+    summary:
+      'Pending requests for the given records (resource id → approval id); needs read access to that record type',
+  })
   @ApiEnvelope(200, 'Pending approvals by resource id')
   async pending(
+    @CurrentPrincipal() principal: Principal,
     @Query(zod(PendingSchema)) query: z.infer<typeof PendingSchema>,
   ): Promise<ApiResult<Record<string, string>>> {
-    const map = await this.approvals.pendingFor(query.resourceType, query.ids);
+    const map = await this.approvals.pendingFor(principal, query.resourceType, query.ids);
     return this.ok(Object.fromEntries(map));
   }
 

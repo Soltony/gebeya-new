@@ -9,6 +9,7 @@ import { EVENT_BUS, type EventBus } from '#core/application/ports/event-bus.port
 import type { Principal } from '#core/application/security/principal.js';
 import { ForbiddenError, isAppError, NotFoundError } from '#core/domain/errors/app-error.js';
 import type { Page } from '#core/domain/pagination.js';
+import { AuthorizationService } from '#modules/authorization/application/authorization.service.js';
 import { grantsUnscoped } from '#modules/authorization/domain/permission.js';
 import { USER_REPOSITORY, type UserRepository } from '#modules/users/domain/user.repository.js';
 import type { ApprovalActor, ApprovalRequest, ApprovalStatus } from '../domain/approval-request.js';
@@ -20,6 +21,22 @@ import {
 } from './approval.repository.js';
 
 export const READ_ALL_PERMISSION = 'approvals:read';
+
+/**
+ * Who may ask which records of a type have a pending change (the "pending
+ * change" badges of the Users, Roles and Reference data lists): whoever may
+ * read those records. Any other record type needs the read-all permission.
+ */
+const PENDING_BADGE_PERMISSIONS: ReadonlyMap<string, string> = new Map([
+  ['User', 'users:read'],
+  ['Role', 'roles:read'],
+  ['ReferenceDataItem', 'reference-data:read'],
+]);
+
+/** The permissions that open the pending-change badges of at least one record type. */
+export const PENDING_BADGE_READERS: readonly string[] = [
+  ...new Set([...PENDING_BADGE_PERMISSIONS.values(), READ_ALL_PERMISSION]),
+];
 
 export interface ApprovalListInput {
   box: ApprovalBox;
@@ -52,6 +69,7 @@ export class ApprovalUseCases {
     @Inject(EVENT_BUS) private readonly events: EventBus,
     @Inject(AUDIT_LOGGER) private readonly audit: AuditLogger,
     private readonly gate: ApprovalGateService,
+    private readonly authz: AuthorizationService,
   ) {}
 
   // ── Queries ───────────────────────────────────────────────────────────────
@@ -98,8 +116,20 @@ export class ApprovalUseCases {
     return { inbox, mine };
   }
 
-  /** Resource id → pending approval id (drives "pending change" badges in lists). */
-  pendingFor(resourceType: string, resourceIds: string[]): Promise<Map<string, string>> {
+  /**
+   * Resource id → pending approval id (drives "pending change" badges in lists),
+   * for callers who may read records of that type (PENDING_BADGE_PERMISSIONS).
+   */
+  async pendingFor(
+    principal: Principal,
+    resourceType: string,
+    resourceIds: string[],
+  ): Promise<Map<string, string>> {
+    const permission = PENDING_BADGE_PERMISSIONS.get(resourceType) ?? READ_ALL_PERMISSION;
+    if (!this.authz.hasPermission(principal, permission)) {
+      this.authz.recordDenial(principal, permission);
+      throw new ForbiddenError();
+    }
     return this.repo.pendingResourceIds(resourceType, resourceIds);
   }
 

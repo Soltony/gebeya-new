@@ -68,7 +68,9 @@ export function merchantOrdersRoute(deps: ScriptDeps, extensions: MerchantOrders
       const where: Prisma.OrderWhereInput = {};
 
       if (merchantId) where.merchantId = merchantId;
+      // Merchant users: their merchant's orders; branch staff: their branch's merchants' orders.
       if (user.merchantId) where.merchantId = user.merchantId;
+      else if (user.branchId) where.merchant = { branchId: user.branchId };
 
       if (status && status !== 'ALL') {
         where.status = status;
@@ -256,9 +258,18 @@ export function merchantOrdersRoute(deps: ScriptDeps, extensions: MerchantOrders
       const order = await prisma.order.findUnique({ where: { id } });
       if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
 
-      // Merchant users can only update their own orders
+      // Merchant users can only update their own orders, branch staff their branch's merchants'.
       if (user.merchantId && order.merchantId !== user.merchantId) {
         return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+      }
+      if (!user.merchantId && user.branchId) {
+        const merchant = await prisma.merchant.findUnique({
+          where: { id: order.merchantId },
+          select: { branchId: true },
+        });
+        if (merchant?.branchId !== user.branchId) {
+          return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+        }
       }
 
       // A delivered order is final (the screen never moves one back): its loan

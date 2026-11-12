@@ -15,7 +15,7 @@ const STATEMENT_WAIT_MS = 3_000;
 
 /** POST /api/phone-accounts/fetch-customer — customer info (then statement figures, in the background) provisioned as ExternalCustomerInfo. */
 export function fetchCustomerRoute(deps: ScriptDeps) {
-  const { prisma, console, requireMiniAppAuthContext } = deps;
+  const { prisma, console, requireMiniAppAuthContext, isMiniAppBypassEnabled } = deps;
   const { syncBorrowerData, storedDataStamps } = borrowerDataSyncScript(deps);
   // POST { phoneNumber, accountNumber }
   //
@@ -36,6 +36,26 @@ export function fetchCustomerRoute(deps: ScriptDeps) {
 
       if (String(phoneNumber) !== String(ctx.borrowerId)) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
+
+      // Only an account linked to the borrower's phone (POST /phone-accounts checks
+      // it with the bank): another customer's details are never fetched or stored here.
+      if (
+        !isMiniAppBypassEnabled() &&
+        !(await prisma.phoneAccount.findUnique({
+          where: {
+            phoneNumber_accountNumber: {
+              phoneNumber: String(phoneNumber),
+              accountNumber: String(accountNumber).trim(),
+            },
+          },
+          select: { phoneNumber: true },
+        }))
+      ) {
+        return NextResponse.json(
+          { error: 'Link this account to your phone number first.' },
+          { status: 403 },
+        );
       }
 
       // Deterministic column mapping for ExternalCustomerInfo

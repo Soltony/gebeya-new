@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { ErrorCode } from '#core/domain/errors/error-codes.js';
 import type { BusinessAudit } from '#modules/gebeya-core/application/business-audit.js';
 import type { GebeyaActor } from '#modules/gebeya-core/application/gebeya-actor.js';
 import type {
@@ -8,6 +9,7 @@ import type {
   PendingChangeRecord,
 } from './change-request.ports.js';
 import {
+  ChangeRequestQueries,
   DecideChangeRequestUseCase,
   InMemoryChangeHandlerRegistry,
   SubmitChangeRequestUseCase,
@@ -159,5 +161,77 @@ describe('SubmitChangeRequestUseCase', () => {
     expect(store.create).toHaveBeenCalledWith(
       expect.objectContaining({ payload: '{"original":{"rate":15}}' }),
     );
+  });
+});
+
+describe('ChangeRequestQueries: each approvals screen reads its own kind of change', () => {
+  const createdBy = { id: 'maker-1', fullName: 'Maker', email: 'maker@example.com' };
+
+  function queriesFor(pending: PendingChangeRecord) {
+    const store = {
+      find: vi.fn(() => Promise.resolve(pending)),
+      findWithCreator: vi.fn(() => Promise.resolve({ ...pending, createdBy })),
+      findWithUsers: vi.fn(() => Promise.resolve({ ...pending, createdBy, approvedBy: null })),
+      providerNames: vi.fn(() => Promise.resolve(new Map<string, string>())),
+      providerIdOfConfig: vi.fn(() => Promise.resolve(null)),
+    };
+    const files = { content: vi.fn(() => Promise.resolve(null)) };
+    const queries = new ChangeRequestQueries(
+      store as unknown as ChangeRequestStore,
+      files as unknown as ChangeRequestFiles,
+    );
+    return { queries, store };
+  }
+
+  const reversal = change({ entityType: 'LoanReversal', payload: '{"original":{}}' });
+  const payment = change({ entityType: 'PendingPaymentResolve', payload: '{}' });
+  const merchantItem = change({ entityType: 'MerchantItem', payload: '{"created":{}}' });
+  const tax = change({ entityType: 'Tax', payload: '{"original":{"name":"VAT"}}' });
+  const refused = (code: ErrorCode): unknown => expect.objectContaining({ code }) as unknown;
+
+  it('keeps reversal, payment and merchant changes off the general approvals detail', async () => {
+    for (const other of [reversal, payment, merchantItem]) {
+      await expect(
+        queriesFor(other).queries.generalDetail('change-1'),
+        other.entityType,
+      ).rejects.toEqual(refused(ErrorCode.BAD_REQUEST));
+    }
+    await expect(queriesFor(tax).queries.generalDetail('change-1')).resolves.toMatchObject({
+      entityType: 'Tax',
+    });
+  });
+
+  it('keeps every other change off the merchants approvals detail', async () => {
+    for (const other of [reversal, payment, tax]) {
+      await expect(
+        queriesFor(other).queries.merchantDetail('change-1'),
+        other.entityType,
+      ).rejects.toEqual(refused(ErrorCode.BAD_REQUEST));
+    }
+    await expect(
+      queriesFor(merchantItem).queries.merchantDetail('change-1'),
+    ).resolves.toMatchObject({
+      entityType: 'MerchantItem',
+    });
+  });
+
+  it('opens a change by id only to readers of the approvals queue that lists it', async () => {
+    const generalReader = (module: string) => module === 'approvals';
+    for (const other of [reversal, payment, merchantItem]) {
+      const { queries, store } = queriesFor(other);
+      await expect(queries.raw('change-1', generalReader), other.entityType).rejects.toEqual(
+        refused(ErrorCode.FORBIDDEN),
+      );
+      expect(store.findWithUsers).not.toHaveBeenCalled();
+    }
+    await expect(queriesFor(tax).queries.raw('change-1', generalReader)).resolves.toMatchObject({
+      entityType: 'Tax',
+    });
+    const reversalReader = (module: string) => module === 'reversal-approval';
+    await expect(
+      queriesFor(reversal).queries.raw('change-1', reversalReader),
+    ).resolves.toMatchObject({
+      entityType: 'LoanReversal',
+    });
   });
 });

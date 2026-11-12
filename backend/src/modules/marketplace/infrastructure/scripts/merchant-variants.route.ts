@@ -36,7 +36,9 @@ export function merchantVariantsRoute(deps: ScriptDeps) {
 
   async function GET(req: NextRequest) {
     const user = await getUserFromSession();
-    if (!user) return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    if (!user || !user.permissions?.['merchants']?.read) {
+      return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    }
 
     try {
       const { searchParams } = new URL(req.url);

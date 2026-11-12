@@ -36,9 +36,29 @@ export function merchantItemsRoute(deps: ScriptDeps) {
     return Number.isFinite(parsed) ? parsed : null;
   }
 
+  /**
+   * Whether the staff member acts for the merchant: a merchant's own users for
+   * their merchant only, branch staff for their branch's merchants, head office
+   * for any (as the merchant list, the variants and the stock screens scope them).
+   */
+  async function actsFor(
+    user: { merchantId: string | null; branchId: string | null },
+    merchantId: string,
+  ): Promise<boolean> {
+    if (user.merchantId) return merchantId === user.merchantId;
+    if (!user.branchId) return true;
+    const merchant = await prisma.merchant.findUnique({
+      where: { id: merchantId },
+      select: { branchId: true },
+    });
+    return merchant?.branchId === user.branchId;
+  }
+
   async function GET(req: NextRequest) {
     const user = await getUserFromSession();
-    if (!user) return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    if (!user || !user.permissions?.['merchants']?.read) {
+      return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    }
 
     try {
       const { searchParams } = new URL(req.url);
@@ -46,13 +66,17 @@ export function merchantItemsRoute(deps: ScriptDeps) {
       // DELETED items are kept only so past orders still resolve what was sold.
       const where: any = { status: { not: 'DELETED' } };
       if (merchantId) where.merchantId = merchantId;
-      // If user is a merchant user, scope to their merchant
+      // Merchant users: their merchant; branch staff: their branch's merchants
+      // (as the merchant list, the variants and the stock screens scope them).
       if (user.merchantId) where.merchantId = user.merchantId;
+      else if (user.branchId) where.merchant = { branchId: user.branchId };
 
       const items = await prisma.item.findMany({
         where,
         include: {
-          merchant: true,
+          // The list shows the merchant's name; its account number and contacts
+          // are for the merchant records (GET /merchants) only.
+          merchant: { select: { id: true, name: true, status: true, bnplEnabled: true } },
           category: true,
           variants: true,
           optionGroups: {
@@ -102,6 +126,10 @@ export function merchantItemsRoute(deps: ScriptDeps) {
           { error: 'merchantId, categoryId, name, and a valid price are required' },
           { status: 400 },
         );
+      }
+      // Branch staff create items for their branch's merchants only.
+      if (!(await actsFor(user, String(merchantId)))) {
+        return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
       }
 
       // Validate image(s) if provided
@@ -202,8 +230,12 @@ export function merchantItemsRoute(deps: ScriptDeps) {
         return NextResponse.json({ error: 'Item not found' }, { status: 404 });
       }
 
-      // Merchant users can only update their own items
-      if (user.merchantId && existing.merchantId !== user.merchantId) {
+      // Merchant users update their own items, branch staff their branch's
+      // merchants' items; neither can move an item to a merchant they don't act for.
+      if (
+        !(await actsFor(user, existing.merchantId)) ||
+        (merchantId && !(await actsFor(user, String(merchantId))))
+      ) {
         return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
       }
 
@@ -281,8 +313,8 @@ export function merchantItemsRoute(deps: ScriptDeps) {
         return NextResponse.json({ error: 'Item not found' }, { status: 404 });
       }
 
-      // Merchant users can only delete their own items
-      if (user.merchantId && existing.merchantId !== user.merchantId) {
+      // Merchant users delete their own items, branch staff their branch's merchants' items.
+      if (!(await actsFor(user, existing.merchantId))) {
         return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
       }
 

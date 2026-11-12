@@ -14,7 +14,9 @@ export function merchantDashboardRoute(deps: ScriptDeps) {
   const { settlementsOfMerchant } = bankFundingScript(deps);
   async function GET() {
     const user = await getUserFromSession();
-    if (!user) return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    if (!user || !user.permissions?.['merchant-dashboard']?.read) {
+      return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    }
 
     const merchantId = user.merchantId;
     if (!merchantId) {

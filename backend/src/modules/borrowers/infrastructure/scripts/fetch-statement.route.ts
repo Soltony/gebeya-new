@@ -14,7 +14,7 @@ import { statementFiguresScript } from './statement-figures.script.js';
  * are stored (in the borrower's customer-info copy), never the transactions.
  */
 export function fetchStatementRoute(deps: ScriptDeps) {
-  const { console, requireMiniAppAuthContext } = deps;
+  const { prisma, console, requireMiniAppAuthContext, isMiniAppBypassEnabled } = deps;
   const { refreshStatementFigures } = statementFiguresScript(deps);
 
   async function POST(req: NextRequest) {
@@ -24,6 +24,23 @@ export function fetchStatementRoute(deps: ScriptDeps) {
       if (!phoneNumber || !accountNumber) return NextResponse.json({ error: 'phoneNumber and accountNumber required' }, { status: 400 });
 
       if (String(phoneNumber) !== String(ctx.borrowerId)) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
+
+      // Only an account linked to the borrower's phone: the figures are another
+      // customer's statement otherwise.
+      if (
+        !isMiniAppBypassEnabled() &&
+        !(await prisma.phoneAccount.findUnique({
+          where: {
+            phoneNumber_accountNumber: {
+              phoneNumber: String(phoneNumber),
+              accountNumber: String(accountNumber).trim(),
+            },
+          },
+          select: { phoneNumber: true },
+        }))
+      ) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
 

@@ -36,7 +36,13 @@ const order = (id: string, status: string, totalAmount: number, discounts: Row[]
   ],
 });
 
-function dashboard(lines: () => Promise<Row[]>, user: Row = { id: 'u1', merchantId: 'shop1' }) {
+/** The Merchant dashboard flag, which the page and this endpoint need. */
+const DASHBOARD = { 'merchant-dashboard': { read: true } };
+
+function dashboard(
+  lines: () => Promise<Row[]>,
+  user: Row | null = { id: 'u1', merchantId: 'shop1', permissions: DASHBOARD },
+) {
   const findMany = vi.fn(lines);
   const prisma = {
     order: {
@@ -53,8 +59,38 @@ function dashboard(lines: () => Promise<Row[]>, user: Row = { id: 'u1', merchant
   const route = merchantDashboardRoute(
     fakeScriptDeps({ prisma: prisma as never, getUserFromSession: async () => user as never }),
   );
-  return { findMany, get: async () => (await route.GET()).body as Row };
+  return {
+    findMany,
+    orders: prisma.order.findMany,
+    get: async () => (await route.GET()).body as Row,
+    status: async () => (await route.GET()).status,
+  };
 }
+
+describe('the merchant dashboard: who may read it', () => {
+  it('refuses callers without the Merchant dashboard flag, before reading anything', async () => {
+    const noSession = merchantDashboardRoute(fakeScriptDeps());
+    expect((await noSession.GET()).status).toBe(403);
+
+    // A signed-in user whose role grants nothing (the "no_perm" role).
+    const noPerm = dashboard(async () => [], { id: 'u2', merchantId: null, permissions: {} });
+    expect(await noPerm.status()).toBe(403);
+    expect(noPerm.orders).not.toHaveBeenCalled();
+
+    // Other modules' flags do not open it either.
+    const otherFlags = dashboard(async () => [], {
+      id: 'u3',
+      merchantId: 'shop1',
+      permissions: { merchants: { read: true }, discounts: { read: true } },
+    });
+    expect(await otherFlags.status()).toBe(403);
+    expect(otherFlags.orders).not.toHaveBeenCalled();
+  });
+
+  it('answers a merchant user holding the flag', async () => {
+    expect(await dashboard(async () => []).status()).toBe(200);
+  });
+});
 
 describe('the merchant dashboard: what the bank pays', () => {
   it('splits it into still to come, paid and after delivery', async () => {
@@ -91,7 +127,11 @@ describe('the merchant dashboard: what the bank pays', () => {
   });
 
   it('is zero for a user with no shop', async () => {
-    const body = await dashboard(async () => [], { id: 'u1', merchantId: null }).get();
+    const body = await dashboard(async () => [], {
+      id: 'u1',
+      merchantId: null,
+      permissions: DASHBOARD,
+    }).get();
     expect(body.bankPays).toEqual({ toCome: 0, paid: 0, afterDelivery: 0 });
   });
 });

@@ -23,7 +23,6 @@ import type { ApiResult } from '#core/presentation/http/api-response.js';
 import { EntityIdSchema } from '#core/presentation/http/entity-id.js';
 import { zod } from '#core/presentation/pipes/zod-validation.pipe.js';
 import {
-  AuthenticatedOnly,
   BorrowerAccess,
   RequireAnyPermission,
 } from '#modules/authorization/presentation/authorization.decorators.js';
@@ -41,9 +40,11 @@ type R = Promise<ApiResult<unknown>>;
 
 /**
  * Staff and merchant users: merchants, categories, catalogue, discounts,
- * stock, orders and the merchant dashboard. Reads need any staff session (the
- * handlers scope merchant users to their merchant and branch users to their
- * branch); writes need the module flags the original checked.
+ * stock, orders and the merchant dashboard. Every endpoint, reads included,
+ * needs the module flag of the admin page that uses it (the page permissions
+ * of the frontend navigation), so a signed-in user without that flag gets 403
+ * here as well as in the UI. The handlers then scope merchant users to their
+ * merchant and branch users to their branch.
  */
 @ApiTags('Marketplace (staff)')
 @ApiAuth()
@@ -56,7 +57,7 @@ export class MarketplaceAdminController extends BaseController {
 
   // ── merchants ──────────────────────────────────────────────────────────────
   @Get('merchants')
-  @AuthenticatedOnly()
+  @RequireAnyPermission('merchants:read', 'branch:read')
   @ApiOperation({
     summary: 'Merchant records, for bank staff (branch users: their branch; merchant users: 403)',
   })
@@ -66,7 +67,7 @@ export class MarketplaceAdminController extends BaseController {
   }
 
   @Get('merchants/options')
-  @AuthenticatedOnly()
+  @RequireAnyPermission('merchants:read', 'branch:read')
   @ApiOperation({
     summary: 'Merchants a picker may offer: id, name, bnplEnabled (merchant users: their own)',
   })
@@ -101,8 +102,8 @@ export class MarketplaceAdminController extends BaseController {
 
   // ── categories ─────────────────────────────────────────────────────────────
   @Get('merchants/categories')
-  @AuthenticatedOnly()
-  @ApiOperation({ summary: 'Product categories' })
+  @RequireAnyPermission('merchants:read', 'branch:read')
+  @ApiOperation({ summary: 'Product categories (Branch page, item forms)' })
   @ApiEnvelope(200, 'Categories')
   listCategories(@Req() req: Request): R {
     return runMethod(this.h.categories, 'GET', req, {});
@@ -134,7 +135,7 @@ export class MarketplaceAdminController extends BaseController {
 
   // ── items and variants ─────────────────────────────────────────────────────
   @Get('merchants/items')
-  @AuthenticatedOnly()
+  @RequireAnyPermission('merchants:read')
   @ApiOperation({ summary: 'Catalogue items (merchant users: their merchant)' })
   @ApiEnvelope(200, 'Items')
   listItems(@Req() req: Request): R {
@@ -166,7 +167,7 @@ export class MarketplaceAdminController extends BaseController {
   }
 
   @Get('merchants/items/:id/catalog')
-  @AuthenticatedOnly()
+  @RequireAnyPermission('merchants:read')
   @ApiOperation({ summary: 'An item as the shop shows it (admin item page)' })
   @ApiEnvelope(200, 'Catalogue item')
   catalogItem(@Req() req: Request, @Param('id', zod(EntityIdSchema)) id: string): R {
@@ -174,7 +175,7 @@ export class MarketplaceAdminController extends BaseController {
   }
 
   @Get('merchants/variants')
-  @AuthenticatedOnly()
+  @RequireAnyPermission('merchants:read')
   @ApiOperation({ summary: 'Variants of an item (?itemId=)' })
   @ApiEnvelope(200, 'Variants')
   listVariants(@Req() req: Request): R {
@@ -209,7 +210,7 @@ export class MarketplaceAdminController extends BaseController {
   // Bank discounts need the Discounts flag (staff only); merchant discounts the
   // Merchants flag (merchant users: their own). The handler checks which applies.
   @Get('merchants/discount-rules')
-  @AuthenticatedOnly()
+  @RequireAnyPermission('merchants:read', 'discounts:read')
   @ApiOperation({
     summary:
       'Bank and merchant discounts with usage, and the options of the form (merchant users: theirs and the bank discounts reaching them)',
@@ -245,7 +246,7 @@ export class MarketplaceAdminController extends BaseController {
 
   // ── orders, stock, dashboard ───────────────────────────────────────────────
   @Get('merchants/orders')
-  @AuthenticatedOnly()
+  @RequireAnyPermission('merchants:read', 'orders:read')
   @ApiOperation({ summary: 'Orders (merchant users: their merchant), filters and paging' })
   @ApiEnvelope(200, 'Orders with paging')
   listOrders(@Req() req: Request): R {
@@ -261,15 +262,17 @@ export class MarketplaceAdminController extends BaseController {
   }
 
   @Get('merchants/pending-changes')
-  @AuthenticatedOnly()
-  @ApiOperation({ summary: 'Catalogue changes awaiting approval or rejected (merchant portal)' })
+  @RequireAnyPermission('merchants:read', 'discounts:read')
+  @ApiOperation({
+    summary: 'The caller’s own catalogue changes awaiting approval or rejected (merchant portal)',
+  })
   @ApiEnvelope(200, 'Pending and rejected changes')
   pendingChanges(@Req() req: Request): R {
     return runMethod(this.h.pendingChanges, 'GET', req, {});
   }
 
   @Get('merchants/dashboard')
-  @AuthenticatedOnly()
+  @RequireAnyPermission('merchant-dashboard:read')
   @ApiOperation({ summary: 'The merchant user’s sales dashboard' })
   @ApiEnvelope(200, 'Dashboard figures')
   dashboard(@Req() req: Request): R {
@@ -277,7 +280,7 @@ export class MarketplaceAdminController extends BaseController {
   }
 
   @Get('inventory')
-  @AuthenticatedOnly()
+  @RequireAnyPermission('merchants:read', 'branch:read')
   @ApiOperation({
     summary: 'Stock per combination and location (?itemId=&merchantId=&locationId=&lowOnly=1)',
   })
@@ -295,7 +298,7 @@ export class MarketplaceAdminController extends BaseController {
   }
 
   @Get('inventory/movements')
-  @AuthenticatedOnly()
+  @RequireAnyPermission('merchants:read', 'branch:read')
   @ApiOperation({
     summary: 'Stock history, newest first (?itemId=&merchantId=&locationId=&orderId=&take=)',
   })

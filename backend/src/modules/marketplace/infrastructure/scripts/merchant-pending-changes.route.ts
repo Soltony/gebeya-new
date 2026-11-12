@@ -7,7 +7,13 @@ export function merchantPendingChangesRoute(deps: ScriptDeps) {
   const { prisma, console, getUserFromSession } = deps;
   async function GET() {
     const user = await getUserFromSession();
-    if (!user) return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    // The Merchants pages and the Discounts page (which bank staff open with the Discounts flag).
+    if (
+      !user ||
+      !(user.permissions?.['merchants']?.read || user.permissions?.['discounts']?.read)
+    ) {
+      return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+    }
 
     try {
       const where: any = {

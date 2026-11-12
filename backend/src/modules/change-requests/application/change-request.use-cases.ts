@@ -262,6 +262,10 @@ export class ChangeRequestQueries {
   async generalDetail(id: string) {
     const change = await this.store.findWithCreator(id);
     if (!change) throw notFound('Change not found');
+    // Reversals, payments and merchant changes have screens (and checker flags) of their own.
+    if (checkerModuleFor(change.entityType) !== 'approvals') {
+      throw badRequest('This change is not on the approvals screen');
+    }
     let payload = sanitizeKeepFiles(change.payload);
     // The checker downloads an upload's file from the detail page.
     const fileId = storedFileId(payload);
@@ -370,6 +374,9 @@ export class ChangeRequestQueries {
   async merchantDetail(id: string) {
     const change = await this.store.findWithCreator(id);
     if (!change) throw notFound('Change not found.');
+    if (!(MERCHANT_ENTITY_TYPES as readonly string[]).includes(change.entityType)) {
+      throw badRequest('This is not a merchant approval request');
+    }
     return {
       id: change.id,
       entityType: change.entityType,
@@ -385,8 +392,15 @@ export class ChangeRequestQueries {
     };
   }
 
-  /** One change with its maker and checker (settings screens' change viewer). */
-  async raw(id: string) {
+  /**
+   * One change with its maker and checker (settings screens' change viewer), for
+   * readers of the approvals queue that lists it (`mayRead(module)`): the
+   * general approvals flags do not open a reversal, payment or merchant change.
+   */
+  async raw(id: string, mayRead: (module: string) => boolean) {
+    const record = await this.store.find(id);
+    if (!record) throw notFound('Not found');
+    if (!mayRead(checkerModuleFor(record.entityType))) throw forbidden('Forbidden');
     const change = await this.store.findWithUsers(id);
     if (!change) throw notFound('Not found');
     return change;
