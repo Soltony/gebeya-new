@@ -13,6 +13,9 @@ const orderSelect = {
   totalAmount: true,
   cancelReason: true,
   cancelledBy: true,
+  prepaid: true,
+  // Paid already: a cancellation means a refund, not "nothing was charged".
+  directPendingPayments: { where: { status: 'COMPLETED' }, select: { amount: true }, take: 1 },
   merchant: { select: { name: true } },
 } as const;
 
@@ -22,6 +25,8 @@ type OrderSummary = {
   totalAmount: number;
   cancelReason: string | null;
   cancelledBy: string | null;
+  prepaid: boolean;
+  directPendingPayments: Array<{ amount: number }>;
   merchant: { name: string } | null;
 };
 
@@ -44,19 +49,29 @@ export function webNotificationsScript(deps: ScriptDeps) {
     const link = orderUrl(order.id);
     const track = link ? ` Track it: ${link}` : '';
     if (event === 'CREATED') {
+      // "Buy now": the customer is paying for it on the site right now.
+      if (order.prepaid)
+        return `${BRAND_NAME}: order ${ref} (${formatEtb(order.totalAmount)}) is placed with ${merchant}.${track}`;
       return order.status === 'PENDING_MERCHANT_CONFIRMATION'
         ? `${BRAND_NAME}: order ${ref} (${formatEtb(order.totalAmount)}) is placed. ${merchant} will confirm it shortly. Nothing is charged until delivery.${track}`
         : `${BRAND_NAME}: order ${ref} (${formatEtb(order.totalAmount)}) is placed with ${merchant}. You pay when it arrives.${track}`;
     }
+    const paid = order.directPendingPayments[0];
     switch (order.status) {
       case 'ON_DELIVERY':
-        return `${BRAND_NAME}: ${merchant} confirmed order ${ref}. It's on the way — pay ${formatEtb(order.totalAmount)} when it arrives.${track}`;
+        return paid
+          ? `${BRAND_NAME}: ${merchant} confirmed order ${ref}. It's on the way.${track}`
+          : `${BRAND_NAME}: ${merchant} confirmed order ${ref}. It's on the way — pay ${formatEtb(order.totalAmount)} when it arrives.${track}`;
       case 'DELIVERED':
         return `${BRAND_NAME}: order ${ref} is delivered. Thank you for shopping with ${merchant}!`;
       case 'CANCELLED':
         // The customer cancelled it themselves on the site; no need to tell them.
         if (order.cancelledBy === 'BORROWER') return null;
-        return `${BRAND_NAME}: ${merchant} cancelled order ${ref}${order.cancelReason ? ` — ${order.cancelReason}` : ''}. Nothing was charged.`;
+        return `${BRAND_NAME}: ${merchant} cancelled order ${ref}${order.cancelReason ? ` — ${order.cancelReason}` : ''}. ${
+          paid
+            ? `Your payment of ${formatEtb(paid.amount)} will be refunded.`
+            : 'Nothing was charged.'
+        }`;
       default:
         return null;
     }
@@ -101,9 +116,14 @@ export function webNotificationsScript(deps: ScriptDeps) {
       const reference = transition.cbsReference
         ? ` ${kind} reference ${transition.cbsReference}.`
         : '';
+      // Paid when ordered: still to be delivered.
+      const next =
+        order.prepaid && !transition.orderDelivered
+          ? ` ${order.merchant?.name ?? 'The shop'} will deliver it to you.`
+          : '';
       await send(
         order,
-        `${BRAND_NAME}: we received your payment of ${formatEtb(transition.amount)} for order ${orderRef(order.id)}.${reference}`,
+        `${BRAND_NAME}: we received your payment of ${formatEtb(transition.amount)} for order ${orderRef(order.id)}.${reference}${next}`,
         'PAYMENT_COMPLETED',
       );
     } catch (error) {

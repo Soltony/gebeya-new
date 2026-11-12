@@ -8,7 +8,7 @@ import {
   type CheckoutReferrals,
 } from '#modules/marketplace/application/checkout-referrals.port.js';
 import { gebeyaError } from '#modules/gebeya-core/application/gebeya-error.js';
-import type { ScriptConsole } from '#modules/gebeya-core/infrastructure/script-deps.js';
+import type { ScriptConsole, ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 import { ScriptDepsFactory } from '#modules/gebeya-core/infrastructure/script-deps.js';
 import { catalogScript } from '#modules/marketplace/infrastructure/scripts/catalog.script.js';
 import { itemImagesScript } from '#modules/marketplace/infrastructure/scripts/item-images.script.js';
@@ -20,6 +20,8 @@ import {
   WEB_CHANNEL,
 } from '#modules/telegram/infrastructure/scripts/orders.script.js';
 import { telegramPaymentsScript } from '#modules/telegram/infrastructure/scripts/payments.script.js';
+import { paymentOptionsScript } from '#modules/telegram/infrastructure/scripts/payment-options.script.js';
+import type { PaymentOption } from '#modules/telegram/domain/payment-summary.js';
 import type {
   CatalogFilters,
   ClientDetails,
@@ -56,6 +58,8 @@ async function refusals<T>(work: () => Promise<T>): Promise<T> {
 @Injectable()
 export class ScriptStorefront implements Storefront {
   private readonly console: ScriptConsole;
+  private readonly prisma: ScriptDeps['prisma'];
+  private readonly paymentOptions: ReturnType<typeof paymentOptionsScript>;
   private readonly catalogs: ReturnType<typeof catalogScript>;
   private readonly images: ReturnType<typeof itemImagesScript>;
   private readonly orders: ReturnType<typeof telegramOrdersScript>;
@@ -69,6 +73,8 @@ export class ScriptStorefront implements Storefront {
   ) {
     const deps = scripts.create('Storefront');
     this.console = deps.console;
+    this.prisma = deps.prisma;
+    this.paymentOptions = paymentOptionsScript(deps);
     this.catalogs = catalogScript(deps);
     this.images = itemImagesScript(deps);
     // Loyalty points and referral codes at checkout, as in the other channels.
@@ -138,9 +144,21 @@ export class ScriptStorefront implements Storefront {
           values: g.values.map((v) => ({ id: v.id, label: v.label, priceDelta: v.priceDelta })),
         })),
       requiresMerchantConfirmation: item.requiresMerchantAvailabilityConfirmation,
+      paymentMethods: await this.payNowMethods(item.merchant.id),
       stock: item.stock,
       inStock: item.inStock,
     };
+  }
+
+  /** How "Buy now" can pay this shop: none without a method configured or an account to credit. */
+  private async payNowMethods(merchantId: string): Promise<PaymentOption[]> {
+    const methods = this.paymentOptions.availablePaymentOptions();
+    if (methods.length === 0) return [];
+    const merchant = await this.prisma.merchant.findUnique({
+      where: { id: merchantId },
+      select: { accountNumber: true },
+    });
+    return merchant?.accountNumber?.trim() ? methods : [];
   }
 
   quote(cart: StorefrontCart): Promise<StorefrontQuote> {
@@ -165,7 +183,7 @@ export class ScriptStorefront implements Storefront {
     phone: string,
     cart: StorefrontCart,
     options: StorefrontCheckoutOptions = {},
-  ): Promise<{ id: string; status: string; paymentType?: string }> {
+  ): Promise<{ id: string; status: string; paymentType?: string; prepaid?: boolean }> {
     if (!takeRateLimit(`web-order:${phone}`, ORDERS_PER_WINDOW, WINDOW_MS)) {
       throw gebeyaError(429, 'Too many orders in a short time. Please try again in a few minutes.');
     }
@@ -173,7 +191,12 @@ export class ScriptStorefront implements Storefront {
       this.orders.createTelegramOrder({ borrowerId: phone }, cart, options),
     );
     void this.notifications.notifyWebOrderUpdate(order.id, 'CREATED');
-    return { id: order.id, status: order.status, paymentType: order.paymentType };
+    return {
+      id: order.id,
+      status: order.status,
+      paymentType: order.paymentType,
+      prepaid: order.prepaid,
+    };
   }
 
   sendDeliveryCode(phone: string, orderId: string): Promise<{ devCode?: string }> {

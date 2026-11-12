@@ -92913,6 +92913,10 @@
                     "minItems": 1,
                     "type": "array"
                   },
+                  "payNow": {
+                    "nullable": true,
+                    "type": "boolean"
+                  },
                   "redeemPoints": {
                     "maximum": 1000000000,
                     "minimum": 1,
@@ -92979,7 +92983,7 @@
                 }
               }
             },
-            "description": "{ id, status, paymentType }"
+            "description": "{ id, status, paymentType, prepaid }"
           },
           "400": {
             "content": {
@@ -93192,7 +93196,7 @@
             "bearer": []
           }
         ],
-        "summary": "Place an order with one merchant (paid on delivery; optional referralCode, and redeemPoints with a requestId)",
+        "summary": "Place an order with one merchant (paid on delivery, or right away with payNow; optional referralCode, and redeemPoints with a requestId)",
         "tags": [
           "Web shop"
         ]

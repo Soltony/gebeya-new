@@ -5,10 +5,17 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { buttonClass } from '@/features/storefront/components/ui';
 import { cn } from '@/shared/lib/cn';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/shared/shadcn/dialog';
 import { applicantFileUrl } from '../../hooks/use-application';
 import { businessDay, maxLengthOf, type AnswerValue, type FieldIssue } from '../../lib/engine';
 import { inLocale, type FieldDef } from '../../lib/policy';
-import type { ApplicantFile, ResolvedOption } from '../../types';
+import type { ApplicantFile, PublicForm, ResolvedOption } from '../../types';
 
 type Translate = (key: string, values?: Record<string, string | number>) => string;
 
@@ -54,6 +61,8 @@ export interface QuestionProps {
   files: ApplicantFile[];
   onUpload: (file: File) => Promise<void>;
   onRemove: (id: string) => Promise<void>;
+  /** A checkbox that links to the merchant terms: they can be read before ticking it. */
+  terms?: PublicForm['terms'];
 }
 
 /** One question of the application form, as its type asks it. */
@@ -66,27 +75,48 @@ export function Question(props: Readonly<QuestionProps>) {
   const help = inLocale(field.help, locale);
   const describedBy = [help && `${id}-help`, error && `${id}-error`].filter(Boolean).join(' ');
   const shared = { id, invalid: !!error, describedBy: describedBy || undefined };
+  const [readingTerms, setReadingTerms] = useState(false);
 
   if (field.type === 'checkbox')
     return (
       <div id={`q-${field.key}`} className="scroll-mt-28">
-        <label
+        <div
           className={cn(
-            'flex cursor-pointer items-start gap-3 rounded-2xl border bg-white p-4 text-sm leading-relaxed text-stone-800 transition',
+            'rounded-2xl border bg-white p-4 transition',
             error ? 'border-red-400' : 'border-stone-300 hover:border-stone-400',
           )}
         >
-          <input
-            type="checkbox"
-            className="mt-0.5 h-5 w-5 shrink-0 accent-shop-deep"
-            checked={props.value === true}
-            onChange={(e) => props.onChange(e.target.checked)}
-            aria-invalid={!!error}
-            aria-describedby={describedBy || undefined}
-          />
-          <span>{inLocale(field.label, locale)}</span>
-        </label>
+          <label className="flex cursor-pointer items-start gap-3 text-sm leading-relaxed text-stone-800">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-5 w-5 shrink-0 accent-shop-deep"
+              checked={props.value === true}
+              onChange={(e) => props.onChange(e.target.checked)}
+              aria-invalid={!!error}
+              aria-describedby={describedBy || undefined}
+            />
+            <span>{inLocale(field.label, locale)}</span>
+          </label>
+          {props.terms ? (
+            <button
+              type="button"
+              onClick={() => setReadingTerms(true)}
+              className="ml-8 mt-2 inline-flex items-center gap-1.5 rounded-md text-sm font-semibold text-secondary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-shop/40"
+            >
+              <FileText className="h-4 w-4" />
+              {t('apply.readTerms')}
+            </button>
+          ) : null}
+        </div>
         <Notes id={id} help={help} error={error} />
+        {props.terms ? (
+          <TermsDialog
+            terms={props.terms}
+            open={readingTerms}
+            onOpenChange={setReadingTerms}
+            onAccept={() => props.onChange(true)}
+          />
+        ) : null}
       </div>
     );
 
@@ -137,6 +167,82 @@ function Help({ id, text }: Readonly<{ id: string; text: string }>) {
     <p id={`${id}-help`} className="-mt-1 mb-2 text-sm text-stone-500">
       {text}
     </p>
+  );
+}
+
+/** "1. Your information. What you give us…": the numbered lead in bold. */
+const NUMBERED_LEAD = /^(\d+\.\s*[^.።]+[.።])\s*([\s\S]*)$/;
+
+/**
+ * The merchant terms in full. From the statement that links to them, "I accept"
+ * ticks it; elsewhere (`onAccept` absent) they are only read.
+ */
+export function TermsDialog({
+  terms,
+  open,
+  onOpenChange,
+  onAccept,
+}: Readonly<{
+  terms: NonNullable<PublicForm['terms']>;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onAccept?: () => void;
+}>) {
+  const t = useTranslations('merchantOnboarding.apply');
+  const locale = useLocale();
+  const paragraphs = inLocale(terms.body, locale)
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="flex max-h-[min(44rem,90dvh)] w-[calc(100%-2rem)] max-w-xl flex-col gap-0 overflow-hidden rounded-3xl border-0 bg-white p-0 sm:rounded-3xl">
+        <DialogHeader className="border-b border-stone-100 px-6 pb-4 pt-6 text-left">
+          <DialogTitle className="pr-6 text-xl font-extrabold text-stone-900">
+            {inLocale(terms.title, locale) || t('termsTitle')}
+          </DialogTitle>
+          <DialogDescription className="sr-only">{t('termsDescription')}</DialogDescription>
+        </DialogHeader>
+        <div className="flex-1 space-y-3 overflow-y-auto px-6 py-5 text-sm leading-relaxed text-stone-700">
+          {paragraphs.map((paragraph, i) => {
+            const lead = NUMBERED_LEAD.exec(paragraph);
+            return (
+              <p key={i} className="whitespace-pre-line">
+                {lead ? (
+                  <>
+                    <strong className="font-semibold text-stone-900">{lead[1]}</strong> {lead[2]}
+                  </>
+                ) : (
+                  paragraph
+                )}
+              </p>
+            );
+          })}
+        </div>
+        <div className="flex flex-col-reverse gap-2 border-t border-stone-100 px-6 py-4 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            className={cn(buttonClass.ghost, 'h-11')}
+            onClick={() => onOpenChange(false)}
+          >
+            {t('termsClose')}
+          </button>
+          {onAccept ? (
+            <button
+              type="button"
+              className={cn(buttonClass.primary, 'h-11')}
+              onClick={() => {
+                onAccept();
+                onOpenChange(false);
+              }}
+            >
+              <Check className="h-4 w-4" />
+              {t('termsAccept')}
+            </button>
+          ) : null}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 

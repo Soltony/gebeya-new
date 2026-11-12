@@ -113,6 +113,15 @@ export function merchantOrdersRoute(deps: ScriptDeps, extensions: MerchantOrders
                 channel: true,
                 status: true,
                 cancelReason: true,
+                // Paid when ordered ("Buy now"): the merchant delivers, then marks it delivered.
+                prepaid: true,
+                // A completed payment, so the merchant does not collect it again.
+                directPendingPayments: {
+                  where: { status: 'COMPLETED' },
+                  select: { amount: true, completedAt: true, method: true },
+                  orderBy: { completedAt: 'desc' },
+                  take: 1,
+                },
                 createdAt: true,
                 merchant: {
                   select: {
@@ -176,8 +185,22 @@ export function merchantOrdersRoute(deps: ScriptDeps, extensions: MerchantOrders
       } catch (error) {
         console.error('Could not read discount settlements for orders:', error);
       }
+      // The payment as the screen shows it ("Paid online"), not the attempt rows.
+      const withPayment = orders.map(({ directPendingPayments, ...o }) => {
+        const paid = directPendingPayments[0];
+        return {
+          ...o,
+          paidOnline: paid
+            ? {
+                amount: paid.amount,
+                paidAt: paid.completedAt?.toISOString() ?? null,
+                method: paid.method,
+              }
+            : null,
+        };
+      });
       const data = settlements
-        ? orders.map((o) => ({
+        ? withPayment.map((o) => ({
             ...o,
             bankPays: bankPaysOf(
               o.status,
@@ -185,7 +208,7 @@ export function merchantOrdersRoute(deps: ScriptDeps, extensions: MerchantOrders
               settlements,
             ),
           }))
-        : orders;
+        : withPayment;
 
       return NextResponse.json({
         data,
@@ -344,6 +367,34 @@ export function merchantOrdersRoute(deps: ScriptDeps, extensions: MerchantOrders
         await points.orderCancelled(id, updateData.cancelReason);
       if (usesPoints && status === 'DELIVERED' && order.status !== 'DELIVERED')
         await points.orderDelivered(id);
+
+      // A paid "Buy now" order cancelled: the customer's money must go back,
+      // which operations do by hand, as for money that reached a cancelled order.
+      if (status === 'CANCELLED' && order.status !== 'CANCELLED' && order.prepaid) {
+        const paid = await prisma.directPendingPayment.findFirst({
+          where: { orderId: id, status: 'COMPLETED' },
+          select: { transactionId: true, amount: true, method: true },
+        });
+        if (paid) {
+          console.error('[merchant-orders] paid order cancelled: refund the customer', {
+            orderId: id,
+            transactionRef: paid.transactionId,
+          });
+          await createAuditLog({
+            actorId: user.id,
+            action: 'DIRECT_PAYMENT_NEEDS_REFUND',
+            entity: 'ORDER',
+            entityId: id,
+            details: {
+              reason: 'ORDER_CANCELLED',
+              amount: paid.amount,
+              method: paid.method,
+              transactionRef: paid.transactionId,
+              cancelledBy: 'MERCHANT',
+            },
+          });
+        }
+      }
 
       await createAuditLog({
         actorId: user.id,

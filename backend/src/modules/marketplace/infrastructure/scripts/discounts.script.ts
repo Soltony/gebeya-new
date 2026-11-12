@@ -18,6 +18,7 @@ export const DISCOUNT_PRICING_SELECT = {
   minAmount: true,
   maxDiscountAmount: true,
   stackable: true,
+  tiers: true,
   startDate: true,
   endDate: true,
   status: true,

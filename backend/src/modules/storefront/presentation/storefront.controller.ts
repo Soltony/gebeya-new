@@ -119,17 +119,22 @@ export class StorefrontController extends BaseController {
   @HttpCode(201)
   @ApiOperation({
     summary:
-      'Place an order with one merchant (paid on delivery; optional referralCode, and redeemPoints with a requestId)',
+      'Place an order with one merchant (paid on delivery, or right away with payNow; optional referralCode, and redeemPoints with a requestId)',
   })
   @ApiZodBody(PlaceOrderSchema)
-  @ApiEnvelope(201, '{ id, status, paymentType }')
+  @ApiEnvelope(201, '{ id, status, paymentType, prepaid }')
   async placeOrder(
     @Shopper() shopper: ShopperContext,
     @Body(zod(PlaceOrderSchema)) body: PlaceOrderBody,
-  ): Promise<ApiResult<{ id: string; status: string; paymentType?: string }>> {
-    const { referralCode, redeemPoints, requestId, ...cart } = body;
+  ): Promise<ApiResult<{ id: string; status: string; paymentType?: string; prepaid?: boolean }>> {
+    const { referralCode, redeemPoints, requestId, payNow, ...cart } = body;
     return this.ok(
-      await this.shop.placeOrder(shopper.phone, cart, { referralCode, redeemPoints, requestId }),
+      await this.shop.placeOrder(shopper.phone, cart, {
+        referralCode,
+        redeemPoints,
+        requestId,
+        payNow,
+      }),
     );
   }
 

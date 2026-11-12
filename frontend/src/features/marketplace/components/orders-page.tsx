@@ -37,9 +37,20 @@ import { extractErrorMessage } from '@/shared/gebeya/lib/fetch-utils';
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
 import { BankPaysNote } from '@/features/marketplace/components/bank-pays-note';
 import type { BankPays, OrdersViewer } from '@/features/marketplace/lib/bank-pays';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/shared/shadcn/alert-dialog';
 type CancelDialogProps = {
   open: boolean;
   orderId: string;
+  /** Paid online already ("Paid online"): cancelling means the customer is refunded. */
+  paidAmount?: string | null;
   isSubmitting: boolean;
   onOpenChange: (open: boolean) => void;
   onConfirm: (reason: string) => void;
@@ -83,6 +94,10 @@ type MerchantOrderRow = {
   channel?: string;
   status: string;
   cancelReason: string | null;
+  /** Paid when ordered (web shop "Buy now"): the merchant marks it delivered. */
+  prepaid?: boolean;
+  /** A completed online payment (NIB or YagoutPay), so it is not collected again. */
+  paidOnline?: { amount: number; paidAt: string | null; method: string } | null;
   createdAt: string;
   merchant: {
     id: string;
@@ -242,7 +257,10 @@ export default function MerchantOrdersPage() {
   const [cancelOrderId, setCancelOrderId] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
-  const [updatingAction, setUpdatingAction] = useState<'confirm' | 'cancel' | null>(null);
+  const [updatingAction, setUpdatingAction] = useState<'confirm' | 'cancel' | 'deliver' | null>(
+    null,
+  );
+  const [deliverOrderId, setDeliverOrderId] = useState<string | null>(null);
   const cacheRef = useRef(new Map<string, MerchantOrdersResponse>());
   const hasLoadedRef = useRef(false);
 
@@ -384,10 +402,11 @@ export default function MerchantOrdersPage() {
 
   const updateOrderStatus = async (
     orderId: string,
-    nextStatus: 'ON_DELIVERY' | 'CANCELLED',
+    nextStatus: 'ON_DELIVERY' | 'CANCELLED' | 'DELIVERED',
     cancelReason?: string,
   ) => {
-    const currentAction = nextStatus === 'CANCELLED' ? 'cancel' : 'confirm';
+    const currentAction =
+      nextStatus === 'CANCELLED' ? 'cancel' : nextStatus === 'DELIVERED' ? 'deliver' : 'confirm';
     setUpdatingOrderId(orderId);
     setUpdatingAction(currentAction);
 
@@ -412,15 +431,25 @@ export default function MerchantOrdersPage() {
       }
 
       toast({
-        title: nextStatus === 'CANCELLED' ? 'Order cancelled' : 'Order updated',
+        title:
+          nextStatus === 'CANCELLED'
+            ? 'Order cancelled'
+            : nextStatus === 'DELIVERED'
+              ? 'Order delivered'
+              : 'Order updated',
         description:
           nextStatus === 'CANCELLED'
             ? 'The borrower will be notified that the order is cancelled.'
-            : 'Order moved to On Delivery.',
+            : nextStatus === 'DELIVERED'
+              ? 'The customer will be told it was delivered.'
+              : 'Order moved to On Delivery.',
       });
 
       if (nextStatus === 'CANCELLED') {
         setCancelOrderId(null);
+      }
+      if (nextStatus === 'DELIVERED') {
+        setDeliverOrderId(null);
       }
 
       invalidateOrderQueries();
@@ -724,11 +753,36 @@ export default function MerchantOrdersPage() {
                             <Badge
                               className="ml-1 bg-amber-100 text-amber-900 border-amber-300"
                               variant="outline"
-                              title="Placed from the web shop (/store). The customer pays by NIB USSD push or a mobile wallet (YagoutPay) when it is delivered."
+                              title={
+                                order.prepaid
+                                  ? 'Placed from the web shop (/store) with Buy now: the customer pays when ordering, and you mark it delivered once it is handed over.'
+                                  : 'Placed from the web shop (/store). The customer pays by NIB USSD push or a mobile wallet (YagoutPay) when it is delivered.'
+                              }
                             >
                               Website
                             </Badge>
                           )}
+                          {order.paidOnline ? (
+                            <Badge
+                              className="ml-1 mt-1 bg-emerald-600 text-white border-emerald-600"
+                              variant="outline"
+                              title={`Paid ${formatOrderAmount(order.paidOnline.amount, order.currency)} online${
+                                order.paidOnline.paidAt
+                                  ? ` on ${formatDateTime(order.paidOnline.paidAt)}`
+                                  : ''
+                              }. Don't collect payment on delivery.`}
+                            >
+                              Paid online
+                            </Badge>
+                          ) : order.prepaid && order.status === 'ON_DELIVERY' ? (
+                            <Badge
+                              className="ml-1 mt-1 bg-orange-50 text-orange-800 border-orange-300"
+                              variant="outline"
+                              title="The customer chose to pay when ordering, but the payment hasn't gone through yet. Deliver once it's paid, or collect payment on delivery."
+                            >
+                              Awaiting payment
+                            </Badge>
+                          ) : null}
                         </TableCell>
                         <TableCell>
                           <Badge className={statusColor[order.status] || ''} variant="outline">
@@ -753,6 +807,23 @@ export default function MerchantOrdersPage() {
                                 'Confirm availability'
                               )}
                             </Button>
+                            {order.status === 'ON_DELIVERY' && order.prepaid && order.paidOnline ? (
+                              <Button
+                                size="sm"
+                                onClick={() => setDeliverOrderId(order.id)}
+                                className="whitespace-nowrap"
+                                disabled={actionDisabled}
+                              >
+                                {updatingOrderId === order.id && updatingAction === 'deliver' ? (
+                                  <span className="inline-flex items-center gap-2">
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                    Updating
+                                  </span>
+                                ) : (
+                                  'Mark delivered'
+                                )}
+                              </Button>
+                            ) : null}
                             <Button
                               variant="outline"
                               size="sm"
@@ -811,10 +882,45 @@ export default function MerchantOrdersPage() {
         </CardFooter>
       </Card>
 
+      {deliverOrderId ? (
+        <AlertDialog
+          open={Boolean(deliverOrderId)}
+          onOpenChange={(open) => {
+            if (!open && updatingAction !== 'deliver') setDeliverOrderId(null);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Mark this order delivered?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Do this once the customer has the items. The customer paid online when ordering, so
+                there is nothing to collect. A delivered order can&apos;t be changed later.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={updatingAction === 'deliver'}>Not yet</AlertDialogCancel>
+              <Button
+                onClick={() => void updateOrderStatus(deliverOrderId, 'DELIVERED')}
+                disabled={updatingAction === 'deliver'}
+              >
+                {updatingAction === 'deliver' ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : null}
+                Mark delivered
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      ) : null}
+
       {cancelOrderId ? (
         <MerchantOrderCancelDialog
           open={Boolean(cancelOrderId)}
           orderId={cancelOrderId}
+          paidAmount={(() => {
+            const paid = orders.find((o) => o.id === cancelOrderId)?.paidOnline;
+            return paid ? formatOrderAmount(paid.amount, 'ETB') : null;
+          })()}
           isSubmitting={updatingOrderId === cancelOrderId && updatingAction === 'cancel'}
           onOpenChange={(open: boolean) => {
             if (!open && updatingAction !== 'cancel') {

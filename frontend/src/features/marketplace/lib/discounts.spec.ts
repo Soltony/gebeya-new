@@ -1,14 +1,17 @@
 import { describe, expect, test } from 'vitest';
 import type { DiscountRule } from '../types';
 import {
+  addTier,
   describeCondition,
   describeMerchants,
   describeProducts,
   describeSchedule,
+  describeTiers,
   describeValue,
   discountFormOf,
   discountRequestOf,
   emptyDiscountForm,
+  setTierTo,
 } from './discounts';
 
 const options = {
@@ -95,6 +98,8 @@ describe('the form', () => {
         minAmount: 5000,
         maxDiscountAmount: 500,
         stackable: false,
+        tierBasis: null,
+        tiers: null,
         startDate: '2026-12-01',
         endDate: '2026-12-31',
         status: 'ACTIVE',
@@ -169,5 +174,135 @@ describe('the form', () => {
       ok: false,
       error: 'The discount must be more than 0.',
     });
+  });
+});
+
+describe('tiers', () => {
+  const tiered: DiscountRule = {
+    ...rule,
+    scope: 'MERCHANT',
+    merchantId: 'm1',
+    merchantIds: null,
+    value: 5,
+    minQuantity: 2,
+    minAmount: null,
+    maxDiscountAmount: null,
+    tierBasis: 'QUANTITY',
+    tiers: [
+      { from: 2, to: 4, value: 5 },
+      { from: 5, to: 9, value: 10 },
+      { from: 10, to: null, value: 15 },
+    ],
+  };
+
+  test('described as a range of values and one line per tier', () => {
+    expect(describeValue(tiered)).toBe('5–15% off · 3 tiers');
+    expect(describeCondition(tiered)).toBe('Tiers by number of items');
+    expect(describeTiers(tiered)).toEqual([
+      '2–4 items: 5%',
+      '5–9 items: 10%',
+      '10 or more items: 15%',
+    ]);
+    expect(
+      describeTiers({
+        type: 'FIXED_ORDER',
+        tierBasis: 'AMOUNT',
+        tiers: [
+          { from: 1000, to: 4999.99, value: 100 },
+          { from: 5000, to: null, value: 400 },
+        ],
+      }),
+    ).toEqual(['1,000.00 ETB–4,999.99 ETB: 100.00 ETB', '5,000.00 ETB or more: 400.00 ETB']);
+    expect(describeTiers(rule)).toBeNull();
+  });
+
+  test('a tiered rule round-trips; the first tier is the value and the minimum', () => {
+    expect(discountRequestOf(discountFormOf(tiered))).toMatchObject({
+      ok: true,
+      request: {
+        value: 5,
+        minQuantity: 2,
+        minAmount: null,
+        tierBasis: 'QUANTITY',
+        tiers: tiered.tiers,
+      },
+    });
+  });
+
+  test('amount tiers set the minimum amount', () => {
+    const form = {
+      ...emptyDiscountForm('BANK'),
+      name: 'Spend more',
+      pricing: 'TIERED' as const,
+      tierBasis: 'AMOUNT' as const,
+      tiers: [
+        { from: '1000', to: '4999.99', value: '5' },
+        { from: '5000', to: '', value: '10' },
+      ],
+    };
+    expect(discountRequestOf(form)).toMatchObject({
+      ok: true,
+      request: { value: 5, minQuantity: 1, minAmount: 1000, tierBasis: 'AMOUNT' },
+    });
+  });
+
+  test.each([
+    [[], 'Add at least one tier.'],
+    [
+      [
+        { from: '2', to: '', value: '5' },
+        { from: '5', to: '', value: '10' },
+      ],
+      'Tier 1: only the last tier can be without an upper limit.',
+    ],
+    [
+      [
+        { from: '2', to: '5', value: '5' },
+        { from: '5', to: '', value: '10' },
+      ],
+      'Tier 2 overlaps tier 1: it must start above 5 items.',
+    ],
+    [[{ from: '4', to: '2', value: '5' }], 'Tier 1: "To" cannot be less than "From".'],
+    [
+      [{ from: '1.5', to: '', value: '5' }],
+      'Tier 1: "From" must be a whole number of items, 1 or more.',
+    ],
+    [[{ from: '2', to: '', value: '120' }], 'Tier 1: a percentage cannot be more than 100.'],
+    [[{ from: '2', to: '', value: '' }], 'Tier 1: the discount must be more than 0.'],
+  ])('refuses tiers %j', (tiers, error) => {
+    const form = {
+      ...emptyDiscountForm('MERCHANT', 'm1'),
+      name: 'x',
+      pricing: 'TIERED' as const,
+      tiers,
+    };
+    expect(discountRequestOf(form)).toEqual({ ok: false, error });
+  });
+
+  test('editing: the next tier starts just above, unless its start was typed in', () => {
+    const rows = [
+      { from: '2', to: '4', value: '5' },
+      { from: '5', to: '', value: '10' },
+    ];
+    expect(setTierTo(rows, 0, '6', 'QUANTITY')[1]!.from).toBe('7');
+    expect(setTierTo([rows[0]!, { ...rows[1]!, from: '9' }], 0, '6', 'QUANTITY')[1]!.from).toBe(
+      '9',
+    );
+    expect(
+      setTierTo(
+        [
+          { from: '1000', to: '', value: '' },
+          { from: '', to: '', value: '' },
+        ],
+        0,
+        '4999.99',
+        'AMOUNT',
+      )[1]!.from,
+    ).toBe('5000');
+    expect(addTier([{ from: '2', to: '4', value: '5' }], 'QUANTITY')).toEqual([
+      { from: '2', to: '4', value: '5' },
+      { from: '5', to: '', value: '' },
+    ]);
+    expect(addTier([{ from: '2', to: '', value: '5' }], 'QUANTITY')[1]!.from).toBe('');
   });
 });

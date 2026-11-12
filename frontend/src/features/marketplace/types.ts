@@ -87,6 +87,16 @@ export type DiscountScope = 'BANK' | 'MERCHANT';
 /** PERCENTAGE: % off each item. FIXED: an amount off each unit. FIXED_ORDER: an amount off the order. */
 export type DiscountType = 'PERCENTAGE' | 'FIXED' | 'FIXED_ORDER';
 
+/** What a tiered discount's ranges count: units of the qualifying items, or what they cost. */
+export type DiscountTierBasis = 'QUANTITY' | 'AMOUNT';
+
+/** One range of a tiered discount, both ends included (to null: no upper limit, last only). */
+export interface DiscountTier {
+  from: number;
+  to: number | null;
+  value: number;
+}
+
 /** Where a discount stands today; only ACTIVE ones are applied. */
 export type DiscountState = 'ACTIVE' | 'SCHEDULED' | 'EXPIRED' | 'INACTIVE';
 
@@ -113,6 +123,12 @@ export interface DiscountRule {
   maxDiscountAmount: number | null;
   /** Bank discounts: also applies on top of a merchant discount. */
   stackable: boolean;
+  /**
+   * Tiered discounts: what the ranges count and the ranges, each with its own
+   * value (value and the minimum are the first tier's); null for one value.
+   */
+  tierBasis?: DiscountTierBasis | null;
+  tiers?: DiscountTier[] | null;
   /** yyyy-MM-dd, inclusive; null for no limit. */
   startDate: string | null;
   endDate: string | null;
@@ -167,6 +183,9 @@ export interface DiscountRequest {
   minAmount: number | null;
   maxDiscountAmount: number | null;
   stackable: boolean;
+  /** Tiered discounts; both null for one value. */
+  tierBasis: DiscountTierBasis | null;
+  tiers: DiscountTier[] | null;
   startDate: string | null;
   endDate: string | null;
   status: 'ACTIVE' | 'INACTIVE';

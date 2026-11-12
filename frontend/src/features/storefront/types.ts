@@ -1,6 +1,6 @@
 /** Response shapes of /api/store/* (the backend's storefront module). */
 import type { ItemOffer } from '@/features/marketplace/lib/offers';
-import type { TelegramOrderPayment } from '@/shared/gebeya/lib/payment-summary';
+import type { PaymentOption, TelegramOrderPayment } from '@/shared/gebeya/lib/payment-summary';
 
 export type Discount = { type: string; value: number; name: string };
 
@@ -50,6 +50,11 @@ export type ItemDetail = {
   offers?: ItemOffer[];
   optionGroups: OptionGroup[];
   requiresMerchantConfirmation: boolean;
+  /**
+   * How "Buy now" can pay for it on the spot; empty when it can't (nothing
+   * configured, or the shop can't receive payments). Missing from older backends.
+   */
+  paymentMethods?: PaymentOption[];
   /** Tracked items: units available per combination key (option value ids sorted, '|'-joined). */
   stock: { available: Record<string, number> } | null;
   inStock: boolean;
@@ -69,6 +74,8 @@ export type PlaceOrderRequest = CartRequest & {
   referralCode?: string;
   redeemPoints?: number;
   requestId?: string;
+  /** "Buy now": paid right after it is placed (only for items the shop doesn't confirm first). */
+  payNow?: boolean;
 };
 
 export type Quote = {
@@ -101,6 +108,8 @@ export type StoreOrder = {
   currency: string;
   cancelReason: string | null;
   cancelledBy: string | null;
+  /** Paid when ordered ("Buy now"): its payment doesn't mean delivered; the shop marks that. */
+  prepaid?: boolean;
   createdAt: string;
   updatedAt: string;
   merchant: {

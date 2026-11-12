@@ -62,6 +62,8 @@ export interface PublicForm {
   open: boolean;
   closedMessage: Localized;
   intro: RegistrationPolicy['intro'];
+  /** The merchant terms, when written: read from the checkbox questions that link to them. */
+  terms: RegistrationPolicy['terms'] | null;
   sections: Section[];
   fields: FieldDef[];
   choices: Record<string, ResolvedOption[]>;
@@ -162,6 +164,7 @@ export class ApplicantService {
       open: policy.open,
       closedMessage: policy.closedMessage,
       intro: policy.intro,
+      terms: policy.terms.body.en ? policy.terms : null,
       sections: policy.sections,
       fields: policy.fields.filter((f) => f.enabled).map((f) => ({ ...f, internalNote: '' })),
       choices: await this.options.resolve(policy),

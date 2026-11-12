@@ -1,8 +1,9 @@
 'use client';
 
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, FileText } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Alert, AlertDescription } from '@/shared/shadcn/alert';
+import { Button } from '@/shared/shadcn/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
 import {
   Select,
@@ -13,7 +14,7 @@ import {
 } from '@/shared/shadcn/select';
 import { Switch } from '@/shared/shadcn/switch';
 import { maxScoreOf } from '../../lib/engine';
-import type { RegistrationPolicy } from '../../lib/policy';
+import { TERMS_TEMPLATE, type RegistrationPolicy } from '../../lib/policy';
 import type { BuilderOptions } from '../../types';
 import { LocalizedInput, NumberField, Setting } from './shared';
 
@@ -38,6 +39,94 @@ function Toggle({
       </span>
       <Switch checked={checked} onCheckedChange={onChange} />
     </label>
+  );
+}
+
+/**
+ * The merchant terms applicants read and accept. A checkbox question shows them
+ * when it is set to link to them; each application keeps the policy version
+ * it was submitted under, so the terms it accepted are known.
+ */
+function TermsCard({
+  policy,
+  readOnly,
+  onChange,
+}: Readonly<{
+  policy: RegistrationPolicy;
+  readOnly: boolean;
+  onChange: (policy: RegistrationPolicy) => void;
+}>) {
+  const { terms } = policy;
+  const setTerms = (next: Partial<RegistrationPolicy['terms']>) =>
+    onChange({ ...policy, terms: { ...terms, ...next } });
+  const linked = policy.fields.filter((f) => f.type === 'checkbox' && f.showTerms && f.enabled);
+  const written = !!terms.body.en.trim();
+  return (
+    <Card className="xl:col-span-2">
+      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
+        <div className="space-y-1.5">
+          <CardTitle className="text-base">Merchant terms</CardTitle>
+          <CardDescription>
+            What applicants accept. They read it from a checkbox question set to “Link to the
+            merchant terms” (Form tab). Each application records the policy version it was submitted
+            under, so you can tell which terms it accepted.
+          </CardDescription>
+        </div>
+        {!written && !readOnly ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              setTerms({ title: { ...TERMS_TEMPLATE.title }, body: { ...TERMS_TEMPLATE.body } })
+            }
+          >
+            <FileText className="mr-1.5 h-4 w-4" />
+            Start from the template
+          </Button>
+        ) : null}
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {written ? (
+          <Alert>
+            <AlertTriangle className="h-4 w-4" />
+            <AlertDescription>
+              This is legal text: have it reviewed before you submit the change for approval.
+            </AlertDescription>
+          </Alert>
+        ) : null}
+        <LocalizedInput
+          label="Title"
+          value={terms.title}
+          onChange={(title) => setTerms({ title })}
+          hint="Shown above the terms, e.g. “Gebeya merchant terms”."
+        />
+        <LocalizedInput
+          label="Terms"
+          multiline
+          rows={12}
+          value={terms.body}
+          onChange={(body) => setTerms({ body })}
+          hint="Plain text. Leave a blank line between paragraphs."
+        />
+        <p className="text-sm text-muted-foreground">
+          {linked.length ? (
+            <>
+              Shown from:{' '}
+              {linked.map((f, i) => (
+                <span key={f.key}>
+                  {i ? ', ' : ''}“{f.label.en}”
+                </span>
+              ))}
+            </>
+          ) : written ? (
+            'No question links to these terms yet: open the confirmation question in the Form tab and switch on “Link to the merchant terms”.'
+          ) : (
+            'Without terms, no “Read the merchant terms” link is shown.'
+          )}
+        </p>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -99,6 +188,8 @@ export function SettingsEditor({
           />
         </CardContent>
       </Card>
+
+      <TermsCard policy={policy} readOnly={readOnly} onChange={onChange} />
 
       <Card>
         <CardHeader>

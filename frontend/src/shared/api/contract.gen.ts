@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = 'af2a0a377bd022a9';
+export const CONTRACT_HASH = '549538ff243b2c8d';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -3550,7 +3550,7 @@ export interface ApiOperations {
     paginated: false;
   };
   "POST /storefront/orders": {
-    /** Place an order with one merchant (paid on delivery; optional referralCode, and redeemPoints with a requestId) */
+    /** Place an order with one merchant (paid on delivery, or right away with payNow; optional referralCode, and redeemPoints with a requestId) */
     params: never;
     query: never;
     body: {
@@ -3562,6 +3562,7 @@ export interface ApiOperations {
         quantity: number;
         variantId?: string | null;
       }>;
+      payNow?: boolean | null;
       redeemPoints?: number | null;
       referralCode?: string | null;
       requestId?: string | null;

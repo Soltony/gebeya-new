@@ -117,9 +117,13 @@
       "offerOrder": "{amount} off the order",
       "offerBuy": "Buy {count} or more",
       "offerSpend": "Spend {amount} or more",
+      "offerBuyRange": "Buy {from}–{to}",
+      "offerSpendRange": "Spend {from}–{to}",
       "offerWhen": "{when}: {what}",
       "offerFromBank": "from NIB",
-      "offerApplied": "applied"
+      "offerApplied": "applied",
+      "payNowOrLater": "Pay now or on delivery",
+      "payNowOrLaterText": "Buy now to pay right away with NIB or a mobile wallet, or add it to your cart and pay when it arrives."
     },
     "cart": {
       "title": "Your cart",
@@ -251,7 +255,8 @@
       "PENDING_MERCHANT_CONFIRMATION_text": "The merchant is confirming your items are available.",
       "ON_DELIVERY_text": "The merchant confirmed your order and is arranging delivery.",
       "DELIVERED_text": "Your order has been delivered.",
-      "CANCELLED_text": "This order was cancelled."
+      "CANCELLED_text": "This order was cancelled.",
+      "ON_DELIVERY_paid_text": "You’ve paid. The merchant is arranging delivery."
     },
     "payment": {
       "title": "Payment",
@@ -301,7 +306,10 @@
       "yagoutRetryTitle": "Start a new YagoutPay payment?",
       "yagoutRetryText": "We didn’t get a result for your last YagoutPay payment. If money left your account, don’t pay again — we’ll confirm it, or you may pay twice.",
       "yagoutRetryConfirm": "Start new payment",
-      "payYagoutText": "You’ll go to YagoutPay’s secure page to pay with telebirr, M-PESA, CBE Birr, Kacha or another option it offers. It may add a small fee, shown on its page. Only pay once you have your items."
+      "payYagoutText": "You’ll go to YagoutPay’s secure page to pay with telebirr, M-PESA, CBE Birr, Kacha or another option it offers. It may add a small fee, shown on its page. Only pay once you have your items.",
+      "prepaidUnpaidText": "You chose to pay now, but the payment didn’t go through. Pay now, or when your order arrives.",
+      "payNowText": "We’ll send a payment prompt to {phone}. Approve it with your NIB PIN.",
+      "payNowYagoutText": "You’ll go to YagoutPay’s secure page to pay with telebirr, M-PESA, CBE Birr, Kacha or another option it offers. It may add a small fee, shown on its page."
     },
     "footer": {
       "about": "Gebeya is the marketplace of Nib International Bank: shop from verified merchants and pay from your phone when your order arrives.",
@@ -352,6 +360,40 @@
       "subtitle": "Share your code, earn points when friends order, and spend your points at checkout.",
       "signInTitle": "Your points and referral code",
       "signInText": "Enter your phone number to see your points and get your referral code."
+    },
+    "buyNow": {
+      "title": "Buy now",
+      "subtitle": "Pay now, or when it arrives: your choice.",
+      "subtitleOrder": "Order this item on its own.",
+      "payingAs": "Paying as",
+      "phoneText": "We text your order updates to it, and NIB payment prompts go to it.",
+      "howToPay": "How do you want to pay?",
+      "nibHint": "A prompt on your phone — approve it with your PIN",
+      "yagoutHint": "telebirr, M-PESA, CBE Birr and more",
+      "verifyFirst": "Verify your phone number to continue",
+      "placing": "Placing your order…",
+      "confirmFirstText": "Order now: {shop} confirms it's available, and you pay when it arrives.",
+      "secureNib": "Paid straight to {shop}. Nothing leaves your account until you approve it.",
+      "secureYagout": "Paid on YagoutPay’s secure page. {shop} delivers once it’s paid.",
+      "starting": "Starting your payment…",
+      "paidTitle": "Payment received",
+      "paidText": "Order {ref} is paid ({amount}). {shop} will deliver it — we’ll text you as it moves along.",
+      "viewOrder": "View order",
+      "orderSaved": "Your order {ref} is saved — you can also follow it from My orders.",
+      "failedTitle": "The payment didn’t go through",
+      "failedText": "Your order {ref} is saved. Try again, pay later from the order page, or cancel it.",
+      "tryAgain": "Pay {amount}",
+      "payLater": "Pay later",
+      "quantity": "Qty {count}",
+      "payNowTitle": "Pay now",
+      "payNowText": "Pay here with NIB or a mobile wallet, and {shop} delivers it to you.",
+      "payNowConfirmFirst": "{shop} confirms this item first, so you pay once it's confirmed.",
+      "payNowOff": "This shop can't take payments online yet.",
+      "payLaterTitle": "Pay on delivery",
+      "payLaterText": "Order now and pay when it arrives.",
+      "payWith": "Pay with",
+      "placeOrderAmount": "Place order · {amount}",
+      "nibHintShort": "Approve a PIN prompt on your NIB-registered phone"
     }
   }
 }

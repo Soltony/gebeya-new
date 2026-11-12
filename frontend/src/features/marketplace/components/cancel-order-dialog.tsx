@@ -23,6 +23,8 @@ import { Textarea } from '@/shared/shadcn/textarea';
 type CancelOrderDialogProps = {
   open: boolean;
   orderId: string;
+  /** Paid online already (web shop "Buy now"): cancelling means the customer is refunded. */
+  paidAmount?: string | null;
   isSubmitting: boolean;
   onOpenChange: (open: boolean) => void;
   onConfirm: (reason: string) => void;
@@ -33,6 +35,7 @@ const DEFAULT_REASON = 'Item not available';
 export default function CancelOrderDialog({
   open,
   orderId,
+  paidAmount,
   isSubmitting,
   onOpenChange,
   onConfirm,
@@ -66,6 +69,16 @@ export default function CancelOrderDialog({
         </DialogHeader>
 
         <div className="space-y-3">
+          {paidAmount ? (
+            <p
+              role="alert"
+              className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+            >
+              The customer already paid {paidAmount} online for this order. If you cancel it, the
+              customer is told the payment will be refunded, and the bank&apos;s operations team is
+              alerted to arrange the refund.
+            </p>
+          ) : null}
           <div className="space-y-1.5">
             <label className="text-sm font-medium">Reason for cancellation</label>
             <Select value={reasonType} onValueChange={setReasonType}>

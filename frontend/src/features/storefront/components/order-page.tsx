@@ -182,7 +182,10 @@ function OrderView({ order, placedBy }: Readonly<{ order: StoreOrder; placedBy: 
                 <OrderProgress status={order.status} />
                 {isOrderStatus(order.status) ? (
                   <p className="mt-5 text-center text-sm text-stone-600">
-                    {t(`status.${order.status}_text`)}
+                    {/* Paid when ordered ("Buy now"): on its way, nothing left to pay. */}
+                    {order.status === 'ON_DELIVERY' && payment.state === 'PAID'
+                      ? t('status.ON_DELIVERY_paid_text')
+                      : t(`status.${order.status}_text`)}
                   </p>
                 ) : null}
               </>
@@ -316,9 +319,14 @@ function OrderView({ order, placedBy }: Readonly<{ order: StoreOrder; placedBy: 
         onConfirm={() => startPayment(chosen)}
       >
         <p>
+          {/* A "Buy now" order is paid before it arrives: no "once you have your items". */}
           {chosenYagout
-            ? t('payment.payYagoutText')
-            : t('payment.payText', { phone: payment.phone })}
+            ? order.prepaid
+              ? t('payment.payNowYagoutText')
+              : t('payment.payYagoutText')
+            : order.prepaid
+              ? t('payment.payNowText', { phone: payment.phone })
+              : t('payment.payText', { phone: payment.phone })}
         </p>
       </ConfirmDialog>
       <ConfirmDialog

@@ -550,8 +550,10 @@ export function pushPaymentsScript(deps: ScriptDeps) {
         result.cbsReference,
       );
       if (decision.to === PushStatus.COMPLETED) {
+        // A prepaid order ("Buy now") was paid before it left the shop: it stays
+        // on the way until the merchant marks it delivered.
         const delivered = await tx.order.updateMany({
-          where: { id: attempt.orderId, status: { in: PAYABLE_ORDER_STATUSES } },
+          where: { id: attempt.orderId, status: { in: PAYABLE_ORDER_STATUSES }, prepaid: false },
           data: { status: 'DELIVERED' },
         });
         transition.orderDelivered = delivered.count > 0;

@@ -2,8 +2,12 @@
 
 import {
   ArrowRight,
+  BadgePercent,
   Banknote,
+  Boxes,
+  Check,
   CircleCheck,
+  ClipboardList,
   CircleSlash,
   ClipboardPen,
   Clock,
@@ -13,10 +17,10 @@ import {
   LayoutDashboard,
   Loader2,
   MessageSquareText,
+  Package,
   PartyPopper,
   RefreshCw,
   ShieldCheck,
-  Smartphone,
   Store,
   Undo2,
   Users,
@@ -25,12 +29,7 @@ import Link from 'next/link';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { useState, type ReactNode } from 'react';
 import { PhoneVerification } from '@/features/storefront/components/phone-verification';
-import {
-  buttonClass,
-  cardClass,
-  EmptyState,
-  SectionTitle,
-} from '@/features/storefront/components/ui';
+import { buttonClass, cardClass, EmptyState } from '@/features/storefront/components/ui';
 import { useShopper } from '@/features/storefront/hooks/use-storefront';
 import { storeErrorMessage } from '@/features/storefront/lib/store-errors';
 import { cn } from '@/shared/lib/cn';
@@ -40,14 +39,21 @@ import {
   useTestSignIn,
   useWithdrawApplication,
 } from '../../hooks/use-application';
+import { withoutFiles } from '../../lib/form-helpers';
 import { inLocale } from '../../lib/policy';
 import type { ApplicantState, ApplicationStatus, PublicForm } from '../../types';
+import { ApplicationWizard, RegistrationSteps } from './apply-page';
+import { TermsDialog } from './question';
 
-/** /store/sell: why sell on Gebeya, what it takes, and the applicant's application. */
+/**
+ * /store/sell: registering as a merchant, start to finish on one page. A short
+ * header says what selling on Gebeya means; the registration card is the page:
+ * the phone check, then the application form step by step, then the
+ * application's status. What to have ready and how it works sit beside it.
+ */
 export function SellPage() {
   const t = useTranslations('merchantOnboarding');
   const tStore = useTranslations('storefront');
-  const locale = useLocale();
   const shopper = useShopper();
   const signedIn = !!shopper.data?.phone;
   const form = useApplicationForm();
@@ -68,139 +74,211 @@ export function SellPage() {
     );
 
   const policy = form.data;
-  const body = inLocale(policy.intro.body, locale);
-  // The closing call to action, while the visitor can still start an application.
-  const startable = policy.open && (signedIn ? !!mine.data?.canApply : !shopper.isLoading);
-
+  // Past applying (submitted or approved), what to have ready has served its
+  // purpose, and How it works shows where the applicant is.
+  const status = signedIn ? mine.data?.application?.status : undefined;
+  const stage = status === 'APPROVED' ? 2 : status && WAITING.has(status) ? 1 : undefined;
   return (
-    <div className="pb-14">
-      {/* The home page's hero: warm gradient, honeycomb fading in on the right. */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-shop-soft via-[#fff8e7] to-[#fbfaf7]">
-        <div
-          className="store-honeycomb pointer-events-none absolute inset-0 opacity-60 [mask-image:linear-gradient(100deg,transparent_30%,black_80%)]"
-          aria-hidden
-        />
-        <div
-          className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-shop/30 blur-3xl"
-          aria-hidden
-        />
-        <div className="relative mx-auto grid max-w-7xl gap-8 px-4 pb-20 pt-10 sm:px-6 sm:pt-14 lg:grid-cols-[1.1fr_1fr] lg:items-center lg:gap-14 lg:pb-28 lg:pt-16">
-          <div className="store-rise">
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/80 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-shop-deeper shadow-sm ring-1 ring-shop/40">
-              <Store className="h-4 w-4" />
-              {t('landing.eyebrow')}
-            </span>
-            <h1 className="mt-5 text-4xl font-extrabold leading-[1.05] tracking-tight text-stone-900 sm:text-5xl lg:text-6xl">
-              {inLocale(policy.intro.title, locale)}
-            </h1>
-            {body ? (
-              <p className="mt-5 max-w-xl whitespace-pre-line text-base leading-relaxed text-stone-700 sm:text-lg">
-                {body}
-              </p>
-            ) : null}
-          </div>
-
-          <div
-            id="apply"
-            className="store-rise scroll-mt-24 rounded-3xl bg-white p-6 shadow-xl shadow-stone-900/[0.06] ring-1 ring-stone-900/5 sm:p-8"
-            style={{ animationDelay: '80ms' }}
-          >
-            {shopper.isLoading || (signedIn && mine.isLoading) ? (
-              <div className="flex justify-center py-16">
-                <Loader2 className="h-6 w-6 animate-spin text-stone-400" />
-              </div>
-            ) : signedIn && mine.data ? (
-              <ApplicationPanel form={policy} state={mine.data} />
-            ) : (
-              <>
-                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-shop-soft text-shop-deeper">
-                  <Smartphone className="h-6 w-6" />
-                </span>
-                <h2 className="mt-4 text-xl font-bold text-stone-900 sm:text-2xl">
-                  {policy.open ? t('landing.verifyTitle') : t('landing.closedTitle')}
-                </h2>
-                <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
-                  {policy.open
-                    ? t('landing.verifyText')
-                    : `${inLocale(policy.closedMessage, locale)} ${t('landing.checkStatus')}`}
-                </p>
-                <PhoneVerification className="mt-6" note={t('landing.smsNote')} />
-              </>
-            )}
-          </div>
-        </div>
-      </section>
-
+    <div className="pb-16">
+      <Header form={policy} />
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
-        <Benefits />
-        <Steps />
-        <BeforeYouStart form={policy} />
-        {startable ? <ClosingCall href={signedIn ? '/store/sell/apply' : '#apply'} /> : null}
+        {/* items-start: each column as tall as its content, not stretched to the other's. */}
+        <div className="relative z-10 -mt-16 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-8">
+          <section
+            id="apply"
+            aria-label={t('landing.registerTitle')}
+            className={cn(
+              cardClass,
+              'store-rise min-w-0 scroll-mt-24 p-5 shadow-xl shadow-stone-900/[0.06] sm:p-8',
+            )}
+          >
+            <Registration
+              form={policy}
+              signedIn={signedIn}
+              checking={shopper.isLoading || (signedIn && mine.isLoading)}
+              state={mine.data}
+              onRetry={() => void mine.refetch()}
+            />
+          </section>
+          <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+            {stage === undefined ? <BeforeYouStart form={policy} /> : null}
+            <HowItWorks current={stage} />
+            <WhySell />
+          </aside>
+        </div>
       </div>
     </div>
   );
 }
 
-/** Why sell on Gebeya: three cards across the foot of the hero. */
-function Benefits() {
+/** What selling on Gebeya is, in a few lines: the policy's own title and text. */
+function Header({ form }: Readonly<{ form: PublicForm }>) {
   const t = useTranslations('merchantOnboarding.landing');
-  const benefits = [
-    { icon: Users, title: t('benefitReach'), text: t('benefitReachText') },
-    { icon: Banknote, title: t('benefitPaid'), text: t('benefitPaidText') },
-    { icon: LayoutDashboard, title: t('benefitManage'), text: t('benefitManageText') },
-  ];
+  const locale = useLocale();
+  const body = inLocale(form.intro.body, locale);
   return (
-    <ul className="relative z-10 -mt-12 grid gap-3 sm:grid-cols-3 sm:gap-4">
-      {benefits.map(({ icon: Icon, title, text }, i) => (
-        <li
-          key={title}
-          className="store-rise flex gap-4 rounded-3xl bg-white p-5 shadow-[0_8px_30px_rgba(28,25,23,0.06)] ring-1 ring-stone-200/70 sm:flex-col sm:gap-3 sm:p-6"
-          style={{ animationDelay: `${160 + i * 70}ms` }}
-        >
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-shop-soft text-shop-deeper">
-            <Icon className="h-5 w-5" />
-          </span>
-          <div>
-            <p className="font-bold text-stone-900">{title}</p>
-            <p className="mt-1 text-sm leading-relaxed text-stone-600">{text}</p>
-          </div>
-        </li>
-      ))}
-    </ul>
+    <section className="relative overflow-hidden bg-gradient-to-br from-shop-soft via-[#fff8e7] to-[#fbfaf7]">
+      <div
+        className="store-honeycomb pointer-events-none absolute inset-0 opacity-60 [mask-image:linear-gradient(100deg,transparent_30%,black_80%)]"
+        aria-hidden
+      />
+      <div
+        className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-shop/30 blur-3xl"
+        aria-hidden
+      />
+      <div className="store-rise relative mx-auto max-w-7xl px-4 pb-24 pt-8 sm:px-6 sm:pt-10">
+        <span className="inline-flex items-center gap-2 rounded-full bg-white/80 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-shop-deeper shadow-sm ring-1 ring-shop/40">
+          <Store className="h-4 w-4" />
+          {t('eyebrow')}
+        </span>
+        <h1 className="mt-4 text-3xl font-extrabold leading-tight tracking-tight text-stone-900 sm:text-4xl lg:text-5xl">
+          {inLocale(form.intro.title, locale)}
+        </h1>
+        {body ? (
+          <p className="mt-3 line-clamp-4 max-w-2xl whitespace-pre-line text-base leading-relaxed text-stone-700 sm:text-lg">
+            {body}
+          </p>
+        ) : null}
+      </div>
+    </section>
   );
 }
 
-/** From applying to selling: three numbered steps, joined by a line. */
-function Steps() {
-  const t = useTranslations('merchantOnboarding.landing');
-  const steps = [
-    { title: t('step1Title'), text: t('step1Text') },
-    { title: t('step2Title'), text: t('step2Text') },
-    { title: t('step3Title'), text: t('step3Text') },
-  ];
+/**
+ * The registration card's content: the phone check before anything else, then
+ * the form (a new application, a draft, or one sent back for changes), then the
+ * application's status once it is submitted.
+ */
+function Registration({
+  form,
+  signedIn,
+  checking,
+  state,
+  onRetry,
+}: Readonly<{
+  form: PublicForm;
+  signedIn: boolean;
+  checking: boolean;
+  state: ApplicantState | undefined;
+  onRetry: () => void;
+}>) {
+  const t = useTranslations('merchantOnboarding');
+  const tStore = useTranslations('storefront');
+  // A new application after a declined or withdrawn one, once asked for.
+  const [starting, setStarting] = useState(false);
+
+  if (checking) {
+    return (
+      <div className="flex justify-center py-24">
+        <Loader2 className="h-6 w-6 animate-spin text-stone-400" />
+      </div>
+    );
+  }
+  if (!signedIn) return <PhoneStep form={form} />;
+  if (!state) {
+    return (
+      <div className="py-16 text-center">
+        <p className="font-semibold text-stone-900">{t('landing.loadFailed')}</p>
+        <button type="button" onClick={onRetry} className={cn(buttonClass.dark, 'mt-4')}>
+          {tStore('errors.retry')}
+        </button>
+      </div>
+    );
+  }
+
+  const app = state.application;
+  const editable = !!app && (app.status === 'DRAFT' || app.status === 'INFO_REQUESTED');
+  const canStart = state.canApply && form.open;
+  if (editable || (canStart && (!app || starting))) {
+    return (
+      <>
+        <CardTitle
+          title={app?.status === 'INFO_REQUESTED' ? t('status.update') : t('landing.registerTitle')}
+          text={t('landing.registerText')}
+        />
+        <div className="mt-6">
+          <ApplicationWizard
+            form={form}
+            application={editable ? app : null}
+            // A new application after a declined or withdrawn one starts from its answers.
+            initial={withoutFiles(app?.answers ?? {}, form.fields)}
+            phoneStep={t('landing.phoneStep')}
+            onSubmitted={() => {
+              setStarting(false);
+              document.getElementById('apply')?.scrollIntoView({ behavior: 'smooth' });
+            }}
+          />
+        </div>
+        {editable ? <Withdraw className="mt-4" /> : null}
+      </>
+    );
+  }
   return (
-    <section className="mt-16 lg:mt-20">
-      <SectionTitle title={t('howTitle')} subtitle={t('howText')} />
-      <ol className="mt-6 grid gap-5 sm:grid-cols-3 sm:gap-6">
-        {steps.map((step, i) => (
-          <li key={step.title} className="relative flex gap-4 sm:block">
-            {i < steps.length - 1 ? (
-              <span
-                className="absolute bottom-[-1.25rem] left-[1.2rem] top-12 w-0.5 rounded-full bg-shop/50 sm:bottom-auto sm:left-[3.25rem] sm:right-[-0.75rem] sm:top-[1.2rem] sm:h-0.5 sm:w-auto"
-                aria-hidden
-              />
-            ) : null}
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-stone-900 text-sm font-bold text-white shadow-sm">
-              {i + 1}
-            </span>
-            <div className="sm:mt-4">
-              <p className="font-bold text-stone-900">{step.title}</p>
-              <p className="mt-1 text-sm leading-relaxed text-stone-600">{step.text}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
-    </section>
+    <ApplicationPanel
+      form={form}
+      state={state}
+      onStart={() => {
+        setStarting(true);
+        document.getElementById('apply')?.scrollIntoView({ behavior: 'smooth' });
+      }}
+    />
+  );
+}
+
+function CardTitle({ title, text }: Readonly<{ title: string; text: string }>) {
+  return (
+    <div className="flex items-start gap-4">
+      <span className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-shop-soft text-shop-deeper sm:flex">
+        <ClipboardPen className="h-6 w-6" />
+      </span>
+      <div>
+        <h2 className="text-xl font-extrabold tracking-tight text-stone-900 sm:text-2xl">
+          {title}
+        </h2>
+        <p className="mt-1 text-sm leading-relaxed text-stone-600">{text}</p>
+      </div>
+    </div>
+  );
+}
+
+/** Step one, before the form: verify the phone the application is saved to. */
+function PhoneStep({ form }: Readonly<{ form: PublicForm }>) {
+  const t = useTranslations('merchantOnboarding');
+  const locale = useLocale();
+  // The form's sections, as the steps still to come.
+  const sections = form.sections.filter((s) => form.fields.some((f) => f.section === s.id));
+  return (
+    <>
+      <CardTitle
+        title={form.open ? t('landing.registerTitle') : t('landing.closedTitle')}
+        text={
+          form.open
+            ? t('landing.registerText')
+            : `${inLocale(form.closedMessage, locale)} ${t('landing.checkStatus')}`
+        }
+      />
+      {form.open ? (
+        <RegistrationSteps
+          className="mt-6"
+          labels={[
+            t('landing.phoneStep'),
+            ...sections.map((s) => inLocale(s.title, locale)),
+            t('apply.review'),
+          ]}
+          current={0}
+        />
+      ) : null}
+      <div className="mt-6 border-t border-stone-100 pt-6">
+        <div className="max-w-lg">
+          <h3 className="text-lg font-bold text-stone-900">{t('landing.verifyTitle')}</h3>
+          <p className="mt-1 text-sm leading-relaxed text-stone-600">{t('landing.verifyText')}</p>
+          <PhoneVerification className="mt-5" note={t('landing.smsNote')} />
+          {form.open ? (
+            <p className="mt-5 text-sm text-stone-500">{t('landing.checkStatus')}</p>
+          ) : null}
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -210,70 +288,83 @@ function BeforeYouStart({ form }: Readonly<{ form: PublicForm }>) {
   const locale = useLocale();
   const { requirements } = form;
   const documents = form.fields.filter((f) => f.type === 'file');
-  if (!requirements.length && !documents.length) return null;
-  const both = requirements.length > 0 && documents.length > 0;
+  if (!requirements.length && !documents.length && !form.terms) return null;
   return (
-    <section className="mt-16 lg:mt-20">
-      <SectionTitle title={t('beforeTitle')} subtitle={t('beforeText')} />
-      <div className={cn(cardClass, 'mt-6 grid', both && 'md:grid-cols-2')}>
-        {requirements.length ? (
-          <div className="p-6 sm:p-8">
-            <ListTitle
-              icon={<ShieldCheck className="h-5 w-5" />}
-              tone="bg-emerald-50 text-emerald-700"
-            >
-              {t('requirements')}
-            </ListTitle>
-            <ul className="mt-5 space-y-3">
-              {requirements.map((r) => (
-                <li key={r.id} className="flex gap-3 text-sm leading-relaxed text-stone-700">
-                  <CircleCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
-                  {inLocale(r.message, locale)}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-        {documents.length ? (
-          <div
-            className={cn(
-              'p-6 sm:p-8',
-              both && 'border-t border-stone-100 md:border-l md:border-t-0',
-            )}
+    <section className={cn(cardClass, 'p-5')}>
+      <h2 className="text-base font-bold text-stone-900">{t('beforeTitle')}</h2>
+      <p className="mt-0.5 text-sm text-stone-500">{t('beforeText')}</p>
+      {requirements.length ? (
+        <div className="mt-4">
+          <ListTitle
+            icon={<ShieldCheck className="h-4 w-4" />}
+            tone="bg-emerald-50 text-emerald-700"
           >
-            <ListTitle icon={<FileText className="h-5 w-5" />} tone="bg-shop-soft text-shop-deeper">
-              {t('documents')}
-            </ListTitle>
-            <ul className="mt-5 space-y-2">
-              {documents.map((field) => {
-                const Icon = field.accept.includes('pdf') ? FileText : ImageIcon;
-                // Optional, or asked only of some businesses (shown or required by an earlier answer).
-                const note =
-                  !field.required && !field.requiredWhen
-                    ? t('optional')
-                    : field.visibleWhen || field.requiredWhen
-                      ? t('ifApplies')
-                      : null;
-                return (
-                  <li
-                    key={field.key}
-                    className="flex items-center gap-3 rounded-2xl bg-stone-50 px-4 py-3 text-sm font-medium text-stone-800"
-                  >
-                    <Icon className="h-4 w-4 shrink-0 text-stone-400" />
-                    <span className="min-w-0 flex-1">{inLocale(field.label, locale)}</span>
-                    {note ? (
-                      <span className="shrink-0 rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-stone-500 ring-1 ring-stone-200">
-                        {note}
-                      </span>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ) : null}
-      </div>
+            {t('requirements')}
+          </ListTitle>
+          <ul className="mt-3 space-y-2">
+            {requirements.map((r) => (
+              <li key={r.id} className="flex gap-2.5 text-sm leading-relaxed text-stone-700">
+                <CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                {inLocale(r.message, locale)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {documents.length ? (
+        <div className={cn(requirements.length && 'mt-5 border-t border-stone-100 pt-4')}>
+          <ListTitle icon={<FileText className="h-4 w-4" />} tone="bg-shop-soft text-shop-deeper">
+            {t('documents')}
+          </ListTitle>
+          <ul className="mt-3 space-y-1.5">
+            {documents.map((field) => {
+              const Icon = field.accept.includes('pdf') ? FileText : ImageIcon;
+              // Optional, or asked only of some businesses (shown or required by an earlier answer).
+              const note =
+                !field.required && !field.requiredWhen
+                  ? t('optional')
+                  : field.visibleWhen || field.requiredWhen
+                    ? t('ifApplies')
+                    : null;
+              return (
+                <li
+                  key={field.key}
+                  className="flex items-center gap-2.5 rounded-xl bg-stone-50 px-3 py-2 text-sm font-medium text-stone-800"
+                >
+                  <Icon className="h-4 w-4 shrink-0 text-stone-400" />
+                  <span className="min-w-0 flex-1">{inLocale(field.label, locale)}</span>
+                  {note ? (
+                    <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-stone-500 ring-1 ring-stone-200">
+                      {note}
+                    </span>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+      {form.terms ? <TermsLink terms={form.terms} /> : null}
     </section>
+  );
+}
+
+/** The merchant terms, readable before applying. */
+function TermsLink({ terms }: Readonly<{ terms: NonNullable<PublicForm['terms']> }>) {
+  const t = useTranslations('merchantOnboarding.apply');
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="mt-5 flex w-full items-center gap-2.5 border-t border-stone-100 pt-4 text-left text-sm font-semibold text-secondary hover:underline"
+      >
+        <FileText className="h-4 w-4 shrink-0" />
+        {t('readTerms')}
+      </button>
+      <TermsDialog terms={terms} open={open} onOpenChange={setOpen} />
+    </>
   );
 }
 
@@ -283,8 +374,8 @@ function ListTitle({
   children,
 }: Readonly<{ icon: ReactNode; tone: string; children: ReactNode }>) {
   return (
-    <h3 className="flex items-center gap-3 text-base font-bold text-stone-900">
-      <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl', tone)}>
+    <h3 className="flex items-center gap-2.5 text-sm font-bold text-stone-900">
+      <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-xl', tone)}>
         {icon}
       </span>
       {children}
@@ -292,27 +383,147 @@ function ListTitle({
   );
 }
 
-/** The last word: start an application (from the phone check when signed out). */
-function ClosingCall({ href }: Readonly<{ href: string }>) {
+/**
+ * From applying to selling: three numbered steps, joined by a line. With
+ * `current` (a submitted or approved application), the steps behind it are
+ * ticked and the step the applicant is at stands out.
+ */
+function HowItWorks({ current }: Readonly<{ current?: number }>) {
   const t = useTranslations('merchantOnboarding.landing');
+  const steps = [
+    { title: t('step1Title'), text: t('step1Text') },
+    { title: t('step2Title'), text: t('step2Text') },
+    { title: t('step3Title'), text: t('step3Text') },
+  ];
+  const tracking = current !== undefined;
   return (
-    <section className="relative mt-16 overflow-hidden rounded-[2rem] bg-stone-900 px-6 py-10 text-white sm:px-10 sm:py-12 lg:mt-20">
-      <div
-        className="pointer-events-none absolute -bottom-28 -right-16 h-80 w-80 rounded-full bg-shop/25 blur-3xl"
-        aria-hidden
-      />
-      <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{t('ctaTitle')}</h2>
-          <p className="mt-2 max-w-xl text-sm leading-relaxed text-stone-300 sm:text-base">
-            {t('ctaText')}
-          </p>
-        </div>
-        <Link href={href} className={cn(buttonClass.primary, 'h-12 shrink-0 px-7')}>
-          {t('ctaButton')}
-          <ArrowRight className="h-4 w-4" />
-        </Link>
-      </div>
+    <section className={cn(cardClass, 'p-5')}>
+      <h2 className="text-base font-bold text-stone-900">{t('howTitle')}</h2>
+      <ol className="mt-4 space-y-4">
+        {steps.map((step, i) => {
+          const done = tracking && i < current;
+          const active = i === current;
+          return (
+            <li
+              key={step.title}
+              className="relative flex gap-3"
+              aria-current={active ? 'step' : undefined}
+            >
+              {i < steps.length - 1 ? (
+                <span
+                  className={cn(
+                    'absolute bottom-[-1rem] left-[0.95rem] top-9 w-0.5 rounded-full',
+                    done ? 'bg-emerald-500/60' : 'bg-shop/50',
+                  )}
+                  aria-hidden
+                />
+              ) : null}
+              <span
+                className={cn(
+                  'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold',
+                  done
+                    ? 'bg-emerald-600 text-white'
+                    : active
+                      ? 'bg-stone-900 text-white ring-4 ring-shop/40'
+                      : tracking
+                        ? 'bg-stone-100 text-stone-400'
+                        : 'bg-stone-900 text-white',
+                )}
+              >
+                {done ? <Check className="h-4 w-4" strokeWidth={3} /> : i + 1}
+              </span>
+              <div>
+                <p
+                  className={cn(
+                    'text-sm font-bold',
+                    tracking && !active && !done ? 'text-stone-500' : 'text-stone-900',
+                  )}
+                >
+                  {step.title}
+                </p>
+                <p className="mt-0.5 text-sm leading-relaxed text-stone-600">{step.text}</p>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+/**
+ * The first things a merchant does in the portal. Once approved, the way to get
+ * the shop going; while the application waits, what to get ready meanwhile.
+ */
+function FirstSteps({ approved }: Readonly<{ approved: boolean }>) {
+  const t = useTranslations('merchantOnboarding');
+  const steps = [
+    { icon: Package, title: t('next.productsTitle'), text: t('next.productsText') },
+    { icon: Boxes, title: t('next.stockTitle'), text: t('next.stockText') },
+    { icon: ClipboardList, title: t('next.ordersTitle'), text: t('next.ordersText') },
+    {
+      icon: BadgePercent,
+      title: t('next.discountsTitle'),
+      text: t('next.discountsText'),
+      optional: true,
+    },
+  ];
+  return (
+    <section className="mt-8 border-t border-stone-100 pt-6">
+      <h3 className="text-lg font-bold text-stone-900">
+        {approved ? t('next.title') : t('next.waitingTitle')}
+      </h3>
+      <p className="mt-1 text-sm leading-relaxed text-stone-600">
+        {approved ? t('next.text') : t('next.waitingText')}
+      </p>
+      <ol className="mt-4 grid gap-3 sm:grid-cols-2">
+        {steps.map(({ icon: Icon, title, text, optional }) => (
+          <li key={title} className="flex gap-3 rounded-2xl bg-stone-50 p-4 ring-1 ring-stone-100">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-shop-soft text-shop-deeper">
+              <Icon className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold text-stone-900">
+                {title}
+                {optional ? (
+                  <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-stone-500 ring-1 ring-stone-200">
+                    {t('landing.optional')}
+                  </span>
+                ) : null}
+              </p>
+              <p className="mt-0.5 text-sm leading-relaxed text-stone-600">{text}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** Why sell on Gebeya, briefly. */
+function WhySell() {
+  const t = useTranslations('merchantOnboarding.landing');
+  const benefits = [
+    { icon: Users, title: t('benefitReach'), text: t('benefitReachText') },
+    { icon: Banknote, title: t('benefitPaid'), text: t('benefitPaidText') },
+    { icon: LayoutDashboard, title: t('benefitManage'), text: t('benefitManageText') },
+  ];
+  return (
+    <section className={cn(cardClass, 'p-5')}>
+      <h2 className="text-base font-bold text-stone-900">{t('whyTitle')}</h2>
+      <ul className="mt-4 space-y-4">
+        {benefits.map(({ icon: Icon, title, text }) => (
+          <li key={title} className="flex gap-3">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-shop-soft text-shop-deeper">
+              <Icon className="h-4 w-4" />
+            </span>
+            <div>
+              <p className="text-sm font-bold text-stone-900">{title}</p>
+              <p className="mt-0.5 text-sm leading-relaxed text-stone-600">{text}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -336,6 +547,9 @@ const STATUS_TONE: Record<ApplicationStatus, string> = {
   DECLINED: 'bg-red-100 text-red-700',
   WITHDRAWN: 'bg-stone-100 text-stone-600',
 };
+
+/** While a submitted application waits: submitted, under review (here), decision. */
+const WAITING: ReadonlySet<ApplicationStatus> = new Set(['IN_REVIEW', 'APPROVAL_PENDING']);
 
 /**
  * Development SMS bypass only: the sign-in details the approval SMS would have
@@ -380,65 +594,58 @@ function TestSignIn() {
   );
 }
 
-/** The signed-in applicant's application, or the way to start one. */
-function ApplicationPanel({ form, state }: Readonly<{ form: PublicForm; state: ApplicantState }>) {
+/** A submitted application: where it stands and what can be done about it. */
+function ApplicationPanel({
+  form,
+  state,
+  onStart,
+}: Readonly<{ form: PublicForm; state: ApplicantState; onStart: () => void }>) {
   const t = useTranslations('merchantOnboarding');
-  const tStore = useTranslations('storefront');
   const locale = useLocale();
   const format = useFormatter();
-  const withdraw = useWithdrawApplication();
-  const [confirming, setConfirming] = useState(false);
   const app = state.application;
   const day = (value: string) =>
     format.dateTime(new Date(`${value.slice(0, 10)}T12:00:00Z`), {
       dateStyle: 'long',
       timeZone: 'UTC',
     });
-  const startLink = (label: string) => (
-    <Link href="/store/sell/apply" className={cn(buttonClass.primary, 'w-full')}>
+  const canStart = state.canApply && form.open;
+  const startButton = (label: string) => (
+    <button type="button" onClick={onStart} className={cn(buttonClass.primary, 'w-full sm:w-auto')}>
       {label}
       <ArrowRight className="h-4 w-4" />
-    </Link>
+    </button>
   );
-  const canStart = state.canApply && form.open;
 
   if (!app || app.status === 'WITHDRAWN') {
-    if (canStart)
-      return (
-        <div>
-          {app ? (
-            <StatusHeader status="WITHDRAWN" reference={app.reference} />
-          ) : (
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-shop-soft text-shop-deeper">
-              <ClipboardPen className="h-6 w-6" />
-            </span>
-          )}
-          <h2 className={cn('text-xl font-bold text-stone-900', app ? 'mt-6' : 'mt-4 sm:text-2xl')}>
-            {t('landing.readyTitle')}
-          </h2>
-          <p className="mb-5 mt-1.5 text-sm leading-relaxed text-stone-600">
-            {t('landing.readyText')}
-          </p>
-          {startLink(app ? t('status.applyAgain') : t('landing.start'))}
-        </div>
-      );
     return (
       <div>
         {app ? <StatusHeader status="WITHDRAWN" reference={app.reference} /> : null}
-        <h2 className={cn('text-xl font-bold text-stone-900', app && 'mt-6')}>
-          {t('landing.closedTitle')}
-        </h2>
-        <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
-          {inLocale(form.closedMessage, locale)}
-        </p>
+        {canStart ? (
+          <>
+            <h2 className={cn('text-xl font-bold text-stone-900', app && 'mt-6')}>
+              {t('landing.readyTitle')}
+            </h2>
+            <p className="mb-5 mt-1.5 text-sm leading-relaxed text-stone-600">
+              {t('landing.readyText')}
+            </p>
+            {startButton(app ? t('status.applyAgain') : t('landing.start'))}
+          </>
+        ) : (
+          <>
+            <h2 className={cn('text-xl font-bold text-stone-900', app && 'mt-6')}>
+              {t('landing.closedTitle')}
+            </h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
+              {inLocale(form.closedMessage, locale)}
+            </p>
+          </>
+        )}
       </div>
     );
   }
 
   const status = app.status;
-  const withdrawable = status === 'DRAFT' || status === 'IN_REVIEW' || status === 'INFO_REQUESTED';
-  const requested = form.fields.filter((f) => app.requestedFields.includes(f.key));
-
   const testSignIn = status === 'APPROVED' && state.testSignIn;
 
   return (
@@ -448,14 +655,22 @@ function ApplicationPanel({ form, state }: Readonly<{ form: PublicForm; state: A
         reference={app.reference}
         text={testSignIn ? t('status.testApprovedText') : undefined}
       />
-      {app.submittedAt && status !== 'DRAFT' ? (
+      {app.submittedAt ? (
         <p className="mt-3 text-xs text-stone-500">
           {t('status.submitted', { date: day(app.submittedAt) })}
         </p>
       ) : null}
 
+      {WAITING.has(status) ? (
+        <RegistrationSteps
+          className="mt-6"
+          labels={[t('track.submitted'), t('track.review'), t('track.decision')]}
+          current={1}
+        />
+      ) : null}
+
       {status === 'DECLINED' && app.declineReasons.length ? (
-        <div className="mt-5 rounded-2xl bg-red-50 p-4">
+        <div className="mt-6 rounded-2xl bg-red-50 p-4">
           <p className="text-sm font-semibold text-red-900">{t('status.reasons')}</p>
           <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-red-900">
             {app.declineReasons.map((reason, i) => (
@@ -465,26 +680,22 @@ function ApplicationPanel({ form, state }: Readonly<{ form: PublicForm; state: A
         </div>
       ) : null}
 
-      {app.message && (status === 'DECLINED' || status === 'INFO_REQUESTED') ? (
+      {app.message && status === 'DECLINED' ? (
         <div className="mt-5 rounded-2xl bg-amber-50 p-4 text-sm text-amber-950">
           <p className="font-semibold">{t('status.message')}</p>
           <p className="mt-1 whitespace-pre-line">{app.message}</p>
-          {requested.length ? (
-            <p className="mt-2 text-amber-900">
-              {t('status.toUpdate')}: {requested.map((f) => inLocale(f.label, locale)).join(' · ')}
-            </p>
-          ) : null}
         </div>
       ) : null}
 
       <div className="mt-6 space-y-3">
-        {status === 'DRAFT' ? startLink(t('status.continue')) : null}
-        {status === 'INFO_REQUESTED' ? startLink(t('status.update')) : null}
         {status === 'APPROVED' ? (
-          <Link href="/login" className={cn(buttonClass.primary, 'w-full')}>
-            {t('status.portal')}
-            <ArrowRight className="h-4 w-4" />
-          </Link>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+            <Link href="/login" className={cn(buttonClass.primary, 'w-full shrink-0 sm:w-auto')}>
+              {t('status.portal')}
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+            <p className="text-sm text-stone-600">{t('next.signInHint')}</p>
+          </div>
         ) : null}
         {testSignIn ? <TestSignIn /> : null}
         {status === 'DECLINED' ? (
@@ -493,50 +704,63 @@ function ApplicationPanel({ form, state }: Readonly<{ form: PublicForm; state: A
               {t('status.reapplyFrom', { date: day(state.reapplyFrom) })}
             </p>
           ) : canStart ? (
-            startLink(t('status.applyAgain'))
+            startButton(t('status.applyAgain'))
           ) : null
         ) : null}
 
-        {withdrawable && !confirming ? (
-          <button
-            type="button"
-            className={cn(buttonClass.ghost, 'w-full text-stone-600')}
-            onClick={() => setConfirming(true)}
-          >
-            {t('status.withdraw')}
-          </button>
-        ) : null}
-        {withdrawable && confirming ? (
-          <div className="rounded-2xl border border-stone-200 p-4">
-            <p className="text-sm font-semibold text-stone-900">{t('status.withdrawTitle')}</p>
-            <p className="mt-1 text-sm text-stone-600">{t('status.withdrawText')}</p>
-            {withdraw.isError ? (
-              <p role="alert" className="mt-2 text-sm font-medium text-red-600">
-                {storeErrorMessage(withdraw.error, tStore)}
-              </p>
-            ) : null}
-            <div className="mt-3 flex gap-2">
-              <button
-                type="button"
-                className={cn(buttonClass.danger, 'h-10 flex-1 border border-red-200')}
-                disabled={withdraw.isPending}
-                onClick={() =>
-                  withdraw.mutate(undefined, { onSuccess: () => setConfirming(false) })
-                }
-              >
-                {withdraw.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                {t('status.withdrawConfirm')}
-              </button>
-              <button
-                type="button"
-                className={cn(buttonClass.outline, 'h-10 flex-1')}
-                onClick={() => setConfirming(false)}
-              >
-                {t('status.keep')}
-              </button>
-            </div>
-          </div>
-        ) : null}
+        {status === 'IN_REVIEW' ? <Withdraw /> : null}
+      </div>
+
+      {status === 'APPROVED' || WAITING.has(status) ? (
+        <FirstSteps approved={status === 'APPROVED'} />
+      ) : null}
+    </div>
+  );
+}
+
+/** Withdrawing an application not decided yet: asked once more first. */
+function Withdraw({ className }: Readonly<{ className?: string }>) {
+  const t = useTranslations('merchantOnboarding');
+  const tStore = useTranslations('storefront');
+  const withdraw = useWithdrawApplication();
+  const [confirming, setConfirming] = useState(false);
+  if (!confirming) {
+    return (
+      <button
+        type="button"
+        className={cn(buttonClass.ghost, 'text-stone-600', className)}
+        onClick={() => setConfirming(true)}
+      >
+        {t('status.withdraw')}
+      </button>
+    );
+  }
+  return (
+    <div className={cn('rounded-2xl border border-stone-200 p-4', className)}>
+      <p className="text-sm font-semibold text-stone-900">{t('status.withdrawTitle')}</p>
+      <p className="mt-1 text-sm text-stone-600">{t('status.withdrawText')}</p>
+      {withdraw.isError ? (
+        <p role="alert" className="mt-2 text-sm font-medium text-red-600">
+          {storeErrorMessage(withdraw.error, tStore)}
+        </p>
+      ) : null}
+      <div className="mt-3 flex gap-2">
+        <button
+          type="button"
+          className={cn(buttonClass.danger, 'h-10 flex-1 border border-red-200')}
+          disabled={withdraw.isPending}
+          onClick={() => withdraw.mutate(undefined, { onSuccess: () => setConfirming(false) })}
+        >
+          {withdraw.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+          {t('status.withdrawConfirm')}
+        </button>
+        <button
+          type="button"
+          className={cn(buttonClass.outline, 'h-10 flex-1')}
+          onClick={() => setConfirming(false)}
+        >
+          {t('status.keep')}
+        </button>
       </div>
     </div>
   );
@@ -549,17 +773,19 @@ function StatusHeader({
 }: Readonly<{ status: ApplicationStatus; reference: string; text?: string }>) {
   const t = useTranslations('merchantOnboarding.status');
   return (
-    <div className="flex items-start gap-3.5">
+    <div className="flex items-start gap-4">
       <span
         className={cn(
-          'flex h-12 w-12 shrink-0 items-center justify-center rounded-full',
+          'store-pop flex h-14 w-14 shrink-0 items-center justify-center rounded-full',
           STATUS_TONE[status],
         )}
       >
         {STATUS_ICON[status]}
       </span>
       <div>
-        <h2 className="text-lg font-bold leading-snug text-stone-900">{t(`${status}.title`)}</h2>
+        <h2 className="text-xl font-extrabold leading-snug tracking-tight text-stone-900 sm:text-2xl">
+          {t(`${status}.title`)}
+        </h2>
         <p className="mt-1 text-sm leading-relaxed text-stone-600">{text ?? t(`${status}.text`)}</p>
         <p className="mt-1.5 font-mono text-xs text-stone-500">{t('reference', { reference })}</p>
       </div>
@@ -569,14 +795,20 @@ function StatusHeader({
 
 function SellSkeleton() {
   return (
-    <div className="bg-gradient-to-br from-shop-soft via-[#fff8e7] to-[#fbfaf7]" aria-hidden>
-      <div className="mx-auto grid max-w-7xl animate-pulse gap-8 px-4 pb-20 pt-10 sm:px-6 sm:pt-14 lg:grid-cols-[1.1fr_1fr] lg:items-center lg:gap-14 lg:pb-28 lg:pt-16">
-        <div className="space-y-5">
+    <div aria-hidden>
+      <div className="bg-gradient-to-br from-shop-soft via-[#fff8e7] to-[#fbfaf7]">
+        <div className="mx-auto max-w-7xl animate-pulse space-y-4 px-4 pb-24 pt-10 sm:px-6">
           <div className="h-7 w-40 rounded-full bg-white/80" />
-          <div className="h-14 w-3/4 rounded-2xl bg-stone-200/70" />
-          <div className="h-20 w-full max-w-xl rounded-2xl bg-stone-200/60" />
+          <div className="h-12 w-2/3 max-w-xl rounded-2xl bg-stone-200/70" />
+          <div className="h-12 w-full max-w-2xl rounded-2xl bg-stone-200/60" />
         </div>
-        <div className="h-96 rounded-3xl bg-white/80" />
+      </div>
+      <div className="mx-auto -mt-16 grid max-w-7xl animate-pulse gap-6 px-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-8">
+        <div className="h-[28rem] rounded-3xl bg-white shadow-xl shadow-stone-900/[0.06]" />
+        <div className="space-y-4">
+          <div className="h-48 rounded-3xl bg-stone-200/60" />
+          <div className="h-56 rounded-3xl bg-stone-200/60" />
+        </div>
       </div>
     </div>
   );

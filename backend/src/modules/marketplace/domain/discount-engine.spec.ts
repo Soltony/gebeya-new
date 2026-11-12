@@ -24,6 +24,8 @@ function rule(overrides: Partial<DiscountRule> & Pick<DiscountRule, 'id'>): Disc
     minAmount: null,
     maxDiscountAmount: null,
     stackable: true,
+    tierBasis: null,
+    tiers: null,
     startDate: null,
     endDate: null,
     status: 'ACTIVE',
@@ -259,6 +261,7 @@ describe('applyDiscounts', () => {
       minAmount: null,
       maxDiscountAmount: null,
       stackable: true,
+      tiers: null,
       startDate: null,
       endDate: null,
       status: 'ACTIVE',
@@ -335,5 +338,122 @@ describe('unitDiscount', () => {
 
   test('conditions one unit does not meet show no discount', () => {
     expect(unitDiscount(shoe, 1000, [rule({ id: 'p', minQuantity: 2 })], NOW)).toBeNull();
+  });
+});
+
+describe('tiered discounts', () => {
+  const byUnits = rule({
+    id: 't',
+    name: 'Buy more',
+    tierBasis: 'QUANTITY',
+    tiers: [
+      { from: 2, to: 3, value: 5 },
+      { from: 4, to: 9, value: 10 },
+      { from: 12, to: null, value: 20 },
+    ],
+  });
+
+  test('the range the units fall in sets the value, both ends included', () => {
+    const at = (quantity: number) => applyDiscounts([{ ...shoe, quantity }], [byUnits], NOW);
+    expect(at(1).discount).toBe(0);
+    expect(at(2).discount).toBe(100); // 5% of 2,000
+    expect(at(3).discount).toBe(150);
+    expect(at(4).discount).toBe(400); // 10% of 4,000
+    expect(at(9).discount).toBe(900);
+    expect(at(10).discount).toBe(0); // between two ranges
+    expect(at(12).discount).toBe(2400); // 20%, no upper limit
+    expect(at(4).lines[0]!.discounts).toEqual([
+      {
+        ruleId: 't',
+        scope: 'MERCHANT',
+        name: 'Buy more',
+        type: 'PERCENTAGE',
+        value: 10,
+        amount: 400,
+      },
+    ]);
+  });
+
+  test('units are counted over every line the rule covers', () => {
+    // A shoe and three bags: 4 units, so 10% off each line.
+    expect(amounts(applyDiscounts([shoe, { ...bag, quantity: 3 }], [byUnits], NOW))).toEqual([
+      100, 240,
+    ]);
+  });
+
+  test('amount ranges count regular prices', () => {
+    const bySpend = rule({
+      id: 's',
+      type: 'FIXED_ORDER',
+      tierBasis: 'AMOUNT',
+      tiers: [
+        { from: 1000, to: 2499.99, value: 100 },
+        { from: 2500, to: 5000, value: 300 },
+      ],
+    });
+    const spend = (line: PricingLine, quantity: number) =>
+      applyDiscounts([{ ...line, quantity }], [bySpend], NOW).discount;
+    expect(spend(bag, 1)).toBe(0); // 800
+    expect(spend(bag, 2)).toBe(100); // 1,600
+    expect(spend(bag, 3)).toBe(100); // 2,400
+    expect(spend(bag, 4)).toBe(300); // 3,200
+    expect(spend(shoe, 5)).toBe(300); // 5,000: the upper end is included
+    expect(spend(bag, 7)).toBe(0); // 5,600: above the last range
+  });
+
+  test('a tiered rule competes with other discounts at its tier’s value', () => {
+    const flat = rule({ id: 'flat', value: 8 });
+    const winner = (quantity: number) =>
+      applyDiscounts([{ ...shoe, quantity }], [byUnits, flat], NOW).lines[0]!.discounts[0]!.ruleId;
+    expect(winner(2)).toBe('flat'); // 8% beats 5%
+    expect(winner(4)).toBe('t'); // 10% beats 8%
+  });
+
+  test('a malformed stored list never applies', () => {
+    const stored = toDiscountRule({
+      id: 'bad',
+      name: 'Bad',
+      type: 'PERCENTAGE',
+      value: 10,
+      merchantId: 'shop',
+      itemId: null,
+      categoryId: null,
+      merchantIds: null,
+      categoryIds: null,
+      itemIds: null,
+      minQuantity: 1,
+      minAmount: null,
+      maxDiscountAmount: null,
+      stackable: true,
+      tiers: '{oops',
+      startDate: null,
+      endDate: null,
+      status: 'ACTIVE',
+    });
+    expect(applyDiscounts([{ ...shoe, quantity: 5 }], [stored], NOW).discount).toBe(0);
+  });
+
+  test('offers carry the ranges, and the catalogue shows the one a single unit falls in', () => {
+    expect(offersFor(shoe, [byUnits], NOW)[0]).toMatchObject({
+      tierBasis: 'QUANTITY',
+      tiers: byUnits.tiers,
+    });
+    expect(offersFor(shoe, [rule({ id: 'p' })], NOW)[0]).toMatchObject({
+      tierBasis: null,
+      tiers: null,
+    });
+    const fromOne = rule({
+      id: 'one',
+      tierBasis: 'QUANTITY',
+      tiers: [
+        { from: 1, to: 2, value: 5 },
+        { from: 3, to: null, value: 15 },
+      ],
+    });
+    expect(unitDiscount(shoe, 1000, [fromOne], NOW)).toEqual({
+      discountedPrice: 950,
+      bestDiscount: { type: 'PERCENTAGE', value: 5, name: 'one' },
+    });
+    expect(unitDiscount(shoe, 1000, [byUnits], NOW)).toBeNull();
   });
 });

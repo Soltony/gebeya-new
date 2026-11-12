@@ -1,12 +1,6 @@
-import type { Metadata } from 'next';
-import { getTranslations } from 'next-intl/server';
-import { ApplyPage } from '@/features/merchant-onboarding/components/store/apply-page';
+import { redirect } from 'next/navigation';
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations('merchantOnboarding.meta');
-  return { title: t('applyTitle'), robots: { index: false } };
-}
-
+/** The application form is the registration card on /store/sell now; older links land there. */
 export default function StoreSellApplyPage() {
-  return <ApplyPage />;
+  redirect('/store/sell#apply');
 }

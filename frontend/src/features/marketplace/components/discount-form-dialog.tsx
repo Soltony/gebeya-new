@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/shared/shadcn/button';
 import { Checkbox } from '@/shared/shadcn/checkbox';
 import {
@@ -27,14 +27,24 @@ import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import { RecordPicker, type PickerOption } from '@/shared/ui/record-picker';
 import { useSubmitDiscount } from '../hooks/use-discounts';
 import {
+  addTier,
+  defaultTiers,
   DISCOUNT_TYPE_LABELS,
   discountFormOf,
   discountRequestOf,
   emptyDiscountForm,
   formatEtb,
+  MAX_TIERS,
+  setTierTo,
   type DiscountForm,
 } from '../lib/discounts';
-import type { DiscountRule, DiscountsData, DiscountScope, DiscountType } from '../types';
+import type {
+  DiscountRule,
+  DiscountsData,
+  DiscountScope,
+  DiscountTierBasis,
+  DiscountType,
+} from '../types';
 
 interface DiscountFormDialogProps {
   /** The discount to change; null for a new one. */
@@ -82,6 +92,136 @@ function Choice({
         <span className="font-medium">{label}</span>
         {hint && <span className="block text-xs font-normal text-muted-foreground">{hint}</span>}
       </Label>
+    </div>
+  );
+}
+
+const TIER_BASIS_UNITS: Record<DiscountTierBasis, string> = { QUANTITY: 'items', AMOUNT: 'ETB' };
+
+/**
+ * Tiers: ranges of the number of items or of the amount spent (both ends
+ * included), each with its own discount. Typing a range's end starts the next
+ * range just above it, as the loan amount tiers do.
+ */
+function TierEditor({
+  form,
+  set,
+  valueSuffix,
+}: {
+  form: DiscountForm;
+  set: (patch: Partial<DiscountForm>) => void;
+  valueSuffix: string;
+}) {
+  const basis = form.tierBasis;
+  const unit = TIER_BASIS_UNITS[basis];
+  const step = basis === 'QUANTITY' ? 1 : 0.01;
+  const update = (index: number, patch: Partial<DiscountForm['tiers'][number]>) =>
+    set({ tiers: form.tiers.map((row, i) => (i === index ? { ...row, ...patch } : row)) });
+  const numberInput = 'h-8 px-2 text-sm';
+
+  return (
+    <div className="space-y-3 rounded-md bg-muted/40 p-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        <span className="text-xs font-medium text-muted-foreground">Count</span>
+        <RadioGroup
+          value={basis}
+          onValueChange={(next) => {
+            const nextBasis = next as DiscountTierBasis;
+            // The ranges mean something else now; the discounts typed in stay.
+            set({
+              tierBasis: nextBasis,
+              tiers: defaultTiers(nextBasis).map((row, i) => ({
+                ...row,
+                value: form.tiers[i]?.value ?? '',
+              })),
+            });
+          }}
+          className="flex flex-wrap gap-4"
+        >
+          <Choice group="tier-basis" value="QUANTITY" label="Number of items" />
+          <Choice group="tier-basis" value="AMOUNT" label="Amount spent" />
+        </RadioGroup>
+      </div>
+
+      <div className="grid grid-cols-[1.5rem_1fr_1fr_1fr_2rem] items-center gap-2 text-xs font-medium text-muted-foreground">
+        <span aria-hidden>#</span>
+        <span>From ({unit})</span>
+        <span>To ({unit})</span>
+        <span>Discount ({valueSuffix})</span>
+        {/* Holds the remove column's cell: an sr-only label is absolutely positioned, so it takes none. */}
+        <span aria-hidden />
+        {form.tiers.map((row, index) => {
+          const last = index === form.tiers.length - 1;
+          return (
+            <div key={index} className="contents">
+              <span className="text-sm tabular-nums text-muted-foreground">{index + 1}</span>
+              <Input
+                type="number"
+                inputMode={basis === 'QUANTITY' ? 'numeric' : 'decimal'}
+                min={step}
+                step={step}
+                value={row.from}
+                onChange={(e) => update(index, { from: e.target.value })}
+                aria-label={`Tier ${index + 1} from`}
+                className={numberInput}
+              />
+              <Input
+                type="number"
+                inputMode={basis === 'QUANTITY' ? 'numeric' : 'decimal'}
+                min={step}
+                step={step}
+                value={row.to}
+                onChange={(e) =>
+                  set({ tiers: setTierTo(form.tiers, index, e.target.value, basis) })
+                }
+                placeholder={last ? 'No limit' : ''}
+                aria-label={`Tier ${index + 1} to`}
+                className={numberInput}
+              />
+              <Input
+                type="number"
+                inputMode="decimal"
+                min={0}
+                value={row.value}
+                onChange={(e) => update(index, { value: e.target.value })}
+                aria-label={`Tier ${index + 1} discount`}
+                className={numberInput}
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                onClick={() => set({ tiers: form.tiers.filter((_, i) => i !== index) })}
+                disabled={form.tiers.length === 1}
+                aria-label={`Remove tier ${index + 1}`}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => set({ tiers: addTier(form.tiers, basis) })}
+          disabled={form.tiers.length >= MAX_TIERS}
+        >
+          <Plus className="mr-1 h-4 w-4" />
+          Add tier
+        </Button>
+        <p className="text-xs text-muted-foreground">
+          Both ends are included. Leave the last &ldquo;To&rdquo; empty for no upper limit.
+        </p>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Counted over the order&apos;s items this discount covers, at their regular prices. Orders
+        outside every range get no discount from it.
+      </p>
     </div>
   );
 }
@@ -245,7 +385,11 @@ export function DiscountFormDialog({ rule, data, onClose }: DiscountFormDialogPr
           </div>
 
           <Section title="Discount">
-            <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
+            <div
+              className={
+                form.pricing === 'SINGLE' ? 'grid gap-3 sm:grid-cols-[1fr_10rem]' : 'grid gap-3'
+              }
+            >
               <Select
                 value={form.type}
                 onValueChange={(type) => set({ type: type as DiscountType })}
@@ -261,21 +405,44 @@ export function DiscountFormDialog({ rule, data, onClose }: DiscountFormDialogPr
                   ))}
                 </SelectContent>
               </Select>
-              <div className="relative">
-                <Input
-                  type="number"
-                  inputMode="decimal"
-                  min={0}
-                  value={form.value}
-                  onChange={(e) => set({ value: e.target.value })}
-                  aria-label="Value"
-                  className="pr-12"
-                />
-                <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">
-                  {valueSuffix}
-                </span>
-              </div>
+              {form.pricing === 'SINGLE' && (
+                <div className="relative">
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    value={form.value}
+                    onChange={(e) => set({ value: e.target.value })}
+                    aria-label="Value"
+                    className="pr-12"
+                  />
+                  <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">
+                    {valueSuffix}
+                  </span>
+                </div>
+              )}
             </div>
+            <RadioGroup
+              value={form.pricing}
+              onValueChange={(pricing) => set({ pricing: pricing as DiscountForm['pricing'] })}
+              className="grid gap-3 pt-1 sm:grid-cols-2"
+            >
+              <Choice
+                group="pricing"
+                value="SINGLE"
+                label="One rate"
+                hint="The same discount on every order that qualifies."
+              />
+              <Choice
+                group="pricing"
+                value="TIERED"
+                label="Tiers"
+                hint="A different discount for each range of items or amount spent."
+              />
+            </RadioGroup>
+            {form.pricing === 'TIERED' && (
+              <TierEditor form={form} set={set} valueSuffix={valueSuffix} />
+            )}
             {form.type === 'FIXED_ORDER' ? (
               <p className="text-xs text-muted-foreground">
                 Taken once off the items it covers, shared between them.
@@ -367,6 +534,7 @@ export function DiscountFormDialog({ rule, data, onClose }: DiscountFormDialogPr
             </div>
           </Section>
 
+          {form.pricing === 'SINGLE' && (
           <Section
             title="Minimum purchase"
             hint="Counted over the order's items this discount covers, at their regular prices."
@@ -413,6 +581,7 @@ export function DiscountFormDialog({ rule, data, onClose }: DiscountFormDialogPr
               </div>
             </RadioGroup>
           </Section>
+          )}
 
           <Section title="Dates" hint="Whole days, both included. Leave empty for no limit.">
             <div className="grid gap-3 sm:grid-cols-2">

@@ -150,7 +150,7 @@ beforeEach(() => {
   db.attempts.length = 0;
   db.fts.length = 0;
   db.orders.length = 0;
-  db.orders.push({ id: 'order1', status: 'ON_DELIVERY' });
+  db.orders.push({ id: 'order1', status: 'ON_DELIVERY', prepaid: false });
   vi.mocked(createAuditLog).mockClear();
 });
 
@@ -174,6 +174,21 @@ describe('applyPushOutcome', () => {
     expect(attempt('a1').completedAt).toBeInstanceOf(Date);
     expect(db.fts).toEqual([{ cbsReference: 'FT1', directPendingPaymentId: 'a1' }]);
     expect(order().status).toBe('DELIVERED');
+    expect(auditActions()).toEqual(['DIRECT_PAYMENT_SUCCESS']);
+  });
+
+  test('a prepaid order (Buy now) is paid but stays on the way', async () => {
+    order().prepaid = true;
+    addAttempt('a1');
+    const transition = await applyPushOutcome(
+      'a1',
+      result('SUCCESS', { cbsReference: 'FT1', amount: 250 }),
+      'CALLBACK',
+    );
+
+    expect(transition).toMatchObject({ to: 'COMPLETED', orderDelivered: false, needsRefund: null });
+    expect(attempt('a1').status).toBe('COMPLETED');
+    expect(order().status).toBe('ON_DELIVERY');
     expect(auditActions()).toEqual(['DIRECT_PAYMENT_SUCCESS']);
   });
 
@@ -230,7 +245,7 @@ describe('applyPushOutcome', () => {
   test('an FT already used by another payment rolls back and holds the attempt for review', async () => {
     addAttempt('a1');
     addAttempt('a2', 'AWAITING_PIN', 'order2');
-    db.orders.push({ id: 'order2', status: 'ON_DELIVERY' });
+    db.orders.push({ id: 'order2', status: 'ON_DELIVERY', prepaid: false });
     await applyPushOutcome('a2', result('SUCCESS', { cbsReference: 'FT1' }), 'CALLBACK');
 
     const transition = await applyPushOutcome(
@@ -697,7 +712,7 @@ describe('resolvePushPaymentManually', () => {
   test('an FT that already settled another payment is refused, and nothing changes', async () => {
     addAttempt('a1');
     addAttempt('a2', 'AWAITING_PIN', 'order2');
-    db.orders.push({ id: 'order2', status: 'ON_DELIVERY' });
+    db.orders.push({ id: 'order2', status: 'ON_DELIVERY', prepaid: false });
     await applyPushOutcome('a2', result('SUCCESS', { cbsReference: 'FT1' }), 'CALLBACK');
 
     await expect(resolvePushPaymentManually('a1', 'FT1', 'checker1')).rejects.toBeInstanceOf(

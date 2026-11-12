@@ -227,6 +227,7 @@ export function PaymentPanel({
       : onlyYagout
         ? t('pendingYagoutText')
         : t('pendingText', { phone: payment.phone });
+  else if (order.status === 'ON_DELIVERY' && order.prepaid) text = t('prepaidUnpaidText');
   else if (order.status === 'ON_DELIVERY')
     text = choosing
       ? t('onDeliveryChooseText')

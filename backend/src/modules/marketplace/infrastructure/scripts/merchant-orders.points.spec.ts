@@ -133,6 +133,8 @@ describe('the Orders list: what the bank pays the merchant', () => {
     status,
     totalAmount: 0,
     paymentType: 'POINTS',
+    prepaid: false,
+    directPendingPayments: [],
     orderItems: [{ id: `${id}-line`, discounts }],
   });
 
@@ -189,6 +191,9 @@ describe('the Orders list: what the bank pays the merchant', () => {
     expect(body.viewer).toBe('MERCHANT');
     // The shop's own discount: nothing from the bank.
     expect(body.data[1].bankPays).toBeNull();
+    // Payments show as one field, not as the attempt rows.
+    expect(body.data[0].paidOnline).toBeNull();
+    expect(body.data[0]).not.toHaveProperty('directPendingPayments');
   });
 
   it('a delivered order in no settlement yet is due', async () => {

@@ -216,6 +216,14 @@ function QuestionSettings({
           disabled={fixed}
           onChange={(required) => set('required', required)}
         />
+        {field.type === 'checkbox' ? (
+          <SwitchSetting
+            label="Link to the merchant terms"
+            hint="Shows “Read the merchant terms” beside the statement. Write the terms under Decisions & approval › Merchant terms."
+            checked={field.showTerms}
+            onChange={(showTerms) => set('showTerms', showTerms)}
+          />
+        ) : null}
       </div>
 
       {!fixed ? (

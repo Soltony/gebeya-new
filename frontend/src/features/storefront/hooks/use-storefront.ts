@@ -254,10 +254,10 @@ export function usePlaceOrder() {
   return useMutation({
     mutationFn: async (request: PlaceOrderRequest) =>
       (
-        await apiFetch<{ id: string; status: string; paymentType?: string }>(`${BASE}/orders`, {
-          method: 'POST',
-          body: request,
-        })
+        await apiFetch<{ id: string; status: string; paymentType?: string; prepaid?: boolean }>(
+          `${BASE}/orders`,
+          { method: 'POST', body: request },
+        )
       ).data,
     onSuccess: (order) => {
       // The shopper is looking at it right now: a new order is not news to them.
@@ -303,6 +303,27 @@ export function usePay(id: string) {
       updateListedOrder(qc, order);
     },
     onError: () => qc.invalidateQueries({ queryKey: storeKeys.order(id) }),
+  });
+}
+
+/** usePay for an order placed a moment ago ("Buy now"): the order id comes with each call. */
+export function usePayOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, method }: { id: string; method: string }) =>
+      (
+        await apiFetch<StoreOrder>(`${BASE}/orders/${encodeURIComponent(id)}/pay`, {
+          method: 'POST',
+          body: { method },
+          // The bank can take up to a minute to accept the prompt (NIB_PUSH_TRANSFER_TIMEOUT_SECONDS).
+          timeoutMs: 120_000,
+        })
+      ).data,
+    onSuccess: (order) => {
+      qc.setQueryData(storeKeys.order(order.id), order);
+      updateListedOrder(qc, order);
+    },
+    onError: (_error, { id }) => qc.invalidateQueries({ queryKey: storeKeys.order(id) }),
   });
 }
 

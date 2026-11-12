@@ -65,6 +65,7 @@ import {
   describeMerchants,
   describeProducts,
   describeSchedule,
+  describeTiers,
   describeValue,
   formatEtb,
   STATE_LABELS,
@@ -442,7 +443,14 @@ export function DiscountsPage() {
                     <div className="text-xs text-muted-foreground">Not with shop discounts</div>
                   )}
                 </TableCell>
-                <TableCell className="py-2 text-sm">{describeCondition(rule)}</TableCell>
+                <TableCell className="py-2 text-sm">
+                  <div>{describeCondition(rule)}</div>
+                  {describeTiers(rule)?.map((line) => (
+                    <div key={line} className="whitespace-nowrap text-xs text-muted-foreground">
+                      {line}
+                    </div>
+                  ))}
+                </TableCell>
                 <TableCell className="whitespace-nowrap py-2 text-sm">
                   {describeSchedule(rule)}
                 </TableCell>

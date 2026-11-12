@@ -33,6 +33,8 @@ export const MAX_FILE_MB = 10;
 export const MAX_FILES_PER_FIELD = 10;
 /** Text answers never exceed this, whatever a question allows. */
 export const MAX_TEXT_LENGTH = 5000;
+/** The merchant terms, in each language. */
+export const MAX_TERMS_LENGTH = 20000;
 
 // ── Text in both languages ──────────────────────────────────────────────────
 
@@ -467,6 +469,8 @@ const fieldSchema = z.object({
   visibleWhen: conditionSchema.nullable().default(null),
   /** Shown to reviewers only: never to the applicant on a summary or a decline. */
   internalNote: z.string().trim().max(500).default(''),
+  /** Checkbox: "Read the merchant terms" beside the statement, opening the policy's terms. */
+  showTerms: z.boolean().default(false),
   // Text
   minLength: z.number().int().min(0).max(MAX_TEXT_LENGTH).nullable().default(null),
   maxLength: z.number().int().min(1).max(MAX_TEXT_LENGTH).nullable().default(null),
@@ -567,6 +571,17 @@ const basePolicySchema = z.object({
   open: z.boolean().default(false),
   closedMessage: localized(500),
   intro: z.object({ title: localized(120), body: optionalLocalized(2000).prefault({}) }),
+  /**
+   * The merchant terms applicants accept, readable from the checkbox questions
+   * that link to them. Each application keeps the policy version it was
+   * submitted under, so the terms it accepted are known.
+   */
+  terms: z
+    .object({
+      title: optionalLocalized(120).prefault({}),
+      body: optionalLocalized(MAX_TERMS_LENGTH).prefault({}),
+    })
+    .prefault({}),
   sections: z.array(sectionSchema).min(1, 'Add a section').max(MAX_SECTIONS),
   fields: z.array(fieldSchema).max(MAX_FIELDS),
   rules: z.array(ruleSchema).max(MAX_RULES),
@@ -691,6 +706,11 @@ export function policyProblems(policy: RegistrationPolicy): Problem[] {
     }
     if (field.type === 'file' && field.accept.length === 0)
       add('Accept PDFs, photos or both', ...at('accept'));
+    if (field.showTerms && field.type === 'checkbox' && !policy.terms.body.en)
+      add(
+        'Links to the merchant terms: write them first (Decisions & approval › Merchant terms)',
+        ...at('showTerms'),
+      );
     if (field.minLength != null && field.maxLength != null && field.minLength > field.maxLength)
       add('The shortest length is above the longest', ...at('minLength'));
     if (field.min != null && field.max != null && field.min > field.max)
@@ -992,6 +1012,39 @@ const all = (...conditions: Condition[]): GroupCondition => ({
 });
 
 /**
+ * A starting text for the merchant terms, in both languages: what selling on
+ * Gebeya involves as the system works. Legal text: the bank reviews and adapts
+ * it before publishing (the editor offers it when the terms are empty).
+ */
+export const TERMS_TEMPLATE: { title: Localized; body: Localized } = {
+  title: text('Gebeya merchant terms', 'የገበያ የነጋዴ ውሎች'),
+  body: text(
+    [
+      'These terms apply when your business sells on Gebeya, the marketplace of Nib International Bank.',
+      '1. Your information. What you give us in your application, and later in the merchant portal, must be true and kept up to date. We may check it and ask for documents.',
+      '2. Your products. You list only products you are allowed to sell, with accurate names, photos, prices and stock. The price includes everything the customer pays for the product.',
+      '3. Orders. You confirm or cancel orders promptly, and deliver what was ordered, in the condition described, to the address agreed with the customer.',
+      '4. Payments. Customers pay online when they order or when their order arrives, by NIB or a mobile wallet, and payments go to the NIB account you gave us. When a paid order is cancelled, the customer is refunded.',
+      '5. Discounts. A discount you offer is paid by you. A discount the bank offers is paid back to you by the bank, as shown in the merchant portal.',
+      "6. Customers' data. You use customers' names, phone numbers and addresses only to fulfil their orders.",
+      '7. Suspension. We may pause your shop or end these terms if you break them, or if we see fraud or repeated complaints. We tell you why by SMS or in the merchant portal.',
+      '8. Changes. We may update these terms. We tell you before a change takes effect; selling after that means you accept it.',
+    ].join('\n\n'),
+    [
+      'እነዚህ ውሎች ንግድዎ የንብ ኢንተርናሽናል ባንክ የገበያ ቦታ በሆነው ገበያ ላይ ሲሸጥ ተፈጻሚ ይሆናሉ።',
+      '1. መረጃዎ። በማመልከቻዎ፣ በኋላም በነጋዴ ፖርታሉ የሚሰጡን መረጃ እውነተኛና ወቅታዊ መሆን አለበት። ልናረጋግጠውና ሰነዶችን ልንጠይቅ እንችላለን።',
+      '2. ምርቶችዎ። ለመሸጥ የተፈቀደልዎትን ምርቶች ብቻ በትክክለኛ ስም፣ ፎቶ፣ ዋጋና ክምችት ያቀርባሉ። ዋጋው ደንበኛው ለምርቱ የሚከፍለውን ሁሉ ያካትታል።',
+      '3. ትዕዛዞች። ትዕዛዞችን በፍጥነት ያረጋግጣሉ ወይም ይሰርዛሉ፤ የታዘዘውን በተገለጸው ሁኔታ ከደንበኛው ጋር በተስማሙበት አድራሻ ያደርሳሉ።',
+      '4. ክፍያዎች። ደንበኞች ሲያዝዙ ወይም ትዕዛዛቸው ሲደርስ በንብ ወይም በሞባይል ዋሌት በመስመር ላይ ይከፍላሉ፤ ክፍያዎቹ ወደሰጡን የንብ ሂሳብ ይገባሉ። የተከፈለበት ትዕዛዝ ሲሰረዝ ገንዘቡ ለደንበኛው ይመለሳል።',
+      '5. ቅናሾች። እርስዎ የሚያቀርቡትን ቅናሽ እርስዎ ይሸፍናሉ። ባንኩ የሚያቀርበውን ቅናሽ ባንኩ በነጋዴ ፖርታሉ እንደሚታየው ይመልስልዎታል።',
+      '6. የደንበኞች መረጃ። የደንበኞችን ስም፣ ስልክ ቁጥርና አድራሻ ትዕዛዛቸውን ለመፈጸም ብቻ ይጠቀማሉ።',
+      '7. ማገድ። እነዚህን ውሎች ከጣሱ፣ ወይም ማጭበርበር ወይም ተደጋጋሚ ቅሬታ ካየን ሱቅዎን ልናግድ ወይም እነዚህን ውሎች ልናቋርጥ እንችላለን። ምክንያቱን በኤስኤምኤስ ወይም በነጋዴ ፖርታሉ እናሳውቅዎታለን።',
+      '8. ለውጦች። እነዚህን ውሎች ልናሻሽል እንችላለን። ለውጡ ከመተግበሩ በፊት እናሳውቅዎታለን፤ ከዚያ በኋላ መሸጥዎን ከቀጠሉ ለውጡን እንደተቀበሉ ይቆጠራል።',
+    ].join('\n\n'),
+  ),
+};
+
+/**
  * The starting point: closed, so nothing is accepted until an administrator
  * reviews the form and criteria and publishes them with registration open.
  */
@@ -1008,6 +1061,7 @@ export const DEFAULT_POLICY: RegistrationPolicyInput = {
       'በንብ ሱፐር አፕ፣ በቴሌግራም እና በድረ-ገጽ የሚገዙ ደንበኞችን ያግኙ። በጥቂት ደቂቃዎች ውስጥ ያመልክቱ፤ እያንዳንዱን ማመልከቻ እንገመግማለን፣ ምላሹንም በኤስኤምኤስ እንልካለን።',
     ),
   },
+  terms: TERMS_TEMPLATE,
   sections: [
     { id: 'business', title: text('Your business', 'ስለ ንግድዎ') },
     { id: 'location', title: text('Location', 'አድራሻ') },
@@ -1262,6 +1316,7 @@ export const DEFAULT_POLICY: RegistrationPolicyInput = {
         'የሰጠሁት መረጃ ትክክል መሆኑን አረጋግጣለሁ፤ የገበያን የነጋዴ ውሎች እቀበላለሁ።',
       ),
       required: true,
+      showTerms: true,
     },
   ],
   rules: [

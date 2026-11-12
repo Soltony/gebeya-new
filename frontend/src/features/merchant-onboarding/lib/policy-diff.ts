@@ -49,6 +49,8 @@ function fieldDetails(
     );
   if (!same(a.options, b.options)) details.push('choices changed');
   if (!same(a.help, b.help)) details.push('help text changed');
+  if (a.showTerms !== b.showTerms)
+    note('links to the merchant terms', yesNo(a.showTerms), yesNo(b.showTerms));
   for (const key of [
     'minLength',
     'maxLength',
@@ -125,6 +127,14 @@ export function policyDiff(before: RegistrationPolicy, after: RegistrationPolicy
   if (!same(before.intro, after.intro)) registration.push('page title or introduction changed');
   if (!same(before.closedMessage, after.closedMessage))
     registration.push('message while closed changed');
+  if (!same(before.terms, after.terms))
+    registration.push(
+      !before.terms?.body.en
+        ? 'merchant terms written'
+        : !after.terms?.body.en
+          ? 'merchant terms removed'
+          : 'merchant terms changed',
+    );
   if (registration.length)
     changes.push({
       area: 'Registration',

@@ -1,3 +1,8 @@
+import type {
+  DiscountTier,
+  DiscountTierBasis,
+} from '#modules/marketplace/domain/discount-rules.js';
+import type { PaymentOption } from '#modules/telegram/domain/payment-summary.js';
 import type { OtpChallenge } from '../domain/shopper-otp.js';
 
 /** Pending one-time codes, one per phone number (expiring with the code). */
@@ -48,6 +53,9 @@ export interface DiscountOffer {
   /** What the qualifying items must cost together, at regular prices. */
   minAmount: number | null;
   maxDiscountAmount: number | null;
+  /** Tiered discounts: what the ranges count, and the ranges with their values; null otherwise. */
+  tierBasis: DiscountTierBasis | null;
+  tiers: DiscountTier[] | null;
 }
 
 export interface StorefrontItemSummary {
@@ -92,6 +100,11 @@ export interface StorefrontItemDetail {
     values: Array<{ id: string; label: string; priceDelta: number }>;
   }>;
   requiresMerchantConfirmation: boolean;
+  /**
+   * How "Buy now" can pay for it right away (NIB, YagoutPay); empty when it
+   * can't: nothing configured, or the shop has no account to receive payments.
+   */
+  paymentMethods: PaymentOption[];
   /** Tracked items: units available per combination key (option value ids sorted, '|'-joined). */
   stock: { available: Record<string, number> } | null;
   inStock: boolean;
@@ -144,6 +157,8 @@ export interface StorefrontCheckoutOptions {
   redeemPoints?: number | null;
   requestId?: string | null;
   referralCode?: string | null;
+  /** "Buy now": the customer pays right after placing it (refused when the shop must confirm first). */
+  payNow?: boolean | null;
 }
 
 export interface StorefrontOrderPayment {
@@ -173,6 +188,8 @@ export interface StorefrontOrder {
   currency: string;
   cancelReason: string | null;
   cancelledBy: string | null;
+  /** Paid when ordered ("Buy now"): paid does not mean delivered; the shop marks it delivered. */
+  prepaid: boolean;
   createdAt: Date;
   updatedAt: Date;
   merchant: {
@@ -225,7 +242,7 @@ export interface Storefront {
     phone: string,
     cart: StorefrontCart,
     options?: StorefrontCheckoutOptions,
-  ): Promise<{ id: string; status: string; paymentType?: string }>;
+  ): Promise<{ id: string; status: string; paymentType?: string; prepaid?: boolean }>;
   /** An order paid entirely with points: send its delivery code by SMS (devCode only when SMS is bypassed). */
   sendDeliveryCode(phone: string, orderId: string): Promise<{ devCode?: string }>;
   /** An order paid entirely with points: confirm the delivery with its code. */

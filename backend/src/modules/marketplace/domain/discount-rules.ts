@@ -19,6 +19,25 @@ export type DiscountScope = 'BANK' | 'MERCHANT';
 
 export const DISCOUNT_STATUSES = ['ACTIVE', 'INACTIVE'] as const;
 
+/**
+ * What a tiered discount's ranges count, over the order's qualifying items:
+ * QUANTITY their units, AMOUNT what they cost together at regular prices.
+ */
+export const DISCOUNT_TIER_BASES = ['QUANTITY', 'AMOUNT'] as const;
+export type DiscountTierBasis = (typeof DISCOUNT_TIER_BASES)[number];
+
+/**
+ * One range of a tiered discount, `from` and `to` both included (`to` null: no
+ * upper limit, last tier only), with the value the rule takes off in it.
+ */
+export interface DiscountTier {
+  from: number;
+  to: number | null;
+  value: number;
+}
+
+export const MAX_DISCOUNT_TIERS = 10;
+
 export interface DiscountRule {
   id: string;
   name: string;
@@ -40,6 +59,13 @@ export interface DiscountRule {
   maxDiscountAmount: number | null;
   /** Bank rules: also applies to lines that have a merchant discount. */
   stackable: boolean;
+  /**
+   * Tiered rules: what the ranges count, and the ranges (ascending, apart),
+   * each with its own value. The order's range sets the value; outside every
+   * range the rule does not apply. Both null for a rule with one value.
+   */
+  tierBasis: DiscountTierBasis | null;
+  tiers: readonly DiscountTier[] | null;
   startDate: Date | null;
   endDate: Date | null;
   status: string;
@@ -61,6 +87,8 @@ export interface StoredDiscountRule {
   minAmount: number | null;
   maxDiscountAmount: number | null;
   stackable: boolean;
+  /** JSON `{ basis, tiers }` (see serializeTiers); null for a rule with one value. */
+  tiers: string | null;
   startDate: Date | null;
   endDate: Date | null;
   status: string;
@@ -88,11 +116,69 @@ export function parseIdList(value: string | null | undefined): string[] | null {
   return [];
 }
 
+function isStoredTier(value: unknown): value is DiscountTier {
+  if (!value || typeof value !== 'object') return false;
+  const { from, to, value: amount } = value as Record<string, unknown>;
+  return (
+    typeof from === 'number' &&
+    Number.isFinite(from) &&
+    (to === null || to === undefined || (typeof to === 'number' && Number.isFinite(to))) &&
+    typeof amount === 'number' &&
+    Number.isFinite(amount)
+  );
+}
+
+/**
+ * A stored tier list; null when the rule has one value. A malformed list has
+ * no tiers, so the rule never applies (it never widens).
+ */
+export function parseTiers(
+  value: string | null | undefined,
+): { basis: DiscountTierBasis; tiers: DiscountTier[] } | null {
+  if (value == null || value.trim() === '') return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (parsed && typeof parsed === 'object') {
+      const { basis, tiers } = parsed as { basis?: unknown; tiers?: unknown };
+      if (
+        (DISCOUNT_TIER_BASES as readonly unknown[]).includes(basis) &&
+        Array.isArray(tiers) &&
+        tiers.every(isStoredTier)
+      ) {
+        return {
+          basis: basis as DiscountTierBasis,
+          tiers: tiers.map((t: DiscountTier) => ({
+            from: t.from,
+            to: t.to ?? null,
+            value: t.value,
+          })),
+        };
+      }
+    }
+  } catch {
+    // fall through
+  }
+  return { basis: 'QUANTITY', tiers: [] };
+}
+
+/** The tiers column for a rule: null for a rule with one value. */
+export function serializeTiers(
+  basis: DiscountTierBasis | null | undefined,
+  tiers: readonly DiscountTier[] | null | undefined,
+): string | null {
+  if (!basis || !tiers?.length) return null;
+  return JSON.stringify({
+    basis,
+    tiers: tiers.map((t) => ({ from: t.from, to: t.to ?? null, value: t.value })),
+  });
+}
+
 /** A stored row as the engine reads it. Older rows name one item or one category. */
 export function toDiscountRule(row: StoredDiscountRule): DiscountRule {
   const legacyItem = row.itemId ? [row.itemId] : null;
   // Older rows with both columns set were matched on the item alone.
   const legacyCategory = !row.itemId && row.categoryId ? [row.categoryId] : null;
+  const tiered = parseTiers(row.tiers);
   return {
     id: row.id,
     name: row.name,
@@ -106,6 +192,8 @@ export function toDiscountRule(row: StoredDiscountRule): DiscountRule {
     minAmount: positiveOrNull(row.minAmount),
     maxDiscountAmount: positiveOrNull(row.maxDiscountAmount),
     stackable: row.stackable !== false,
+    tierBasis: tiered?.basis ?? null,
+    tiers: tiered?.tiers ?? null,
     startDate: row.startDate,
     endDate: row.endDate,
     status: String(row.status || '').toUpperCase(),
@@ -168,6 +256,12 @@ export interface DiscountInput {
   minAmount: number | null;
   maxDiscountAmount: number | null;
   stackable: boolean;
+  /**
+   * Tiered rules: what the ranges count and the ranges; null for one value.
+   * With tiers, `value` and the minimum are the first tier's.
+   */
+  tierBasis: DiscountTierBasis | null;
+  tiers: DiscountTier[] | null;
   /** `yyyy-MM-dd`, or null for no limit. */
   startDate: string | null;
   endDate: string | null;
@@ -198,7 +292,11 @@ export function parseDiscountInput(body: unknown, scope: DiscountScope): Discoun
     return fail('Choose a percentage, an amount off each item, or an amount off the order.');
   }
 
-  const value = toNumber(input['value']);
+  const tiered = parseTierInput(input['tierBasis'], input['tiers'], type as DiscountType);
+  if ('error' in tiered) return fail(tiered.error);
+  const firstTier = tiered.tiers?.[0] ?? null;
+
+  const value = firstTier ? firstTier.value : toNumber(input['value']);
   if (value === null || value <= 0) return fail('The discount must be more than 0.');
   if (type === 'PERCENTAGE' && value > 100) return fail('A percentage cannot be more than 100.');
 
@@ -222,12 +320,23 @@ export function parseDiscountInput(body: unknown, scope: DiscountScope): Discoun
     return fail('A merchant discount applies to its own products only.');
   }
 
-  const minQuantity = input['minQuantity'] == null ? 1 : toNumber(input['minQuantity']);
+  // With tiers, the first tier is the minimum.
+  const minQuantity = firstTier
+    ? tiered.basis === 'QUANTITY'
+      ? firstTier.from
+      : 1
+    : input['minQuantity'] == null
+      ? 1
+      : toNumber(input['minQuantity']);
   if (minQuantity === null || !Number.isInteger(minQuantity) || minQuantity < 1) {
     return fail('The minimum quantity must be a whole number of 1 or more.');
   }
 
-  const minAmount = toOptionalNumber(input['minAmount']);
+  const minAmount = firstTier
+    ? tiered.basis === 'AMOUNT'
+      ? firstTier.from
+      : null
+    : toOptionalNumber(input['minAmount']);
   if (minAmount === undefined || (minAmount !== null && minAmount <= 0)) {
     return fail('The minimum purchase amount must be more than 0.');
   }
@@ -263,11 +372,96 @@ export function parseDiscountInput(body: unknown, scope: DiscountScope): Discoun
       minAmount,
       maxDiscountAmount,
       stackable: scope === 'MERCHANT' ? true : input['stackable'] !== false,
+      tierBasis: tiered.basis,
+      tiers: tiered.tiers,
       startDate,
       endDate,
       status,
     },
   };
+}
+
+const TIER_UNITS: Record<DiscountTierBasis, string> = { QUANTITY: 'items', AMOUNT: 'ETB' };
+
+/**
+ * The submitted tiers, checked: absent (null) for a rule with one value;
+ * otherwise 1 to MAX_DISCOUNT_TIERS ranges, ascending and apart, only the last
+ * without an upper limit. Item counts are whole numbers; amounts are kept to
+ * the cent.
+ */
+function parseTierInput(
+  rawBasis: unknown,
+  rawTiers: unknown,
+  type: DiscountType,
+):
+  | { basis: DiscountTierBasis; tiers: DiscountTier[] }
+  | { basis: null; tiers: null }
+  | { error: string } {
+  if (rawTiers == null) return { basis: null, tiers: null };
+  const basis = typeof rawBasis === 'string' ? rawBasis.toUpperCase() : '';
+  if (!(DISCOUNT_TIER_BASES as readonly string[]).includes(basis)) {
+    return { error: 'Choose what the tiers count: the number of items or the amount spent.' };
+  }
+  if (!Array.isArray(rawTiers) || rawTiers.length === 0) {
+    return { error: 'Add at least one tier.' };
+  }
+  if (rawTiers.length > MAX_DISCOUNT_TIERS) {
+    return { error: `A discount can have at most ${MAX_DISCOUNT_TIERS} tiers.` };
+  }
+
+  const byQuantity = basis === 'QUANTITY';
+  const unit = TIER_UNITS[basis as DiscountTierBasis];
+  const tiers: DiscountTier[] = [];
+  for (const [index, raw] of rawTiers.entries()) {
+    const label = `Tier ${index + 1}`;
+    const row = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    const last = index === rawTiers.length - 1;
+
+    const from = toNumber(row['from']);
+    if (from === null || from <= 0 || (byQuantity && !Number.isInteger(from))) {
+      return {
+        error: byQuantity
+          ? `${label}: "From" must be a whole number of items, 1 or more.`
+          : `${label}: "From" must be an amount more than 0.`,
+      };
+    }
+    const to = toOptionalNumber(row['to']);
+    if (to === undefined || (to !== null && byQuantity && !Number.isInteger(to))) {
+      return {
+        error: byQuantity
+          ? `${label}: "To" must be a whole number of items.`
+          : `${label}: "To" must be an amount.`,
+      };
+    }
+    if (to === null && !last) {
+      return { error: `${label}: only the last tier can be without an upper limit.` };
+    }
+    if (to !== null && to < from) {
+      return { error: `${label}: "To" cannot be less than "From".` };
+    }
+    const previous = tiers[index - 1];
+    if (previous && from <= (previous.to ?? Infinity)) {
+      return {
+        error: `${label} overlaps tier ${index}: it must start above ${previous.to} ${unit}.`,
+      };
+    }
+
+    const value = toNumber(row['value']);
+    if (value === null || value <= 0) {
+      return { error: `${label}: the discount must be more than 0.` };
+    }
+    if (type === 'PERCENTAGE' && value > 100) {
+      return { error: `${label}: a percentage cannot be more than 100.` };
+    }
+
+    const cents = (n: number) => Math.round(n * 100) / 100;
+    tiers.push({
+      from: byQuantity ? from : cents(from),
+      to: to === null ? null : byQuantity ? to : cents(to),
+      value: cents(value),
+    });
+  }
+  return { basis: basis as DiscountTierBasis, tiers };
 }
 
 const EMPTY_SELECTION = {

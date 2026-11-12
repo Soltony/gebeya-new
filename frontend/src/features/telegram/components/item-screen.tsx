@@ -32,7 +32,12 @@ import {
   type Tone,
 } from '@/features/telegram/components/ui';
 import type { ItemDetail, OrderQuote } from '@/features/telegram/components/types';
-import { conditionalOffers, offerText } from '@/features/marketplace/lib/offers';
+import {
+  basketOf,
+  conditionalOffers,
+  offerApplied,
+  offerText,
+} from '@/features/marketplace/lib/offers';
 import {
   CheckoutExtras,
   useCheckoutExtras,
@@ -284,6 +289,8 @@ export function ItemScreen({ itemId }: { itemId: string }) {
   const appliedRuleIds = new Set(
     (quote?.lines ?? []).flatMap((line) => (line.discounts ?? []).map((d) => d.ruleId)),
   );
+  // A tiered discount's ranges: the one the basket is in is the applied one.
+  const basket = basketOf(quote?.lines);
   const notice =
     quoteError ?? (available === 0 ? 'Sold out in this choice' : stockNotice(available));
 
@@ -331,7 +338,7 @@ export function ItemScreen({ itemId }: { itemId: string }) {
           {offers.length > 0 && (
             <ul className="mt-2 space-y-1 text-[13px] leading-snug">
               {offers.map((offer) => {
-                const on = appliedRuleIds.has(offer.id);
+                const on = offerApplied(offer, appliedRuleIds, basket);
                 return (
                   <li key={offer.id} className="flex items-start gap-1.5">
                     <Tag className="tg-hint mt-0.5 h-3.5 w-3.5 shrink-0" />

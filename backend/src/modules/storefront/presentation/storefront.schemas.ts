@@ -46,7 +46,10 @@ export const CustomerQuoteSchema = CartSchema.extend({
 });
 export type CustomerQuoteBody = z.infer<typeof CustomerQuoteSchema>;
 
-/** The cart with an optional referral code and loyalty points (a request id with points). */
+/**
+ * The cart with an optional referral code and loyalty points (a request id with
+ * points); payNow for "Buy now": the customer pays right after placing it.
+ */
 export const PlaceOrderSchema = CartSchema.extend({
   referralCode: z.string().trim().min(1).max(40).nullish(),
   redeemPoints: z.number().int().min(1).max(1_000_000_000).nullish(),
@@ -54,6 +57,7 @@ export const PlaceOrderSchema = CartSchema.extend({
     .string()
     .regex(/^[A-Za-z0-9_-]{8,64}$/)
     .nullish(),
+  payNow: z.boolean().nullish(),
 });
 export type PlaceOrderBody = z.infer<typeof PlaceOrderSchema>;
 

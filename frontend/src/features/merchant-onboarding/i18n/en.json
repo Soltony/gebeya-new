@@ -14,7 +14,7 @@
       "benefitReach": "Reach more customers",
       "benefitReachText": "Sell in the NIB super app, on Telegram and on the web, from one shop.",
       "benefitPaid": "Get paid to your NIB account",
-      "benefitPaidText": "Customers pay when their order arrives; the money comes straight to your account.",
+      "benefitPaidText": "Customers pay online, when they order or when it arrives, and the money goes straight to your NIB account.",
       "benefitManage": "Manage it all in one place",
       "benefitManageText": "Products, stock, discounts and orders in the merchant portal.",
       "requirements": "Requirements",
@@ -42,7 +42,11 @@
       "readyTitle": "You're ready to apply",
       "readyText": "It takes about 10 minutes. Your answers are saved as you go, so you can finish later.",
       "start": "Start application",
-      "loadFailed": "We couldn't load the application form."
+      "loadFailed": "We couldn't load the application form.",
+      "registerTitle": "Register your business",
+      "registerText": "About 10 minutes. Your answers are saved as you go, so you can finish later.",
+      "phoneStep": "Your phone",
+      "whyTitle": "Why sell on Gebeya"
     },
     "status": {
       "reference": "Reference {reference}",
@@ -136,7 +140,13 @@
       "checkAnswers": "Check my answers",
       "submitAnyway": "Submit anyway",
       "notEditable": "This application can't be changed now.",
-      "seeApplication": "See your application"
+      "seeApplication": "See your application",
+      "stepsLabel": "Registration steps",
+      "readTerms": "Read the merchant terms",
+      "termsTitle": "Merchant terms",
+      "termsDescription": "The terms you accept when you apply to sell on Gebeya.",
+      "termsClose": "Close",
+      "termsAccept": "I accept"
     },
     "issues": {
       "required": "Answer this question.",
@@ -157,6 +167,26 @@
       "option": "Pick one of the choices.",
       "tooFew": "Pick at least {limit}.",
       "tooMany": "Pick at most {limit}."
+    },
+    "track": {
+      "submitted": "Submitted",
+      "review": "Under review",
+      "decision": "Decision"
+    },
+    "next": {
+      "title": "Get your shop ready",
+      "text": "Your first steps in the merchant portal.",
+      "waitingTitle": "Get ready to sell",
+      "waitingText": "Once you're approved, these are your first steps in the merchant portal. Getting your photos, prices and stock counts ready now saves time.",
+      "signInHint": "Sign in with this phone number. You'll choose your own password the first time.",
+      "productsTitle": "Add your products",
+      "productsText": "Photos, prices and options, and how each one is sold.",
+      "stockTitle": "Set up stock and locations",
+      "stockText": "Keep counts up to date so customers only order what you have.",
+      "ordersTitle": "Handle orders",
+      "ordersText": "Confirm what's available, deliver, and get paid to your NIB account.",
+      "discountsTitle": "Offer discounts",
+      "discountsText": "Reward bigger orders, with tiers if you like."
     }
   }
 }

@@ -43,6 +43,42 @@ describe('registration policy', () => {
     expect(parsed.approval).toMatchObject({ roleName: 'Merchant', createUser: true });
   });
 
+  it('ships merchant terms that the confirmation links to', () => {
+    const policy = base();
+    expect(policy.terms.title.en).toBe('Gebeya merchant terms');
+    expect(policy.terms.body.en).toContain('1. Your information.');
+    expect(policy.terms.body.am).not.toBe('');
+    expect(policy.fields.find((f) => f.key === 'termsAccepted')?.showTerms).toBe(true);
+  });
+
+  it('reads a version stored before terms existed as having none', () => {
+    const older = clone(DEFAULT_POLICY) as Record<string, unknown> & {
+      fields: Array<Record<string, unknown>>;
+    };
+    delete older['terms'];
+    for (const field of older.fields) delete field['showTerms'];
+    const parsed = parsePolicy(older);
+    expect(parsed).toMatchObject({ ok: true });
+    if (parsed.ok) {
+      expect(parsed.policy.terms).toEqual({ title: { en: '', am: '' }, body: { en: '', am: '' } });
+      expect(parsed.policy.fields.every((f) => !f.showTerms)).toBe(true);
+    }
+  });
+
+  it('refuses a question linking to terms that are not written', () => {
+    expect(
+      problemsAfter((p) => {
+        p.terms.body = { en: '', am: '' };
+      }),
+    ).toEqual([expect.stringContaining('Links to the merchant terms: write them first')]);
+    expect(
+      problemsAfter((p) => {
+        p.terms.body = { en: '', am: '' };
+        p.fields.find((f) => f.key === 'termsAccepted')!.showTerms = false;
+      }),
+    ).toEqual([]);
+  });
+
   it('keeps the questions that become the merchant', () => {
     expect(
       problemsAfter((p) => {

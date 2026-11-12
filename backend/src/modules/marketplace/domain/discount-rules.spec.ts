@@ -5,6 +5,8 @@ import {
   normalizeDiscountStartDate,
   parseDiscountInput,
   parseIdList,
+  parseTiers,
+  serializeTiers,
   toDiscountRule,
 } from './discount-rules.js';
 
@@ -34,6 +36,8 @@ describe('parseDiscountInput', () => {
         minAmount: null,
         maxDiscountAmount: null,
         stackable: true,
+        tierBasis: null,
+        tiers: null,
         startDate: '2026-12-01',
         endDate: '2026-12-31',
         status: 'ACTIVE',
@@ -107,6 +111,7 @@ describe('toDiscountRule', () => {
     minAmount: 0,
     maxDiscountAmount: null,
     stackable: true,
+    tiers: null,
     startDate: null,
     endDate: null,
     status: 'active',
@@ -130,6 +135,140 @@ describe('toDiscountRule', () => {
 
   test('a merchant rule has no merchant list', () => {
     expect(toDiscountRule({ ...row, merchantId: 'shop' }).merchantIds).toBeNull();
+  });
+});
+
+describe('tiers', () => {
+  const rowWithTiers = {
+    id: 't',
+    name: 'T',
+    type: 'PERCENTAGE',
+    value: 5,
+    merchantId: 'shop',
+    itemId: null,
+    categoryId: null,
+    merchantIds: null,
+    categoryIds: null,
+    itemIds: null,
+    minQuantity: 1,
+    minAmount: 100,
+    maxDiscountAmount: null,
+    stackable: true,
+    tiers: null as string | null,
+    startDate: null,
+    endDate: null,
+    status: 'ACTIVE',
+  };
+  const tiered = (tiers: unknown, tierBasis: unknown = 'QUANTITY', type = 'PERCENTAGE') =>
+    parseDiscountInput({ ...valid, type, tierBasis, tiers }, 'MERCHANT');
+
+  test('the first tier sets the value and the minimum', () => {
+    const result = tiered(
+      [
+        { from: '2', to: '4', value: '5' },
+        { from: 5, to: '', value: 10 },
+      ],
+      'quantity',
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      value: {
+        value: 5,
+        minQuantity: 2,
+        minAmount: null,
+        tierBasis: 'QUANTITY',
+        tiers: [
+          { from: 2, to: 4, value: 5 },
+          { from: 5, to: null, value: 10 },
+        ],
+      },
+    });
+  });
+
+  test('amount tiers keep cents and set the minimum amount', () => {
+    expect(
+      tiered(
+        [
+          { from: 1000, to: 4999.991, value: 50 },
+          { from: 5000, to: null, value: 300 },
+        ],
+        'AMOUNT',
+        'FIXED_ORDER',
+      ),
+    ).toMatchObject({
+      ok: true,
+      value: {
+        value: 50,
+        minQuantity: 1,
+        minAmount: 1000,
+        maxDiscountAmount: null,
+        tiers: [
+          { from: 1000, to: 4999.99, value: 50 },
+          { from: 5000, to: null, value: 300 },
+        ],
+      },
+    });
+  });
+
+  test('without tiers the rule has one value', () => {
+    expect(parseDiscountInput(valid, 'MERCHANT')).toMatchObject({
+      value: { tierBasis: null, tiers: null },
+    });
+  });
+
+  test('refusals', () => {
+    expect(tiered([])).toEqual({ ok: false, error: 'Add at least one tier.' });
+    expect(tiered([{ from: 1, to: 3, value: 5 }], 'WEIGHT')).toMatchObject({
+      error: 'Choose what the tiers count: the number of items or the amount spent.',
+    });
+    expect(tiered([{ from: 1.5, to: 3, value: 5 }])).toMatchObject({
+      error: 'Tier 1: "From" must be a whole number of items, 1 or more.',
+    });
+    expect(tiered([{ from: 4, to: 3, value: 5 }])).toMatchObject({
+      error: 'Tier 1: "To" cannot be less than "From".',
+    });
+    expect(
+      tiered([
+        { from: 2, to: null, value: 5 },
+        { from: 5, to: 9, value: 10 },
+      ]),
+    ).toMatchObject({ error: 'Tier 1: only the last tier can be without an upper limit.' });
+    expect(
+      tiered([
+        { from: 2, to: 5, value: 5 },
+        { from: 5, to: 9, value: 10 },
+      ]),
+    ).toMatchObject({ error: 'Tier 2 overlaps tier 1: it must start above 5 items.' });
+    expect(tiered([{ from: 1, to: 3, value: 150 }])).toMatchObject({
+      error: 'Tier 1: a percentage cannot be more than 100.',
+    });
+    expect(tiered([{ from: 1, to: 3, value: 0 }])).toMatchObject({
+      error: 'Tier 1: the discount must be more than 0.',
+    });
+    expect(
+      tiered(
+        Array.from({ length: 11 }, (_, i) => ({ from: i * 10 + 1, to: i * 10 + 9, value: 5 })),
+      ),
+    ).toMatchObject({ error: 'A discount can have at most 10 tiers.' });
+  });
+
+  test('stored: absent, round trip, malformed', () => {
+    expect(parseTiers(null)).toBeNull();
+    const stored = serializeTiers('AMOUNT', [{ from: 100, to: null, value: 5 }]);
+    expect(parseTiers(stored)).toEqual({
+      basis: 'AMOUNT',
+      tiers: [{ from: 100, to: null, value: 5 }],
+    });
+    expect(serializeTiers(null, null)).toBeNull();
+    expect(parseTiers('{oops')).toEqual({ basis: 'QUANTITY', tiers: [] });
+    expect(parseTiers('{"basis":"QUANTITY","tiers":[{"from":"2"}]}')).toEqual({
+      basis: 'QUANTITY',
+      tiers: [],
+    });
+    expect(toDiscountRule({ ...rowWithTiers, tiers: stored })).toMatchObject({
+      tierBasis: 'AMOUNT',
+      tiers: [{ from: 100, to: null, value: 5 }],
+    });
   });
 });
 

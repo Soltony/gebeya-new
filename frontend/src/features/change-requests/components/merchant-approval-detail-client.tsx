@@ -77,6 +77,8 @@ const FIELD_LABELS: Record<string, string> = {
   minAmount: 'Minimum Amount',
   maxDiscountAmount: 'Most Taken Off per Order',
   stackable: 'Combines with Shop Discounts',
+  tierBasis: 'Tiers Count',
+  tiers: 'Tiers',
 };
 
 /** Names of the ids a discount change refers to, stored with it (discount-rules.route.ts). */
@@ -137,6 +139,28 @@ function discountFieldValue(
     case 'startDate':
     case 'endDate':
       return value || 'No limit';
+    case 'tierBasis':
+      if (value === 'QUANTITY') return 'Number of items';
+      if (value === 'AMOUNT') return 'Amount spent';
+      return 'No tiers (one rate)';
+    case 'tiers': {
+      if (!Array.isArray(value) || value.length === 0) return 'No tiers (one rate)';
+      const byAmount = from?.tierBasis === 'AMOUNT';
+      const end = (n: number) => (byAmount ? formatCurrency(n) : `${n} items`);
+      const off = (n: number) => (from?.type === 'PERCENTAGE' ? `${n}%` : formatCurrency(n));
+      return (
+        <ul className="space-y-0.5">
+          {value.map((tier: { from: number; to: number | null; value: number }, i: number) => (
+            <li key={i}>
+              {tier.to === null
+                ? `${end(tier.from)} or more`
+                : `${end(tier.from)} to ${end(tier.to)}`}
+              : {off(tier.value)}
+            </li>
+          ))}
+        </ul>
+      );
+    }
     default:
       return undefined;
   }

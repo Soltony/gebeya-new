@@ -18,18 +18,14 @@ import {
   Zap,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-  type SyntheticEvent,
-} from 'react';
-import { conditionalOffers, type ItemOffer } from '@/features/marketplace/lib/offers';
+  basketOf,
+  conditionalOffers,
+  offerApplied,
+  type OfferLine,
+} from '@/features/marketplace/lib/offers';
 import { availableForSelection } from '@/features/marketplace/lib/stock';
 import { isApiClientError } from '@/shared/errors/api-client-error';
 import { cn } from '@/shared/lib/cn';
@@ -47,6 +43,8 @@ import { useCatalog, useItem, useQuote } from '../hooks/use-storefront';
 import { useBrowseMemory } from '../lib/browse-memory';
 import { MAX_LINE_QUANTITY, useCart } from '../lib/cart-store';
 import { storeErrorMessage } from '../lib/store-errors';
+import { useIsPhone } from '../lib/use-is-phone';
+import { BuyNowSheet, canPayNow, type BuyNowLine } from './buy-now-sheet';
 import type { CatalogItem, Discount, ItemDetail, OptionGroup } from '../types';
 import { ProductCard, Rail, RailItem } from './product-card';
 import {
@@ -63,20 +61,6 @@ import {
 const LONG_DESCRIPTION = 320;
 /** Groups with more values than this are picked from a list instead of buttons. */
 const MAX_OPTION_BUTTONS = 6;
-/** Below Tailwind's `sm` breakpoint. */
-const PHONE_QUERY = '(max-width: 639px)';
-
-function useIsPhone(): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      const query = window.matchMedia(PHONE_QUERY);
-      query.addEventListener('change', onChange);
-      return () => query.removeEventListener('change', onChange);
-    },
-    () => window.matchMedia(PHONE_QUERY).matches,
-    () => false,
-  );
-}
 
 function useDebounced<T>(value: T, ms: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -144,7 +128,6 @@ export function ItemPage({ itemId }: Readonly<{ itemId: string }>) {
 
 function ItemView({ item }: Readonly<{ item: ItemDetail }>) {
   const t = useTranslations('storefront');
-  const router = useRouter();
   const money = useMoney();
   const add = useCart((s) => s.add);
   const openCart = useCart((s) => s.setDrawerOpen);
@@ -152,6 +135,7 @@ function ItemView({ item }: Readonly<{ item: ItemDetail }>) {
   const [quantity, setQuantity] = useState(1);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [openList, setOpenList] = useState<string | null>(null);
+  const [buying, setBuying] = useState(false);
 
   const groups = item.optionGroups;
   const optionsComplete = groups.every((g) => selected[g.id]);
@@ -198,7 +182,8 @@ function ItemView({ item }: Readonly<{ item: ItemDetail }>) {
     ? current.lines.reduce((sum, l) => sum + l.discountAmount, 0)
     : (unit - unitAfter) * quantity;
 
-  const addToCart = (): boolean => {
+  /** Every option chosen and the choice in stock; otherwise points at what is missing. */
+  const ready = (): boolean => {
     const missing = groups.find((g) => !selected[g.id]);
     if (missing) {
       setHighlight(missing.id);
@@ -208,7 +193,11 @@ function ItemView({ item }: Readonly<{ item: ItemDetail }>) {
       toast.error(t('item.selectOptions', { name: missing.name }));
       return false;
     }
-    if (soldOut) return false;
+    return !soldOut;
+  };
+
+  const addToCart = (): boolean => {
+    if (!ready()) return false;
     add({
       itemId: item.id,
       name: item.name,
@@ -232,8 +221,9 @@ function ItemView({ item }: Readonly<{ item: ItemDetail }>) {
       action: { label: t('item.viewCart'), onClick: () => openCart(true) },
     });
   };
+  // "Buy now": this item alone, paid on the spot (BuyNowSheet), not through the cart.
   const onBuyNow = () => {
-    if (addToCart()) router.push('/store/checkout');
+    if (ready()) setBuying(true);
   };
   // On phones an unset list opens right away; the customer then presses the action again.
   const onPhoneAction = (action: () => void) => {
@@ -257,6 +247,22 @@ function ItemView({ item }: Readonly<{ item: ItemDetail }>) {
   };
 
   const quoteProblem = quote.error && priced === request ? storeErrorMessage(quote.error, t) : null;
+  const buyLine: BuyNowLine | null = request
+    ? {
+        request,
+        quantity,
+        maxQuantity,
+        options: groups.flatMap((g) => {
+          const value = g.values.find((v) => v.id === selected[g.id]);
+          return value ? [`${g.name}: ${value.label}`] : [];
+        }),
+        total,
+        regular: unit * quantity,
+        priced: !!current,
+        problem: quoteProblem,
+      }
+    : null;
+  const payNow = canPayNow(item);
   const stockNote =
     available === 0
       ? t('item.outOfStock')
@@ -332,7 +338,10 @@ function ItemView({ item }: Readonly<{ item: ItemDetail }>) {
             ) : null}
             <Offers
               offers={conditionalOffers(item.offers)}
-              applied={current?.lines.flatMap((l) => (l.discounts ?? []).map((d) => d.ruleId))}
+              applied={
+                new Set(current?.lines.flatMap((l) => (l.discounts ?? []).map((d) => d.ruleId)))
+              }
+              basket={basketOf(current?.lines)}
             />
           </div>
 
@@ -410,9 +419,15 @@ function ItemView({ item }: Readonly<{ item: ItemDetail }>) {
             </div>
           </div>
 
-          <InfoRow icon={<Truck className="h-5 w-5" />} title={t('item.payOnDelivery')}>
-            {t('item.payOnDeliveryText')}
-          </InfoRow>
+          {payNow ? (
+            <InfoRow icon={<Zap className="h-5 w-5" />} title={t('item.payNowOrLater')}>
+              {t('item.payNowOrLaterText')}
+            </InfoRow>
+          ) : (
+            <InfoRow icon={<Truck className="h-5 w-5" />} title={t('item.payOnDelivery')}>
+              {t('item.payOnDeliveryText')}
+            </InfoRow>
+          )}
           {item.requiresMerchantConfirmation ? (
             <InfoRow icon={<ClipboardCheck className="h-5 w-5" />}>
               {t('item.merchantConfirms')}
@@ -424,6 +439,8 @@ function ItemView({ item }: Readonly<{ item: ItemDetail }>) {
       </div>
 
       <MoreFromShop item={item} />
+
+      <BuyNowSheet item={item} line={buyLine} open={buying} onOpenChange={setBuying} />
 
       {/* Phones: the price and both actions stay in reach. */}
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2.5 backdrop-blur-lg sm:hidden">
@@ -671,15 +688,23 @@ function MissingChoice() {
   );
 }
 
-/** Discounts with a condition to meet (a quantity, an amount), ticked once the quote applies them. */
+/**
+ * Discounts with a condition to meet (a quantity, an amount, or a tier's
+ * range), ticked once the quote applies them (a tier: the range the basket is in).
+ */
 function Offers({
   offers,
   applied,
-}: Readonly<{ offers: ItemOffer[]; applied: readonly string[] | undefined }>) {
+  basket,
+}: Readonly<{
+  offers: OfferLine[];
+  applied: ReadonlySet<string>;
+  basket: { units: number; amount: number };
+}>) {
   const t = useTranslations('storefront.item');
   const money = useMoney();
   if (offers.length === 0) return null;
-  const what = (o: ItemOffer) => {
+  const what = (o: OfferLine) => {
     const cap = o.maxDiscountAmount ? money(o.maxDiscountAmount) : null;
     if (o.type === 'PERCENTAGE') {
       return cap
@@ -693,17 +718,25 @@ function Offers({
     }
     return t('offerOrder', { amount: money(o.value) });
   };
-  const when = (o: ItemOffer) =>
+  const when = (o: OfferLine) =>
     [
-      o.minQuantity > 1 ? t('offerBuy', { count: o.minQuantity }) : null,
-      o.minAmount !== null ? t('offerSpend', { amount: money(o.minAmount) }) : null,
+      o.maxQuantity !== null
+        ? t('offerBuyRange', { from: o.minQuantity, to: o.maxQuantity })
+        : o.minQuantity > 1
+          ? t('offerBuy', { count: o.minQuantity })
+          : null,
+      o.minAmount !== null
+        ? o.maxAmount !== null
+          ? t('offerSpendRange', { from: money(o.minAmount), to: money(o.maxAmount) })
+          : t('offerSpend', { amount: money(o.minAmount) })
+        : null,
     ]
       .filter(Boolean)
       .join(' · ');
   return (
     <ul className="mt-3 space-y-1.5" aria-label={t('offers')}>
       {offers.map((o) => {
-        const on = applied?.includes(o.id) ?? false;
+        const on = offerApplied(o, applied, basket);
         return (
           <li key={o.id} className="flex items-start gap-2 text-sm text-stone-700">
             <Tag

@@ -1365,6 +1365,10 @@ model DiscountRule {
   /// Bank rules: also applies to items that have a merchant discount (to the
   /// price after it). Off: only to items without one.
   stackable  Boolean          @default(true)
+  /// Tiered rules: JSON { basis: QUANTITY | AMOUNT, tiers: [{ from, to, value }] },
+  /// ranges counted like the minimums above, each with its own value (value,
+  /// minQuantity and minAmount then hold the first tier's). Null: one value.
+  tiers      String?          @db.NVarChar(Max)
   startDate  DateTime?
   endDate    DateTime?
   /// ACTIVE or INACTIVE (paused).
@@ -1395,6 +1399,10 @@ model Order {
   cancelledBy       String?
   totalAmount       Float            @default(0)
   currency          String           @default("ETB")
+  /// Paid when ordered ("Buy now" in the web shop), not on delivery: its
+  /// completed payment leaves it ON_DELIVERY, and the merchant marks it
+  /// DELIVERED when it is handed over. False: a payment means it was delivered.
+  prepaid           Boolean          @default(false)
   orderItems            OrderItem[]
   deliveryOtps          DeliveryOtp[]
   directPendingPayments DirectPendingPayment[]

@@ -190,6 +190,7 @@ beforeEach(() => {
     id: ORDER_ID,
     status: 'ON_DELIVERY',
     channel: 'TELEGRAM',
+    prepaid: false,
     merchant: { name: 'Tony Solomon' },
   });
   notify.mockClear();

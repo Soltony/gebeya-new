@@ -193,6 +193,21 @@ app and the Telegram Mini App. Not in the original application.
   line (`@host #code`) so phones offer the code. Without `SMS_URL` outside
   production, the code is written to the backend log; with `ALLOW_SMS_BYPASS`
   (development only) it is also shown and filled in on the code screen.
+- **Buy now** (2026-11-11, migration `20261111091000_order_prepaid`: `Order.prepaid`,
+  default false). *Buy now* on an item page opens a dialog (a bottom sheet on
+  phones) where the customer chooses **Pay now** or **Pay on delivery** and
+  verifies their phone. Pay on delivery places an ordinary order. Pay now, offered
+  for items the shop doesn't confirm first, from a shop with an account number,
+  while a payment method is configured, places the order (`payNow: true`) and
+  pays it there (NIB prompt or YagoutPay). Such an order is `prepaid`: its payment no longer
+  means "delivered" (the payment scripts skip it), so it stays *On delivery*
+  and the merchant marks it delivered ("Paid online" badge, *Mark delivered*).
+  If the payment doesn't go through, the order stays payable from its page or
+  on delivery. Once paid, the customer can't cancel it; a merchant cancelling
+  it is warned, the customer is told by SMS that the money will be refunded,
+  and an audit entry `DIRECT_PAYMENT_NEEDS_REFUND` asks operations to refund
+  it. For items the shop confirms first, Pay now is shown greyed out with the
+  reason. The cart checkout and Telegram are unchanged.
 - **Notifications.** Web shop customers get SMS (order placed, confirmed,
   delivered, cancelled by the merchant, payment received) where Telegram
   customers get bot messages (`customerNotificationsScript`).
@@ -230,6 +245,14 @@ maker–checker (`MerchantDiscountRule` on Merchants approvals).
 - **Item pages** (mini app, Telegram, web shop) list the discounts that need a
   quantity or an amount, marked once the basket qualifies. The mini app prices
   through the server now (`POST /api/bnpl/quote`) instead of in the browser.
+- **Tiers** (2026-11-11, migration `20261111090000_discount_tiers`: a nullable
+  `DiscountRule.tiers` JSON column). A discount can have up to 10 ranges, by
+  number of items or by amount spent, each with its own discount ("2–4 items:
+  5%, 5 or more: 10%"). Both ends are included, ranges may not overlap, and only
+  the last may be open-ended. The order's covered items (at regular prices)
+  pick the range; outside every range the discount gives nothing. `value` and
+  the minimum hold the first range's, so code that ignores tiers still reads a
+  sensible rule. Item pages show each range as its own offer.
 - **Settlement.** Discounts lower what the customer pays, and so what the
   merchant receives; the bank pays merchants back for its own discounts through
   Discount Settlements (next section).
@@ -410,7 +433,20 @@ on its own; reviewers decide. Manual:
   the approval's password is not kept, so each request sets a new temporary one
   (ends the user's sessions and a lockout after wrong passwords, audited as
   `MERCHANT_APPLICATION_TEST_SIGN_IN`). Without the bypass the endpoints answer 404.
-- **Screens.** `/store/sell` and `/store/sell/apply` (English, Amharic);
+- **Screens.** `/store/sell` (English, Amharic): since 2026-11-11 the
+  registration is the page's main card (phone step, then the form's steps and
+  the review, or the application's status), with requirements and how it works
+  beside it; `/store/sell/apply` redirects to `/store/sell#apply`.
+- **Merchant terms** (2026-11-11, no migration: part of the policy JSON). The
+  policy has `terms` (title and body, English and Amharic), edited under
+  *Decisions & approval › Merchant terms* and approved like any policy change. A
+  checkbox question with *Link to the merchant terms* shows "Read the merchant
+  terms" beside its statement. The terms open in a dialog, where *I accept*
+  ticks the checkbox; they can also be read from "Before you start" on
+  /store/sell. A version can't be published with a linked question and no
+  terms. Each application keeps its `policyVersion`, so the terms it accepted
+  are known. The built-in template has starting terms (for legal review);
+  versions published before this have none until an administrator adds them.
   `/admin/merchant-applications`, `/admin/merchant-applications/[id]` and
   `/admin/merchant-registration` (Form, Criteria, Decisions & approval, Test,
   History). Merchants approvals shows a policy change as a list of differences

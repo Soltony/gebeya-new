@@ -10,20 +10,13 @@ import {
   Loader2,
   MessageSquareText,
   Pencil,
-  RefreshCw,
 } from 'lucide-react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { SignInGate } from '@/features/storefront/components/sign-in-gate';
-import { buttonClass, cardClass, EmptyState } from '@/features/storefront/components/ui';
-import { useShopper } from '@/features/storefront/hooks/use-storefront';
+import { buttonClass, cardClass } from '@/features/storefront/components/ui';
 import { storeErrorMessage } from '@/features/storefront/lib/store-errors';
 import { cn } from '@/shared/lib/cn';
 import {
-  useApplicationForm,
-  useMyApplication,
   useRemoveFile,
   useSaveAnswers,
   useSubmitApplication,
@@ -45,73 +38,29 @@ import { Question } from './question';
 const AUTOSAVE_MS = 1000;
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
-/** /store/sell/apply: the application form, one section per step, then a review. */
-export function ApplyPage() {
-  const t = useTranslations('merchantOnboarding');
-  const tStore = useTranslations('storefront');
-  const shopper = useShopper();
-  const signedIn = !!shopper.data?.phone;
-  const form = useApplicationForm();
-  const mine = useMyApplication(signedIn);
-
-  if (shopper.isLoading || form.isLoading || (signedIn && mine.isLoading)) return <ApplySkeleton />;
-  if (!signedIn)
-    return <SignInGate title={t('apply.signInTitle')} text={t('landing.verifyText')} />;
-  if (!form.data || !mine.data)
-    return (
-      <EmptyState
-        icon={<RefreshCw className="h-8 w-8" />}
-        title={t('landing.loadFailed')}
-        action={
-          <button
-            type="button"
-            className={buttonClass.dark}
-            onClick={() => {
-              void form.refetch();
-              void mine.refetch();
-            }}
-          >
-            {tStore('errors.retry')}
-          </button>
-        }
-      />
-    );
-
-  const application = mine.data.application;
-  const editable =
-    application && (application.status === 'DRAFT' || application.status === 'INFO_REQUESTED');
-  if (!editable && !(mine.data.canApply && form.data.open))
-    return (
-      <EmptyState
-        icon={<CircleAlert className="h-8 w-8" />}
-        title={t('apply.notEditable')}
-        action={
-          <Link href="/store/sell" className={buttonClass.primary}>
-            {t('apply.seeApplication')}
-          </Link>
-        }
-      />
-    );
-
-  // A new application after a declined or withdrawn one starts from its answers.
-  return (
-    <Wizard
-      form={form.data}
-      application={editable ? application : null}
-      initial={withoutFiles(application?.answers ?? {}, form.data.fields)}
-    />
-  );
-}
-
-function Wizard({
+/**
+ * The application form inside the sell page's registration card (/store/sell):
+ * one section per step after the phone step, then a review. Answers are saved
+ * a moment after the applicant stops typing; submitting hands back to the page,
+ * which then shows the application's status.
+ */
+export function ApplicationWizard({
   form,
   application,
   initial,
-}: Readonly<{ form: PublicForm; application: ApplicantApplication | null; initial: Answers }>) {
+  phoneStep,
+  onSubmitted,
+}: Readonly<{
+  form: PublicForm;
+  application: ApplicantApplication | null;
+  initial: Answers;
+  /** The first step's label, shown as done: the phone the applicant verified. */
+  phoneStep: string;
+  onSubmitted: () => void;
+}>) {
   const t = useTranslations('merchantOnboarding');
   const tStore = useTranslations('storefront');
   const locale = useLocale();
-  const router = useRouter();
   const save = useSaveAnswers();
   const upload = useUploadFile();
   const remove = useRemoveFile();
@@ -244,7 +193,7 @@ function Wizard({
     try {
       await persist();
       await submit.mutateAsync({ confirmDecline });
-      router.push('/store/sell');
+      onSubmitted();
     } catch (e) {
       const refusal = refusalOf(e);
       if (refusal?.wouldDecline && refusal.reasons?.length) {
@@ -263,29 +212,33 @@ function Wizard({
   const busy = submit.isPending;
 
   return (
-    <div ref={topRef} className="mx-auto max-w-3xl scroll-mt-24 px-4 pb-16 pt-6 sm:px-6 sm:pt-10">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <Link
-          href="/store/sell"
-          className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-sm font-medium text-stone-600 hover:bg-stone-100 hover:text-stone-900"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          {t('nav.back')}
-        </Link>
-        <SaveIndicator state={saveState} />
-      </div>
-
-      <h1 className="text-2xl font-extrabold tracking-tight text-stone-900 sm:text-3xl">
-        {t('meta.applyTitle')}
-      </h1>
-      {application ? (
-        <p className="mt-1 text-sm text-stone-500">
-          {t('status.reference', { reference: application.reference })}
-        </p>
+    <div ref={topRef} className="scroll-mt-28">
+      {/* Nothing to show before the first save creates the application. */}
+      {application || saveState !== 'idle' ? (
+        <div className="mb-3 flex min-h-5 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          {application ? (
+            <p className="font-mono text-xs text-stone-500">
+              {t('status.reference', { reference: application.reference })}
+            </p>
+          ) : (
+            <span />
+          )}
+          <SaveIndicator state={saveState} />
+        </div>
       ) : null}
 
+      <RegistrationSteps
+        labels={[
+          phoneStep,
+          ...steps.map((s) => inLocale(s.section.title, locale)),
+          t('apply.review'),
+        ]}
+        current={current + 1}
+        onPick={(index) => (index >= 1 && index - 1 <= current ? goTo(index - 1) : undefined)}
+      />
+
       {application?.status === 'INFO_REQUESTED' ? (
-        <div className="mt-5 flex gap-3 rounded-3xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+        <div className="mt-5 flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
           <MessageSquareText className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
           <div className="space-y-1.5">
             <p className="font-semibold">{t('apply.requestedTitle')}</p>
@@ -305,18 +258,12 @@ function Wizard({
         </div>
       ) : null}
 
-      <Progress
-        steps={steps.map((s) => inLocale(s.section.title, locale))}
-        current={current}
-        reviewLabel={t('apply.review')}
-        onPick={(index) => (index <= current ? goTo(index) : undefined)}
-      />
-
-      <div className={cn(cardClass, 'store-rise mt-4 p-5 sm:p-7')} key={current}>
+      <div className="store-rise mt-6 border-t border-stone-100 pt-6" key={current}>
         {current < reviewIndex ? (
           <>
-            <p className="text-xs font-semibold uppercase tracking-wide text-shop-deep">
-              {t('apply.step', { current: current + 1, total: steps.length + 1 })}
+            {/* Phones already show "Step n of m" above the progress bar. */}
+            <p className="hidden text-xs font-semibold uppercase tracking-wide text-shop-deep sm:block">
+              {t('apply.step', { current: current + 2, total: steps.length + 2 })}
             </p>
             <h2 className="mt-1 text-xl font-bold text-stone-900">
               {inLocale(steps[current]!.section.title, locale)}
@@ -340,6 +287,7 @@ function Wizard({
                   files={files.filter((f) => f.fieldKey === field.key)}
                   onUpload={(file) => onUpload(field.key, file)}
                   onRemove={onRemove}
+                  terms={field.showTerms ? form.terms : null}
                 />
               ))}
             </div>
@@ -363,7 +311,7 @@ function Wizard({
         </p>
       ) : null}
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-5">
         <button
           type="button"
           className={cn(buttonClass.ghost, current === 0 && 'invisible')}
@@ -427,51 +375,91 @@ function SaveIndicator({ state }: Readonly<{ state: SaveState }>) {
   );
 }
 
-function Progress({
-  steps,
+/**
+ * Where the applicant is in the registration: the phone step, the form's
+ * sections and the review. Phones get the step's name and a bar; larger
+ * screens every step, numbered and joined. Steps already passed can be
+ * picked to go back to them.
+ */
+export function RegistrationSteps({
+  labels,
   current,
-  reviewLabel,
   onPick,
+  className,
 }: Readonly<{
-  steps: string[];
+  labels: string[];
   current: number;
-  reviewLabel: string;
-  onPick: (index: number) => void;
+  onPick?: (index: number) => void;
+  className?: string;
 }>) {
-  const labels = [...steps, reviewLabel];
+  const t = useTranslations('merchantOnboarding.apply');
+  const percent = Math.round(((current + 1) / labels.length) * 100);
   return (
-    <ol className="no-scrollbar mt-6 flex gap-2 overflow-x-auto pb-1">
-      {labels.map((label, index) => {
-        const done = index < current;
-        const active = index === current;
-        return (
-          <li key={label + index} className="shrink-0">
-            <button
-              type="button"
-              onClick={() => onPick(index)}
-              disabled={index > current}
-              aria-current={active ? 'step' : undefined}
-              className={cn(
-                'flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold transition',
-                active && 'bg-stone-900 text-white',
-                done && 'bg-shop-soft text-stone-900 hover:bg-shop-pale',
-                !active && !done && 'bg-stone-100 text-stone-400',
-              )}
-            >
-              <span
+    <nav aria-label={t('stepsLabel')} className={className}>
+      <div className="sm:hidden">
+        <div className="flex items-baseline justify-between gap-3 text-xs font-semibold">
+          <span className="uppercase tracking-wide text-shop-deep">
+            {t('step', { current: current + 1, total: labels.length })}
+          </span>
+          <span className="truncate text-stone-600">{labels[current]}</span>
+        </div>
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-stone-100">
+          <div
+            className="h-full rounded-full bg-shop transition-all duration-500"
+            style={{ width: `${percent}%` }}
+          />
+        </div>
+      </div>
+      <ol className="hidden items-start sm:flex">
+        {labels.map((label, index) => {
+          const done = index < current;
+          const active = index === current;
+          const pickable = !!onPick && index < current;
+          return (
+            <li key={label + index} className="flex min-w-0 flex-1 items-start last:flex-none">
+              <button
+                type="button"
+                onClick={() => onPick?.(index)}
+                disabled={!pickable}
+                aria-current={active ? 'step' : undefined}
                 className={cn(
-                  'flex h-5 w-5 items-center justify-center rounded-full text-[11px]',
-                  active ? 'bg-white/20' : done ? 'bg-shop text-stone-900' : 'bg-stone-200',
+                  'group flex w-24 shrink-0 flex-col items-center gap-1.5 text-center',
+                  pickable && 'cursor-pointer',
                 )}
               >
-                {done ? <Check className="h-3 w-3" /> : index + 1}
-              </span>
-              {label}
-            </button>
-          </li>
-        );
-      })}
-    </ol>
+                <span
+                  className={cn(
+                    'flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold ring-4 transition',
+                    active && 'bg-stone-900 text-white ring-shop/40',
+                    done && 'bg-shop text-stone-900 ring-transparent group-hover:bg-shop-dark',
+                    !active && !done && 'bg-stone-100 text-stone-400 ring-transparent',
+                  )}
+                >
+                  {done ? <Check className="h-4 w-4" strokeWidth={3} /> : index + 1}
+                </span>
+                <span
+                  className={cn(
+                    'line-clamp-2 text-[11px] font-semibold leading-tight',
+                    active ? 'text-stone-900' : done ? 'text-stone-700' : 'text-stone-400',
+                  )}
+                >
+                  {label}
+                </span>
+              </button>
+              {index < labels.length - 1 ? (
+                <span
+                  className={cn(
+                    'mt-[1.05rem] h-0.5 min-w-3 flex-1 rounded-full',
+                    done ? 'bg-shop' : 'bg-stone-200',
+                  )}
+                  aria-hidden
+                />
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
   );
 }
 
@@ -627,20 +615,6 @@ function WouldDecline({
           </button>
         </div>
       </div>
-    </div>
-  );
-}
-
-function ApplySkeleton() {
-  return (
-    <div className="mx-auto max-w-3xl animate-pulse px-4 pt-10 sm:px-6" aria-hidden>
-      <div className="h-8 w-64 rounded-full bg-stone-200" />
-      <div className="mt-6 flex gap-2">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="h-7 w-24 rounded-full bg-stone-200" />
-        ))}
-      </div>
-      <div className="mt-4 h-96 rounded-3xl bg-stone-200/70" />
     </div>
   );
 }

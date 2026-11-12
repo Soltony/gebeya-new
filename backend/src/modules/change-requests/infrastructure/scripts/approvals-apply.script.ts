@@ -18,6 +18,7 @@ import { type Prisma } from '#generated/prisma/client.js';
 import {
   normalizeDiscountEndDate,
   normalizeDiscountStartDate,
+  serializeTiers,
 } from '#modules/marketplace/domain/discount-rules.js';
 import { startOfDay } from 'date-fns';
 import { bnplRepaymentScript } from '#modules/repayments/infrastructure/scripts/bnpl-repayment.script.js';
@@ -515,6 +516,8 @@ export function approvalsApplyScript(deps: ScriptDeps) {
       minAmount: d.minAmount ?? null,
       maxDiscountAmount: d.maxDiscountAmount ?? null,
       stackable: d.stackable !== false,
+      // Requests from before tiers carry none: the rule keeps one value.
+      tiers: serializeTiers(d.tierBasis, d.tiers),
       startDate: normalizeDiscountStartDate(d.startDate),
       endDate: normalizeDiscountEndDate(d.endDate),
       status: d.status || 'ACTIVE',

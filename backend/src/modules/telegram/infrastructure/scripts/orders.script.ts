@@ -46,6 +46,9 @@ import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps
  * - Nothing is charged when the order is placed. The customer pays on
  *   delivery with a NIB USSD push or on YagoutPay's own page (./payments),
  *   which marks it DELIVERED.
+ * - Except "Buy now" (payNow): an order that needs no merchant confirmation is
+ *   paid as soon as it is placed. It is `prepaid`: its payment leaves it
+ *   ON_DELIVERY, and the merchant marks it DELIVERED when it is handed over.
  */
 
 export const TELEGRAM_CHANNEL = 'TELEGRAM';
@@ -88,6 +91,8 @@ const customerOrderSelect = {
   currency: true,
   cancelReason: true,
   cancelledBy: true,
+  // Paid when ordered: a payment does not mean it was delivered.
+  prepaid: true,
   createdAt: true,
   updatedAt: true,
   // accountNumber only decides whether the order can be paid; it is not sent to the Mini App.
@@ -144,6 +149,8 @@ export const channelCheckoutSchema = z.object({
     .regex(/^[A-Za-z0-9_-]{8,64}$/)
     .nullish(),
   referralCode: z.string().trim().min(1).max(40).nullish(),
+  /** "Buy now": the customer pays right after placing it (the order is `prepaid`). */
+  payNow: z.boolean().nullish(),
 });
 export type ChannelCheckoutOptions = z.infer<typeof channelCheckoutSchema>;
 
@@ -391,6 +398,35 @@ export function telegramOrdersScript(
     };
   }
 
+  /**
+   * "Buy now" pays as soon as the order is placed, so the order must not wait
+   * for the merchant, and the merchant must be able to receive the payment.
+   */
+  async function assertPayableNow(merchantId: string, priced: PricedOrder) {
+    if (priced.requiresConfirmation) {
+      throw new TelegramOrderError(
+        409,
+        'The shop confirms this item before you pay. Place the order, and pay once it is confirmed.',
+      );
+    }
+    if (availablePaymentOptions().length === 0) {
+      throw new TelegramOrderError(
+        503,
+        'Paying online is not available right now. You can still order and pay on delivery.',
+      );
+    }
+    const merchant = await prisma.merchant.findUnique({
+      where: { id: merchantId },
+      select: { accountNumber: true },
+    });
+    if (!merchant?.accountNumber?.trim()) {
+      throw new TelegramOrderError(
+        409,
+        "This shop can't take payments online yet. You can still order and pay on delivery.",
+      );
+    }
+  }
+
   /** The order an earlier checkout with this request id placed (a retried request), or null. */
   async function orderOfRequest(customerId: string, requestId: string) {
     let orderId: string | null;
@@ -404,7 +440,14 @@ export function telegramOrdersScript(
     if (!orderId) return null;
     return prisma.order.findFirst({
       where: { id: orderId, borrowerId: customerId, channel },
-      select: { id: true, status: true, totalAmount: true, currency: true, paymentType: true },
+      select: {
+        id: true,
+        status: true,
+        totalAmount: true,
+        currency: true,
+        paymentType: true,
+        prepaid: true,
+      },
     });
   }
 
@@ -434,6 +477,9 @@ export function telegramOrdersScript(
     }
     // Paid entirely with points: confirmed with the delivery code, never paid.
     const paymentType = plan && priced.totalAmount === 0 ? 'POINTS' : 'DIRECT';
+    // "Buy now": paid right away, so its payment will not mean it was delivered.
+    const prepaid = options.payNow === true && paymentType === 'DIRECT';
+    if (prepaid) await assertPayableNow(merchantId, priced);
     const referralInput = referralCode
       ? { buyerId: customer.borrowerId, code: referralCode, paymentType: 'DIRECT' as const }
       : null;
@@ -465,10 +511,18 @@ export function telegramOrdersScript(
             currency: priced.lines[0]!.item.currency || 'ETB',
             paymentType,
             channel,
+            prepaid,
             status: priced.requiresConfirmation ? 'PENDING_MERCHANT_CONFIRMATION' : 'ON_DELIVERY',
             orderItems: { create: toOrderItemsCreate(priced) },
           },
-          select: { id: true, status: true, totalAmount: true, currency: true, paymentType: true },
+          select: {
+            id: true,
+            status: true,
+            totalAmount: true,
+            currency: true,
+            paymentType: true,
+            prepaid: true,
+          },
         });
         const lowStock = await reserveOrderStock(tx, order.id);
         // The code and the points are recorded with the order: all or nothing.
@@ -513,6 +567,7 @@ export function telegramOrdersScript(
         merchantId,
         totalAmount: order.totalAmount,
         lines: priced.lines.length,
+        ...(prepaid ? { prepaid: true } : {}),
         ...(plan ? { loyaltyPoints: plan.points } : {}),
         ...(referralInput ? { referralCode: referralInput.code.toUpperCase() } : {}),
       },
@@ -597,6 +652,17 @@ export function telegramOrdersScript(
         'A payment for this order is in progress. Please wait for it to finish before cancelling.',
       );
     }
+    // Paid on ordering ("Buy now"): the money is with the shop, which cancels and refunds.
+    const paid = await prisma.directPendingPayment.findFirst({
+      where: { orderId, status: 'COMPLETED' },
+      select: { id: true },
+    });
+    if (paid) {
+      throw new TelegramOrderError(
+        409,
+        'This order is paid. To cancel it, please contact the shop.',
+      );
+    }
 
     // Conditional update so a merchant status change in between cannot be overwritten.
     const count = await prisma.$transaction(async (tx) => {
@@ -643,7 +709,10 @@ export function telegramOrdersScript(
     if (order.paymentType !== 'POINTS' || !(await orderUsesPoints(order.id)))
       throw new TelegramOrderError(400, 'This order is confirmed by its payment.');
     if (order.status !== 'ON_DELIVERY')
-      throw new TelegramOrderError(409, 'You can confirm the delivery once the order is on its way.');
+      throw new TelegramOrderError(
+        409,
+        'You can confirm the delivery once the order is on its way.',
+      );
     return order;
   }
 

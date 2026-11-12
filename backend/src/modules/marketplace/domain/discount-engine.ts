@@ -3,6 +3,8 @@ import {
   discountState,
   type DiscountRule,
   type DiscountScope,
+  type DiscountTier,
+  type DiscountTierBasis,
 } from './discount-rules.js';
 
 /**
@@ -16,6 +18,8 @@ import {
  *
  * Conditions. minQuantity and minAmount are counted over the order's lines the
  * rule covers, at regular prices: their units, and their quantity × unit price.
+ * A tiered rule counts the same way (units or amount, as it says), and the
+ * range the order falls in sets its value; outside every range it does not apply.
  *
  * Overlaps are settled in a fixed order:
  *  1. Merchant discounts, on regular prices. A line gets at most one: the rule
@@ -105,6 +109,41 @@ export function allocateCents(total: number, weights: readonly number[]): number
   return parts;
 }
 
+/**
+ * The tier of a tiered rule an order falls in, given the units and the amount
+ * (cents, at regular prices) of the lines the rule covers; null outside every tier.
+ */
+export function tierOf(
+  rule: Pick<DiscountRule, 'tierBasis' | 'tiers'>,
+  units: number,
+  amountCents: number,
+): DiscountTier | null {
+  if (!rule.tiers) return null;
+  if (rule.tierBasis === 'AMOUNT') {
+    return (
+      rule.tiers.find(
+        (t) => amountCents >= toCents(t.from) && (t.to === null || amountCents <= toCents(t.to)),
+      ) ?? null
+    );
+  }
+  return rule.tiers.find((t) => units >= t.from && (t.to === null || units <= t.to)) ?? null;
+}
+
+/**
+ * The rule as it applies to lines with these units and amount (cents): with
+ * the value of its tier, or null when its conditions are not met.
+ */
+function qualifying(rule: DiscountRule, units: number, amountCents: number): DiscountRule | null {
+  if (rule.tiers) {
+    const tier = tierOf(rule, units, amountCents);
+    return tier ? { ...rule, value: tier.value } : null;
+  }
+  const met =
+    units >= rule.minQuantity &&
+    (rule.minAmount === null || amountCents >= toCents(rule.minAmount));
+  return met ? rule : null;
+}
+
 /** Cents the rule takes off each of `lines` (indexes), given what each line still costs. */
 function ruleAmounts(
   rule: DiscountRule,
@@ -148,25 +187,21 @@ export function applyDiscounts(
     const merchantDiscounted = new Set(
       applied.flatMap((list, i) => (list.some((d) => d.scope === 'MERCHANT') ? [i] : [])),
     );
+    // Each rule that qualifies, with the lines it covers; a tiered rule with its tier's value.
     let candidates = live
       .filter((rule) => discountScope(rule) === level)
-      .map((rule) => ({
-        rule,
-        lines: lines.flatMap((line, i) =>
+      .flatMap((rule) => {
+        const covered = lines.flatMap((line, i) =>
           ruleCoversLine(rule, line) &&
           !(level === 'BANK' && !rule.stackable && merchantDiscounted.has(i))
             ? [i]
             : [],
-        ),
-      }))
-      .filter(({ rule, lines: covered }) => {
-        if (covered.length === 0) return false;
+        );
+        if (covered.length === 0) return [];
         const units = sum(covered.map((i) => quantities[i]!));
         const amount = sum(covered.map((i) => subtotals[i]!));
-        return (
-          units >= rule.minQuantity &&
-          (rule.minAmount === null || amount >= toCents(rule.minAmount))
-        );
+        const applies = qualifying(rule, units, amount);
+        return applies ? [{ rule: applies, lines: covered }] : [];
       });
 
     const taken = new Set<number>();
@@ -266,6 +301,9 @@ export interface DiscountOffer {
   minQuantity: number;
   minAmount: number | null;
   maxDiscountAmount: number | null;
+  /** Tiered rules: what the ranges count, and the ranges with their values; null otherwise. */
+  tierBasis: DiscountTierBasis | null;
+  tiers: DiscountTier[] | null;
 }
 
 /** Rules live at `now` that cover the item, whatever their conditions: merchant ones first. */
@@ -290,5 +328,7 @@ export function offersFor(
       minQuantity: rule.minQuantity,
       minAmount: rule.minAmount,
       maxDiscountAmount: rule.maxDiscountAmount,
+      tierBasis: rule.tiers ? rule.tierBasis : null,
+      tiers: rule.tiers ? rule.tiers.map((t) => ({ ...t })) : null,
     }));
 }

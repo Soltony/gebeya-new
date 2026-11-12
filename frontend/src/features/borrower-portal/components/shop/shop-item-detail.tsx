@@ -8,7 +8,7 @@ import { cn } from '@/shared/lib/cn';
 import { formatEtb } from '@/shared/gebeya/lib/order-status';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
-import { conditionalOffers, offerText } from '@/features/marketplace/lib/offers';
+import { conditionalOffers, offerApplied, offerText } from '@/features/marketplace/lib/offers';
 import { availableForSelection, stockNotice } from '@/features/marketplace/lib/stock';
 import {
   CheckoutExtras,
@@ -147,6 +147,9 @@ export function ShopItemDetail() {
   const percentOff =
     savedAmount > 0 && originalPrice > 0 ? Math.round((savedAmount / originalPrice) * 100) : 0;
   const offers = conditionalOffers(item?.offers);
+  const appliedRuleIds = new Set(applied.map((d) => d.ruleId));
+  // A tiered discount's ranges count the units and their regular price.
+  const basket = { units: quantity, amount: current ? current.subtotal : estimate.before };
   const shopHref = tabHref.shop(borrowerId);
 
   const handleChooseLoanProduct = () => {
@@ -343,7 +346,7 @@ export function ShopItemDetail() {
             {offers.length > 0 && (
               <ul className="mt-2 space-y-1">
                 {offers.map((offer) => {
-                  const on = applied.some((d) => d.ruleId === offer.id);
+                  const on = offerApplied(offer, appliedRuleIds, basket);
                   return (
                     <li
                       key={offer.id}

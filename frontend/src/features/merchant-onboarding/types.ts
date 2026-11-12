@@ -24,6 +24,8 @@ export interface PublicForm {
   open: boolean;
   closedMessage: Localized;
   intro: RegistrationPolicy['intro'];
+  /** The merchant terms, when written: read from the checkbox questions that link to them. */
+  terms: RegistrationPolicy['terms'] | null;
   sections: Section[];
   fields: FieldDef[];
   choices: Record<string, ResolvedOption[]>;
