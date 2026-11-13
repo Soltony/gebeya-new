@@ -30,15 +30,31 @@ export function useCompletePasswordChange() {
   });
 }
 
-/** Asks for a password reset link (the answer never says whether the account exists). */
+/**
+ * Asks for a password reset code by SMS (primary) or a reset link by e-mail
+ * (secondary). The answer never says whether the account exists.
+ */
 export function useForgotPassword() {
   return useMutation({
-    mutationFn: async (input: { identifier: string }) =>
+    mutationFn: async (input: { identifier: string; channel: 'sms' | 'email' }) =>
       (await apiFetch<null>('/api/auth/password/forgot', { method: 'POST', body: input })).data,
   });
 }
 
-/** Sets a new password with the token from the e-mailed reset link. */
+/** Exchanges the SMS reset code for a single-use reset token. */
+export function useVerifyResetCode() {
+  return useMutation({
+    mutationFn: async (input: { identifier: string; code: string }) =>
+      (
+        await apiFetch<{ token: string }>('/api/auth/password/verify-code', {
+          method: 'POST',
+          body: input,
+        })
+      ).data,
+  });
+}
+
+/** Sets a new password with a reset token (from the e-mailed link or a verified SMS code). */
 export function useResetPassword() {
   return useMutation({
     mutationFn: async (input: { token: string; newPassword: string }) =>

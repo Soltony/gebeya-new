@@ -9,6 +9,7 @@ import {
   MFA_CHALLENGE_STORE,
   MFA_PROVIDERS,
   PASSWORD_CHANGE_STORE,
+  PASSWORD_RESET_CODE_STORE,
   PASSWORD_RESET_STORE,
   REFRESH_TOKEN_CODEC,
   type AuthSettings,
@@ -26,6 +27,7 @@ import { LogoutUseCase } from './application/use-cases/logout.use-case.js';
 import {
   RequestPasswordResetUseCase,
   ResetPasswordUseCase,
+  VerifyPasswordResetCodeUseCase,
 } from './application/use-cases/password-reset.use-cases.js';
 import { RefreshSessionUseCase } from './application/use-cases/refresh-session.use-case.js';
 import { ValidateAccessTokenUseCase } from './application/use-cases/validate-access-token.use-case.js';
@@ -33,6 +35,7 @@ import { VerifyMfaUseCase } from './application/use-cases/verify-mfa.use-case.js
 import { JoseAccessTokenService } from './infrastructure/jose-access-token.service.js';
 import { KeyValueMfaChallengeStore } from './infrastructure/kv-mfa-challenge.store.js';
 import { KeyValuePasswordChangeStore } from './infrastructure/kv-password-change.store.js';
+import { KeyValuePasswordResetCodeStore } from './infrastructure/kv-password-reset-code.store.js';
 import { KeyValuePasswordResetStore } from './infrastructure/kv-password-reset.store.js';
 import { ConsoleSmsGateway, SmsMfaProvider } from './infrastructure/mfa/sms.mfa-provider.js';
 import { TotpMfaProvider } from './infrastructure/mfa/totp.mfa-provider.js';
@@ -84,6 +87,7 @@ import { JwtAuthGuard } from './presentation/jwt-auth.guard.js';
     { provide: MFA_CHALLENGE_STORE, useClass: KeyValueMfaChallengeStore },
     { provide: PASSWORD_CHANGE_STORE, useClass: KeyValuePasswordChangeStore },
     { provide: PASSWORD_RESET_STORE, useClass: KeyValuePasswordResetStore },
+    { provide: PASSWORD_RESET_CODE_STORE, useClass: KeyValuePasswordResetCodeStore },
 
     // Identity providers (ordered). Add new providers to this list.
     LocalPasswordIdentityProvider,
@@ -111,6 +115,7 @@ import { JwtAuthGuard } from './presentation/jwt-auth.guard.js';
     CompletePasswordChangeUseCase,
     RequestPasswordResetUseCase,
     ResetPasswordUseCase,
+    VerifyPasswordResetCodeUseCase,
     RefreshSessionUseCase,
     LogoutUseCase,
     ValidateAccessTokenUseCase,

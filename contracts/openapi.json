@@ -1114,6 +1114,7 @@
           "AUTH_PROVIDER_UNAVAILABLE",
           "AUTH_PASSWORD_CHANGE_INVALID",
           "AUTH_PASSWORD_RESET_INVALID",
+          "AUTH_PASSWORD_RESET_CODE_INVALID",
           "APPROVAL_NOT_PENDING",
           "APPROVAL_SELF_DECISION",
           "APPROVAL_ALREADY_PENDING",
@@ -12435,7 +12436,7 @@
             "bearer": []
           }
         ],
-        "summary": "Pending requests for the given records (resource id → approval id)",
+        "summary": "Pending requests for the given records (resource id → approval id); needs read access to that record type",
         "tags": [
           "Approvals"
         ]
@@ -15868,6 +15869,14 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "channel": {
+                    "default": "sms",
+                    "enum": [
+                      "sms",
+                      "email"
+                    ],
+                    "type": "string"
+                  },
                   "identifier": {
                     "maxLength": 254,
                     "minLength": 1,
@@ -16130,7 +16139,7 @@
             "description": "Internal error"
           }
         },
-        "summary": "E-mail a password reset link (same answer whether or not the account exists)",
+        "summary": "Send a password reset code by SMS (default) or a reset link by e-mail (same answer whether or not the account exists)",
         "tags": [
           "Auth"
         ]
@@ -16414,7 +16423,290 @@
             "description": "Internal error"
           }
         },
-        "summary": "Set a new password with an e-mailed reset link",
+        "summary": "Set a new password with a reset token (e-mailed link or verified SMS code)",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/password/verify-code": {
+      "post": {
+        "operationId": "AuthController_verifyPasswordResetCode_v1",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "pattern": "^\\d{6}$",
+                    "type": "string"
+                  },
+                  "identifier": {
+                    "maxLength": 254,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "identifier",
+                  "code"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "correlationId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "message": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "meta": {
+                      "type": "object"
+                    },
+                    "success": {
+                      "example": true,
+                      "type": "boolean"
+                    },
+                    "timestamp": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "message",
+                    "correlationId",
+                    "timestamp"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Code accepted"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "correlationId": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "example": "VALIDATION_FAILED",
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "example": false,
+                      "type": "boolean"
+                    },
+                    "timestamp": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "correlationId": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "example": "VALIDATION_FAILED",
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "example": false,
+                      "type": "boolean"
+                    },
+                    "timestamp": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Unauthenticated / service auth failed"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "correlationId": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "example": "VALIDATION_FAILED",
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "example": false,
+                      "type": "boolean"
+                    },
+                    "timestamp": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "correlationId": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "example": "VALIDATION_FAILED",
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "example": false,
+                      "type": "boolean"
+                    },
+                    "timestamp": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Rate limited"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "correlationId": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "example": "VALIDATION_FAILED",
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "success": {
+                      "example": false,
+                      "type": "boolean"
+                    },
+                    "timestamp": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Exchange the SMS reset code for a single-use reset token (for password/reset)",
         "tags": [
           "Auth"
         ]
@@ -51889,7 +52181,7 @@
             "bearer": []
           }
         ],
-        "summary": "Product categories",
+        "summary": "Product categories (Branch page, item forms)",
         "tags": [
           "Marketplace (staff)"
         ]
@@ -56072,7 +56364,7 @@
             "bearer": []
           }
         ],
-        "summary": "Catalogue changes awaiting approval or rejected (merchant portal)",
+        "summary": "The caller’s own catalogue changes awaiting approval or rejected (merchant portal)",
         "tags": [
           "Marketplace (staff)"
         ]

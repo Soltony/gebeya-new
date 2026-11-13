@@ -35,6 +35,7 @@ const TRANSLATED_CODES: ReadonlySet<string> = new Set([
   'APPROVAL_ALREADY_PENDING',
   'AUTH_PASSWORD_CHANGE_INVALID',
   'AUTH_PASSWORD_RESET_INVALID',
+  'AUTH_PASSWORD_RESET_CODE_INVALID',
 ]);
 
 /** Human message for toasts: backend 4xx message when meaningful, otherwise a translated generic. */

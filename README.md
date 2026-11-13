@@ -287,10 +287,15 @@ await this.mailer.send({ to, toName, subject: 'Statement ready', paragraphs: ['â
 
 ### Forgot password
 
-"Forgot password?" on the sign-in card opens `/forgot-password`: the user enters a username or e-mail address and receives a link to `/reset-password` (`POST /auth/password/forgot`, `POST /auth/password/reset`).
+"Forgot password?" on the sign-in card opens `/forgot-password`, which first asks how to verify the user:
 
-- The answer is the same, and immediate, whether or not the account exists.
-- The link is single use, expires after `PASSWORD_RESET_TTL_MINUTES` (30) and only its SHA-256 hash is stored. A new request invalidates the previous link, and at most one e-mail is sent per `PASSWORD_RESET_COOLDOWN_MINUTES` (2).
+1. **SMS (primary, preselected).** The user enters the phone number they sign in with and receives a 6-digit code (`POST /auth/password/forgot` with `channel: "sms"`, the default). Typing the code (`POST /auth/password/verify-code`) returns a single-use reset token, and the new password is chosen on the same page (`POST /auth/password/reset`).
+2. **E-mail (secondary).** The user enters their phone number or e-mail address and receives a link to `/reset-password` (`channel: "email"`, then `POST /auth/password/reset`). The code screen also offers "get a link by e-mail instead".
+
+- The answer is the same, and immediate, whether or not the account exists (or has a phone number on file).
+- The SMS code expires after `PASSWORD_RESET_CODE_TTL_MINUTES` (10) and is stored only as a salted SHA-256 hash. It is discarded after `PASSWORD_RESET_CODE_MAX_ATTEMPTS` (5) wrong guesses, and at most 5 codes are sent to an account per hour. The token it is exchanged for has the same lifetime. With `ALLOW_SMS_BYPASS` (development only) the SMS, code included, is written to the backend log instead of being sent.
+- The e-mailed link is single use, expires after `PASSWORD_RESET_TTL_MINUTES` (30) and only its SHA-256 hash is stored.
+- Either way, a new request invalidates the previous token, and at most one message per channel is sent per `PASSWORD_RESET_COOLDOWN_MINUTES` (2).
 - The new password must meet the password policy, including history. Setting it ends every session of the account and lifts a temporary lock. No session is created: the user signs in afterwards, so MFA still applies.
 - Disabled, administratively locked and SSO-only accounts cannot use it.
 

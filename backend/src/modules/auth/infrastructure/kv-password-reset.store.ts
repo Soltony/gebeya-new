@@ -1,22 +1,28 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { KEY_VALUE_STORE, type KeyValueStore } from '#core/infrastructure/kv/key-value-store.js';
-import type { PasswordResetStore } from '../application/ports/auth.ports.js';
+import type { PasswordResetChannel, PasswordResetStore } from '../application/ports/auth.ports.js';
 
 const token = (hash: string): string => `pwd-reset:token:${hash}`;
 const current = (userId: string): string => `pwd-reset:user:${userId}`;
-const cooldown = (userId: string): string => `pwd-reset:cooldown:${userId}`;
+const cooldown = (userId: string, channel: PasswordResetChannel): string =>
+  `pwd-reset:cooldown:${channel}:${userId}`;
 
 /**
- * E-mailed password reset links. One link per user is valid at a time: issuing
- * a new one, or using one, invalidates the previous.
+ * Password reset tokens (e-mailed links, and the token a verified SMS code is
+ * exchanged for). One token per user is valid at a time: issuing a new one, or
+ * using one, invalidates the previous.
  */
 @Injectable()
 export class KeyValuePasswordResetStore implements PasswordResetStore {
   constructor(@Inject(KEY_VALUE_STORE) private readonly kv: KeyValueStore) {}
 
-  async acquireCooldown(userId: string, seconds: number): Promise<boolean> {
+  async acquireCooldown(
+    userId: string,
+    seconds: number,
+    channel: PasswordResetChannel,
+  ): Promise<boolean> {
     if (seconds <= 0) return true;
-    return this.kv.set(cooldown(userId), '1', { ttlSeconds: seconds, onlyIfAbsent: true });
+    return this.kv.set(cooldown(userId, channel), '1', { ttlSeconds: seconds, onlyIfAbsent: true });
   }
 
   async issue(userId: string, tokenHash: string, ttlSeconds: number): Promise<void> {

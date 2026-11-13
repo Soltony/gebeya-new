@@ -44,6 +44,7 @@ export const ErrorCode = {
   AUTH_PROVIDER_UNAVAILABLE: 'AUTH_PROVIDER_UNAVAILABLE',
   AUTH_PASSWORD_CHANGE_INVALID: 'AUTH_PASSWORD_CHANGE_INVALID',
   AUTH_PASSWORD_RESET_INVALID: 'AUTH_PASSWORD_RESET_INVALID',
+  AUTH_PASSWORD_RESET_CODE_INVALID: 'AUTH_PASSWORD_RESET_CODE_INVALID',
 
   // ── Maker–checker approvals ────────────────────────────────────────────────
   APPROVAL_NOT_PENDING: 'APPROVAL_NOT_PENDING',
@@ -108,6 +109,8 @@ export const DefaultErrorMessages: Record<ErrorCode, string> = {
   AUTH_PASSWORD_CHANGE_INVALID: 'The password change request has expired. Please sign in again.',
   AUTH_PASSWORD_RESET_INVALID:
     'This password reset link is invalid or has expired. Request a new one.',
+  AUTH_PASSWORD_RESET_CODE_INVALID:
+    'The code is incorrect or has expired. Check it, or request a new code.',
   APPROVAL_NOT_PENDING: 'This request has already been decided or withdrawn.',
   APPROVAL_SELF_DECISION: 'You cannot approve or reject a change you requested yourself.',
   APPROVAL_ALREADY_PENDING: 'A change to this record is already awaiting approval.',

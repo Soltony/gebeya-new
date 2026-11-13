@@ -146,11 +146,16 @@ const envFields = z.object({
   PASSWORD_BCRYPT_ROUNDS: z.coerce.number().int().min(10).max(15).default(12),
   AUTH_MAX_FAILED_ATTEMPTS: z.coerce.number().int().min(1).max(50).default(5),
   AUTH_LOCKOUT_MINUTES: z.coerce.number().int().min(1).default(15),
-  /** Self-service "forgot password" by e-mailed link. */
+  /** Self-service "forgot password": SMS code (primary) or e-mailed link (secondary). */
   PASSWORD_RESET_ENABLED: bool.default(true),
+  /** Lifetime of the e-mailed reset link. */
   PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
-  /** Minutes before another reset e-mail is sent for the same account. */
+  /** Minutes before another reset SMS / e-mail is sent for the same account (per channel). */
   PASSWORD_RESET_COOLDOWN_MINUTES: z.coerce.number().int().min(0).max(60).default(2),
+  /** Lifetime of the SMS reset code, and of the new-password step once it is verified. */
+  PASSWORD_RESET_CODE_TTL_MINUTES: z.coerce.number().int().min(2).max(30).default(10),
+  /** Wrong guesses before the SMS code is discarded and a new one must be requested. */
+  PASSWORD_RESET_CODE_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(5),
 
   MFA_ISSUER: z.string().min(1).default('NIB AppCore'),
   MFA_CHALLENGE_TTL_SECONDS: z.coerce.number().int().min(60).max(900).default(300),

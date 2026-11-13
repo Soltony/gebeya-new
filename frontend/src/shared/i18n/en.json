@@ -182,7 +182,8 @@
     "APPROVAL_SELF_DECISION": "You can't approve or reject your own request — another checker must decide.",
     "APPROVAL_ALREADY_PENDING": "A change to this record is already waiting for approval.",
     "AUTH_PASSWORD_CHANGE_INVALID": "The password change request expired. Please sign in again.",
-    "AUTH_PASSWORD_RESET_INVALID": "This password reset link is invalid or has expired. Request a new one."
+    "AUTH_PASSWORD_RESET_INVALID": "This password reset link is invalid or has expired. Request a new one.",
+    "AUTH_PASSWORD_RESET_CODE_INVALID": "The code is incorrect or has expired. Check it, or request a new code."
   },
   "upload": {
     "prompt": "Drag and drop files here",

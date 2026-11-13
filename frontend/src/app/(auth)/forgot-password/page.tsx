@@ -6,7 +6,7 @@ import { appConfig } from '@/infrastructure/config/app.config';
 
 export const metadata: Metadata = { title: 'Forgot password' };
 
-/** Self-service password reset, step 1: ask for a reset link by e-mail. */
+/** Self-service password reset: SMS code (primary) or e-mailed link (secondary). */
 export default async function ForgotPasswordPage() {
   // Off unless the product links to it (app.links.forgotPassword).
   if (!appConfig.app.links.forgotPassword) notFound();
@@ -14,7 +14,7 @@ export default async function ForgotPasswordPage() {
   return (
     <>
       <h1 className="mb-3 text-center text-[22px] leading-tight font-bold">{t('title')}</h1>
-      <ForgotPasswordForm />
+      <ForgotPasswordForm credentialStorage={appConfig.auth.credentialStorage} />
     </>
   );
 }

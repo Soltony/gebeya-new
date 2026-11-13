@@ -182,7 +182,8 @@
     "APPROVAL_SELF_DECISION": "የራስዎን ጥያቄ ማጽደቅ ወይም ውድቅ ማድረግ አይችሉም — ሌላ አጽዳቂ መወሰን አለበት።",
     "APPROVAL_ALREADY_PENDING": "የዚህ መዝገብ ሌላ ለውጥ ማጽደቅ እየጠበቀ ነው።",
     "AUTH_PASSWORD_CHANGE_INVALID": "የይለፍ ቃል መቀየሪያ ጥያቄው ጊዜው አልፎበታል። እባክዎ እንደገና ይግቡ።",
-    "AUTH_PASSWORD_RESET_INVALID": "ይህ የይለፍ ቃል ዳግም ማስጀመሪያ ማስፈንጠሪያ ልክ አይደለም ወይም ጊዜው አልፎበታል። አዲስ ይጠይቁ።"
+    "AUTH_PASSWORD_RESET_INVALID": "ይህ የይለፍ ቃል ዳግም ማስጀመሪያ ማስፈንጠሪያ ልክ አይደለም ወይም ጊዜው አልፎበታል። አዲስ ይጠይቁ።",
+    "AUTH_PASSWORD_RESET_CODE_INVALID": "ኮዱ ትክክል አይደለም ወይም ጊዜው አልፎበታል። ያረጋግጡ ወይም አዲስ ኮድ ይጠይቁ።"
   },
   "upload": {
     "prompt": "ፋይሎችን እዚህ ይጎትቱና ይጣሉ",

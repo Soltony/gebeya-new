@@ -22,10 +22,22 @@ export const CompletePasswordChangeSchema = z.strictObject({
 export type CompletePasswordChangeBody = z.infer<typeof CompletePasswordChangeSchema>;
 
 export const ForgotPasswordSchema = z.strictObject({
-  /** Username or e-mail address. */
+  /** Sign-in name (the phone number) or e-mail address. */
   identifier: z.string().trim().toLowerCase().min(1).max(254),
+  /** `sms` (default, primary): a code to the phone. `email` (secondary): a link to the e-mail address. */
+  channel: z.enum(['sms', 'email']).default('sms'),
 });
 export type ForgotPasswordBody = z.infer<typeof ForgotPasswordSchema>;
+
+export const VerifyResetCodeSchema = z.strictObject({
+  /** The same identifier the code was requested with. */
+  identifier: z.string().trim().toLowerCase().min(1).max(254),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'Code must be 6 digits'),
+});
+export type VerifyResetCodeBody = z.infer<typeof VerifyResetCodeSchema>;
 
 export const ResetPasswordSchema = z.strictObject({
   token: z.string().min(20).max(128),

@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = '549538ff243b2c8d';
+export const CONTRACT_HASH = '084ac7a7b2f1455b';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -235,7 +235,7 @@ export interface DocumentSource {
   key: string;
 }
 
-export type ErrorCode = "INTERNAL_ERROR" | "VALIDATION_FAILED" | "BAD_REQUEST" | "NOT_FOUND" | "ROUTE_NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "CONCURRENCY_CONFLICT" | "BUSINESS_RULE_VIOLATION" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "UNAUTHENTICATED" | "AUTH_INVALID_CREDENTIALS" | "AUTH_ACCOUNT_LOCKED" | "AUTH_ACCOUNT_DISABLED" | "AUTH_TOKEN_INVALID" | "AUTH_TOKEN_EXPIRED" | "AUTH_SESSION_EXPIRED" | "AUTH_SESSION_REVOKED" | "AUTH_REFRESH_TOKEN_INVALID" | "AUTH_REFRESH_TOKEN_REUSED" | "AUTH_MFA_INVALID_CODE" | "AUTH_MFA_CHALLENGE_INVALID" | "AUTH_MFA_TOO_MANY_ATTEMPTS" | "AUTH_MFA_METHOD_UNSUPPORTED" | "AUTH_EXTERNAL_TOKEN_INVALID" | "AUTH_EXTERNAL_IDENTITY_UNLINKED" | "AUTH_PROVIDER_UNAVAILABLE" | "AUTH_PASSWORD_CHANGE_INVALID" | "AUTH_PASSWORD_RESET_INVALID" | "APPROVAL_NOT_PENDING" | "APPROVAL_SELF_DECISION" | "APPROVAL_ALREADY_PENDING" | "FORBIDDEN" | "SERVICE_AUTH_FAILED" | "PAYLOAD_ENCRYPTION_REQUIRED" | "PAYLOAD_DECRYPTION_FAILED" | "IDEMPOTENCY_KEY_MISSING" | "IDEMPOTENCY_KEY_INVALID" | "IDEMPOTENCY_IN_PROGRESS" | "IDEMPOTENCY_KEY_REUSED" | "EXTERNAL_SERVICE_ERROR" | "EXTERNAL_SERVICE_TIMEOUT" | "EXTERNAL_SERVICE_UNAVAILABLE";
+export type ErrorCode = "INTERNAL_ERROR" | "VALIDATION_FAILED" | "BAD_REQUEST" | "NOT_FOUND" | "ROUTE_NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "CONCURRENCY_CONFLICT" | "BUSINESS_RULE_VIOLATION" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "UNAUTHENTICATED" | "AUTH_INVALID_CREDENTIALS" | "AUTH_ACCOUNT_LOCKED" | "AUTH_ACCOUNT_DISABLED" | "AUTH_TOKEN_INVALID" | "AUTH_TOKEN_EXPIRED" | "AUTH_SESSION_EXPIRED" | "AUTH_SESSION_REVOKED" | "AUTH_REFRESH_TOKEN_INVALID" | "AUTH_REFRESH_TOKEN_REUSED" | "AUTH_MFA_INVALID_CODE" | "AUTH_MFA_CHALLENGE_INVALID" | "AUTH_MFA_TOO_MANY_ATTEMPTS" | "AUTH_MFA_METHOD_UNSUPPORTED" | "AUTH_EXTERNAL_TOKEN_INVALID" | "AUTH_EXTERNAL_IDENTITY_UNLINKED" | "AUTH_PROVIDER_UNAVAILABLE" | "AUTH_PASSWORD_CHANGE_INVALID" | "AUTH_PASSWORD_RESET_INVALID" | "AUTH_PASSWORD_RESET_CODE_INVALID" | "APPROVAL_NOT_PENDING" | "APPROVAL_SELF_DECISION" | "APPROVAL_ALREADY_PENDING" | "FORBIDDEN" | "SERVICE_AUTH_FAILED" | "PAYLOAD_ENCRYPTION_REQUIRED" | "PAYLOAD_DECRYPTION_FAILED" | "IDEMPOTENCY_KEY_MISSING" | "IDEMPOTENCY_KEY_INVALID" | "IDEMPOTENCY_IN_PROGRESS" | "IDEMPOTENCY_KEY_REUSED" | "EXTERNAL_SERVICE_ERROR" | "EXTERNAL_SERVICE_TIMEOUT" | "EXTERNAL_SERVICE_UNAVAILABLE";
 
 export interface LookupOption {
   active: boolean;
@@ -904,7 +904,7 @@ export interface ApiOperations {
     paginated: false;
   };
   "GET /approvals/pending": {
-    /** Pending requests for the given records (resource id → approval id) */
+    /** Pending requests for the given records (resource id → approval id); needs read access to that record type */
     params: never;
     query: never;
     body: never;
@@ -1019,22 +1019,34 @@ export interface ApiOperations {
     paginated: false;
   };
   "POST /auth/password/forgot": {
-    /** E-mail a password reset link (same answer whether or not the account exists) */
+    /** Send a password reset code by SMS (default) or a reset link by e-mail (same answer whether or not the account exists) */
     params: never;
     query: never;
     body: {
+      channel?: "sms" | "email";
       identifier: string;
     };
     data: Record<string, unknown>;
     paginated: false;
   };
   "POST /auth/password/reset": {
-    /** Set a new password with an e-mailed reset link */
+    /** Set a new password with a reset token (e-mailed link or verified SMS code) */
     params: never;
     query: never;
     body: {
       newPassword: string;
       token: string;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /auth/password/verify-code": {
+    /** Exchange the SMS reset code for a single-use reset token (for password/reset) */
+    params: never;
+    query: never;
+    body: {
+      code: string;
+      identifier: string;
     };
     data: Record<string, unknown>;
     paginated: false;
@@ -2159,7 +2171,7 @@ export interface ApiOperations {
     paginated: false;
   };
   "GET /merchants/categories": {
-    /** Product categories */
+    /** Product categories (Branch page, item forms) */
     params: never;
     query: never;
     body: never;
@@ -2295,7 +2307,7 @@ export interface ApiOperations {
     paginated: false;
   };
   "GET /merchants/pending-changes": {
-    /** Catalogue changes awaiting approval or rejected (merchant portal) */
+    /** The caller’s own catalogue changes awaiting approval or rejected (merchant portal) */
     params: never;
     query: never;
     body: never;
@@ -4040,6 +4052,7 @@ export const API_ERROR_CODES = [
   "AUTH_PROVIDER_UNAVAILABLE",
   "AUTH_PASSWORD_CHANGE_INVALID",
   "AUTH_PASSWORD_RESET_INVALID",
+  "AUTH_PASSWORD_RESET_CODE_INVALID",
   "APPROVAL_NOT_PENDING",
   "APPROVAL_SELF_DECISION",
   "APPROVAL_ALREADY_PENDING",

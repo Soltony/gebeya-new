@@ -166,11 +166,15 @@ export const completePasswordChange = publicApiRoute<SignInOutcome>(async ({ req
   return { data: await credentialsSignIn({ handoff: stashOutcome(outcome) }, body.callbackUrl) };
 });
 
-const forgotBody = z.object({ identifier: z.string().trim().min(1).max(254) });
+const forgotBody = z.object({
+  identifier: z.string().trim().min(1).max(254),
+  channel: z.enum(['sms', 'email']).default('sms'),
+});
 
 /**
- * POST /api/auth/password/forgot — asks for a reset link by e-mail. Always
- * succeeds: whether the account exists is never revealed.
+ * POST /api/auth/password/forgot — asks for a reset code by SMS (primary) or a
+ * reset link by e-mail (secondary). Always succeeds: whether the account
+ * exists is never revealed.
  */
 export const forgotPassword = publicApiRoute<null>(async ({ req, api, clientIp }) => {
   const limit = rateLimit(`pwd-forgot:${clientIp}`, 5, 300);
@@ -182,6 +186,32 @@ export const forgotPassword = publicApiRoute<null>(async ({ req, api, clientIp }
   });
   await api.post('/auth/password/forgot', body);
   return { data: null };
+});
+
+const verifyCodeBody = z.object({
+  identifier: z.string().trim().min(1).max(254),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/),
+});
+
+/**
+ * POST /api/auth/password/verify-code — exchanges the SMS reset code for a
+ * single-use reset token (the same kind the e-mailed link carries), which the
+ * page then sends to /api/auth/password/reset with the new password.
+ */
+export const verifyResetCode = publicApiRoute<{ token: string }>(async ({ req, api, clientIp }) => {
+  const limit = rateLimit(`pwd-code:${clientIp}`, 10, 300);
+  if (!limit.allowed) throw signInError('rate_limited', limit.retryAfterSeconds);
+  const body = await readJson(req, (v) => {
+    const r = verifyCodeBody.safeParse(v);
+    if (!r.success) throw validationError(r.error.issues);
+    return r.data;
+  });
+  // AUTH_PASSWORD_RESET_CODE_INVALID: wrong, expired or used up.
+  const res = await api.post<{ token: string }>('/auth/password/verify-code', body);
+  return { data: { token: res.data.token } };
 });
 
 const resetBody = z.object({

@@ -31,6 +31,7 @@ import { LogoutUseCase } from '../application/use-cases/logout.use-case.js';
 import {
   RequestPasswordResetUseCase,
   ResetPasswordUseCase,
+  VerifyPasswordResetCodeUseCase,
 } from '../application/use-cases/password-reset.use-cases.js';
 import { RefreshSessionUseCase } from '../application/use-cases/refresh-session.use-case.js';
 import { VerifyMfaUseCase } from '../application/use-cases/verify-mfa.use-case.js';
@@ -50,6 +51,7 @@ import {
   RefreshSchema,
   ResetPasswordSchema,
   VerifyMfaSchema,
+  VerifyResetCodeSchema,
   type CompletePasswordChangeBody,
   type ExchangeBody,
   type ForgotPasswordBody,
@@ -58,6 +60,7 @@ import {
   type RefreshBody,
   type ResetPasswordBody,
   type VerifyMfaBody,
+  type VerifyResetCodeBody,
 } from './auth.schemas.js';
 
 const client = (): ClientInfo => {
@@ -84,6 +87,7 @@ export class AuthController extends BaseController {
     private readonly completePasswordChange: CompletePasswordChangeUseCase,
     private readonly requestPasswordReset: RequestPasswordResetUseCase,
     private readonly resetPasswordUseCase: ResetPasswordUseCase,
+    private readonly verifyResetCode: VerifyPasswordResetCodeUseCase,
     @Inject(SECURITY_POLICY) private readonly policy: SecurityPolicy,
   ) {
     super();
@@ -173,9 +177,13 @@ export class AuthController extends BaseController {
     resourceType: 'User',
     resourceId: () => null,
     actorHint: (req) => (req.body as { identifier?: string } | undefined)?.identifier,
+    metadata: (req) => ({
+      channel: (req.body as { channel?: string } | undefined)?.channel ?? 'sms',
+    }),
   })
   @ApiOperation({
-    summary: 'E-mail a password reset link (same answer whether or not the account exists)',
+    summary:
+      'Send a password reset code by SMS (default) or a reset link by e-mail (same answer whether or not the account exists)',
   })
   @ApiZodBody(ForgotPasswordSchema)
   @ApiEnvelope(200, 'Accepted')
@@ -183,7 +191,33 @@ export class AuthController extends BaseController {
     @Body(zod(ForgotPasswordSchema)) body: ForgotPasswordBody,
   ): Promise<ApiResult<null>> {
     await this.requestPasswordReset.execute(body);
-    return this.empty('If the account exists, a reset link was sent to its e-mail address.');
+    return this.empty(
+      body.channel === 'email'
+        ? 'If the account exists, a reset link was sent to its e-mail address.'
+        : 'If the account exists, a reset code was sent to its phone number.',
+    );
+  }
+
+  @Post('password/verify-code')
+  @Public()
+  @HttpCode(200)
+  @AuthRateLimit()
+  @Audit({
+    action: 'AUTH_PASSWORD_RESET_CODE_VERIFY',
+    category: 'AUTHENTICATION',
+    resourceType: 'User',
+    resourceId: () => null,
+    actorHint: (req) => (req.body as { identifier?: string } | undefined)?.identifier,
+  })
+  @ApiOperation({
+    summary: 'Exchange the SMS reset code for a single-use reset token (for password/reset)',
+  })
+  @ApiZodBody(VerifyResetCodeSchema)
+  @ApiEnvelope(200, 'Code accepted')
+  async verifyPasswordResetCode(
+    @Body(zod(VerifyResetCodeSchema)) body: VerifyResetCodeBody,
+  ): Promise<ApiResult<{ token: string }>> {
+    return this.ok(await this.verifyResetCode.execute(body));
   }
 
   @Post('password/reset')
@@ -196,7 +230,9 @@ export class AuthController extends BaseController {
     resourceType: 'User',
     resourceId: (_req, data) => (data as { userId?: string } | undefined)?.userId,
   })
-  @ApiOperation({ summary: 'Set a new password with an e-mailed reset link' })
+  @ApiOperation({
+    summary: 'Set a new password with a reset token (e-mailed link or verified SMS code)',
+  })
   @ApiZodBody(ResetPasswordSchema)
   @ApiEnvelope(200, 'Password changed')
   async resetPassword(

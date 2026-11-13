@@ -134,10 +134,16 @@ export interface PasswordChangeChallengeStore {
 }
 export const PASSWORD_CHANGE_STORE = Symbol('PasswordChangeChallengeStore');
 
-/** Self-service password reset links (only the hash of a token is ever stored). */
+/** How a reset is delivered: SMS code (primary) or e-mailed link (secondary). */
+export type PasswordResetChannel = 'sms' | 'email';
+
+/**
+ * Self-service password reset tokens (only the hash of a token is ever stored).
+ * The e-mailed link carries one; a verified SMS code is exchanged for one.
+ */
 export interface PasswordResetStore {
-  /** False while a reset e-mail was sent to this user less than `seconds` ago. */
-  acquireCooldown(userId: string, seconds: number): Promise<boolean>;
+  /** False while a reset was sent to this user on this channel less than `seconds` ago. */
+  acquireCooldown(userId: string, seconds: number, channel: PasswordResetChannel): Promise<boolean>;
   /** Stores a token for the user and invalidates their previous one. */
   issue(userId: string, tokenHash: string, ttlSeconds: number): Promise<void>;
   /** The user a valid token belongs to. */
@@ -148,6 +154,26 @@ export interface PasswordResetStore {
   revoke(userId: string): Promise<void>;
 }
 export const PASSWORD_RESET_STORE = Symbol('PasswordResetStore');
+
+/** The SMS reset code of a user, kept as a salted hash until it is used or expires. */
+export interface PasswordResetCode {
+  codeHash: string;
+  salt: string;
+}
+
+/** SMS password reset codes: one per user at a time. */
+export interface PasswordResetCodeStore {
+  /** Stores the user's code, replacing an earlier one and its failed attempts. */
+  save(userId: string, code: PasswordResetCode, ttlSeconds: number): Promise<void>;
+  find(userId: string): Promise<PasswordResetCode | null>;
+  /** Counts a wrong guess at the current code; returns the total so far. */
+  recordFailure(userId: string, ttlSeconds: number): Promise<number>;
+  /** Removes the code; true for the one caller that removed it. */
+  consume(userId: string): Promise<boolean>;
+  /** Counts a code sent to the user; returns the number sent in the last hour. */
+  countSend(userId: string): Promise<number>;
+}
+export const PASSWORD_RESET_CODE_STORE = Symbol('PasswordResetCodeStore');
 
 // ── Auth settings (application-level view of configuration) ──────────────────
 
@@ -164,6 +190,10 @@ export interface AuthSettings {
     enabled: boolean;
     ttlSeconds: number;
     cooldownSeconds: number;
+    /** Lifetime of an SMS code, and of the reset token it is exchanged for. */
+    codeTtlSeconds: number;
+    /** Wrong guesses before an SMS code is discarded. */
+    codeMaxAttempts: number;
     /** Browser-facing product URL the e-mailed link points to. */
     publicUrl: string;
   };

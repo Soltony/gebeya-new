@@ -139,11 +139,27 @@ describe('sign-in', () => {
 
   it('answers a forgotten password the same way for known and unknown accounts', async () => {
     for (const identifier of ['jdoe', 'nobody@example.com']) {
-      const reply = await api.call('POST', '/api/v1/auth/password/forgot', {
-        body: { identifier },
+      // SMS code (the default channel) and e-mailed link.
+      for (const channel of [undefined, 'sms', 'email']) {
+        const reply = await api.call('POST', '/api/v1/auth/password/forgot', {
+          body: channel ? { identifier, channel } : { identifier },
+          clientIp: freshIp(),
+        });
+        expect(reply.status).toBeLessThan(300);
+      }
+    }
+    const badChannel = await api.call('POST', '/api/v1/auth/password/forgot', {
+      body: { identifier: 'jdoe', channel: 'fax' },
+      clientIp: freshIp(),
+    });
+    expect(badChannel.status).toBe(400);
+    for (const identifier of ['jdoe', 'nobody@example.com']) {
+      const code = await api.call('POST', '/api/v1/auth/password/verify-code', {
+        body: { identifier, code: '000000' },
         clientIp: freshIp(),
       });
-      expect(reply.status).toBeLessThan(300);
+      expect(code.status).toBe(400);
+      expect(code.body.error?.code).toBe('AUTH_PASSWORD_RESET_CODE_INVALID');
     }
     const reset = await api.call('POST', '/api/v1/auth/password/reset', {
       body: { token: 'not-a-real-reset-token-000', newPassword: STRONGER },

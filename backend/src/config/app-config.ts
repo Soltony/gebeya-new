@@ -45,7 +45,13 @@ export interface AppConfig {
     sessionIdleTimeoutSeconds: number;
     maxFailedAttempts: number;
     lockoutMinutes: number;
-    passwordReset: { enabled: boolean; ttlSeconds: number; cooldownSeconds: number };
+    passwordReset: {
+      enabled: boolean;
+      ttlSeconds: number;
+      cooldownSeconds: number;
+      codeTtlSeconds: number;
+      codeMaxAttempts: number;
+    };
     passwordHash: { algorithm: Env['PASSWORD_HASH_ALGORITHM']; bcryptRounds: number };
   };
   mfa: {
@@ -201,6 +207,8 @@ export function buildAppConfig(env: Env): AppConfig {
         enabled: env.PASSWORD_RESET_ENABLED,
         ttlSeconds: env.PASSWORD_RESET_TTL_MINUTES * 60,
         cooldownSeconds: env.PASSWORD_RESET_COOLDOWN_MINUTES * 60,
+        codeTtlSeconds: env.PASSWORD_RESET_CODE_TTL_MINUTES * 60,
+        codeMaxAttempts: env.PASSWORD_RESET_CODE_MAX_ATTEMPTS,
       },
       passwordHash: {
         algorithm: env.PASSWORD_HASH_ALGORITHM,

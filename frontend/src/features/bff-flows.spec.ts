@@ -31,6 +31,7 @@ const {
   verifyMfa,
   completePasswordChange,
   forgotPassword,
+  verifyResetCode,
   resetPassword,
   passwordPolicy,
   logout,
@@ -191,9 +192,23 @@ describe('sign-in routes', () => {
     expect((await post(forgotPassword, { identifier: 'ada' })).status).toBe(200);
     expect(bff.calls.at(-1)).toMatchObject({
       path: '/auth/password/forgot',
-      body: { identifier: 'ada' },
+      body: { identifier: 'ada', channel: 'sms' }, // SMS is the default
     });
+    expect((await post(forgotPassword, { identifier: 'ada', channel: 'email' })).status).toBe(200);
+    expect(bff.calls.at(-1)).toMatchObject({ body: { identifier: 'ada', channel: 'email' } });
     expect((await post(forgotPassword, { identifier: '' })).status).toBe(400);
+    expect((await post(forgotPassword, { identifier: 'ada', channel: 'fax' })).status).toBe(400);
+
+    bff.reply('POST /auth/password/verify-code', { data: { token: 'r'.repeat(43) } });
+    const verified = await post(verifyResetCode, { identifier: '0911223344', code: '123456' });
+    expect(verified.json!.data).toEqual({ token: 'r'.repeat(43) });
+    expect(bff.calls.at(-1)).toMatchObject({
+      path: '/auth/password/verify-code',
+      body: { identifier: '0911223344', code: '123456' },
+    });
+    expect((await post(verifyResetCode, { identifier: '0911223344', code: '12' })).status).toBe(
+      400,
+    );
     expect(
       (await post(resetPassword, { token: 't'.repeat(30), newPassword: 'Kx9#mPq2Lw!7' })).status,
     ).toBe(200);

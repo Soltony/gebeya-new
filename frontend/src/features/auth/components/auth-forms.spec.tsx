@@ -2,6 +2,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiFailure, mockApi, navigation, renderApp } from '@/testing/render';
+import { ForgotPasswordForm } from './forgot-password-form';
 import { MfaForm } from './mfa-form';
 import { PasswordChangeForm } from './password-change-form';
 import { InvalidResetLink, ResetPasswordForm } from './reset-password-form';
@@ -154,5 +155,88 @@ describe('ResetPasswordForm', () => {
     renderApp(<InvalidResetLink />);
     expect(screen.getByText('This link no longer works')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Request a new link' })).toBeTruthy();
+  });
+});
+
+describe('ForgotPasswordForm', () => {
+  it('offers SMS first, verifies the texted code and asks for the new password', async () => {
+    const api = mockApi({
+      'GET /api/auth/password-policy': policy,
+      'POST /api/auth/password/forgot': null,
+      'POST /api/auth/password/verify-code': { token: 'r'.repeat(43) },
+      'POST /api/auth/password/reset': null,
+    });
+    renderApp(<ForgotPasswordForm credentialStorage="allow" />);
+    const sms = screen.getByRole('radio', { name: /Text message/ });
+    expect(sms.getAttribute('aria-checked')).toBe('true'); // primary, preselected
+    expect(screen.getByText('Recommended')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+    fireEvent.change(screen.getByLabelText('Phone number'), { target: { value: '0911223344' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    expect(await screen.findByText('Enter the code')).toBeTruthy();
+    expect(api.calls.find((c) => c.path === '/api/auth/password/forgot')!.body).toEqual({
+      identifier: '0911223344',
+      channel: 'sms',
+    });
+    expect(screen.getByText(/request a new code in/)).toBeTruthy();
+
+    typeCode('123456');
+    fireEvent.click(screen.getByRole('button', { name: 'Verify code' }));
+    await waitFor(() =>
+      expect(screen.getAllByPlaceholderText(/password/i).length).toBeGreaterThan(0),
+    );
+    expect(api.calls.find((c) => c.path === '/api/auth/password/verify-code')!.body).toEqual({
+      identifier: '0911223344',
+      code: '123456',
+    });
+    for (const input of screen.getAllByPlaceholderText(/password/i))
+      fireEvent.change(input, { target: { value: 'Kx9#mPq2Lw!7' } });
+    fireEvent.click(screen.getByRole('button', { name: /Change password/ }));
+    await waitFor(() =>
+      expect(navigation.replace).toHaveBeenCalledWith('/login?reason=password_reset'),
+    );
+    expect(api.calls.find((c) => c.path === '/api/auth/password/reset')!.body).toMatchObject({
+      token: 'r'.repeat(43),
+    });
+  });
+
+  it('shows a wrong code and can fall back to e-mail', async () => {
+    const api = mockApi({
+      'POST /api/auth/password/forgot': null,
+      'POST /api/auth/password/verify-code': new ApiFailure(
+        400,
+        'AUTH_PASSWORD_RESET_CODE_INVALID',
+      ),
+    });
+    renderApp(<ForgotPasswordForm credentialStorage="allow" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.change(screen.getByLabelText('Phone number'), { target: { value: '0911223344' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    await screen.findByText('Enter the code');
+    typeCode('654321');
+    fireEvent.click(screen.getByRole('button', { name: 'Verify code' }));
+    expect(await screen.findByText(/code is incorrect or has expired/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /by e-mail instead/ }));
+    fireEvent.change(screen.getByLabelText('Phone number or e-mail'), {
+      target: { value: 'ada@nib.et' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }));
+    expect(await screen.findByText('Check your e-mail')).toBeTruthy();
+    expect(api.calls.filter((c) => c.path === '/api/auth/password/forgot').at(-1)!.body).toEqual({
+      identifier: 'ada@nib.et',
+      channel: 'email',
+    });
+  });
+
+  it('can choose e-mail, the secondary method, up front', async () => {
+    mockApi({ 'POST /api/auth/password/forgot': null });
+    renderApp(<ForgotPasswordForm credentialStorage="allow" />);
+    fireEvent.click(screen.getByRole('radio', { name: /E-mail/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(screen.getByLabelText('Phone number or e-mail')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Use another method' }));
+    expect(screen.getByRole('radio', { name: /Text message/ })).toBeTruthy();
   });
 });
