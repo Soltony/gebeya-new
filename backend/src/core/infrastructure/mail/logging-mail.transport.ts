@@ -21,7 +21,7 @@ export class LoggingMailTransport implements MailTransport {
         from: this.config.mail.from,
         to: message.to,
         subject: message.subject,
-        attachments: message.attachments?.map((a) => a.filename),
+        attachments: message.attachments?.filter((a) => !a.cid).map((a) => a.filename),
         ...(this.config.app.isProduction ? {} : { text: message.text }),
       },
       'E-mail (log transport, not sent)',

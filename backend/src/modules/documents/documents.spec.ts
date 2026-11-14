@@ -10,9 +10,11 @@ import {
 } from '#core/infrastructure/documents/pdfkit-document.renderer.js';
 import {
   BrandedMailer,
+  MAIL_LOGO_CID,
   renderMailHtml,
   renderMailText,
 } from '#core/infrastructure/mail/branded-mailer.js';
+import { DEFAULT_MAIL_LOGO_PNG } from '#core/infrastructure/mail/mail-logo.js';
 import { mailAddress } from '#core/infrastructure/mail/smtp-mail.transport.js';
 import { AuthorizationService } from '#modules/authorization/application/authorization.service.js';
 import { DocumentsService } from './application/documents.service.js';
@@ -155,6 +157,57 @@ describe('BrandedMailer', () => {
       replyTo: 'support@nib.et',
     });
     expect(sent[0]!.text).toContain('Automated message.');
+  });
+
+  it('puts the product name over the company name and embeds the logo', async () => {
+    const sent: MailMessage[] = [];
+    const transport = { name: 'test', send: (m: MailMessage) => (sent.push(m), Promise.resolve()) };
+    const attachment = {
+      filename: 'r.pdf',
+      content: Buffer.from('x'),
+      contentType: 'application/pdf',
+    };
+    await new BrandedMailer(transport, settings({ 'company.productName': 'Nibtera Gebeya' })).send({
+      ...draft,
+      attachments: [attachment],
+    });
+
+    const html = sent[0]!.html!;
+    expect(html.indexOf('Nibtera Gebeya')).toBeLessThan(html.indexOf('Nib International Bank'));
+    expect(html).toContain(`src="cid:${MAIL_LOGO_CID}"`);
+    expect(sent[0]!.text).toContain('— Nibtera Gebeya, Nib International Bank');
+    expect(sent[0]!.attachments).toEqual([
+      {
+        filename: 'logo.png',
+        content: DEFAULT_MAIL_LOGO_PNG,
+        contentType: 'image/png',
+        cid: MAIL_LOGO_CID,
+      },
+      attachment,
+    ]);
+  });
+
+  it('uses the uploaded Logo setting in place of the default logo', async () => {
+    const sent: MailMessage[] = [];
+    const transport = { name: 'test', send: (m: MailMessage) => (sent.push(m), Promise.resolve()) };
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+    await new BrandedMailer(
+      transport,
+      settings({ 'company.logo': `data:image/jpeg;base64,${jpeg.toString('base64')}` }),
+    ).send(draft);
+    expect(sent[0]!.attachments?.[0]).toEqual({
+      filename: 'logo.jpg',
+      content: jpeg,
+      contentType: 'image/jpeg',
+      cid: MAIL_LOGO_CID,
+    });
+  });
+
+  it('shows the company name alone when no product name is set', () => {
+    const html = renderMailHtml(draft, brand);
+    expect(html).toContain('>Nib</div>');
+    expect(html).not.toContain('<img');
+    expect(renderMailText(draft, brand)).toContain('— Nib');
   });
 
   it('reads the address out of a "Name <address>" sender', () => {

@@ -31,6 +31,7 @@
     "keys": {
       "company": {
         "name": "Company name",
+        "productName": "Product name",
         "legalName": "Legal name",
         "logo": "Logo",
         "address": "Address",
@@ -62,7 +63,8 @@
     "descriptions": {
       "company": {
         "legalName": "Shown under the name on documents.",
-        "logo": "PNG or JPEG, up to 200 KB. Printed at the top of documents."
+        "productName": "Shown above the company name at the top of every e-mail.",
+        "logo": "PNG or JPEG, up to 200 KB. Shown at the top of documents and e-mails."
       },
       "format": {
         "currencyCode": "ISO code shown next to amounts, for example ETB.",

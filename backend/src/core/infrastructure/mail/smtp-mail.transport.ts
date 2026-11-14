@@ -42,6 +42,7 @@ export class SmtpMailTransport implements MailTransport, OnModuleDestroy {
           filename: a.filename,
           content: a.content,
           contentType: a.contentType,
+          cid: a.cid,
         })),
       });
     } catch (error) {

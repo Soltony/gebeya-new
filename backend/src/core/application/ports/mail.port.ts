@@ -19,6 +19,12 @@ export interface MailAttachment {
   filename: string;
   content: Buffer;
   contentType: string;
+  /**
+   * Content-ID of an image shown inside the HTML (`<img src="cid:…">`).
+   * Embedded images display without the "download pictures" prompt that mail
+   * clients (Outlook) put in front of linked ones.
+   */
+  cid?: string;
 }
 
 export interface MailMessage {

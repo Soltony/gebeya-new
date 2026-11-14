@@ -31,6 +31,7 @@
     "keys": {
       "company": {
         "name": "የኩባንያ ስም",
+        "productName": "የምርት ስም",
         "legalName": "ሕጋዊ ስም",
         "logo": "አርማ",
         "address": "አድራሻ",
@@ -62,7 +63,8 @@
     "descriptions": {
       "company": {
         "legalName": "በሰነዶች ላይ ከስሙ በታች ይታያል።",
-        "logo": "PNG ወይም JPEG፣ እስከ 200 KB። በሰነዶች አናት ላይ ይታተማል።"
+        "productName": "በእያንዳንዱ ኢሜይል አናት ላይ ከኩባንያው ስም በላይ ይታያል።",
+        "logo": "PNG ወይም JPEG፣ እስከ 200 KB። በሰነዶች እና በኢሜይሎች አናት ላይ ይታያል።"
       },
       "format": {
         "currencyCode": "ከመጠኖች አጠገብ የሚታይ የISO ኮድ፣ ለምሳሌ ETB።",

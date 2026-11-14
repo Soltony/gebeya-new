@@ -43,7 +43,7 @@ import { NotificationsController } from './presentation/notifications.controller
       inject: [APP_CONFIG],
       useFactory: (c: AppConfig): NotificationSettings => ({
         publicUrl: c.app.publicUrl,
-        productName: 'NIB AppCore',
+        productName: 'Nibtera Gebeya',
       }),
     },
     NotificationService,
