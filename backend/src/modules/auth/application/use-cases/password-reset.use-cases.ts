@@ -54,18 +54,27 @@ const newResetToken = (): string => randomBytes(32).toString('base64url');
  * passwords) is exactly what the user is trying to get out of; an
  * administrative lock is not theirs to lift.
  */
-function canRecover(user: User | null): user is User {
-  if (!user?.passwordHash) return false;
+function whyNotRecoverable(user: User): string | null {
+  if (!user.passwordHash) return 'the account has no local password';
   const block = user.loginBlock(new Date());
-  if (block === 'DISABLED') return false;
-  return !(block === 'LOCKED' && !user.lockedUntil);
+  if (block === 'DISABLED') return 'the account is disabled, deleted or not yet activated';
+  if (block === 'LOCKED' && !user.lockedUntil) return 'the account is locked by an administrator';
+  return null;
+}
+
+function canRecover(user: User | null): user is User {
+  return user !== null && whyNotRecoverable(user) === null;
 }
 
 /** The account a sign-in name (the phone number in Gebeya) or e-mail address belongs to. */
+function findAccount(users: UserRepository, identifier: string): Promise<User | null> {
+  return identifier.includes('@')
+    ? users.findByEmail(identifier)
+    : users.findByUsername(identifier);
+}
+
 async function findRecoverable(users: UserRepository, identifier: string): Promise<User | null> {
-  const user = identifier.includes('@')
-    ? await users.findByEmail(identifier)
-    : await users.findByUsername(identifier);
+  const user = await findAccount(users, identifier);
   return canRecover(user) ? user : null;
 }
 
@@ -100,18 +109,43 @@ export class RequestPasswordResetUseCase {
       void this.deliver(input.identifier, channel).catch((error: unknown) =>
         this.logger.warn({ err: error, channel }, 'Password reset could not be sent'),
       );
+    } else {
+      this.logger.warn({ channel }, 'Password reset not sent: PASSWORD_RESET_ENABLED is off');
     }
     return Promise.resolve();
   }
 
   private async deliver(identifier: string, channel: PasswordResetChannel): Promise<void> {
-    const user = await findRecoverable(this.users, identifier);
-    if (!user) return;
-    if (channel === 'sms' && !user.phoneNumber) return;
+    // Why nothing was sent goes to the server log only; the caller's answer never changes.
+    const skip = (reason: string, userId?: string): void => {
+      this.logger.log({ channel, identifier, userId }, `Password reset not sent: ${reason}`);
+    };
+
+    const user = await findAccount(this.users, identifier);
+    if (!user) {
+      skip(
+        identifier.includes('@')
+          ? 'no account has this e-mail address'
+          : 'no account has this phone number',
+      );
+      return;
+    }
+    const blocked = whyNotRecoverable(user);
+    if (blocked) {
+      skip(blocked, user.id);
+      return;
+    }
+    if (channel === 'sms' && !user.phoneNumber) {
+      skip('the account has no phone number', user.id);
+      return;
+    }
 
     // One message per cooldown and channel: the form cannot be used to flood someone.
     const { cooldownSeconds } = this.settings.passwordReset;
-    if (!(await this.resets.acquireCooldown(user.id, cooldownSeconds, channel))) return;
+    if (!(await this.resets.acquireCooldown(user.id, cooldownSeconds, channel))) {
+      skip(`one was already sent in the last ${Math.ceil(cooldownSeconds / 60)} minutes`, user.id);
+      return;
+    }
 
     if (channel === 'sms') await this.sendCode(user, user.phoneNumber!);
     else await this.sendLink(user);
@@ -139,6 +173,8 @@ export class RequestPasswordResetUseCase {
     );
     if (!result.ok) {
       this.logger.warn({ userId: user.id, error: result.error }, 'Password reset SMS not sent');
+    } else {
+      this.logger.log({ userId: user.id, to: phoneNumber }, 'Password reset SMS sent');
     }
   }
 
@@ -161,6 +197,7 @@ export class RequestPasswordResetUseCase {
       },
       note: `The link can be used once and expires in ${minutes} minutes. If you did not ask for it, ignore this e-mail and tell the security team.`,
     });
+    this.logger.log({ userId: user.id, to: user.email }, 'Password reset e-mail sent');
   }
 }
 
