@@ -28,6 +28,7 @@ import {
   RESOLVABLE_PENDING_PAYMENT_STATUSES,
 } from '#modules/repayments/domain/pending-payment-status.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
+import { notFound, refused } from '#modules/gebeya-core/application/gebeya-error.js';
 
 const approvalSchema = z.object({
   changeId: z.string(),
@@ -59,6 +60,13 @@ const defaultLedgerAccounts = [
 ];
 
 const MAX_UPLOAD_FILE_SIZE = 10 * 1024 * 1024;
+
+/**
+ * The journal a loan was disbursed with: "Loan disbursement for …", or "BNPL
+ * disbursement for …" for a marketplace order (as the transactions report reads them).
+ */
+const isDisbursementJournal = (description: string | null) =>
+  /\b(loan|bnpl) disbursement\b/i.test(description ?? '');
 
 /** applyChange of gebeya/src/app/api/approvals — what an approved PendingChange does, per entity type. */
 export function approvalsApplyScript(deps: ScriptDeps) {
@@ -548,12 +556,12 @@ export function approvalsApplyScript(deps: ScriptDeps) {
           const tx = await prisma.disbursementTransaction.findUnique({
             where: { id: String(disbursementTransactionId) },
           });
-          if (!tx) throw new Error('DisbursementTransaction not found');
+          if (!tx) throw notFound('The disbursement to reverse was not found.');
 
           const statusCode = tx.statusCode;
           const isFailure = statusCode == null ? true : statusCode < 200 || statusCode >= 300;
           if (!isFailure)
-            throw new Error('This disbursement is not marked as failed; reversal is blocked.');
+            throw refused('This disbursement is not marked as failed; reversal is blocked.');
 
           const alreadyReversed = await auditLog.findFirst({
             where: {
@@ -567,27 +575,38 @@ export function approvalsApplyScript(deps: ScriptDeps) {
             return;
           }
 
-          const phoneMap = await prisma.phoneAccount.findFirst({
-            where: { accountNumber: String(tx.creditAccount) },
-            select: { phoneNumber: true },
-          });
-          const borrowerId = phoneMap?.phoneNumber;
-          if (!borrowerId)
-            throw new Error(
-              'Cannot resolve borrower (no phone-account mapping for creditAccount).',
-            );
-
           const internalProviderId = tx.originalProviderId || tx.providerId;
-          const windowStart = new Date(tx.createdAt.getTime() - 60 * 60 * 1000);
-          const windowEnd = new Date(tx.createdAt.getTime() + 60 * 60 * 1000);
 
-          const loan = await prisma.loan.findFirst({
-            where: {
+          // The disbursement names its loan. A BNPL loan pays the merchant's
+          // account, which no phone number maps to, and the amount net of
+          // inclusive tax, so neither leads back to it. A disbursement recorded
+          // without its loan is still matched as before: the borrower owning the
+          // credit account, the amount, the provider and the time.
+          let loanWhere: Prisma.LoanWhereInput;
+          if (tx.loanId) {
+            loanWhere = { id: tx.loanId };
+          } else {
+            const phoneMap = await prisma.phoneAccount.findFirst({
+              where: { accountNumber: String(tx.creditAccount) },
+              select: { phoneNumber: true },
+            });
+            const borrowerId = phoneMap?.phoneNumber;
+            if (!borrowerId)
+              throw refused(
+                'Cannot find the loan: this disbursement is not linked to a loan, and no borrower is linked to its credit account.',
+              );
+            const windowStart = new Date(tx.createdAt.getTime() - 60 * 60 * 1000);
+            const windowEnd = new Date(tx.createdAt.getTime() + 60 * 60 * 1000);
+            loanWhere = {
               borrowerId,
               ...(tx.amount != null ? { loanAmount: Number(tx.amount) } : {}),
               createdAt: { gte: windowStart, lte: windowEnd },
               product: { providerId: internalProviderId },
-            },
+            };
+          }
+
+          const loan = await prisma.loan.findFirst({
+            where: loanWhere,
             include: {
               payments: { select: { id: true } },
               pendingPayments: { select: { id: true, status: true } },
@@ -600,7 +619,7 @@ export function approvalsApplyScript(deps: ScriptDeps) {
           });
 
           if (!loan)
-            throw new Error('No matching loan found to reverse for this failed disbursement.');
+            throw refused('No matching loan found to reverse for this failed disbursement.');
 
           // Only block reversal if there are actual completed payments
           // PENDING or FAILED payment attempts should not block reversal
@@ -608,16 +627,14 @@ export function approvalsApplyScript(deps: ScriptDeps) {
             (pp: { status: string }) => pp.status === 'COMPLETED',
           );
           if ((loan.payments?.length ?? 0) > 0 || completedPendingPayments.length > 0) {
-            throw new Error('Loan already has payment activity; reversal is blocked.');
+            throw refused('Loan already has payment activity; reversal is blocked.');
           }
 
           const disbJournalEntries = (loan.journalEntries || []).filter((j) =>
-            String(j.description || '')
-              .toLowerCase()
-              .includes('loan disbursement'),
+            isDisbursementJournal(j.description),
           );
           if (!disbJournalEntries.length)
-            throw new Error('No loan disbursement journal entry found; reversal is blocked.');
+            throw refused('No loan disbursement journal entry found; reversal is blocked.');
 
           const accrualJournalEntries = (loan.journalEntries || []).filter((j) => {
             const d = String(j.description || '').toLowerCase();
@@ -680,9 +697,11 @@ export function approvalsApplyScript(deps: ScriptDeps) {
               }
             }
 
+            // Give back what the disbursement took: BNPL takes the amount net of
+            // inclusive tax (netDisbursedAmount, set by BNPL only), other loans the full amount.
             await db.loanProvider.update({
               where: { id: provider.id },
-              data: { initialBalance: { increment: loan.loanAmount } },
+              data: { initialBalance: { increment: loan.netDisbursedAmount ?? loan.loanAmount } },
             });
 
             await db.loan.update({
@@ -853,7 +872,7 @@ export function approvalsApplyScript(deps: ScriptDeps) {
             },
           });
 
-          if (!loan) throw new Error('Loan not found for reversal');
+          if (!loan) throw notFound('The loan to reverse was not found.');
 
           // Only block reversal if there are actual completed payments
           // PENDING or FAILED payment attempts should not block reversal
@@ -861,13 +880,11 @@ export function approvalsApplyScript(deps: ScriptDeps) {
             (pp: { status: string }) => pp.status === 'COMPLETED',
           );
           if ((loan.payments?.length ?? 0) > 0 || completedPendingPayments.length > 0) {
-            throw new Error('Loan already has payment activity; reversal is blocked.');
+            throw refused('Loan already has payment activity; reversal is blocked.');
           }
 
           const disbJournalEntries = (loan.journalEntries || []).filter((j) =>
-            String(j.description || '')
-              .toLowerCase()
-              .includes('loan disbursement'),
+            isDisbursementJournal(j.description),
           );
 
           const accrualJournalEntries = (loan.journalEntries || []).filter((j) => {
@@ -931,10 +948,10 @@ export function approvalsApplyScript(deps: ScriptDeps) {
               }
             }
 
-            // Restore provider balance
+            // Restore provider balance: what the disbursement took (BNPL: net of inclusive tax)
             await db.loanProvider.update({
               where: { id: provider.id },
-              data: { initialBalance: { increment: loan.loanAmount } },
+              data: { initialBalance: { increment: loan.netDisbursedAmount ?? loan.loanAmount } },
             });
 
             // Mark loan as reversed
