@@ -2,7 +2,7 @@ import type { AuditSnapshot } from '#core/domain/audit-change.js';
 import { Injectable } from '@nestjs/common';
 import { ValidationError } from '#core/domain/errors/app-error.js';
 import { compareCodeUnits } from '#core/domain/strings.js';
-import type { Page, PageRequest } from '#core/domain/pagination.js';
+import type { FilterCondition, Page, PageRequest } from '#core/domain/pagination.js';
 import {
   PrismaBaseRepository,
   type PrismaDelegate,
@@ -103,16 +103,26 @@ export class PrismaUserRepository
     request: PageRequest,
     constraints: UserAccessConstraint[] | null,
   ): Promise<Page<User>> {
-    if (!constraints) return this.findPage(request);
-    const or = constraints.map((c) =>
-      Object.fromEntries(
-        Object.entries(c).map(([attr, value]) => [
-          CONSTRAINT_COLUMNS[attr] ?? '__invalid__',
-          value,
-        ]),
-      ),
+    const scope = constraints
+      ? {
+          OR: constraints.map((c) =>
+            Object.fromEntries(
+              Object.entries(c).map(([attr, value]) => [
+                CONSTRAINT_COLUMNS[attr] ?? '__invalid__',
+                value,
+              ]),
+            ),
+          ),
+        }
+      : {};
+    const { deleted, filters } = takeDeletedFilter(request.filters);
+    if (!deleted) return this.findPage({ ...request, filters }, undefined, scope);
+    // Deleted accounts only (to find one and restore it), within the same scope.
+    return this.findPage(
+      { ...request, filters },
+      { includeDeleted: true },
+      { AND: [scope, { deletedAt: { not: null } }] },
     );
-    return this.findPage(request, undefined, { OR: or });
   }
 
   /** Roles by code (codes of roles created by the original app are derived from names). */
@@ -227,6 +237,29 @@ export class PrismaUserRepository
     if (!role) throw new ValidationError([{ field: 'roles', message: `Unknown role: ${code}` }]);
     return { ...data, roleId: role.id };
   }
+}
+
+/**
+ * `deleted` is not a column filter: `true` lists the soft-deleted accounts
+ * instead of the current ones (`false`, the default). Returns the other filters.
+ */
+function takeDeletedFilter(all: readonly FilterCondition[]): {
+  deleted: boolean;
+  filters: FilterCondition[];
+} {
+  let deleted = false;
+  const filters: FilterCondition[] = [];
+  for (const f of all) {
+    if (f.field !== 'deleted') {
+      filters.push(f);
+      continue;
+    }
+    if (f.operator !== 'eq' || (f.value !== 'true' && f.value !== 'false')) {
+      throw new ValidationError([{ field: 'filter[deleted]', message: 'must be true or false' }]);
+    }
+    deleted = f.value === 'true';
+  }
+  return { deleted, filters };
 }
 
 /** Permission codes that grant `permission` unscoped: itself, <resource>:* and *. */

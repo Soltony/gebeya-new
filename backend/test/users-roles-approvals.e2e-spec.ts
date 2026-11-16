@@ -162,9 +162,20 @@ describe('users', () => {
     expect(approved.body.data.status).toBe('APPROVED');
     // Deleted users are no longer served.
     expect((await admin.get(`/api/v1/users/${user.id}`)).status).toBe(404);
+    // They leave the list, and the deleted filter finds them again (to restore).
+    const listed = (query: string) =>
+      admin.get<User[]>(`/api/v1/users?filter[id]=${user.id}${query}`);
+    expect((await listed('')).body.data).toHaveLength(0);
+    expect((await listed('&filter[deleted]=false')).body.data).toHaveLength(0);
+    const deleted = await listed('&filter[deleted]=true');
+    expect(deleted.body.data.map((u) => u.id)).toEqual([user.id]);
+    expect(deleted.body.data[0]!.deletedAt).not.toBeNull();
+    expect((await listed('&filter[deleted]=maybe')).status).toBe(400);
 
     const restored = await admin.post<User>(`/api/v1/users/${user.id}/restore`);
     expect(restored.status).toBeLessThan(300);
+    expect((await listed('')).body.data.map((u) => u.id)).toEqual([user.id]);
+    expect((await listed('&filter[deleted]=true')).body.data).toHaveLength(0);
     expect((await checker.post(`/api/v1/approvals/${approvalId}/approve`, {})).status).toBe(409);
   });
 });

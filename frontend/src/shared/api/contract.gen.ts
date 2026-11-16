@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = '084ac7a7b2f1455b';
+export const CONTRACT_HASH = '3fbea0bdf0b12c94';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -3816,9 +3816,9 @@ export interface ApiOperations {
     paginated: false;
   };
   "GET /users": {
-    /** List users (scoped by the caller’s grant: all / branch / own) */
+    /** List users (scoped by the caller’s grant: all / branch / own); filter[deleted]=true lists the deleted ones */
     params: never;
-    query: { page?: string; pageSize?: string; sort?: string; search?: string; "filter[id]"?: string; "filter[status]"?: string; "filter[branchCode]"?: string; "filter[loanProviderId]"?: string; "filter[mfaEnabled]"?: string; "filter[createdAt]"?: string };
+    query: { page?: string; pageSize?: string; sort?: string; search?: string; "filter[id]"?: string; "filter[status]"?: string; "filter[branchCode]"?: string; "filter[loanProviderId]"?: string; "filter[mfaEnabled]"?: string; "filter[createdAt]"?: string; "filter[deleted]"?: string };
     body: never;
     data: User[];
     paginated: true;

@@ -82,7 +82,16 @@ import {
 
 export const USER_LIST_SPEC: ListQuerySpec = {
   sortable: ['username', 'fullName', 'email', 'status', 'createdAt', 'lastLoginAt'],
-  filterable: ['id', 'status', 'branchCode', 'loanProviderId', 'mfaEnabled', 'createdAt'],
+  // `deleted=true` lists the soft-deleted accounts (to restore one) instead of the current ones.
+  filterable: [
+    'id',
+    'status',
+    'branchCode',
+    'loanProviderId',
+    'mfaEnabled',
+    'createdAt',
+    'deleted',
+  ],
   searchable: true,
 };
 
@@ -141,7 +150,10 @@ export class UsersController extends BaseController {
 
   @Get()
   @RequirePermissions('users:read')
-  @ApiOperation({ summary: 'List users (scoped by the caller’s grant: all / branch / own)' })
+  @ApiOperation({
+    summary:
+      'List users (scoped by the caller’s grant: all / branch / own); filter[deleted]=true lists the deleted ones',
+  })
   @ApiListQuery(USER_LIST_SPEC)
   @ApiEnvelope(200, 'Users', UserDtoSchema, true)
   async list(

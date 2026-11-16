@@ -34,6 +34,10 @@ export interface UserRepository extends Repository<User> {
   findByUsername(username: string): Promise<User | null>;
   findByEmail(email: string): Promise<User | null>;
   findByExternalIdentity(provider: string, subject: string): Promise<User | null>;
+  /**
+   * A page of the accounts the constraints cover. The `deleted` filter (`true`)
+   * lists the soft-deleted accounts instead of the current ones.
+   */
   findPageConstrained(
     request: PageRequest,
     constraints: UserAccessConstraint[] | null,

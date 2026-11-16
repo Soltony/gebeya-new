@@ -104,7 +104,8 @@ export const exportUsers = resourceExportRoute<User>(usersResource, {
     {
       id: 'status',
       header: 'users.columns.status',
-      value: (u, t) => t(`users.status.${u.status}`),
+      // As on the page: a deleted account (the Deleted filter) is exported as Deleted.
+      value: (u, t) => t(`users.status.${u.deletedAt ? 'DELETED' : u.status}`),
     },
     { id: 'mfaEnabled', header: 'users.columns.mfa', value: (u) => u.mfaEnabled },
     { id: 'lastLoginAt', header: 'users.columns.lastLogin', value: (u) => u.lastLoginAt },

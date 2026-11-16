@@ -150,7 +150,7 @@ function userColumns(
       id: 'status',
       header: t('columns.status'),
       sortable: true,
-      cell: (u) => <UserStatusBadge status={u.status} />,
+      cell: (u) => <UserStatusBadge status={u.status} deleted={!!u.deletedAt} />,
     },
     {
       id: 'lastLoginAt',
@@ -253,6 +253,8 @@ export function UsersPage() {
       options: branchOptions.map((b) => ({ value: b.value, label: b.label })),
     },
     { id: 'createdAt', label: t('filters.created'), type: 'dateRange' },
+    // Deleted accounts leave the list: "Yes" lists them instead, each with "Restore user".
+    { id: 'deleted', label: t('filters.deleted'), type: 'boolean' },
   ];
   const bulkEndSessions = useTerminateUserSessions();
   const [bulkBusy, setBulkBusy] = useState(false);

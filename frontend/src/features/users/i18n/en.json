@@ -21,7 +21,8 @@
       "ACTIVE": "Active",
       "LOCKED": "Locked",
       "DISABLED": "Disabled",
-      "PENDING_ACTIVATION": "Pending"
+      "PENDING_ACTIVATION": "Pending",
+      "DELETED": "Deleted"
     },
     "roles": {
       "SUPER_ADMIN": "Super admin",
@@ -62,7 +63,7 @@
     },
     "delete": {
       "title": "Delete user?",
-      "description": "{name} will lose access immediately and all active sessions will end. The record can be restored later."
+      "description": "{name} will lose access immediately and all active sessions will end. To bring the account back, filter the list by Deleted and choose Restore user."
     },
     "toast": {
       "created": "{name} was created.",
@@ -101,7 +102,7 @@
       "resetHint": "Send a new password by SMS and sign them out",
       "endSessionsHint": "End every active session of this user",
       "delete": "Delete user",
-      "deleteHint": "Soft-deletes the account; it can be restored",
+      "deleteHint": "Restore it later from the Deleted filter",
       "selfHint": "Not available for your own account",
       "resendSms": "Resend SMS",
       "resendSmsHint": "Send the sign-in link and e-mail again (no password)"
@@ -133,7 +134,8 @@
       "mfaOff": "Off",
       "branch": "Branch",
       "created": "Created",
-      "provider": "Loan provider"
+      "provider": "Loan provider",
+      "deleted": "Deleted"
     },
     "import": {
       "action": "Import",
