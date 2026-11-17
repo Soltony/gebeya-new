@@ -1,14 +1,6 @@
 'use client';
 
-import {
-  ArrowRight,
-  LayoutGrid,
-  PackageCheck,
-  RefreshCw,
-  ShieldCheck,
-  Smartphone,
-  Store,
-} from 'lucide-react';
+import { ArrowRight, LayoutGrid, RefreshCw, ShieldCheck, Store } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -70,7 +62,7 @@ export function HomePage() {
 
   return (
     <>
-      <Hero showcase={showcase} loading={isLoading} />
+      <Hero showcase={showcase} />
       <div className="mx-auto max-w-7xl space-y-14 px-4 pt-10 sm:px-6">
         {isError && !data ? (
           <EmptyState
@@ -222,112 +214,76 @@ function PagedGrid({ items }: Readonly<{ items: CatalogItem[] }>) {
   );
 }
 
-/**
- * The shop's banner: one plain promise on the bank's gold, real products beside
- * it, and the reasons to trust the shop underneath. The bank's name lives in the
- * header and in the first reason, not as a badge over the headline.
- */
-function Hero({ showcase, loading }: Readonly<{ showcase: CatalogItem[]; loading: boolean }>) {
+function Hero({ showcase }: Readonly<{ showcase: CatalogItem[] }>) {
   const t = useTranslations('storefront.home');
   return (
-    <section className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 sm:pt-6">
-      <div className="relative overflow-hidden rounded-[1.75rem] bg-shop">
-        {/* The NIB honeycomb, pressed into the gold rather than laid over it. */}
-        <div
-          className="store-honeycomb pointer-events-none absolute inset-0 opacity-50 mix-blend-multiply [mask-image:linear-gradient(100deg,transparent_35%,black_85%)]"
-          aria-hidden
-        />
-        <div className="relative grid items-center gap-10 px-6 py-8 sm:px-10 sm:py-12 lg:grid-cols-[minmax(0,1fr)_22rem] lg:py-10 lg:pl-12 lg:pr-8 xl:grid-cols-[minmax(0,1fr)_30rem]">
-          <div className="store-rise">
-            <h1 className="text-[1.75rem] font-bold leading-[1.1] tracking-tight text-stone-900 sm:text-4xl lg:text-[2.75rem] xl:text-5xl">
-              <span className="block">{t('heroTitle')}</span>
-              <span className="block">{t('heroAccent')}</span>
-            </h1>
-            <p className="mt-3 max-w-md text-[15px] leading-relaxed text-stone-800 sm:mt-5 sm:text-lg">
-              {t('heroSubtitle')}
-            </p>
-            <div className="mt-6 flex flex-wrap gap-3 sm:mt-8">
-              <a href="#products" className={cn(buttonClass.dark, 'h-12 px-6')}>
-                {t('startShopping')}
-                <ArrowRight className="h-4 w-4" />
-              </a>
-              {/* Phones have Orders in the tab bar. */}
-              <Link
-                href="/store/orders"
-                className={cn(
-                  buttonClass.outline,
-                  'hidden h-12 border-transparent px-6 hover:bg-stone-50 sm:inline-flex',
-                )}
-              >
-                {t('trackOrder')}
-              </Link>
-            </div>
+    <section className="relative overflow-hidden bg-gradient-to-br from-shop-soft via-[#fff8e7] to-[#fbfaf7]">
+      <div
+        className="store-honeycomb pointer-events-none absolute inset-0 opacity-70 [mask-image:linear-gradient(100deg,transparent_25%,black_75%)]"
+        aria-hidden
+      />
+      <div
+        className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-shop/30 blur-3xl"
+        aria-hidden
+      />
+      <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 pb-14 pt-10 sm:px-6 sm:pt-14 lg:grid-cols-[1.15fr_1fr] lg:pb-20 lg:pt-16">
+        <div className="store-rise">
+          <span className="inline-flex items-center gap-2 rounded-full bg-white/80 px-3 py-1.5 text-xs font-semibold text-shop-deeper shadow-sm ring-1 ring-shop/40">
+            <ShieldCheck className="h-4 w-4" />
+            {t('heroEyebrow')}
+          </span>
+          <h1 className="mt-5 text-4xl font-extrabold leading-[1.05] tracking-tight text-stone-900 sm:text-5xl lg:text-6xl">
+            {t('heroTitle')}
+            <span className="mt-1 block text-secondary">{t('heroAccent')}</span>
+          </h1>
+          <p className="mt-5 max-w-xl text-base leading-relaxed text-stone-700 sm:text-lg">
+            {t('heroSubtitle')}
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <a href="#products" className={cn(buttonClass.dark, 'h-12 px-7')}>
+              {t('startShopping')}
+              <ArrowRight className="h-4 w-4" />
+            </a>
+            <Link href="/store/orders" className={cn(buttonClass.outline, 'h-12 bg-white/70 px-7')}>
+              {t('trackOrder')}
+            </Link>
           </div>
-          <Showcase items={showcase} loading={loading} />
         </div>
+        <Showcase items={showcase} />
       </div>
-      <Perks />
     </section>
   );
 }
 
-const PERKS = [
-  { icon: ShieldCheck, title: 'perkVerified', text: 'perkVerifiedText' },
-  { icon: Smartphone, title: 'perkPay', text: 'perkPayText' },
-  { icon: PackageCheck, title: 'perkTrack', text: 'perkTrackText' },
-] as const;
+const FAN = [
+  'left-0 top-10 -rotate-6 lg:left-2',
+  'right-0 top-0 rotate-6 lg:right-2',
+  'bottom-0 left-1/2 z-10 -translate-x-1/2 -rotate-1',
+];
 
-/** Why this shop can be trusted, in three short lines (just the titles on phones). */
-function Perks() {
-  const t = useTranslations('storefront.home');
-  return (
-    <ul
-      aria-label={t('perksLabel')}
-      className="mt-3 grid grid-cols-3 divide-x divide-stone-200 rounded-2xl bg-white py-3.5 ring-1 ring-stone-200/80 sm:mt-4 sm:py-5"
-    >
-      {PERKS.map(({ icon: Icon, title, text }) => (
-        <li
-          key={title}
-          className="flex flex-col items-center gap-1.5 px-2 text-center sm:flex-row sm:items-start sm:gap-3 sm:px-6 sm:text-left"
-        >
-          <Icon className="h-5 w-5 shrink-0 text-shop-deeper sm:mt-0.5" strokeWidth={1.75} />
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-stone-900 sm:text-sm">{t(title)}</p>
-            <p className="mt-0.5 hidden text-sm text-stone-500 sm:block">{t(text)}</p>
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** Three real products as a tidy mosaic (the brand mark until the shelves fill). */
-function Showcase({ items, loading }: Readonly<{ items: CatalogItem[]; loading: boolean }>) {
+/** Three real products fanned out like cards (the brand mark until the shelves fill). */
+function Showcase({ items }: Readonly<{ items: CatalogItem[] }>) {
   const t = useTranslations('storefront.product');
-  const mosaic = 'hidden h-[22rem] grid-cols-2 grid-rows-2 gap-3 lg:grid xl:h-[24rem]';
-  if (loading) {
-    return (
-      <div className={mosaic} aria-hidden>
-        {[0, 1, 2].map((i) => (
-          <div
-            key={i}
-            className={cn('animate-pulse rounded-2xl bg-white/40', i === 0 && 'row-span-2')}
-          />
-        ))}
-      </div>
-    );
-  }
   if (items.length < 3) {
     return (
-      <div className="hidden justify-center lg:flex" aria-hidden>
-        <div className="flex h-60 w-60 items-center justify-center rounded-full bg-white/75 shadow-xl shadow-shop-deep/20">
-          <Image src="/brand/nib-logo.png" alt="" width={140} height={140} priority />
-        </div>
+      <div
+        className="relative mx-auto hidden h-80 w-80 items-center justify-center sm:flex"
+        aria-hidden
+      >
+        <div className="absolute inset-6 rounded-full bg-white/70 shadow-2xl" />
+        <Image
+          src="/brand/nib-logo.png"
+          alt=""
+          width={180}
+          height={180}
+          className="relative"
+          priority
+        />
       </div>
     );
   }
   return (
-    <div className={mosaic}>
+    <div className="relative mx-auto hidden h-[360px] w-full max-w-md sm:block lg:h-[420px]">
       {items.map((item, i) => {
         const percent = discountPercent(item.price, item.discountedPrice);
         return (
@@ -335,29 +291,27 @@ function Showcase({ items, loading }: Readonly<{ items: CatalogItem[]; loading: 
             key={item.id}
             href={itemHref(item.id)}
             className={cn(
-              'store-rise group relative overflow-hidden rounded-2xl bg-white shadow-lg shadow-shop-deep/25 ring-1 ring-stone-900/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900',
-              i === 0 && 'row-span-2',
+              'store-rise absolute w-44 rounded-3xl bg-white p-2.5 shadow-xl ring-1 ring-stone-900/5 transition duration-300 hover:z-20 hover:-translate-y-2 hover:rotate-0 hover:shadow-2xl lg:w-52',
+              FAN[i],
             )}
-            style={{ animationDelay: `${100 + i * 80}ms` }}
+            style={{ animationDelay: `${120 + i * 90}ms` }}
           >
             <StoreImage
               src={item.image}
               alt={item.name}
               eager
-              className="h-full w-full"
-              imgClassName="transition duration-500 group-hover:scale-105"
+              className="aspect-square rounded-2xl"
             />
             {percent ? (
-              <span className="absolute left-3 top-3 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-bold text-white">
+              <span className="absolute left-4 top-4 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-bold text-white shadow">
                 {t('off', { percent })}
               </span>
             ) : null}
-            {/* A price tag, sized to its text so it covers little of the photo. */}
-            <div className="absolute bottom-2 left-2 max-w-[calc(100%-1rem)] rounded-xl bg-white/95 px-2.5 py-1.5 shadow-sm">
-              <p className="truncate text-xs font-medium text-stone-600">{item.name}</p>
+            <div className="px-1 pb-1 pt-2">
+              <p className="truncate text-sm font-semibold text-stone-900">{item.name}</p>
               <Money
                 amount={percent ? item.discountedPrice! : item.price}
-                className="block text-sm font-bold text-stone-900"
+                className="text-sm font-bold text-secondary"
               />
             </div>
           </Link>
