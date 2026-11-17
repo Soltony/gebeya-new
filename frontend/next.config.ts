@@ -19,6 +19,8 @@ const nextConfig: NextConfig = {
   // Node loads it at run time instead of the bundler resolving it at build time.
   serverExternalPackages: ['pino', 'pino-pretty', 'exceljs'],
   experimental: {
+    // Have coding agents flag Next.js releases that fix a security advisory.
+    agentUpgrade: 'security',
     // Gebeya uploads (application documents, data provisioning sheets) are up
     // to 10 MB; requests pass the proxy, whose default limit is 10 MB in total.
     proxyClientMaxBodySize: '12mb',
