@@ -1,5 +1,7 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
+import type { Translate } from '@/shared/i18n/translate';
 import * as ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { FileSpreadsheet, Loader2, Search } from 'lucide-react';
@@ -29,7 +31,6 @@ import {
   type Period,
 } from '../../hooks/use-referral-admin';
 import {
-  COMMISSION_STATUS_LABELS,
   REFERRAL_STATUS_LABELS,
   addisDay,
   errorMessage,
@@ -39,6 +40,8 @@ import {
   formatPoints,
   orderRef,
   paymentTypeLabel,
+  codeLabel,
+  type LabelTranslator,
 } from '../../lib/format';
 import type { ReferralStatus, ReferredOrder } from '../../types';
 import {
@@ -65,25 +68,30 @@ export interface ReportFilters extends Period {
 const netPoints = (row: ReferredOrder) =>
   row.commission ? row.commission.points - row.commission.reversedPoints : null;
 
-async function exportToExcel(rows: ReferredOrder[], filters: ReportFilters) {
+async function exportToExcel(
+  rows: ReferredOrder[],
+  filters: ReportFilters,
+  t: Translate,
+  tLabels: LabelTranslator,
+) {
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet('Referred orders');
+  const ws = wb.addWorksheet(t('sheetName'));
   ws.columns = [
-    { header: 'Placed', key: 'placed', width: 20 },
-    { header: 'Order', key: 'order', width: 12 },
-    { header: 'Order id', key: 'orderId', width: 28 },
-    { header: 'Code', key: 'code', width: 12 },
-    { header: 'Affiliate', key: 'affiliate', width: 26 },
-    { header: 'Buyer', key: 'buyer', width: 16 },
-    { header: 'Payment', key: 'payment', width: 16 },
-    { header: 'Order status', key: 'orderStatus', width: 22 },
-    { header: 'Referral', key: 'referral', width: 22 },
-    { header: 'Reason', key: 'reason', width: 36 },
-    { header: 'Eligible amount (ETB)', key: 'eligible', width: 20 },
-    { header: 'Points', key: 'points', width: 10 },
-    { header: 'Points status', key: 'pointsStatus', width: 22 },
-    { header: 'Available on', key: 'availableOn', width: 16 },
-    { header: 'Rules version', key: 'ruleVersion', width: 12 },
+    { header: t('col.placed'), key: 'placed', width: 20 },
+    { header: t('col.order'), key: 'order', width: 12 },
+    { header: t('col.orderId'), key: 'orderId', width: 28 },
+    { header: t('col.code'), key: 'code', width: 12 },
+    { header: t('col.affiliate'), key: 'affiliate', width: 26 },
+    { header: t('col.buyer'), key: 'buyer', width: 16 },
+    { header: t('col.payment'), key: 'payment', width: 16 },
+    { header: t('col.orderStatus'), key: 'orderStatus', width: 22 },
+    { header: t('col.referral'), key: 'referral', width: 22 },
+    { header: t('col.reason'), key: 'reason', width: 36 },
+    { header: t('col.eligible'), key: 'eligible', width: 20 },
+    { header: t('col.points'), key: 'points', width: 10 },
+    { header: t('col.pointsStatus'), key: 'pointsStatus', width: 22 },
+    { header: t('col.availableOn'), key: 'availableOn', width: 16 },
+    { header: t('col.ruleVersion'), key: 'ruleVersion', width: 12 },
   ];
   for (const row of rows) {
     ws.addRow({
@@ -93,13 +101,15 @@ async function exportToExcel(rows: ReferredOrder[], filters: ReportFilters) {
       code: row.codeUsed,
       affiliate: row.affiliate.name,
       buyer: row.customerId,
-      payment: paymentTypeLabel(row.paymentType),
-      orderStatus: row.order?.status ?? 'Removed',
-      referral: REFERRAL_STATUS_LABELS[row.status],
+      payment: paymentTypeLabel(row.paymentType, tLabels),
+      orderStatus: row.order?.status ?? t('removed'),
+      referral: codeLabel(tLabels, 'referralStatus', row.status),
       reason: row.commission?.reason ?? row.statusReason ?? '',
       eligible: row.commission ? row.commission.eligibleCents / 100 : null,
       points: netPoints(row),
-      pointsStatus: row.commission ? COMMISSION_STATUS_LABELS[row.commission.status] : '',
+      pointsStatus: row.commission
+        ? codeLabel(tLabels, 'commissionStatus', row.commission.status)
+        : '',
       availableOn: row.commission?.status === 'PENDING' ? formatDay(row.commission.holdUntil) : '',
       ruleVersion: row.ruleVersion,
     });
@@ -121,6 +131,9 @@ export function ReportsTab({
   filters,
   onFilters,
 }: Readonly<{ filters: ReportFilters; onFilters: (filters: ReportFilters) => void }>) {
+  const te = useTranslations('errors');
+  const tLabels = useTranslations('referralPoints.labels');
+  const t = useTranslations('referralPoints.reportsTab');
   const { toast } = useToast();
   const [page, setPage] = useState(1);
   const [searchText, setSearchText] = useState(filters.search ?? '');
@@ -137,14 +150,21 @@ export function ReportsTab({
     setExporting(true);
     try {
       const { rows, total } = await fetchAllReferredOrders(query);
-      await exportToExcel(rows, filters);
+      await exportToExcel(rows, filters, t, tLabels);
       if (rows.length < total)
         toast({
-          title: 'Export limited',
-          description: `The first ${rows.length.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} orders were exported. Narrow the period for the rest.`,
+          title: t('exportLimited'),
+          description: t('theFirstOfOrders', {
+            length: rows.length.toLocaleString('en-US'),
+            total: total.toLocaleString('en-US'),
+          }),
         });
     } catch (e) {
-      toast({ title: 'Couldn’t export', description: errorMessage(e), variant: 'destructive' });
+      toast({
+        title: t('couldnTExport'),
+        description: errorMessage(e, te('generic')),
+        variant: 'destructive',
+      });
     } finally {
       setExporting(false);
     }
@@ -168,7 +188,7 @@ export function ReportsTab({
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input
             className="h-9 w-[280px] pl-8"
-            placeholder="Order id, code or buyer phone"
+            placeholder={t('orderIdCodeOr')}
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
           />
@@ -183,17 +203,17 @@ export function ReportsTab({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ANY}>Every referral status</SelectItem>
+            <SelectItem value={ANY}>{t('everyReferralStatus')}</SelectItem>
             {(Object.keys(REFERRAL_STATUS_LABELS) as ReferralStatus[]).map((s) => (
               <SelectItem key={s} value={s}>
-                {REFERRAL_STATUS_LABELS[s]}
+                {codeLabel(tLabels, 'referralStatus', s)}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
         {filters.affiliateId ? (
           <FilterChip
-            label={affiliateLabel ?? 'One affiliate'}
+            label={affiliateLabel ?? t('oneAffiliate')}
             onClear={() =>
               update({ ...filters, affiliateId: undefined, affiliateLabel: undefined })
             }
@@ -219,7 +239,7 @@ export function ReportsTab({
           ) : (
             <FileSpreadsheet className="mr-1 h-4 w-4" />
           )}
-          Export to Excel
+          {t('exportToExcel')}
         </Button>
       </div>
 
@@ -227,18 +247,18 @@ export function ReportsTab({
         <CardContent className="p-0">
           <Loadable query={orders}>
             {orders.data && orders.data.rows.length === 0 ? (
-              <p className="p-6 text-sm text-muted-foreground">No referred orders match.</p>
+              <p className="p-6 text-sm text-muted-foreground">{t('noReferredOrdersMatch')}</p>
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Placed</TableHead>
-                    <TableHead>Order</TableHead>
-                    <TableHead>Affiliate</TableHead>
-                    <TableHead>Buyer</TableHead>
-                    <TableHead>Paid or financed</TableHead>
-                    <TableHead>Referral</TableHead>
-                    <TableHead className="text-right">Points</TableHead>
+                    <TableHead>{t('placed')}</TableHead>
+                    <TableHead>{t('order')}</TableHead>
+                    <TableHead>{t('affiliate')}</TableHead>
+                    <TableHead>{t('buyer')}</TableHead>
+                    <TableHead>{t('paidOrFinanced')}</TableHead>
+                    <TableHead>{t('referral')}</TableHead>
+                    <TableHead className="text-right">{t('points')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -250,8 +270,8 @@ export function ReportsTab({
                       <TableCell>
                         <div className="font-mono text-sm">{orderRef(row.orderId)}</div>
                         <div className="text-xs text-muted-foreground">
-                          {paymentTypeLabel(row.order?.paymentType ?? row.paymentType)} ·{' '}
-                          {row.order?.status ?? 'Removed'}
+                          {paymentTypeLabel(row.order?.paymentType ?? row.paymentType, tLabels)} ·{' '}
+                          {row.order?.status ?? t('removed')}
                         </div>
                       </TableCell>
                       <TableCell>
@@ -285,7 +305,7 @@ export function ReportsTab({
                             <CommissionStatusBadge status={row.commission.status} />
                             {row.commission.status === 'PENDING' ? (
                               <div className="text-xs text-muted-foreground">
-                                Available {formatDay(row.commission.holdUntil)}
+                                {t('available', { holdUntil: formatDay(row.commission.holdUntil) })}
                               </div>
                             ) : null}
                           </div>

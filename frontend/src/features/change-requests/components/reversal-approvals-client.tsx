@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/reversal-approvals/client.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permission';
 import { useRouter } from 'next/navigation';
@@ -39,6 +40,7 @@ export function ReversalApprovalsClient({
   pendingChanges: PendingReversalApproval[];
   currentUser: User;
 }) {
+  const t = useTranslations('changeRequests.reversalApprovalsClient');
   useRequirePermission('reversal-approval');
   const [changes, setChanges] = useState(initialChanges);
   const [processingId, setProcessingId] = useState<string | null>(null);
@@ -53,8 +55,8 @@ export function ReversalApprovalsClient({
   const handleProcessChange = async (changeId: string, approved: boolean, reason?: string) => {
     if (!canProcessApprovals) {
       toast({
-        title: 'Not authorized',
-        description: 'You are not authorized to approve or reject changes.',
+        title: t('notAuthorized'),
+        description: t('youAreNotAuthorized'),
         variant: 'destructive',
       });
       return;
@@ -70,13 +72,15 @@ export function ReversalApprovalsClient({
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.error || `Failed to ${approved ? 'approve' : 'reject'} request.`);
+        throw new Error(
+          errorData.error || t('failedToRequest', { action: approved ? 'approve' : 'reject' }),
+        );
       }
 
       setChanges((prev) => prev.filter((c) => c.id !== changeId));
       toast({
-        title: 'Success',
-        description: `Reversal request has been ${approved ? 'approved' : 'rejected'}.`,
+        title: t('success'),
+        description: t('reversalRequestHasBeen', { outcome: approved ? 'approved' : 'rejected' }),
       });
 
       if (approved) {
@@ -84,7 +88,7 @@ export function ReversalApprovalsClient({
       }
     } catch (error: any) {
       toast({
-        title: 'Error',
+        title: t('error'),
         description: error.message,
         variant: 'destructive',
       });
@@ -98,23 +102,21 @@ export function ReversalApprovalsClient({
   return (
     <>
       <div className="flex-1 space-y-4 p-8 pt-6">
-        <h2 className="text-3xl font-bold tracking-tight">Reversal Approvals</h2>
+        <h2 className="text-3xl font-bold tracking-tight">{t('reversalApprovals')}</h2>
         <Card>
           <CardHeader>
-            <CardTitle>Reversal & Cancel Requests</CardTitle>
-            <CardDescription>
-              Review and approve or reject pending disbursement reversals and cancel requests.
-            </CardDescription>
+            <CardTitle>{t('reversalCancelRequests')}</CardTitle>
+            <CardDescription>{t('reviewAndApproveOr')}</CardDescription>
           </CardHeader>
           <CardContent>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Request</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Requested By</TableHead>
-                  <TableHead>Requested At</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead>{t('request')}</TableHead>
+                  <TableHead>{t('type')}</TableHead>
+                  <TableHead>{t('requestedBy')}</TableHead>
+                  <TableHead>{t('requestedAt')}</TableHead>
+                  <TableHead className="text-right">{t('actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -125,15 +127,13 @@ export function ReversalApprovalsClient({
                       change.entityType === 'LoanCancel';
                     const isPostedLoan =
                       change.entityType === 'LoanReversal' || change.entityType === 'LoanCancel';
-                    const displayType = isCancel ? 'Cancel' : 'Reversal';
-                    const displaySubtype = isPostedLoan ? ' (Posted Loan)' : '';
+                    const displayTitle = t(
+                      `title.${isCancel ? 'cancel' : 'reversal'}${isPostedLoan ? 'PostedLoan' : ''}`,
+                    );
                     return (
                       <TableRow key={change.id}>
                         <TableCell className="font-medium">
-                          <div>
-                            {displayType}
-                            {displaySubtype}
-                          </div>
+                          <div>{displayTitle}</div>
                           <div className="text-sm text-muted-foreground">{change.entityName}</div>
                           {change.providerName && (
                             <div className="text-xs text-muted-foreground">
@@ -143,10 +143,10 @@ export function ReversalApprovalsClient({
                         </TableCell>
                         <TableCell>
                           <Badge variant={isCancel ? 'default' : 'secondary'}>
-                            {isCancel ? 'Mark Success' : change.changeType}
+                            {isCancel ? t('markSuccess') : change.changeType}
                           </Badge>
                         </TableCell>
-                        <TableCell>{change.createdBy?.fullName || 'Unknown User'}</TableCell>
+                        <TableCell>{change.createdBy?.fullName || t('unknownUser')}</TableCell>
                         <TableCell>
                           {formatDistanceToNow(new Date(change.createdAt), {
                             addSuffix: true,
@@ -200,7 +200,7 @@ export function ReversalApprovalsClient({
                 ) : (
                   <TableRow>
                     <TableCell colSpan={5} className="h-24 text-center">
-                      No pending reversal approvals.
+                      {t('noPendingReversalApprovals')}
                     </TableCell>
                   </TableRow>
                 )}
@@ -213,29 +213,27 @@ export function ReversalApprovalsClient({
       <Dialog open={!!changeToReject} onOpenChange={() => setChangeToReject(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Reject Reversal</DialogTitle>
-            <DialogDescription>
-              Please provide a reason for rejecting this reversal request.
-            </DialogDescription>
+            <DialogTitle>{t('rejectReversal')}</DialogTitle>
+            <DialogDescription>{t('pleaseProvideAReason')}</DialogDescription>
           </DialogHeader>
           <div className="py-4">
             <Textarea
               value={rejectionReason}
               onChange={(e) => setRejectionReason(e.target.value)}
-              placeholder="e.g., Not a valid failed disbursement..."
+              placeholder={t('eGNotA')}
               disabled={!canProcessApprovals}
             />
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setChangeToReject(null)}>
-              Cancel
+              {t('cancel')}
             </Button>
             <Button
               variant="destructive"
               onClick={() => handleProcessChange(changeToReject!.id, false, rejectionReason)}
               disabled={!canProcessApprovals || !rejectionReason.trim()}
             >
-              Confirm Rejection
+              {t('confirmRejection')}
             </Button>
           </DialogFooter>
         </DialogContent>

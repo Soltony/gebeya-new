@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/pending-payment-approvals/client.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permission';
 import { useRouter } from 'next/navigation';
@@ -48,6 +49,7 @@ export function PendingPaymentApprovalsClient({
   paginatedData: PaginatedPendingPaymentApprovals;
   currentUser: User;
 }) {
+  const t = useTranslations('changeRequests.paymentApprovalsClient');
   useRequirePermission(['payment-approvals', 'approvals']);
   const [removedIds, setRemovedIds] = useState<Set<string>>(new Set());
   const [processingId, setProcessingId] = useState<string | null>(null);
@@ -66,8 +68,8 @@ export function PendingPaymentApprovalsClient({
   const handleProcessChange = async (changeId: string, approved: boolean, reason?: string) => {
     if (!canProcessApprovals) {
       toast({
-        title: 'Not authorized',
-        description: 'You are not authorized to approve or reject changes.',
+        title: t('notAuthorized'),
+        description: t('youAreNotAuthorized'),
         variant: 'destructive',
       });
       return;
@@ -83,13 +85,15 @@ export function PendingPaymentApprovalsClient({
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.error || `Failed to ${approved ? 'approve' : 'reject'} request.`);
+        throw new Error(
+          errorData.error || t('failedToRequest', { action: approved ? 'approve' : 'reject' }),
+        );
       }
 
       setRemovedIds((prev) => new Set([...prev, changeId]));
       toast({
-        title: 'Success',
-        description: `Payment resolve request has been ${approved ? 'approved' : 'rejected'}.`,
+        title: t('success'),
+        description: t('paymentResolveRequestHas', { outcome: approved ? 'approved' : 'rejected' }),
       });
 
       if (approved) {
@@ -97,7 +101,7 @@ export function PendingPaymentApprovalsClient({
       }
     } catch (error: any) {
       toast({
-        title: 'Error',
+        title: t('error'),
         description: error.message,
         variant: 'destructive',
       });
@@ -143,27 +147,23 @@ export function PendingPaymentApprovalsClient({
   return (
     <>
       <div className="flex-1 space-y-4 p-8 pt-6">
-        <h2 className="text-3xl font-bold tracking-tight">Pending Payment Approvals</h2>
+        <h2 className="text-3xl font-bold tracking-tight">{t('pendingPaymentApprovals')}</h2>
         <Card>
           <CardHeader>
-            <CardTitle>Payment Resolve Requests</CardTitle>
-            <CardDescription>
-              Review and approve or reject pending payment resolve requests. Approving records the
-              payment: a loan repayment against the loan, or an order payment, which also marks the
-              order delivered.
-            </CardDescription>
+            <CardTitle>{t('paymentResolveRequests')}</CardTitle>
+            <CardDescription>{t('reviewAndApproveOr')}</CardDescription>
           </CardHeader>
           <CardContent>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Request</TableHead>
-                  <TableHead>Amount</TableHead>
-                  <TableHead>FT Reference</TableHead>
-                  <TableHead>Payment Date</TableHead>
-                  <TableHead>Requested By</TableHead>
-                  <TableHead>Requested At</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead>{t('request')}</TableHead>
+                  <TableHead>{t('amount')}</TableHead>
+                  <TableHead>{t('ftReference')}</TableHead>
+                  <TableHead>{t('paymentDate')}</TableHead>
+                  <TableHead>{t('requestedBy')}</TableHead>
+                  <TableHead>{t('requestedAt')}</TableHead>
+                  <TableHead className="text-right">{t('actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -186,7 +186,7 @@ export function PendingPaymentApprovalsClient({
                         <TableCell>{amount != null ? `${amount} ETB` : '—'}</TableCell>
                         <TableCell className="font-mono">{ftRef || '—'}</TableCell>
                         <TableCell>{pDate ? format(new Date(pDate), 'yyyy-MM-dd') : '—'}</TableCell>
-                        <TableCell>{change.createdBy?.fullName || 'Unknown User'}</TableCell>
+                        <TableCell>{change.createdBy?.fullName || t('unknownUser')}</TableCell>
                         <TableCell>
                           {formatDistanceToNow(new Date(change.createdAt), {
                             addSuffix: true,
@@ -232,7 +232,7 @@ export function PendingPaymentApprovalsClient({
                 ) : (
                   <TableRow>
                     <TableCell colSpan={7} className="h-24 text-center">
-                      No pending payment approval requests.
+                      {t('noPendingPaymentApproval')}
                     </TableCell>
                   </TableRow>
                 )}
@@ -242,7 +242,7 @@ export function PendingPaymentApprovalsClient({
           {initialData.totalPages > 1 && (
             <CardFooter className="flex items-center justify-between">
               <div className="text-sm text-muted-foreground">
-                Page {initialData.page} of {initialData.totalPages}
+                {t('pageOf', { page: initialData.page, totalPages: initialData.totalPages })}
               </div>
               <div className="flex items-center gap-2">
                 <Button
@@ -252,7 +252,7 @@ export function PendingPaymentApprovalsClient({
                   disabled={initialData.page <= 1}
                 >
                   <ChevronLeft className="h-4 w-4" />
-                  Prev
+                  {t('prev')}
                 </Button>
                 <Button
                   variant="outline"
@@ -260,7 +260,7 @@ export function PendingPaymentApprovalsClient({
                   onClick={() => handlePageChange(initialData.page + 1)}
                   disabled={initialData.page >= initialData.totalPages}
                 >
-                  Next
+                  {t('next')}
                   <ChevronRight className="h-4 w-4" />
                 </Button>
               </div>
@@ -272,29 +272,27 @@ export function PendingPaymentApprovalsClient({
       <Dialog open={!!changeToReject} onOpenChange={() => setChangeToReject(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Reject Payment Resolve</DialogTitle>
-            <DialogDescription>
-              Please provide a reason for rejecting this payment resolve request.
-            </DialogDescription>
+            <DialogTitle>{t('rejectPaymentResolve')}</DialogTitle>
+            <DialogDescription>{t('pleaseProvideAReason')}</DialogDescription>
           </DialogHeader>
           <div className="py-4">
             <Textarea
               value={rejectionReason}
               onChange={(e) => setRejectionReason(e.target.value)}
-              placeholder="e.g., Invalid FT reference number..."
+              placeholder={t('eGInvalidFt')}
               disabled={!canProcessApprovals}
             />
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setChangeToReject(null)}>
-              Cancel
+              {t('cancel')}
             </Button>
             <Button
               variant="destructive"
               onClick={() => handleProcessChange(changeToReject!.id, false, rejectionReason)}
               disabled={!canProcessApprovals || !rejectionReason.trim()}
             >
-              Confirm Rejection
+              {t('confirmRejection')}
             </Button>
           </DialogFooter>
         </DialogContent>

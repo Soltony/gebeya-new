@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/merchants/orders/page.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
 import { startTransition, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -240,6 +241,7 @@ function formatOrderItemAttributes(orderItem: MerchantOrderRow['orderItems'][num
 }
 
 export default function MerchantOrdersPage() {
+  const t = useTranslations('marketplace.ordersPage');
   useRequirePermission('merchants');
   const { toast } = useToast();
   const [orders, setOrders] = useState<MerchantOrderRow[]>([]);
@@ -349,7 +351,7 @@ export default function MerchantOrdersPage() {
         });
 
         if (!response.ok) {
-          throw new Error(await extractErrorMessage(response, 'Failed to load merchant orders.'));
+          throw new Error(await extractErrorMessage(response, t('failedToLoadOrders')));
         }
 
         const data = (await response.json()) as MerchantOrdersResponse;
@@ -377,8 +379,8 @@ export default function MerchantOrdersPage() {
         }
 
         toast({
-          title: 'Error',
-          description: error instanceof Error ? error.message : 'Failed to load merchant orders.',
+          title: t('error'),
+          description: error instanceof Error ? error.message : t('failedToLoadMerchant'),
           variant: 'destructive',
         });
       } finally {
@@ -393,7 +395,7 @@ export default function MerchantOrdersPage() {
     void fetchOrders();
 
     return () => controller.abort();
-  }, [paymentTypeFilter, queryString, refreshToken, searchQuery, statusFilter, toast]);
+  }, [paymentTypeFilter, queryString, refreshToken, searchQuery, statusFilter, toast, t]);
 
   const invalidateOrderQueries = () => {
     cacheRef.current.clear();
@@ -425,7 +427,7 @@ export default function MerchantOrdersPage() {
         throw new Error(
           await extractErrorMessage(
             response,
-            nextStatus === 'CANCELLED' ? 'Failed to cancel order.' : 'Failed to update order.',
+            nextStatus === 'CANCELLED' ? t('failedToCancelOrder') : t('failedToUpdateOrder'),
           ),
         );
       }
@@ -433,16 +435,16 @@ export default function MerchantOrdersPage() {
       toast({
         title:
           nextStatus === 'CANCELLED'
-            ? 'Order cancelled'
+            ? t('orderCancelled')
             : nextStatus === 'DELIVERED'
-              ? 'Order delivered'
-              : 'Order updated',
+              ? t('orderDelivered')
+              : t('orderUpdated'),
         description:
           nextStatus === 'CANCELLED'
-            ? 'The borrower will be notified that the order is cancelled.'
+            ? t('theBorrowerWillBe')
             : nextStatus === 'DELIVERED'
-              ? 'The customer will be told it was delivered.'
-              : 'Order moved to On Delivery.',
+              ? t('theCustomerWillBe')
+              : t('orderMovedToOn'),
       });
 
       if (nextStatus === 'CANCELLED') {
@@ -455,8 +457,8 @@ export default function MerchantOrdersPage() {
       invalidateOrderQueries();
     } catch (error) {
       toast({
-        title: 'Error',
-        description: error instanceof Error ? error.message : 'Unable to update order status.',
+        title: t('error'),
+        description: error instanceof Error ? error.message : t('unableToUpdateOrder'),
         variant: 'destructive',
       });
     } finally {
@@ -479,19 +481,17 @@ export default function MerchantOrdersPage() {
     <div className="flex-1 space-y-4 p-8 pt-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h2 className="text-3xl font-bold tracking-tight">Orders</h2>
-          <p className="text-muted-foreground">
-            Manage merchant orders with server-side filtering, search, and pagination.
-          </p>
+          <h2 className="text-3xl font-bold tracking-tight">{t('orders')}</h2>
+          <p className="text-muted-foreground">{t('manageMerchantOrdersWith')}</p>
         </div>
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           {isRefreshing ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Refreshing results</span>
+              <span>{t('refreshingResults')}</span>
             </>
           ) : (
-            <span>{pagination.total} total orders</span>
+            <span>{t('totalOrders', { total: pagination.total })}</span>
           )}
         </div>
       </div>
@@ -500,11 +500,11 @@ export default function MerchantOrdersPage() {
         <CardContent className="pt-6">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-end">
             <div className="min-w-[260px] flex-1">
-              <label className="mb-1 block text-xs text-muted-foreground">Search</label>
+              <label className="mb-1 block text-xs text-muted-foreground">{t('search')}</label>
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
-                  placeholder="Search by order ID, borrower ID, merchant, or item"
+                  placeholder={t('searchByOrderId')}
                   value={searchInput}
                   onChange={(event) => setSearchInput(event.target.value)}
                   className="pl-9"
@@ -513,7 +513,7 @@ export default function MerchantOrdersPage() {
             </div>
 
             <div className="w-full sm:w-[220px]">
-              <label className="mb-1 block text-xs text-muted-foreground">Status</label>
+              <label className="mb-1 block text-xs text-muted-foreground">{t('status')}</label>
               <Select
                 value={statusFilter}
                 onValueChange={(value) => {
@@ -524,12 +524,12 @@ export default function MerchantOrdersPage() {
                 }}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="All statuses" />
+                  <SelectValue placeholder={t('allStatuses')} />
                 </SelectTrigger>
                 <SelectContent>
                   {STATUS_FILTER_OPTIONS.map((option) => (
                     <SelectItem key={option} value={option}>
-                      {option === ALL_FILTER_VALUE ? 'All statuses' : formatEnumLabel(option)}
+                      {option === ALL_FILTER_VALUE ? t('allStatuses') : formatEnumLabel(option)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -537,7 +537,7 @@ export default function MerchantOrdersPage() {
             </div>
 
             <div className="w-full sm:w-[180px]">
-              <label className="mb-1 block text-xs text-muted-foreground">Payment Type</label>
+              <label className="mb-1 block text-xs text-muted-foreground">{t('paymentType')}</label>
               <Select
                 value={paymentTypeFilter}
                 onValueChange={(value) => {
@@ -548,12 +548,12 @@ export default function MerchantOrdersPage() {
                 }}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="All types" />
+                  <SelectValue placeholder={t('allTypes')} />
                 </SelectTrigger>
                 <SelectContent>
                   {PAYMENT_TYPE_OPTIONS.map((option) => (
                     <SelectItem key={option} value={option}>
-                      {option === ALL_FILTER_VALUE ? 'All types' : option}
+                      {option === ALL_FILTER_VALUE ? t('allTypes') : option}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -561,7 +561,7 @@ export default function MerchantOrdersPage() {
             </div>
 
             <div className="w-full sm:w-[140px]">
-              <label className="mb-1 block text-xs text-muted-foreground">Rows per page</label>
+              <label className="mb-1 block text-xs text-muted-foreground">{t('rowsPerPage')}</label>
               <Select
                 value={String(pageSize)}
                 onValueChange={(value) => {
@@ -592,7 +592,7 @@ export default function MerchantOrdersPage() {
                 className="h-10 gap-1 self-start xl:self-auto"
               >
                 <X className="h-4 w-4" />
-                Clear
+                {t('clear')}
               </Button>
             )}
           </div>
@@ -601,11 +601,15 @@ export default function MerchantOrdersPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Order Queue</CardTitle>
+          <CardTitle>{t('orderQueue')}</CardTitle>
           <CardDescription>
             {pagination.total === 0
-              ? 'No orders match the current filters.'
-              : `Showing ${visibleRange.start} to ${visibleRange.end} of ${pagination.total} orders.`}
+              ? t('noOrdersMatchThe')
+              : t('showingToOfOrders', {
+                  start: visibleRange.start,
+                  end: visibleRange.end,
+                  total: pagination.total,
+                })}
           </CardDescription>
         </CardHeader>
         <CardContent className="pt-6">
@@ -613,16 +617,16 @@ export default function MerchantOrdersPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Order</TableHead>
-                  <TableHead>Order Date</TableHead>
-                  <TableHead>Item(s)</TableHead>
-                  <TableHead>Attributes</TableHead>
-                  <TableHead>Borrower</TableHead>
-                  <TableHead>Merchant</TableHead>
-                  <TableHead>Total</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Actions</TableHead>
+                  <TableHead>{t('order')}</TableHead>
+                  <TableHead>{t('orderDate')}</TableHead>
+                  <TableHead>{t('itemS')}</TableHead>
+                  <TableHead>{t('attributes')}</TableHead>
+                  <TableHead>{t('borrower')}</TableHead>
+                  <TableHead>{t('merchant')}</TableHead>
+                  <TableHead>{t('total')}</TableHead>
+                  <TableHead>{t('type')}</TableHead>
+                  <TableHead>{t('status')}</TableHead>
+                  <TableHead>{t('actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -635,7 +639,7 @@ export default function MerchantOrdersPage() {
                 ) : orders.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={10} className="py-10 text-center text-muted-foreground">
-                      {hasActiveFilters ? 'No orders match the current filters.' : 'No orders yet.'}
+                      {hasActiveFilters ? t('noOrdersMatchThe') : t('noOrdersYet')}
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -659,7 +663,7 @@ export default function MerchantOrdersPage() {
                         <TableCell>
                           {order.orderItems.map((orderItem) => (
                             <div key={orderItem.id} className="text-sm">
-                              {orderItem.item?.name || 'Unnamed item'}
+                              {orderItem.item?.name || t('unnamedItem')}
                             </div>
                           ))}
                         </TableCell>
@@ -669,7 +673,7 @@ export default function MerchantOrdersPage() {
                               {formatOrderItemAttributes(orderItem)}
                               {(orderItem.stockAllocations?.length ?? 0) > 0 && (
                                 <div className="text-xs">
-                                  From{' '}
+                                  {t('from')}{' '}
                                   {orderItem
                                     .stockAllocations!.map(
                                       (a) => `${a.locationName} (${a.quantity})`,
@@ -690,19 +694,23 @@ export default function MerchantOrdersPage() {
                               <>
                                 {funded.MERCHANT > 0 && (
                                   <div className="text-xs font-normal text-muted-foreground">
-                                    Shop discount −
-                                    {formatOrderAmount(funded.MERCHANT, order.currency)}
+                                    {t('shopDiscount', {
+                                      MERCHANT: formatOrderAmount(funded.MERCHANT, order.currency),
+                                    })}
                                   </div>
                                 )}
                                 {funded.BANK > 0 && (
                                   <div className="text-xs font-normal text-muted-foreground">
-                                    Bank discount −{formatOrderAmount(funded.BANK, order.currency)}
+                                    {t('bankDiscount', {
+                                      BANK: formatOrderAmount(funded.BANK, order.currency),
+                                    })}
                                   </div>
                                 )}
                                 {funded.POINTS > 0 && (
                                   <div className="text-xs font-normal text-muted-foreground">
-                                    Loyalty points −
-                                    {formatOrderAmount(funded.POINTS, order.currency)}
+                                    {t('loyaltyPoints', {
+                                      POINTS: formatOrderAmount(funded.POINTS, order.currency),
+                                    })}
                                   </div>
                                 )}
                                 {order.bankPays ? (
@@ -716,7 +724,7 @@ export default function MerchantOrdersPage() {
                                 ) : order.bankPays === undefined &&
                                   funded.BANK + funded.POINTS > 0 ? (
                                   <div className="text-xs font-normal text-muted-foreground">
-                                    Funded by the bank through Discount Settlements
+                                    {t('fundedByTheBank')}
                                   </div>
                                 ) : null}
                               </>
@@ -735,52 +743,55 @@ export default function MerchantOrdersPage() {
                             variant="outline"
                           >
                             {order.paymentType === 'DIRECT'
-                              ? 'Direct'
+                              ? t('direct')
                               : order.paymentType === 'POINTS'
-                                ? 'Points'
+                                ? t('points')
                                 : 'BNPL'}
                           </Badge>
                           {order.channel === 'TELEGRAM' && (
                             <Badge
                               className="ml-1 bg-sky-100 text-sky-800 border-sky-300"
                               variant="outline"
-                              title="Placed from the Telegram Mini App. Payment is not collected in Telegram yet."
+                              title={t('placedFromTheTelegram')}
                             >
-                              Telegram
+                              {t('telegram')}
                             </Badge>
                           )}
                           {order.channel === 'WEB' && (
                             <Badge
                               className="ml-1 bg-amber-100 text-amber-900 border-amber-300"
                               variant="outline"
-                              title={
-                                order.prepaid
-                                  ? 'Placed from the web shop (/store) with Buy now: the customer pays when ordering, and you mark it delivered once it is handed over.'
-                                  : 'Placed from the web shop (/store). The customer pays by NIB USSD push or a mobile wallet (YagoutPay) when it is delivered.'
-                              }
+                              title={order.prepaid ? t('placedFromTheWeb') : t('placedFromTheWeb2')}
                             >
-                              Website
+                              {t('website')}
                             </Badge>
                           )}
                           {order.paidOnline ? (
                             <Badge
                               className="ml-1 mt-1 bg-emerald-600 text-white border-emerald-600"
                               variant="outline"
-                              title={`Paid ${formatOrderAmount(order.paidOnline.amount, order.currency)} online${
-                                order.paidOnline.paidAt
-                                  ? ` on ${formatDateTime(order.paidOnline.paidAt)}`
-                                  : ''
-                              }. Don't collect payment on delivery.`}
+                              title={t(
+                                order.paidOnline.paidAt ? 'paidOnlineOn' : 'paidOnlineDonT',
+                                {
+                                  amount: formatOrderAmount(
+                                    order.paidOnline.amount,
+                                    order.currency,
+                                  ),
+                                  date: order.paidOnline.paidAt
+                                    ? formatDateTime(order.paidOnline.paidAt)
+                                    : '',
+                                },
+                              )}
                             >
-                              Paid online
+                              {t('paidOnline')}
                             </Badge>
                           ) : order.prepaid && order.status === 'ON_DELIVERY' ? (
                             <Badge
                               className="ml-1 mt-1 bg-orange-50 text-orange-800 border-orange-300"
                               variant="outline"
-                              title="The customer chose to pay when ordering, but the payment hasn't gone through yet. Deliver once it's paid, or collect payment on delivery."
+                              title={t('theCustomerChoseTo')}
                             >
-                              Awaiting payment
+                              {t('awaitingPayment')}
                             </Badge>
                           ) : null}
                         </TableCell>
@@ -801,10 +812,10 @@ export default function MerchantOrdersPage() {
                               {isConfirming ? (
                                 <span className="inline-flex items-center gap-2">
                                   <Loader2 className="h-4 w-4 animate-spin" />
-                                  Updating
+                                  {t('updating')}
                                 </span>
                               ) : (
-                                'Confirm availability'
+                                t('confirmAvailability')
                               )}
                             </Button>
                             {order.status === 'ON_DELIVERY' && order.prepaid && order.paidOnline ? (
@@ -817,10 +828,10 @@ export default function MerchantOrdersPage() {
                                 {updatingOrderId === order.id && updatingAction === 'deliver' ? (
                                   <span className="inline-flex items-center gap-2">
                                     <Loader2 className="h-4 w-4 animate-spin" />
-                                    Updating
+                                    {t('updating')}
                                   </span>
                                 ) : (
-                                  'Mark delivered'
+                                  t('markDelivered')
                                 )}
                               </Button>
                             ) : null}
@@ -831,12 +842,12 @@ export default function MerchantOrdersPage() {
                               className="whitespace-nowrap border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
                               disabled={actionDisabled || !canCancel}
                             >
-                              Cancel
+                              {t('cancel')}
                             </Button>
                           </div>
                           {order.status === 'CANCELLED' && order.cancelReason && (
                             <p className="mt-1 text-xs text-red-500">
-                              Reason: {order.cancelReason}
+                              {t('reason', { cancelReason: order.cancelReason })}
                             </p>
                           )}
                         </TableCell>
@@ -851,12 +862,16 @@ export default function MerchantOrdersPage() {
         <CardFooter className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="text-sm text-muted-foreground">
             {pagination.total === 0
-              ? 'No results to display.'
-              : `Showing ${visibleRange.start} to ${visibleRange.end} of ${pagination.total} orders.`}
+              ? t('noResultsToDisplay')
+              : t('showingToOfOrders', {
+                  start: visibleRange.start,
+                  end: visibleRange.end,
+                  total: pagination.total,
+                })}
           </div>
           <div className="flex items-center gap-2">
             <span className="text-sm text-muted-foreground">
-              Page {pagination.page} of {pagination.totalPages}
+              {t('pageOf', { page: pagination.page, totalPages: pagination.totalPages })}
             </span>
             <Button
               variant="outline"
@@ -865,7 +880,7 @@ export default function MerchantOrdersPage() {
               disabled={!pagination.hasPreviousPage || isLoading || isRefreshing}
             >
               <ChevronLeft className="h-4 w-4" />
-              Previous
+              {t('previous')}
             </Button>
             <Button
               variant="outline"
@@ -875,7 +890,7 @@ export default function MerchantOrdersPage() {
               }
               disabled={!pagination.hasNextPage || isLoading || isRefreshing}
             >
-              Next
+              {t('next')}
               <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
@@ -891,14 +906,13 @@ export default function MerchantOrdersPage() {
         >
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Mark this order delivered?</AlertDialogTitle>
-              <AlertDialogDescription>
-                Do this once the customer has the items. The customer paid online when ordering, so
-                there is nothing to collect. A delivered order can&apos;t be changed later.
-              </AlertDialogDescription>
+              <AlertDialogTitle>{t('markThisOrderDelivered')}</AlertDialogTitle>
+              <AlertDialogDescription>{t('doThisOnceThe')}</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel disabled={updatingAction === 'deliver'}>Not yet</AlertDialogCancel>
+              <AlertDialogCancel disabled={updatingAction === 'deliver'}>
+                {t('notYet')}
+              </AlertDialogCancel>
               <Button
                 onClick={() => void updateOrderStatus(deliverOrderId, 'DELIVERED')}
                 disabled={updatingAction === 'deliver'}
@@ -906,7 +920,7 @@ export default function MerchantOrdersPage() {
                 {updatingAction === 'deliver' ? (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 ) : null}
-                Mark delivered
+                {t('markDelivered')}
               </Button>
             </AlertDialogFooter>
           </AlertDialogContent>

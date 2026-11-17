@@ -1,13 +1,11 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { Button } from '@/shared/shadcn/button';
 import { LOAN_STATUSES } from '../../lib/report-filters';
 import type { LoanStatus } from '../../types';
 
-const OPTIONS: Array<{ value?: LoanStatus; label: string }> = [
-  { label: 'All statuses' },
-  ...LOAN_STATUSES,
-];
+const OPTIONS: Array<{ value?: LoanStatus }> = [{}, ...LOAN_STATUSES];
 
 /** Loan status filter of the loan tabs. */
 export function LoanStatusFilter({
@@ -17,18 +15,20 @@ export function LoanStatusFilter({
   value?: LoanStatus;
   onChange: (status?: LoanStatus) => void;
 }) {
+  const t = useTranslations('reports.loanStatusFilter');
+  const tf = useTranslations('reports.filters');
   return (
-    <div role="group" aria-label="Loan status" className="inline-flex flex-wrap gap-1">
+    <div role="group" aria-label={t('loanStatus')} className="inline-flex flex-wrap gap-1">
       {OPTIONS.map((option) => (
         <Button
-          key={option.label}
+          key={option.value ?? 'all'}
           type="button"
           size="sm"
           variant={value === option.value ? 'default' : 'outline'}
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
         >
-          {option.label}
+          {option.value ? tf(`loanStatus.${option.value}`) : tf('allStatuses')}
         </Button>
       ))}
     </div>

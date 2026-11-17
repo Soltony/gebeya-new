@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/history/history-client.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import React, { useState, useMemo, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -55,6 +56,7 @@ export function HistoryClient({
   taxConfigs,
   asOfDate,
 }: HistoryClientProps) {
+  const t = useTranslations('borrowerPortal.historyClient');
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
@@ -136,7 +138,7 @@ export function HistoryClient({
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.error || 'Failed to process payment.');
+        throw new Error(errorData.error || t('failedToProcessPayment'));
       }
 
       const updatedLoanData = await response.json();
@@ -157,8 +159,8 @@ export function HistoryClient({
       );
 
       toast({
-        title: 'Payment Successful',
-        description: `${formatCurrency(amount)} ETB has been paid towards your loan.`,
+        title: t('paymentSuccessful'),
+        description: t('etbHasBeenPaid', { amount: formatCurrency(amount) }),
       });
 
       try {
@@ -180,7 +182,7 @@ export function HistoryClient({
       }
     } catch (error: any) {
       toast({
-        title: 'Payment Error',
+        title: t('paymentError'),
         description: error.message,
         variant: 'destructive',
       });
@@ -259,18 +261,22 @@ export function HistoryClient({
               </span>
               {active ? (
                 daysLeft < 0 ? (
-                  <Pill tone="red">Overdue</Pill>
+                  <Pill tone="red">{t('overdue')}</Pill>
                 ) : (
                   <Pill tone={daysLeft <= 3 ? 'amber' : 'blue'}>
-                    {daysLeft === 0 ? 'Due today' : `Due ${format(dueDate, 'MMM d')}`}
+                    {daysLeft === 0
+                      ? t('dueToday')
+                      : t('dueOn', { date: format(dueDate, 'MMM d') })}
                   </Pill>
                 )
               ) : (
-                <Pill tone="green">Repaid</Pill>
+                <Pill tone="green">{t('repaid')}</Pill>
               )}
             </span>
             <span className="mt-2 flex items-baseline justify-between gap-2">
-              <span className="text-xs text-stone-500">{active ? 'Left to pay' : 'Borrowed'}</span>
+              <span className="text-xs text-stone-500">
+                {active ? t('leftToPay') : t('borrowed')}
+              </span>
               <Money
                 amount={active && balanceDue > 0 ? balanceDue : loan.loanAmount}
                 className="text-lg font-extrabold text-stone-900"
@@ -285,7 +291,7 @@ export function HistoryClient({
               className={cn(btn.outline, 'h-11')}
               onClick={() => handleViewDetails(loan.id)}
             >
-              Details
+              {t('details')}
             </button>
             <button
               type="button"
@@ -293,7 +299,7 @@ export function HistoryClient({
               style={{ backgroundColor: color, color: readableOn(color) }}
               onClick={() => handleRepay(loan)}
             >
-              Repay
+              {t('repay')}
             </button>
           </div>
         )}
@@ -304,7 +310,7 @@ export function HistoryClient({
   return (
     <div className="flex min-h-dvh flex-col">
       <MiniHeader
-        title="My loans"
+        title={t('myLoans')}
         right={
           <>
             <EarnLink borrowerId={borrowerId} />
@@ -313,7 +319,7 @@ export function HistoryClient({
                 href={miniHref('/loan', borrowerId)}
                 className="flex h-9 items-center gap-1 rounded-full px-3 text-sm font-semibold text-shop-deeper hover:bg-shop-soft"
               >
-                Limit &amp; plans
+                {t('limitPlans')}
                 <ChevronRight className="h-4 w-4" />
               </Link>
             ) : null}
@@ -323,22 +329,22 @@ export function HistoryClient({
 
       <main className="mx-auto w-full max-w-2xl flex-1 space-y-5 px-4 pb-6 pt-4">
         <div className="mini-rise rounded-3xl bg-stone-900 p-5 text-white shadow-sm">
-          <p className="text-[13px] text-white/70">Left to pay</p>
+          <p className="text-[13px] text-white/70">{t('leftToPay')}</p>
           <Money
             amount={totalOutstanding}
             className="block text-[30px] font-extrabold leading-tight"
           />
           <div className="mt-4 grid grid-cols-3 gap-3 border-t border-white/15 pt-3 text-[13px]">
             <div>
-              <p className="text-white/60">Borrowed</p>
+              <p className="text-white/60">{t('borrowed')}</p>
               <p className="font-semibold tabular-nums">{formatCurrency(totalCreditAmount)}</p>
             </div>
             <div>
-              <p className="text-white/60">Repaid</p>
+              <p className="text-white/60">{t('repaid')}</p>
               <p className="font-semibold tabular-nums">{formatCurrency(totalRepaidAmount)}</p>
             </div>
             <div>
-              <p className="text-white/60">Loans</p>
+              <p className="text-white/60">{t('loans')}</p>
               <p className="font-semibold tabular-nums">{loanHistory.length}</p>
             </div>
           </div>
@@ -347,8 +353,8 @@ export function HistoryClient({
         <div className="grid grid-cols-2 rounded-full bg-stone-200/70 p-1" role="tablist">
           {(
             [
-              ['active', `Active · ${activeLoans.length}`],
-              ['closed', `Closed · ${closedLoans.length}`],
+              ['active', t('activeCount', { count: activeLoans.length })],
+              ['closed', t('closedCount', { count: closedLoans.length })],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -373,12 +379,12 @@ export function HistoryClient({
           ) : activeTab === 'active' ? (
             <EmptyState
               icon={<HandCoins className="h-8 w-8" />}
-              title="No active loans"
-              text="When you buy with pay later, your loan shows here so you can follow and repay it."
+              title={t('noActiveLoans')}
+              text={t('whenYouBuyWith')}
               action={
                 <Link href={tabHref.shop(borrowerId)} className={cn(btn.primary, 'w-full')}>
                   <ShoppingBag className="h-4 w-4" />
-                  Go to the shop
+                  {t('goToTheShop')}
                 </Link>
               }
             />
@@ -386,8 +392,8 @@ export function HistoryClient({
             <EmptyState
               tone="neutral"
               icon={<ReceiptText className="h-8 w-8" />}
-              title="No closed loans yet"
-              text="Loans you have fully repaid show here."
+              title={t('noClosedLoansYet')}
+              text={t('loansYouHaveFully')}
             />
           )}
         </div>

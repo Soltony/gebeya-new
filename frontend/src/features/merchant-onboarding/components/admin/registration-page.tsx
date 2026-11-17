@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { AlertTriangle, Clock, ExternalLink, Loader2, Send, Undo2 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
@@ -41,6 +42,7 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 /** Marketplace › Registration criteria: the form, criteria and decisions of self-registration. */
 export function RegistrationPage() {
+  const t = useTranslations('merchantOnboarding.registrationPage');
   const { can } = usePermissions();
   const policy = usePolicy();
 
@@ -53,10 +55,10 @@ export function RegistrationPage() {
   if (!policy.data)
     return (
       <div className="flex-1 space-y-3 p-8 pt-6">
-        <h2 className="text-3xl font-bold tracking-tight">Merchant registration</h2>
-        <p className="text-muted-foreground">The registration settings could not be loaded.</p>
+        <h2 className="text-3xl font-bold tracking-tight">{t('merchantRegistration')}</h2>
+        <p className="text-muted-foreground">{t('theRegistrationSettingsCould')}</p>
         <Button variant="outline" onClick={() => void policy.refetch()}>
-          Try again
+          {t('tryAgain')}
         </Button>
       </div>
     );
@@ -69,6 +71,8 @@ const noFacts = (): Facts =>
   ) as Facts;
 
 function Builder({ state, canEdit }: Readonly<{ state: PolicyState; canEdit: boolean }>) {
+  const tm = useTranslations('merchantOnboarding');
+  const t = useTranslations('merchantOnboarding.registrationPage');
   const { toast } = useToast();
   const published = state.current.policy;
   const publishedJson = JSON.stringify(published);
@@ -98,7 +102,7 @@ function Builder({ state, canEdit }: Readonly<{ state: PolicyState; canEdit: boo
     const parsed = parsePolicy(draft);
     return parsed.ok ? [] : parsed.problems;
   }, [draft]);
-  const changes = useMemo(() => policyDiff(published, draft), [published, draft]);
+  const changes = useMemo(() => policyDiff(published, draft, tm), [published, draft, tm]);
   const readOnly = !canEdit || !!state.pending;
   const publishedKeys = useMemo(() => new Set(published.fields.map((f) => f.key)), [published]);
 
@@ -111,17 +115,14 @@ function Builder({ state, canEdit }: Readonly<{ state: PolicyState; canEdit: boo
           setSubmitting(false);
           setNote('');
           toast({
-            title: 'Submitted for approval',
-            description:
-              'The change takes effect once a second person approves it in Merchants approvals.',
+            title: t('submittedForApproval'),
+            description: t('theChangeTakesEffect'),
           });
         },
         onError: (error) => {
           const refusal = refusalOf(error);
           setServerProblems(
-            refusal?.problems ?? [
-              error instanceof Error ? error.message : 'The change was refused.',
-            ],
+            refusal?.problems ?? [error instanceof Error ? error.message : t('changeRefused')],
           );
         },
       },
@@ -132,16 +133,12 @@ function Builder({ state, canEdit }: Readonly<{ state: PolicyState; canEdit: boo
     <div className="flex-1 space-y-4 p-8 pt-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="text-3xl font-bold tracking-tight">Merchant registration</h2>
-          <p className="max-w-3xl text-muted-foreground">
-            The form merchants fill in on “Sell on Gebeya”, the criteria their applications are
-            checked against, and what happens next. Changes take effect once a second person
-            approves them.
-          </p>
+          <h2 className="text-3xl font-bold tracking-tight">{t('merchantRegistration')}</h2>
+          <p className="max-w-3xl text-muted-foreground">{t('theFormMerchantsFill')}</p>
         </div>
         <Button variant="outline" asChild>
           <Link href="/store/sell" target="_blank" rel="noreferrer">
-            <ExternalLink className="mr-1 h-4 w-4" /> Open the page
+            <ExternalLink className="mr-1 h-4 w-4" /> {t('openThePage')}
           </Link>
         </Button>
       </div>
@@ -155,40 +152,41 @@ function Builder({ state, canEdit }: Readonly<{ state: PolicyState; canEdit: boo
               : 'border-stone-300 bg-stone-50 text-stone-700'
           }
         >
-          Applications {published.open ? 'open' : 'closed'}
+          {t('applications', { state: published.open ? 'open' : 'closed' })}
         </Pill>
         <span className="text-muted-foreground">
           {state.current.version
-            ? `Version ${state.current.version}, published ${formatDateTime(state.current.publishedAt)}`
-            : 'Built-in template: nothing published yet'}
+            ? t('versionPublished', {
+                version: state.current.version,
+                publishedAt: formatDateTime(state.current.publishedAt),
+              })
+            : t('builtInTemplateNothing')}
         </span>
       </div>
 
       {!canEdit ? (
         <Alert>
-          <AlertDescription>
-            You can look at the settings; changing them needs the Update flag of “Merchant
-            registration”.
-          </AlertDescription>
+          <AlertDescription>{t('youCanLookAt')}</AlertDescription>
         </Alert>
       ) : null}
 
       {state.pending ? (
         <Alert className="border-violet-300 bg-violet-50">
           <Clock className="h-4 w-4" />
-          <AlertTitle>A change is waiting for approval</AlertTitle>
+          <AlertTitle>{t('aChangeIsWaiting')}</AlertTitle>
           <AlertDescription className="space-y-1">
             <p>
-              Made by {state.pending.makerName ?? 'someone'} on{' '}
-              {formatDateTime(state.pending.createdAt)}
-              {state.pending.note ? `: “${state.pending.note}”` : ''}. The settings can be changed
-              again once it is decided.
+              {t('madeByOnThe', {
+                makerName: state.pending.makerName ?? t('someone'),
+                createdAt: formatDateTime(state.pending.createdAt),
+                value: state.pending.note ? `: “${state.pending.note}”` : '',
+              })}
             </p>
             <Link
               href={`/admin/merchants-approvals/${state.pending.id}`}
               className="font-medium text-primary underline-offset-4 hover:underline"
             >
-              See it in Merchants approvals
+              {t('seeItInMerchants')}
             </Link>
           </AlertDescription>
         </Alert>
@@ -198,12 +196,16 @@ function Builder({ state, canEdit }: Readonly<{ state: PolicyState; canEdit: boo
         <div className="sticky top-16 z-10 flex flex-wrap items-center gap-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm shadow-sm">
           <AlertTriangle className="h-4 w-4 text-amber-700" />
           <span className="font-medium text-amber-900">
-            {changes.length} change{changes.length === 1 ? '' : 's'} not submitted
-            {restoredFrom ? ` (started from version ${restoredFrom})` : ''}
+            {t('changeNotSubmitted', {
+              length: changes.length,
+            })}
+            {restoredFrom ? t('startedFromVersion', { restoredFrom }) : ''}
           </span>
           {problems.length ? (
             <span className="text-destructive">
-              · {problems.length} problem{problems.length === 1 ? '' : 's'} to fix first
+              {t('problemToFixFirst', {
+                length: problems.length,
+              })}
             </span>
           ) : null}
           <div className="ml-auto flex gap-2">
@@ -215,10 +217,10 @@ function Builder({ state, canEdit }: Readonly<{ state: PolicyState; canEdit: boo
                 setRestoredFrom(null);
               }}
             >
-              <Undo2 className="mr-1 h-4 w-4" /> Discard
+              <Undo2 className="mr-1 h-4 w-4" /> {t('discard')}
             </Button>
             <Button size="sm" disabled={problems.length > 0} onClick={() => setSubmitting(true)}>
-              <Send className="mr-1 h-4 w-4" /> Submit for approval
+              <Send className="mr-1 h-4 w-4" /> {t('submitForApproval')}
             </Button>
           </div>
           {problems.length ? (
@@ -226,7 +228,7 @@ function Builder({ state, canEdit }: Readonly<{ state: PolicyState; canEdit: boo
               {problems.slice(0, 8).map((p, i) => (
                 <li key={i}>{p}</li>
               ))}
-              {problems.length > 8 ? <li>… and {problems.length - 8} more</li> : null}
+              {problems.length > 8 ? <li>{t('andMore', { value: problems.length - 8 })}</li> : null}
             </ul>
           ) : null}
         </div>
@@ -234,11 +236,11 @@ function Builder({ state, canEdit }: Readonly<{ state: PolicyState; canEdit: boo
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="flex-wrap">
-          <TabsTrigger value="form">Form</TabsTrigger>
-          <TabsTrigger value="criteria">Criteria</TabsTrigger>
-          <TabsTrigger value="decisions">Decisions &amp; approval</TabsTrigger>
-          <TabsTrigger value="test">Test</TabsTrigger>
-          <TabsTrigger value="history">History</TabsTrigger>
+          <TabsTrigger value="form">{t('form')}</TabsTrigger>
+          <TabsTrigger value="criteria">{t('criteria')}</TabsTrigger>
+          <TabsTrigger value="decisions">{t('decisionsApproval')}</TabsTrigger>
+          <TabsTrigger value="test">{t('test')}</TabsTrigger>
+          <TabsTrigger value="history">{t('history')}</TabsTrigger>
         </TabsList>
         <TabsContent value="form" className="pt-4">
           <FormEditor
@@ -287,16 +289,13 @@ function Builder({ state, canEdit }: Readonly<{ state: PolicyState; canEdit: boo
       >
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Submit for approval</DialogTitle>
-            <DialogDescription>
-              A second person approves it in Merchants approvals; it then applies to every
-              application submitted afterwards.
-            </DialogDescription>
+            <DialogTitle>{t('submitForApproval')}</DialogTitle>
+            <DialogDescription>{t('aSecondPersonApproves')}</DialogDescription>
           </DialogHeader>
           <PolicyDiffList changes={changes} />
           <div className="space-y-1.5">
             <label htmlFor="policy-note" className="text-sm font-medium">
-              What changes, and why (for the checker and the history)
+              {t('whatChangesAndWhy')}
             </label>
             <Textarea
               id="policy-note"
@@ -307,7 +306,7 @@ function Builder({ state, canEdit }: Readonly<{ state: PolicyState; canEdit: boo
           </div>
           {serverProblems.length ? (
             <Alert variant="destructive">
-              <AlertTitle>Not submitted</AlertTitle>
+              <AlertTitle>{t('notSubmitted')}</AlertTitle>
               <AlertDescription>
                 <ul className="list-disc space-y-0.5 pl-5">
                   {serverProblems.map((p, i) => (
@@ -323,7 +322,7 @@ function Builder({ state, canEdit }: Readonly<{ state: PolicyState; canEdit: boo
               disabled={submit.isPending}
               onClick={() => setSubmitting(false)}
             >
-              Cancel
+              {t('cancel')}
             </Button>
             <Button disabled={submit.isPending} onClick={send}>
               {submit.isPending ? (
@@ -331,7 +330,7 @@ function Builder({ state, canEdit }: Readonly<{ state: PolicyState; canEdit: boo
               ) : (
                 <Send className="mr-1 h-4 w-4" />
               )}
-              Submit
+              {t('submit')}
             </Button>
           </DialogFooter>
         </DialogContent>

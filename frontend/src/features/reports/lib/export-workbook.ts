@@ -6,7 +6,11 @@ import { periodParams, type ReportFilters } from './report-filters';
  * Downloads the Excel workbook the server builds for the filters: the given
  * sheets (one tab, in its order and status filter) or every report.
  */
-export async function downloadWorkbook(filters: ReportFilters, sheets?: string[]): Promise<void> {
+export async function downloadWorkbook(
+  filters: ReportFilters,
+  sheets: string[] | undefined,
+  failedMessage: string,
+): Promise<void> {
   const query: Record<string, string> = {
     providerId: filters.providerId,
     ...periodParams(filters),
@@ -24,7 +28,7 @@ export async function downloadWorkbook(filters: ReportFilters, sheets?: string[]
   const response = await bffFetch(`/api/reports/export?${new URLSearchParams(query)}`);
   if (!response.ok) {
     const body = (await response.json().catch(() => ({}))) as { error?: string };
-    throw new Error(body.error || 'Could not generate the Excel file.');
+    throw new Error(body.error || failedMessage);
   }
   const filename =
     /filename="([^"]+)"/i.exec(response.headers.get('content-disposition') ?? '')?.[1] ??

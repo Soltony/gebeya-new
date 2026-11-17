@@ -4,6 +4,7 @@
  * Direct Payment report and the Pending Payments page. No server
  * dependencies, so client components can import it.
  */
+import type { Translate } from '@/shared/i18n/translate';
 import { YAGOUT_CHECKOUT_METHOD, yagoutMethodLabel } from '@/shared/gebeya/lib/yagout-checkout';
 
 type StatusCopy = { label: string; hint: string };
@@ -41,21 +42,31 @@ const GATEWAY_PENDING: StatusCopy = {
   hint: 'Sent to the super-app gateway; no confirmation yet.',
 };
 
-export function directPaymentStatusCopy(status: string, method?: string | null): StatusCopy {
+/** With `t` (bound to gebeya.labels), the label and hint in the viewer's language. */
+export function directPaymentStatusCopy(
+  status: string,
+  method?: string | null,
+  t?: Translate,
+): StatusCopy {
   const normalized = (status || '').toUpperCase();
+  const translated = (list: string, key: string, copy: StatusCopy): StatusCopy =>
+    t ? { label: t(`${list}.${key}.label`), hint: t(`${list}.${key}.hint`) } : copy;
   const yagoutCopy = method === YAGOUT_CHECKOUT_METHOD ? YAGOUT_STATUS_COPY[normalized] : undefined;
-  if (yagoutCopy) return yagoutCopy;
-  if (normalized === 'PENDING' && method !== 'USSD_PUSH') return GATEWAY_PENDING;
-  return STATUS_COPY[normalized] ?? { label: status, hint: '' };
+  if (yagoutCopy) return translated('directPaymentYagout', normalized, yagoutCopy);
+  if (normalized === 'PENDING' && method !== 'USSD_PUSH')
+    return translated('directPayment', 'GATEWAY_PENDING', GATEWAY_PENDING);
+  const copy = STATUS_COPY[normalized];
+  return copy ? translated('directPayment', normalized, copy) : { label: status, hint: '' };
 }
 
 export function directPaymentMethodLabel(
   method: string | null | undefined,
   walletType?: string | null,
+  t?: Translate,
 ): string {
-  if (method === 'USSD_PUSH') return 'USSD push';
+  if (method === 'USSD_PUSH') return t ? t('paymentMethod.USSD_PUSH') : 'USSD push';
   if (method === YAGOUT_CHECKOUT_METHOD) return yagoutMethodLabel(walletType);
-  return 'Super app';
+  return t ? t('paymentMethod.SUPER_APP') : 'Super app';
 }
 
 /** A YagoutPay payment, confirmed by hand with YagoutPay's reference instead of a bank FT. */

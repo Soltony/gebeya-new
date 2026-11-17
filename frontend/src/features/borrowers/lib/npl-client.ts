@@ -19,7 +19,7 @@ export async function updateNplStatus(): Promise<{
   if (!res.ok) {
     return {
       success: false,
-      message: data.error || 'Failed to update NPL status.',
+      message: data.error ?? '',
       updatedCount: 0,
     };
   }

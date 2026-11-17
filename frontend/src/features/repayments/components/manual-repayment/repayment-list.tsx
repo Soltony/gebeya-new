@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/admin/manual-repayment/repayment-list.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
@@ -45,6 +46,7 @@ import {
   dateOnly,
   dateTime,
   money,
+  manualStatusLabel,
   sourceLabel,
 } from '@/features/repayments/components/manual-repayment/shared';
 import type {
@@ -56,6 +58,19 @@ import { bffFetch } from '@/infrastructure/api/bff-fetch';
 const PAGE_SIZE = 20;
 /** Exports pull one wide page rather than paging the server repeatedly. */
 const EXPORT_LIMIT = 500;
+
+/** Columns of the printed list, named under repayments.repaymentList.print. */
+const PRINT_COLUMNS = [
+  'paymentDate',
+  'loanId',
+  'telephone',
+  'amount',
+  'source',
+  'reference',
+  'status',
+  'maker',
+  'checker',
+];
 
 export function RepaymentList({
   title,
@@ -79,6 +94,8 @@ export function RepaymentList({
   refreshToken?: number;
   onChanged?: () => void;
 }) {
+  const t = useTranslations('repayments.repaymentList');
+  const tg = useTranslations('gebeya.labels');
   const { toast } = useToast();
   // The print window inherits this page's CSP: its <style> needs the nonce.
   const nonce = useCspNonce();
@@ -128,12 +145,12 @@ export function RepaymentList({
       try {
         const res = await bffFetch(`/api/manual-repayments?${buildQuery()}`);
         const body = await res.json();
-        if (!res.ok) throw new Error(body?.error || 'Failed to load repayments.');
+        if (!res.ok) throw new Error(body?.error || t('failedToLoadRepayments'));
         if (!cancelled) setData(body);
       } catch (e) {
         if (!cancelled) {
           toast({
-            title: 'Error',
+            title: t('error'),
             description: String((e as Error)?.message ?? e),
             variant: 'destructive',
           });
@@ -146,7 +163,7 @@ export function RepaymentList({
     return () => {
       cancelled = true;
     };
-  }, [buildQuery, toast, refreshToken, localRefresh]);
+  }, [buildQuery, toast, refreshToken, localRefresh, t]);
 
   const rows = data?.rows ?? [];
   const summary = data?.summary ?? {};
@@ -165,7 +182,7 @@ export function RepaymentList({
       `/api/manual-repayments?${buildQuery({ page: 1, limit: EXPORT_LIMIT })}`,
     );
     const body = await res.json();
-    if (!res.ok) throw new Error(body?.error || 'Export failed.');
+    if (!res.ok) throw new Error(body?.error || t('exportFailed'));
     return (body.rows ?? []) as ManualRepaymentRow[];
   };
 
@@ -176,21 +193,21 @@ export function RepaymentList({
       const wb = new ExcelJS.Workbook();
       const sheet = wb.addWorksheet('Manual Repayments');
       sheet.columns = [
-        { header: 'Payment date', key: 'paymentDate', width: 14 },
-        { header: 'Recorded', key: 'createdAt', width: 20 },
-        { header: 'Loan ID', key: 'loanId', width: 28 },
-        { header: 'Telephone', key: 'borrowerId', width: 16 },
-        { header: 'Product', key: 'product', width: 22 },
-        { header: 'Amount (ETB)', key: 'amount', width: 15 },
-        { header: 'Source', key: 'source', width: 16 },
-        { header: 'Reference', key: 'reference', width: 20 },
-        { header: 'Status', key: 'status', width: 18 },
-        { header: 'Maker', key: 'maker', width: 24 },
-        { header: 'Checker', key: 'checker', width: 24 },
-        { header: 'Balance before', key: 'before', width: 16 },
-        { header: 'Balance after', key: 'after', width: 16 },
-        { header: 'Posted at', key: 'postedAt', width: 20 },
-        { header: 'Reason', key: 'reason', width: 40 },
+        { header: t('paymentDate'), key: 'paymentDate', width: 14 },
+        { header: t('recorded'), key: 'createdAt', width: 20 },
+        { header: t('loanId'), key: 'loanId', width: 28 },
+        { header: t('telephone'), key: 'borrowerId', width: 16 },
+        { header: t('product'), key: 'product', width: 22 },
+        { header: t('amountEtb'), key: 'amount', width: 15 },
+        { header: t('source'), key: 'source', width: 16 },
+        { header: t('reference'), key: 'reference', width: 20 },
+        { header: t('status'), key: 'status', width: 18 },
+        { header: t('maker'), key: 'maker', width: 24 },
+        { header: t('checker'), key: 'checker', width: 24 },
+        { header: t('balanceBefore'), key: 'before', width: 16 },
+        { header: t('balanceAfter'), key: 'after', width: 16 },
+        { header: t('postedAt'), key: 'postedAt', width: 20 },
+        { header: t('reason'), key: 'reason', width: 40 },
       ];
       sheet.getRow(1).font = { bold: true };
 
@@ -202,8 +219,8 @@ export function RepaymentList({
           borrowerId: r.borrowerId,
           product: r.loan?.productName ?? '',
           amount: r.amount,
-          source: sourceLabel(r.paymentSource),
-          status: MANUAL_REPAYMENT_STATUS_LABELS[r.status as ManualRepaymentStatus] ?? r.status,
+          source: sourceLabel(r.paymentSource, tg),
+          status: manualStatusLabel(r.status, tg),
           reference: r.referenceNumber,
           maker: r.maker?.fullName ?? '',
           checker: r.checker?.fullName ?? '',
@@ -224,13 +241,13 @@ export function RepaymentList({
       );
       if (all.length === EXPORT_LIMIT) {
         toast({
-          title: 'Export truncated',
-          description: `Only the first ${EXPORT_LIMIT} rows were exported. Narrow the date range for the rest.`,
+          title: t('exportTruncated'),
+          description: t('onlyTheFirstRows', { EXPORT_LIMIT }),
         });
       }
     } catch (e) {
       toast({
-        title: 'Error',
+        title: t('error'),
         description: String((e as Error)?.message ?? e),
         variant: 'destructive',
       });
@@ -244,7 +261,7 @@ export function RepaymentList({
     try {
       const all = await fetchForExport();
       const win = window.open('', '_blank');
-      if (!win) throw new Error('Allow pop-ups to export a PDF.');
+      if (!win) throw new Error(t('allowPopUpsTo'));
       const escape = (v: unknown) =>
         String(v ?? '').replace(
           /[&<>]/g,
@@ -262,10 +279,9 @@ export function RepaymentList({
           td.num{text-align:right;font-variant-numeric:tabular-nums}
         </style></head><body>
         <h1>${escape(title)}</h1>
-        <p class="meta">Nib International Bank — Digital Lending Portal · generated ${escape(new Date().toLocaleString())} · ${all.length} record(s)</p>
+        <p class="meta">${escape(t('printMeta', { generated: new Date().toLocaleString(), count: all.length }))}</p>
         <table><thead><tr>
-          <th>Payment date</th><th>Loan ID</th><th>Telephone</th><th>Amount</th><th>Source</th>
-          <th>Reference</th><th>Status</th><th>Maker</th><th>Checker</th>
+          ${PRINT_COLUMNS.map((c) => `<th>${escape(t(`print.${c}`))}</th>`).join('')}
         </tr></thead><tbody>
         ${all
           .map(
@@ -274,9 +290,9 @@ export function RepaymentList({
             <td>${escape(r.loanId)}</td>
             <td>${escape(r.borrowerId)}</td>
             <td class="num">${escape(money(r.amount))}</td>
-            <td>${escape(sourceLabel(r.paymentSource))}</td>
+            <td>${escape(sourceLabel(r.paymentSource, tg))}</td>
             <td>${escape(r.referenceNumber)}</td>
-            <td>${escape(MANUAL_REPAYMENT_STATUS_LABELS[r.status as ManualRepaymentStatus] ?? r.status)}</td>
+            <td>${escape(manualStatusLabel(r.status, tg))}</td>
             <td>${escape(r.maker?.fullName ?? '')}</td>
             <td>${escape(r.checker?.fullName ?? '')}</td>
           </tr>`,
@@ -288,7 +304,7 @@ export function RepaymentList({
       win.print();
     } catch (e) {
       toast({
-        title: 'Error',
+        title: t('error'),
         description: String((e as Error)?.message ?? e),
         variant: 'destructive',
       });
@@ -306,14 +322,14 @@ export function RepaymentList({
     <>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Tile
-          label="Pending approval"
+          label={t('pendingApproval')}
           count={totals.pending.count}
           amount={totals.pending.amount}
         />
-        <Tile label="Posted" count={totals.posted.count} amount={totals.posted.amount} />
-        <Tile label="Rejected" count={totals.rejected.count} amount={totals.rejected.amount} />
+        <Tile label={t('posted')} count={totals.posted.count} amount={totals.posted.amount} />
+        <Tile label={t('rejected')} count={totals.rejected.count} amount={totals.rejected.amount} />
         <Tile
-          label="Reversed"
+          label={t('reversed')}
           count={totals.reversed.count + totals.pendingReversal.count}
           amount={totals.reversed.amount + totals.pendingReversal.amount}
         />
@@ -338,7 +354,7 @@ export function RepaymentList({
                 ) : (
                   <FileDown className="mr-2 h-4 w-4" />
                 )}
-                Excel
+                {t('excel')}
               </Button>
               <Button
                 variant="outline"
@@ -347,7 +363,7 @@ export function RepaymentList({
                 disabled={isExporting || !rows.length}
               >
                 <FileText className="mr-2 h-4 w-4" />
-                PDF
+                {t('pdf')}
               </Button>
             </div>
           </div>
@@ -360,13 +376,13 @@ export function RepaymentList({
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Reference, loan ID or telephone…"
+                placeholder={t('referenceLoanIdOr')}
                 className="pl-9"
               />
             </div>
 
             {!fixedStatuses && (
-              <FilterField label="Status">
+              <FilterField label={t('status')}>
                 <Select
                   value={status}
                   onValueChange={(v) => {
@@ -378,10 +394,10 @@ export function RepaymentList({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="ALL">All statuses</SelectItem>
+                    <SelectItem value="ALL">{t('allStatuses')}</SelectItem>
                     {MANUAL_REPAYMENT_STATUSES.map((s) => (
                       <SelectItem key={s} value={s}>
-                        {MANUAL_REPAYMENT_STATUS_LABELS[s]}
+                        {manualStatusLabel(s, tg)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -389,7 +405,7 @@ export function RepaymentList({
               </FilterField>
             )}
 
-            <FilterField label="Payment method">
+            <FilterField label={t('paymentMethod')}>
               <Select
                 value={source}
                 onValueChange={(v) => {
@@ -401,17 +417,17 @@ export function RepaymentList({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="ALL">All methods</SelectItem>
+                  <SelectItem value="ALL">{t('allMethods')}</SelectItem>
                   {PAYMENT_SOURCES.map((s) => (
                     <SelectItem key={s} value={s}>
-                      {PAYMENT_SOURCE_LABELS[s]}
+                      {sourceLabel(s, tg)}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </FilterField>
 
-            <FilterField label="From">
+            <FilterField label={t('from')}>
               <Input
                 type="date"
                 value={from}
@@ -423,7 +439,7 @@ export function RepaymentList({
               />
             </FilterField>
 
-            <FilterField label="To">
+            <FilterField label={t('to')}>
               <Input
                 type="date"
                 value={to}
@@ -439,13 +455,13 @@ export function RepaymentList({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Payment date</TableHead>
-                <TableHead>Customer / loan</TableHead>
-                <TableHead>Method</TableHead>
-                <TableHead>Reference</TableHead>
-                <TableHead className="text-right">Amount</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Maker</TableHead>
+                <TableHead>{t('paymentDate')}</TableHead>
+                <TableHead>{t('customerLoan')}</TableHead>
+                <TableHead>{t('method')}</TableHead>
+                <TableHead>{t('reference')}</TableHead>
+                <TableHead className="text-right">{t('amount')}</TableHead>
+                <TableHead>{t('status')}</TableHead>
+                <TableHead>{t('maker')}</TableHead>
                 <TableHead />
               </TableRow>
             </TableHeader>
@@ -474,7 +490,7 @@ export function RepaymentList({
                       <div className="text-sm">{r.borrowerId}</div>
                       <div className="font-mono text-xs text-muted-foreground">{r.loanId}</div>
                     </TableCell>
-                    <TableCell className="text-sm">{sourceLabel(r.paymentSource)}</TableCell>
+                    <TableCell className="text-sm">{sourceLabel(r.paymentSource, tg)}</TableCell>
                     <TableCell className="font-mono text-xs">{r.referenceNumber}</TableCell>
                     <TableCell className="text-right font-medium tabular-nums">
                       {money(r.amount)}
@@ -485,7 +501,7 @@ export function RepaymentList({
                     <TableCell className="text-sm">{r.maker?.fullName ?? '—'}</TableCell>
                     <TableCell className="text-right">
                       <Button variant="ghost" size="sm" onClick={() => setOpenId(r.id)}>
-                        View
+                        {t('view')}
                       </Button>
                     </TableCell>
                   </TableRow>
@@ -506,7 +522,7 @@ export function RepaymentList({
               <ChevronLeft className="h-4 w-4" />
             </Button>
             <span className="text-sm">
-              Page {page} of {Math.max(1, data?.totalPages ?? 1)}
+              {t('pageOf', { page, value: Math.max(1, data?.totalPages ?? 1) })}
             </span>
             <Button
               variant="outline"
@@ -534,12 +550,13 @@ export function RepaymentList({
 }
 
 function Tile({ label, count, amount }: { label: string; count: number; amount: number }) {
+  const t = useTranslations('repayments.repaymentList');
   return (
     <Card>
       <CardContent className="p-4">
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
         <p className="mt-1 text-2xl font-bold tabular-nums">{money(amount)}</p>
-        <p className="text-xs text-muted-foreground">{count} record(s)</p>
+        <p className="text-xs text-muted-foreground">{t('recordS', { count })}</p>
       </CardContent>
     </Card>
   );

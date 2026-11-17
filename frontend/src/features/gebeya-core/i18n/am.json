@@ -73,6 +73,161 @@
         "disbursementControl": "ሁሉንም የብድር ልቀቶች ማብራት ወይም ማጥፋት",
         "auditLogs": "በብድር መድረኩ ማን ምን እንደቀየረ"
       }
+    },
+    "labels": {
+      "orderStatus": {
+        "PENDING_MERCHANT_CONFIRMATION": {
+          "label": "ነጋዴውን በመጠባበቅ ላይ",
+          "description": "ነጋዴው ዕቃዎችዎ መኖራቸውን እያረጋገጠ ነው።"
+        },
+        "ON_DELIVERY": {
+          "label": "በመንገድ ላይ",
+          "description": "ነጋዴው ትዕዛዝዎን አረጋግጦ ማድረሻውን እያዘጋጀ ነው።"
+        },
+        "DELIVERED": {
+          "label": "ደርሷል",
+          "description": "ትዕዛዝዎ ደርሷል።"
+        },
+        "CANCELLED": {
+          "label": "ተሰርዟል",
+          "description": "ይህ ትዕዛዝ ተሰርዟል።"
+        }
+      },
+      "orderChannel": {
+        "TELEGRAM": "ቴሌግራም",
+        "WEB": "ድረ ገጽ",
+        "SUPER_APP": "ሱፐር አፕ"
+      },
+      "directPayment": {
+        "PENDING": {
+          "label": "አልተረጋገጠም",
+          "hint": "ባንኩ ጥያቄውን መቀበሉን አላረጋገጠም።"
+        },
+        "AWAITING_PIN": {
+          "label": "ፒን በመጠባበቅ ላይ",
+          "hint": "ጥያቄው ለደንበኛው ተልኳል፤ ከባንኩ እስካሁን ውጤት የለም።"
+        },
+        "PROCESSING": {
+          "label": "ግምገማ ያስፈልጋል",
+          "hint": "ባንኩ ገንዘብ ተንቀሳቅሶ ሊሆን የሚችል ውድቀት ሪፖርት አድርጓል።"
+        },
+        "FAILED": {
+          "label": "አልተሳካም",
+          "hint": "በደንበኛው ውድቅ ተደርጓል ወይም በባንኩ ተቀባይነት አላገኘም።"
+        },
+        "COMPLETED": {
+          "label": "ተከፍሏል",
+          "hint": "ክፍያው ተረጋግጧል።"
+        },
+        "GATEWAY_PENDING": {
+          "label": "በመጠባበቅ ላይ",
+          "hint": "ወደ ሱፐር አፕ የክፍያ መግቢያ ተልኳል፤ እስካሁን ማረጋገጫ የለም።"
+        }
+      },
+      "directPaymentYagout": {
+        "PENDING": {
+          "label": "አልተረጋገጠም",
+          "hint": "ከYagoutPay ምንም ውጤት አልተመለሰም (ደንበኛው ገጹን ትቶ ሊሆን ይችላል)። እንደተከፈለ ምልክት ከማድረግዎ በፊት የYagoutPay ፖርታልን ያረጋግጡ።"
+        },
+        "AWAITING_PIN": {
+          "label": "በYagoutPay ላይ",
+          "hint": "ደንበኛው ወደ YagoutPay ገጽ ተልኳል፤ እስካሁን ውጤት የለም።"
+        },
+        "PROCESSING": {
+          "label": "ግምገማ ያስፈልጋል",
+          "hint": "YagoutPay መረጋገጥ ያለበት ውጤት ሪፖርት አድርጓል።"
+        },
+        "FAILED": {
+          "label": "አልተሳካም",
+          "hint": "በደንበኛው ውድቅ ተደርጓል ወይም በYagoutPay ተቀባይነት አላገኘም።"
+        }
+      },
+      "paymentMethod": {
+        "USSD_PUSH": "የUSSD ጥያቄ",
+        "SUPER_APP": "ሱፐር አፕ"
+      },
+      "directPaymentFilter": {
+        "OPEN": "ማረጋገጫ በመጠባበቅ ላይ",
+        "PROCESSING": "ግምገማ ያስፈልጋል",
+        "FAILED": "ያልተሳኩ",
+        "COMPLETED": "የተከፈሉ"
+      },
+      "paymentSource": {
+        "CASH": "ጥሬ ገንዘብ",
+        "BANK_TRANSFER": "የባንክ ዝውውር",
+        "CHEQUE": "ቼክ",
+        "OTHER_CHANNEL": "ሌላ መንገድ"
+      },
+      "manualRepaymentStatus": {
+        "PENDING_APPROVAL": "ማጽደቅ በመጠባበቅ ላይ",
+        "APPROVED": "ተመዝግቧል",
+        "REJECTED": "ውድቅ ተደርጓል",
+        "PENDING_REVERSAL": "ተገላቢጦሽ በመጠባበቅ ላይ",
+        "REVERSED": "ተገልብጧል"
+      },
+      "allocationBucket": {
+        "PENALTY": "ቅጣት",
+        "SERVICE_FEE": "የአገልግሎት ክፍያ",
+        "INTEREST": "ወለድ",
+        "TAX": "ታክስ",
+        "PRINCIPAL": "ዋና ገንዘብ"
+      }
+    },
+    "titles": {
+      "referralsAndPoints": "ሪፈራል እና ነጥቦች",
+      "loanApplications": "የብድር ማመልከቻዎች",
+      "approvals": "ማጽደቂያዎች",
+      "approval": "ማጽደቂያ",
+      "branchLocations": "የቅርንጫፍ አድራሻዎች",
+      "branch": "ቅርንጫፍ",
+      "scoringEngine": "የነጥብ መስጫ ሞተር",
+      "dashboard": "ዳሽቦርድ",
+      "dataExport": "መረጃ መላኪያ",
+      "disbursementControl": "የክፍያ ልቀት ቁጥጥር",
+      "discountSettlements": "የቅናሽ ክፍያዎች",
+      "discounts": "ቅናሾች",
+      "districts": "ዲስትሪክቶች",
+      "manualRepayment": "በእጅ የሚመዘገብ ክፍያ",
+      "repaymentApprovals": "የክፍያ ማጽደቂያዎች (በእጅ)",
+      "merchantApplications": "የነጋዴ ማመልከቻዎች",
+      "merchantApplication": "የነጋዴ ማመልከቻ",
+      "merchantDashboard": "የነጋዴ ዳሽቦርድ",
+      "registrationCriteria": "የምዝገባ መስፈርቶች",
+      "inventory": "ክምችት",
+      "newItem": "አዲስ ዕቃ",
+      "editItem": "ዕቃውን አርትዕ",
+      "locations": "አድራሻዎች",
+      "orders": "ትዕዛዞች",
+      "items": "ዕቃዎች",
+      "merchantsApprovals": "የነጋዴዎች ማጽደቂያ",
+      "merchantApproval": "የነጋዴ ማጽደቂያ",
+      "npl": "የማይመለሱ ብድሮች",
+      "nplCollection": "የማይመለሱ ብድሮች ስብሰባ",
+      "paymentApprovals": "የክፍያ ማጽደቂያዎች",
+      "pendingPayments": "በመጠባበቅ ላይ ያሉ ክፍያዎች",
+      "reports": "ሪፖርቶች",
+      "reversalApproval": "የተገላቢጦሽ ማጽደቂያ",
+      "reversals": "ተገላቢጦሽ ግብይቶች",
+      "settings": "ቅንብሮች",
+      "smsCampaign": "የኤስኤምኤስ ዘመቻ",
+      "smsManagement": "የኤስኤምኤስ አስተዳደር",
+      "tax": "ታክስ",
+      "auditLog": "የኦዲት መዝገብ",
+      "securityAndCompliance": "ደህንነት እና ተገዢነት",
+      "components": "ክፍሎች",
+      "dashboards": "ዳሽቦርዶች",
+      "notifications": "ማሳወቂያዎች",
+      "myProfile": "የእኔ መገለጫ",
+      "referenceData": "የማጣቀሻ መረጃ",
+      "rolesAndPermissions": "ሚናዎች እና ፈቃዶች",
+      "users": "ተጠቃሚዎች",
+      "forgotPassword": "የይለፍ ቃል ረስተዋል",
+      "verify": "አረጋግጥ",
+      "signIn": "ግባ",
+      "chooseANewPassword": "አዲስ የይለፍ ቃል ይምረጡ",
+      "myOrders": "የእኔ ትዕዛዞች",
+      "earn": "ያግኙ",
+      "accessDenied": "መዳረሻ ተከልክሏል"
     }
   }
 }

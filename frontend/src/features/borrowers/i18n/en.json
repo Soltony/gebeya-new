@@ -1,3 +1,23 @@
 {
-  "borrowers": {}
+  "borrowers": {
+    "nplPage": {
+      "npl": "NPL",
+      "viewAndManageBorrowers": "View and manage borrowers with Non-Performing Loans.",
+      "runNplStatusUpdate": "Run NPL Status Update",
+      "nplBorrowers": "NPL Borrowers",
+      "thisListContainsAll": "This list contains all borrowers who have been flagged due to overdue loans based on their provider's NPL threshold.",
+      "borrowerId": "Borrower ID",
+      "status": "Status",
+      "overdueLoanCount": "Overdue Loan Count",
+      "noNplBorrowersFound": "No NPL borrowers found.",
+      "error": "Error",
+      "couldNotLoadNpl": "Could not load NPL borrowers.",
+      "notAuthorized": "Not authorized",
+      "youAreNotAuthorized": "You are not authorized to run NPL updates.",
+      "nplStatusUpdated": "NPL Status Updated",
+      "borrowerSHaveBeen": "{updatedCount} borrower(s) have been updated.",
+      "errorRunningNplUpdate": "Error Running NPL Update",
+      "failedToUpdateNpl": "Failed to update NPL status."
+    }
+  }
 }

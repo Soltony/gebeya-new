@@ -1,6 +1,8 @@
 'use client';
 
 /* Moved from gebeya/src/components/loan/product-card.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
+import type { Translate } from '@/shared/i18n/translate';
 import { useState, useMemo } from 'react';
 import type {
   LoanProduct,
@@ -35,24 +37,25 @@ const formatCurrency = (amount: number | null | undefined) => {
   }).format(amount);
 };
 
-const formatFee = (feeRule: FeeRule | undefined, suffix?: string): string => {
-  if (!feeRule || feeRule.value === '' || feeRule.value === null) return 'N/A';
+const formatFee = (feeRule: FeeRule | undefined, t: Translate, daily = false): string => {
+  if (!feeRule || feeRule.value === '' || feeRule.value === null) return t('notAvailable');
   const numericValue = Number(feeRule.value);
-  if (isNaN(numericValue)) return 'N/A';
+  if (isNaN(numericValue)) return t('notAvailable');
 
   if (feeRule.type === 'percentage') {
-    return `${numericValue}%${suffix || ''}`;
+    return daily ? t('percentDaily', { value: numericValue }) : `${numericValue}%`;
   }
   return formatCurrency(numericValue) + ' ETB';
 };
 
 const formatPenaltyRule = (
   rule: PenaltyRule | undefined,
+  t: Translate,
   type: 'summary' | 'full' = 'full',
 ): string => {
-  if (!rule || rule.value === '' || rule.value === null) return 'N/A';
+  if (!rule || rule.value === '' || rule.value === null) return t('notAvailable');
   const value = Number(rule.value);
-  if (isNaN(value)) return 'N/A';
+  if (isNaN(value)) return t('notAvailable');
 
   let valueString = '';
   if (rule.type === 'fixed') {
@@ -62,31 +65,32 @@ const formatPenaltyRule = (
   }
 
   if (type === 'summary') {
-    return `${valueString} ${rule.frequency || 'daily'}`;
+    const frequency = rule.frequency || 'daily';
+    return t('penalty.summary', {
+      value: valueString,
+      frequency: ['daily', 'one-time'].includes(frequency)
+        ? t(`penalty.frequency.${frequency}`)
+        : frequency,
+    });
   }
 
   let conditionString = '';
   if (rule.type === 'percentageOfPrincipal') {
-    valueString += ' of principal';
+    valueString = t('penalty.ofPrincipal', { value: valueString });
   } else if (rule.type === 'percentageOfCompound') {
-    valueString += ' of outstanding';
+    valueString = t('penalty.ofOutstanding', { value: valueString });
   }
 
   const fromDay = rule.fromDay === '' ? 1 : Number(rule.fromDay);
   const toDay = rule.toDay === '' || rule.toDay === null ? Infinity : Number(rule.toDay);
 
   if (toDay === Infinity) {
-    conditionString = ` from day ${fromDay} onwards`;
+    conditionString = t('penalty.fromDayOnwards', { fromDay });
   } else {
-    conditionString = ` from day ${fromDay} to day ${toDay}`;
+    conditionString = t('penalty.fromDayToDay', { fromDay, toDay });
   }
 
-  return `${valueString}${conditionString}`;
-};
-
-const taxComponentLabels: Record<string, string> = {
-  serviceFee: 'Service Fee',
-  interest: 'Daily Fee',
+  return t('penalty.rule', { value: valueString, condition: conditionString });
 };
 
 interface ProductCardProps {
@@ -124,8 +128,9 @@ export function ProductCard({
   availableToBorrow,
   asOfDate,
   checking = false,
-  actionLabel = 'Apply',
+  actionLabel,
 }: ProductCardProps) {
+  const t = useTranslations('borrowerPortal.productCard');
   const [isExpanded, setIsExpanded] = useState(false);
   const onColor = readableOn(providerColor);
 
@@ -194,7 +199,9 @@ export function ProductCard({
     if (!isTaxable) return null;
 
     const taxableComponents = appliedTo
-      .map((component) => taxComponentLabels[component])
+      .map((component) =>
+        ['serviceFee', 'interest'].includes(component) ? t(`taxComponent.${component}`) : '',
+      )
       .filter(Boolean);
 
     let componentsString = '';
@@ -209,7 +216,7 @@ export function ProductCard({
       ...tax,
       componentsString,
     };
-  }, [taxConfigs]);
+  }, [taxConfigs, t]);
 
   if (activeLoan) {
     const instOutstanding = activeInstallment
@@ -225,7 +232,7 @@ export function ProductCard({
             <p className="text-[13px] font-semibold" style={{ color: inkOf(providerColor) }}>
               {product.name}
             </p>
-            <p className="mt-1 text-xs text-stone-500">Due now</p>
+            <p className="mt-1 text-xs text-stone-500">{t('dueNow')}</p>
             <Money
               amount={balanceDue}
               className="text-[26px] font-extrabold leading-tight text-stone-900"
@@ -234,27 +241,27 @@ export function ProductCard({
           {isOverdue ? (
             <Pill tone="red">
               <AlertTriangle className="h-3 w-3" />
-              Overdue
+              {t('overdue')}
             </Pill>
           ) : (
             <Pill tone={daysLeft <= 3 ? 'amber' : 'green'}>
-              {daysLeft <= 0 ? 'Due today' : `Due in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`}
+              {daysLeft <= 0 ? t('dueToday') : t('dueInDay', { daysLeft })}
             </Pill>
           )}
         </div>
         <div className="space-y-1.5 border-t border-stone-100 px-4 py-3 text-[13px]">
           <p className="flex items-center gap-1.5 text-stone-600">
             <CalendarClock className="h-3.5 w-3.5 shrink-0" />
-            {isOverdue ? 'Was due' : 'Due'} {format(dueDate, 'MMM d, yyyy')}
+            {isOverdue ? t('wasDue') : t('due')} {format(dueDate, 'MMM d, yyyy')}
           </p>
           {activeInstallment && (
             <p className="text-stone-600">
-              Installment {activeInstallment.installmentNumber}
-              {mergedNextInstallment ? ' · merged with the next one' : ''}
+              {t('installment', { installmentNumber: activeInstallment.installmentNumber })}
+              {mergedNextInstallment ? t('mergedWithTheNext') : ''}
               {instOutstanding !== null
-                ? ` · principal ${formatCurrency(instOutstanding)} ETB`
+                ? t('principalEtb', { instOutstanding: formatCurrency(instOutstanding) })
                 : ''}
-              {instPenalty > 0 ? ` · penalty ${formatCurrency(instPenalty)} ETB` : ''}
+              {instPenalty > 0 ? t('penaltyEtb', { instPenalty: formatCurrency(instPenalty) }) : ''}
             </p>
           )}
         </div>
@@ -265,7 +272,7 @@ export function ProductCard({
             className={cn(btn.primary, 'w-full')}
             style={{ backgroundColor: providerColor, color: onColor }}
           >
-            Repay
+            {t('repay')}
           </button>
         </div>
       </div>
@@ -278,26 +285,29 @@ export function ProductCard({
   const reason = checking
     ? null
     : !isEligible
-      ? eligibilityReason || 'You are not eligible for this plan right now.'
+      ? eligibilityReason || t('notEligible')
       : availableToBorrow <= 0
-        ? 'You have used your available limit. Repay to borrow again.'
+        ? t('limitUsed')
         : null;
   const fees = [
     Number(product.serviceFee?.value) > 0 && {
-      label: 'Service fee',
-      value: formatFee(product.serviceFee),
+      label: t('serviceFee'),
+      value: formatFee(product.serviceFee, t),
     },
     Number(product.dailyFee?.value) > 0 && {
-      label: 'Daily fee',
-      value: formatFee(product.dailyFee, ' daily'),
+      label: t('dailyFee'),
+      value: formatFee(product.dailyFee, t, true),
     },
     product.penaltyRules.length > 0 && {
-      label: 'Late penalty',
-      value: formatPenaltyRule(maxPenaltyRule, 'summary'),
+      label: t('latePenalty'),
+      value: formatPenaltyRule(maxPenaltyRule, t, 'summary'),
     },
     applicableTax && {
-      label: 'Tax',
-      value: `${applicableTax.rate}% on ${applicableTax.componentsString}`,
+      label: t('tax'),
+      value: t('taxRateOn', {
+        rate: applicableTax.rate,
+        components: applicableTax.componentsString,
+      }),
     },
   ].filter(Boolean) as Array<{ label: string; value: string }>;
 
@@ -313,12 +323,15 @@ export function ProductCard({
         <div className="min-w-0 flex-1">
           <p className="text-[15px] font-bold text-stone-900">{product.name}</p>
           <p className="mt-0.5 text-[13px] text-stone-600">
-            Borrow {formatCurrency(product.minLoan ?? 0)} – {formatCurrency(maxShown)} ETB
-            {product.duration ? ` · ${product.duration} days` : ''}
+            {t('borrowEtb', {
+              minLoan: formatCurrency(product.minLoan ?? 0),
+              maxShown: formatCurrency(maxShown),
+            })}
+            {product.duration ? t('days', { duration: product.duration }) : ''}
           </p>
           {!checking && !blocked && trueAvailableLimit > 0 && (
             <p className="mt-1 text-[13px] font-semibold text-emerald-700">
-              Up to {formatCurrency(trueAvailableLimit)} ETB available to you
+              {t('upToEtbAvailable', { trueAvailableLimit: formatCurrency(trueAvailableLimit) })}
             </p>
           )}
         </div>
@@ -339,7 +352,7 @@ export function ProductCard({
             className="flex items-center gap-1 text-[13px] font-semibold text-stone-600"
             aria-expanded={isExpanded}
           >
-            Fees and terms
+            {t('feesAndTerms')}
             <ChevronDown
               className={cn('h-4 w-4 transition-transform', isExpanded && 'rotate-180')}
             />
@@ -357,9 +370,9 @@ export function ProductCard({
           }
         >
           {checking ? (
-            <Loader2 className="h-4 w-4 animate-spin" aria-label="Checking" />
+            <Loader2 className="h-4 w-4 animate-spin" aria-label={t('checking')} />
           ) : (
-            actionLabel
+            (actionLabel ?? t('apply'))
           )}
         </button>
       </div>

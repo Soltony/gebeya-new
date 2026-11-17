@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/telegram/catalog-screen.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { RefreshCw, Search, SearchX, Store, Truck, X } from 'lucide-react';
@@ -21,6 +22,7 @@ import type { CatalogItem, CatalogResponse } from '@/features/telegram/component
 const SEARCH_DEBOUNCE_MS = 300;
 
 export function CatalogScreen() {
+  const t = useTranslations('telegram.catalogScreen');
   const { api, me, tap } = useTelegram();
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -73,8 +75,8 @@ export function CatalogScreen() {
   const shop = shops.find((m) => m.id === merchantId) ?? null;
   const category = data?.categories.find((c) => c.id === categoryId) ?? null;
   const heading = debouncedSearch
-    ? `Results for “${debouncedSearch}”`
-    : (category?.name ?? (shop ? shop.name : 'All products'));
+    ? t('resultsFor', { search: debouncedSearch })
+    : (category?.name ?? (shop ? shop.name : t('allProducts')));
 
   return (
     <div>
@@ -83,11 +85,9 @@ export function CatalogScreen() {
         <img src="/brand/nib-logo.png" alt="" width={40} height={40} className="h-10 w-10" />
         <div className="min-w-0">
           <p className="tg-hint truncate text-[13px]">
-            {me?.firstName ? `Selam, ${me.firstName}` : 'Selam'}
+            {me?.firstName ? t('selam', { firstName: me.firstName }) : t('selam2')}
           </p>
-          <h1 className="truncate text-[20px] font-bold leading-tight">
-            What are you looking for?
-          </h1>
+          <h1 className="truncate text-[20px] font-bold leading-tight">{t('whatAreYouLooking')}</h1>
         </div>
       </header>
 
@@ -97,8 +97,8 @@ export function CatalogScreen() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search products or shops"
-            aria-label="Search products or shops"
+            placeholder={t('searchProductsOrShops')}
+            aria-label={t('searchProductsOrShops')}
             className="tg-input h-11 w-full rounded-xl pl-10 pr-10 text-[16px]"
             inputMode="search"
             enterKeyHint="search"
@@ -108,7 +108,7 @@ export function CatalogScreen() {
               type="button"
               onClick={() => setSearch('')}
               className="tg-hint absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full"
-              aria-label="Clear search"
+              aria-label={t('clearSearch')}
             >
               <X className="h-4 w-4" />
             </button>
@@ -119,9 +119,9 @@ export function CatalogScreen() {
           <div
             className="tg-no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4"
             role="group"
-            aria-label="Categories"
+            aria-label={t('categories')}
           >
-            {[{ id: '', name: 'All' }, ...data.categories].map((c) => (
+            {[{ id: '', name: t('all') }, ...data.categories].map((c) => (
               <button
                 key={c.id || 'all'}
                 type="button"
@@ -147,17 +147,15 @@ export function CatalogScreen() {
               <Truck className="h-[18px] w-[18px]" />
             </ToneIcon>
             <div className="min-w-0">
-              <p className="text-[15px] font-semibold leading-tight">Pay when it arrives</p>
-              <p className="tg-hint mt-0.5 text-[13px] leading-snug">
-                Order now. Nothing is charged until your items are delivered.
-              </p>
+              <p className="text-[15px] font-semibold leading-tight">{t('payWhenItArrives')}</p>
+              <p className="tg-hint mt-0.5 text-[13px] leading-snug">{t('orderNowNothingIs')}</p>
             </div>
           </div>
         )}
 
         {shops.length > 1 && (
-          <section aria-label="Shops">
-            <h2 className="tg-section-title">Shops</h2>
+          <section aria-label={t('shops')}>
+            <h2 className="tg-section-title">{t('shops')}</h2>
             <div className="tg-no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
               {shops.map((m) => {
                 const active = merchantId === m.id;
@@ -205,7 +203,7 @@ export function CatalogScreen() {
                 onClick={clearFilters}
                 className="tg-link shrink-0 pb-1.5 text-[13px] font-medium"
               >
-                Clear
+                {t('clear')}
               </button>
             ) : null}
           </div>
@@ -217,7 +215,7 @@ export function CatalogScreen() {
                 onClick={() => setMerchantId('')}
                 className="tg-chip inline-flex h-8 items-center gap-1.5 rounded-full pl-3 pr-2 text-[13px] font-medium"
                 data-active="true"
-                aria-label={`Showing ${shop.name} only. Show all shops`}
+                aria-label={t('showingOnlyShowAll', { name: shop.name })}
               >
                 <Store className="h-3.5 w-3.5" />
                 {shop.name}
@@ -230,7 +228,7 @@ export function CatalogScreen() {
             <EmptyState
               tone="red"
               icon={<RefreshCw className="h-7 w-7" />}
-              title="Couldn't load the shop"
+              title={t('couldnTLoadThe')}
               text={error}
               action={
                 <button
@@ -238,7 +236,7 @@ export function CatalogScreen() {
                   onClick={() => setAttempt((n) => n + 1)}
                   className="tg-primary-button tg-pressable h-11 w-full rounded-xl text-[15px] font-semibold"
                 >
-                  Try again
+                  {t('tryAgain')}
                 </button>
               }
             />
@@ -259,23 +257,23 @@ export function CatalogScreen() {
             filtered ? (
               <EmptyState
                 icon={<SearchX className="h-7 w-7" />}
-                title="Nothing found"
-                text="Try another word, or clear the filters to see everything."
+                title={t('nothingFound')}
+                text={t('tryAnotherWordOr')}
                 action={
                   <button
                     type="button"
                     onClick={clearFilters}
                     className="tg-secondary-button tg-pressable h-11 w-full rounded-xl text-[15px] font-semibold"
                   >
-                    Clear filters
+                    {t('clearFilters')}
                   </button>
                 }
               />
             ) : (
               <EmptyState
                 icon={<Store className="h-7 w-7" />}
-                title="The shelves are empty"
-                text="No products are available here yet. Please check back soon."
+                title={t('theShelvesAreEmpty')}
+                text={t('noProductsAreAvailable')}
               />
             )
           ) : (
@@ -308,13 +306,18 @@ function initials(name: string): string {
 }
 
 function ItemCard({ item, eager }: { item: CatalogItem; eager: boolean }) {
+  const t = useTranslations('telegram.catalogScreen');
   const hasDiscount = item.discountedPrice != null && item.discountedPrice < item.price;
   const price = hasDiscount ? item.discountedPrice! : item.price;
   return (
     <Link
       href={`/tg/items/${item.id}`}
       className="tg-section tg-pressable block overflow-hidden"
-      aria-label={`${item.name}, ${formatEtb(price)}${item.inStock ? '' : ', sold out'}`}
+      aria-label={
+        item.inStock
+          ? t('itemLabel', { name: item.name, price: formatEtb(price) })
+          : t('itemLabelSoldOut', { name: item.name, price: formatEtb(price) })
+      }
     >
       <div className="relative">
         <ItemImage
@@ -325,12 +328,12 @@ function ItemCard({ item, eager }: { item: CatalogItem; eager: boolean }) {
         />
         {item.bestDiscount && hasDiscount && (
           <span className="absolute left-2 top-2 rounded-full bg-[#d92d20] px-2 py-0.5 text-[11px] font-bold text-white shadow-sm">
-            {item.bestDiscount.type === 'PERCENTAGE' ? `−${item.bestDiscount.value}%` : 'Sale'}
+            {item.bestDiscount.type === 'PERCENTAGE' ? `−${item.bestDiscount.value}%` : t('sale')}
           </span>
         )}
         {!item.inStock && (
           <span className="absolute bottom-2 left-2 rounded-full bg-black/75 px-2 py-0.5 text-[11px] font-semibold text-white">
-            Sold out
+            {t('soldOut')}
           </span>
         )}
       </div>

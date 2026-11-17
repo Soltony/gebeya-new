@@ -1,3 +1,41 @@
 {
-  "loans": {}
+  "loans": {
+    "applicationsPage": {
+      "documentsFor": "የ{borrowerName} ሰነዶች",
+      "applicationId": "የማመልከቻ መለያ፦ {id}",
+      "noDocumentsWereUploaded": "ለዚህ ማመልከቻ ምንም ሰነድ አልተሰቀለም።",
+      "requestRevision": "ማስተካከያ ይጠይቁ",
+      "pleaseProvideAReason": "እባክዎ ማስተካከያ የሚጠይቁበትን ምክንያት ይግለጹ። ይህ ለተበዳሪው ይታያል።",
+      "reasonForRevision": "የማስተካከያው ምክንያት",
+      "eGTheUploaded": "ለምሳሌ፣ 'የተሰቀለው መታወቂያ ደብዛዛ ነው። እባክዎ ይበልጥ ግልጽ ቅጂ ይስቀሉ።'...",
+      "cancel": "ሰርዝ",
+      "loanApplications": "የብድር ማመልከቻዎች",
+      "reviewAndProcessSme": "ማጽደቅ የሚጠብቁ የአነስተኛና መካከለኛ ድርጅቶች (SME) የብድር ማመልከቻዎችን ይገምግሙ እና ያስተናግዱ።",
+      "pendingReview": "ግምገማ በመጠባበቅ ላይ",
+      "theFollowingApplicationsHave": "የሚከተሉት ማመልከቻዎች ሁሉም ሰነዶቻቸው ተሰቅለው ለውሳኔ ዝግጁ ናቸው።",
+      "dateSubmitted": "የቀረበበት ቀን",
+      "borrower": "ተበዳሪ",
+      "product": "ምርት",
+      "provider": "አበዳሪ ተቋም",
+      "amount": "መጠን",
+      "status": "ሁኔታ",
+      "actions": "ድርጊቶች",
+      "openMenu": "ምናሌ ክፈት",
+      "viewDocuments": "ሰነዶችን ይመልከቱ",
+      "approve": "አጽድቅ",
+      "noApplicationsAreCurrently": "በአሁኑ ጊዜ ግምገማ የሚጠብቅ ማመልከቻ የለም።",
+      "areYouSure": "እርግጠኛ ነዎት?",
+      "youAreAboutTo": "ብድሩን አጽድቀው በቀጥታ ሊለቁ ነው፤ ለ",
+      "thisActionCannotBe": "። ይህ እርምጃ ሊመለስ አይችልም።",
+      "confirmApproval": "ማጽደቁን አረጋግጥ",
+      "failedToFetchApplications": "ማመልከቻዎችን ማምጣት አልተሳካም።",
+      "error": "ስህተት",
+      "notAuthorized": "ፈቃድ የለዎትም",
+      "youAreNotAuthorized": "ማመልከቻዎችን ለማዘመን ፈቃድ የለዎትም።",
+      "failedToUpdateStatus": "ሁኔታውን ማዘመን አልተሳካም።",
+      "success": "ተሳክቷል",
+      "applicationApproved": "የ{name} ማመልከቻ ጸድቆ ብድሩ ተለቋል።",
+      "applicationSentBack": "የ{name} ማመልከቻ ለማስተካከያ ተመልሷል።"
+    }
+  }
 }

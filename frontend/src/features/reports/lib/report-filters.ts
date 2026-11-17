@@ -22,29 +22,29 @@ import type { LoanStatus, SortDir, TableSort } from '../types';
  */
 
 export const REPORT_TABS = [
-  { id: 'loans', label: 'Provider Loans' },
-  { id: 'disbursements', label: 'Disbursements' },
-  { id: 'repayments', label: 'Repayments' },
-  { id: 'collections', label: 'Collections' },
-  { id: 'direct-payments', label: 'Direct Payment' },
-  { id: 'subscriptions', label: 'Subscription Report' },
-  { id: 'utilization', label: 'Fund Utilization' },
-  { id: 'aging', label: 'Aging' },
-  { id: 'borrowers', label: 'Borrower Performance' },
-  { id: 'national-bank', label: 'National Bank Reporting' },
+  { id: 'loans' },
+  { id: 'disbursements' },
+  { id: 'repayments' },
+  { id: 'collections' },
+  { id: 'direct-payments' },
+  { id: 'subscriptions' },
+  { id: 'utilization' },
+  { id: 'aging' },
+  { id: 'borrowers' },
+  { id: 'national-bank' },
 ] as const;
 
 export type ReportTab = (typeof REPORT_TABS)[number]['id'];
 
-/** What the search box looks for on each tab; tabs without an entry ignore it. */
+/** What the search box looks for on each tab (a key under reports.filters.search); tabs without an entry ignore it. */
 export const SEARCH_PLACEHOLDERS: Partial<Record<ReportTab, string>> = {
-  loans: 'Search by phone, account number or loan ID…',
-  disbursements: 'Search by phone, account number or loan ID…',
-  repayments: 'Search by phone, account number or loan ID…',
-  'direct-payments': 'Search by transaction, order, phone, merchant or FT…',
-  aging: 'Search overdue borrowers by phone or account number…',
-  borrowers: 'Search by phone, account number or loan ID…',
-  'national-bank': 'Search by phone, account number or loan ID…',
+  loans: 'phoneAccountLoan',
+  disbursements: 'phoneAccountLoan',
+  repayments: 'phoneAccountLoan',
+  'direct-payments': 'transaction',
+  aging: 'overdueBorrowers',
+  borrowers: 'phoneAccountLoan',
+  'national-bank': 'phoneAccountLoan',
 };
 
 /** Workbook sheets of each tab's "Export this tab" (the subscription report has none). */
@@ -61,23 +61,23 @@ export const TAB_EXPORT_SHEETS: Partial<Record<ReportTab, string[]>> = {
 };
 
 export const TIMEFRAMES = [
-  { value: 'daily', label: 'Today' },
-  { value: 'weekly', label: 'This Week' },
-  { value: 'monthly', label: 'This Month' },
-  { value: 'quarterly', label: 'This Quarter' },
-  { value: 'semiAnnually', label: 'This Half-Year' },
-  { value: 'annually', label: 'This Year' },
-  { value: 'custom', label: 'Custom Range' },
-  { value: 'overall', label: 'Overall' },
+  { value: 'daily' },
+  { value: 'weekly' },
+  { value: 'monthly' },
+  { value: 'quarterly' },
+  { value: 'semiAnnually' },
+  { value: 'annually' },
+  { value: 'custom' },
+  { value: 'overall' },
 ] as const;
 
 export type Timeframe = (typeof TIMEFRAMES)[number]['value'];
 
-export const LOAN_STATUSES: Array<{ value: LoanStatus; label: string }> = [
-  { value: 'current', label: 'Current' },
-  { value: 'overdue', label: 'Overdue' },
-  { value: 'defaulted', label: 'Defaulted' },
-  { value: 'paid', label: 'Paid' },
+export const LOAN_STATUSES: Array<{ value: LoanStatus }> = [
+  { value: 'current' },
+  { value: 'overdue' },
+  { value: 'defaulted' },
+  { value: 'paid' },
 ];
 
 export const PAGE_SIZES = [25, 50, 100, 200];

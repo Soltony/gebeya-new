@@ -1,5 +1,7 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
+import type { Translate } from '@/shared/i18n/translate';
 import { useState } from 'react';
 import { Search } from 'lucide-react';
 import { Badge } from '@/shared/shadcn/badge';
@@ -62,38 +64,39 @@ function usePaging() {
   return { page, pageSize, setPage, paging };
 }
 
-const BRANCH_COLUMNS: ReportColumn<BranchSubscriptionRow>[] = [
-  { id: 'name', header: 'Branch Name', cell: (r) => r.branchName },
+const branchColumns = (t: Translate): ReportColumn<BranchSubscriptionRow>[] => [
+  { id: 'name', header: t('col.branchName'), cell: (r) => r.branchName },
   {
     id: 'code',
-    header: 'Branch Code',
+    header: t('col.branchCode'),
     cell: (r) => r.branchCode?.slice(-8),
     className: 'font-mono text-xs',
   },
-  { id: 'district', header: 'District', cell: (r) => r.districtName },
-  { id: 'date', header: 'Subscription Date', cell: (r) => formatDay(r.subscriptionDate) },
+  { id: 'district', header: t('col.district'), cell: (r) => r.districtName },
+  { id: 'date', header: t('col.subscriptionDate'), cell: (r) => formatDay(r.subscriptionDate) },
   {
     id: 'merchants',
-    header: 'Number of Merchants',
+    header: t('col.numberOfMerchants'),
     align: 'right',
     cell: (r) => <span className="tabular-nums">{r.merchantCount}</span>,
   },
-  { id: 'status', header: 'Status', cell: (r) => <StatusBadge status={r.status} /> },
+  { id: 'status', header: t('col.status'), cell: (r) => <StatusBadge status={r.status} /> },
 ];
 
-const MERCHANT_COLUMNS: ReportColumn<BranchMerchantRow>[] = [
-  { id: 'name', header: 'Merchant Name', cell: (r) => r.merchantName },
+const merchantColumns = (t: Translate): ReportColumn<BranchMerchantRow>[] => [
+  { id: 'name', header: t('col.merchantName'), cell: (r) => r.merchantName },
   {
     id: 'id',
-    header: 'Merchant ID',
+    header: t('col.merchantId'),
     cell: (r) => r.merchantId?.slice(-8),
     className: 'font-mono text-xs',
   },
-  { id: 'date', header: 'Registration Date', cell: (r) => formatDay(r.registrationDate) },
-  { id: 'status', header: 'Status', cell: (r) => <StatusBadge status={r.status} /> },
+  { id: 'date', header: t('col.registrationDate'), cell: (r) => formatDay(r.registrationDate) },
+  { id: 'status', header: t('col.status'), cell: (r) => <StatusBadge status={r.status} /> },
 ];
 
 function BranchSubscriptions() {
+  const t = useTranslations('reports.subscriptionTab');
   const [searchText, setSearchText] = useState('');
   const search = useDebouncedValue(searchText.trim(), 300);
   const [district, setDistrict] = useState('all');
@@ -121,8 +124,8 @@ function BranchSubscriptions() {
 
   return (
     <ReportTable
-      caption="Branch subscription report"
-      columns={BRANCH_COLUMNS}
+      caption={t('branchSubscriptionReport')}
+      columns={branchColumns(t)}
       rows={result.data?.data}
       rowKey={(r) => r.branchId}
       isLoading={result.isLoading}
@@ -130,25 +133,25 @@ function BranchSubscriptions() {
       error={result.error}
       onRetry={() => void result.refetch()}
       paging={paging(result.data)}
-      emptyMessage="No branches found."
+      emptyMessage={t('noBranchesFound')}
       toolbar={
         <>
           <div className="relative">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Search Branch Name or Code"
-              aria-label="Search branches"
+              placeholder={t('searchBranchNameOr')}
+              aria-label={t('searchBranches')}
               className="w-[240px] pl-9"
               value={searchText}
               onChange={(e) => filter(setSearchText)(e.target.value)}
             />
           </div>
           <Select value={district} onValueChange={filter(setDistrict)}>
-            <SelectTrigger className="w-[160px]" aria-label="District">
-              <SelectValue placeholder="District" />
+            <SelectTrigger className="w-[160px]" aria-label={t('district')}>
+              <SelectValue placeholder={t('district')} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Districts</SelectItem>
+              <SelectItem value="all">{t('allDistricts')}</SelectItem>
               {(districts.data ?? []).map((d) => (
                 <SelectItem key={d.id} value={d.id}>
                   {d.name}
@@ -157,18 +160,18 @@ function BranchSubscriptions() {
             </SelectContent>
           </Select>
           <Select value={status} onValueChange={filter(setStatus)}>
-            <SelectTrigger className="w-[140px]" aria-label="Status">
-              <SelectValue placeholder="Status" />
+            <SelectTrigger className="w-[140px]" aria-label={t('status')}>
+              <SelectValue placeholder={t('status')} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All</SelectItem>
-              <SelectItem value="active">Active</SelectItem>
-              <SelectItem value="inactive">Inactive</SelectItem>
+              <SelectItem value="all">{t('all')}</SelectItem>
+              <SelectItem value="active">{t('active')}</SelectItem>
+              <SelectItem value="inactive">{t('inactive')}</SelectItem>
             </SelectContent>
           </Select>
           <Input
             type="date"
-            aria-label="Subscription date"
+            aria-label={t('subscriptionDate')}
             className="w-[160px]"
             value={date}
             onChange={(e) => filter(setDate)(e.target.value)}
@@ -185,7 +188,7 @@ function BranchSubscriptions() {
                 setPage(1);
               }}
             >
-              Clear Filters
+              {t('clearFilters')}
             </Button>
           ) : null}
         </>
@@ -195,6 +198,7 @@ function BranchSubscriptions() {
 }
 
 function BranchMerchants() {
+  const t = useTranslations('reports.subscriptionTab');
   const [branchId, setBranchId] = useState('');
   const { page, pageSize, setPage, paging } = usePaging();
   const branches = useBranches();
@@ -205,8 +209,8 @@ function BranchMerchants() {
 
   return (
     <ReportTable
-      caption="Merchant details per branch"
-      columns={MERCHANT_COLUMNS}
+      caption={t('merchantDetailsPerBranch')}
+      columns={merchantColumns(t)}
       rows={branchId ? result.data?.data : []}
       rowKey={(r) => r.merchantId}
       isLoading={Boolean(branchId) && result.isLoading}
@@ -214,9 +218,7 @@ function BranchMerchants() {
       error={result.error}
       onRetry={() => void result.refetch()}
       paging={branchId ? paging(result.data) : undefined}
-      emptyMessage={
-        branchId ? 'No merchants found for this branch.' : 'Select a branch to view merchants.'
-      }
+      emptyMessage={branchId ? t('noMerchantsFoundFor') : t('selectABranchTo')}
       toolbar={
         <Select
           value={branchId}
@@ -225,8 +227,8 @@ function BranchMerchants() {
             setPage(1);
           }}
         >
-          <SelectTrigger className="w-[280px]" aria-label="Branch">
-            <SelectValue placeholder="Select Branch" />
+          <SelectTrigger className="w-[280px]" aria-label={t('branch')}>
+            <SelectValue placeholder={t('selectBranch')} />
           </SelectTrigger>
           <SelectContent>
             {(branches.data ?? []).map((b) => (
@@ -243,11 +245,12 @@ function BranchMerchants() {
 
 /** Branches subscribed to the marketplace, and the merchants of a branch. */
 export function SubscriptionTab() {
+  const t = useTranslations('reports.subscriptionTab');
   return (
     <Tabs defaultValue="branchSubscription" className="space-y-4">
       <TabsList>
-        <TabsTrigger value="branchSubscription">Branch Subscription Report</TabsTrigger>
-        <TabsTrigger value="merchantDetails">Merchant Details per Branch</TabsTrigger>
+        <TabsTrigger value="branchSubscription">{t('branchSubscriptionReport2')}</TabsTrigger>
+        <TabsTrigger value="merchantDetails">{t('merchantDetailsPerBranch2')}</TabsTrigger>
       </TabsList>
       <TabsContent value="branchSubscription">
         <BranchSubscriptions />

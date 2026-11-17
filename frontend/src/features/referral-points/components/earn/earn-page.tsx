@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import {
   Clock,
   Coins,
@@ -36,14 +37,7 @@ import {
   useRegisterReferral,
 } from '../../hooks/use-earn';
 import { miniAppEarnApi, type EarnApi } from '../../lib/earn-api';
-import {
-  CUSTOMER_ENTRY_LABELS,
-  MY_ORDER_STATE_LABELS,
-  errorMessage,
-  formatCents,
-  formatCount,
-  formatPoints,
-} from '../../lib/format';
+import { codeLabel, errorMessage, formatCents, formatCount, formatPoints } from '../../lib/format';
 import type { EntryType, MyReferral, MyReferredOrderState } from '../../types';
 
 /** Clipboard API first; the textarea fallback covers super-app web views without it. */
@@ -100,6 +94,7 @@ function MorePager({
   more,
   onPage,
 }: Readonly<{ page: number; more: boolean; onPage: (page: number) => void }>) {
+  const tr = useTranslations('referralPoints.earnPage');
   if (page === 1 && !more) return null;
   return (
     <div className="flex justify-between p-2">
@@ -109,7 +104,7 @@ function MorePager({
         disabled={page === 1}
         onClick={() => onPage(page - 1)}
       >
-        Newer
+        {tr('newer')}
       </button>
       <button
         type="button"
@@ -117,7 +112,7 @@ function MorePager({
         disabled={!more}
         onClick={() => onPage(page + 1)}
       >
-        Older
+        {tr('older')}
       </button>
     </div>
   );
@@ -134,18 +129,19 @@ function Section({ title, children }: Readonly<{ title: string; children: ReactN
 
 /** The wallet: what can be spent now, and what is on its way. */
 function PointsCard({ api }: Readonly<{ api: EarnApi }>) {
+  const tr = useTranslations('referralPoints.earnPage');
   const points = useMyPoints(1, api);
   if (points.isLoading) return <Skeleton className="h-40 w-full rounded-3xl" />;
   if (!points.data) {
     return (
       <div className={cn(card, 'p-4 text-sm text-stone-600')}>
-        {errorMessage(points.error, 'Your points could not be loaded.')}{' '}
+        {errorMessage(points.error, tr('pointsCouldNotLoad'))}{' '}
         <button
           type="button"
           className="font-semibold text-shop-deeper"
           onClick={() => void points.refetch()}
         >
-          Try again
+          {tr('tryAgain')}
         </button>
       </div>
     );
@@ -153,32 +149,35 @@ function PointsCard({ api }: Readonly<{ api: EarnApi }>) {
   const p = points.data;
   return (
     <section
-      aria-label="Your points"
+      aria-label={tr('yourPoints')}
       className="mini-rise rounded-3xl bg-stone-900 p-5 text-white shadow-lg shadow-stone-900/10"
     >
       <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-white/60">
-        <Coins className="h-3.5 w-3.5" aria-hidden /> Your points
+        <Coins className="h-3.5 w-3.5" aria-hidden /> {tr('yourPoints')}
       </p>
       <p className="mt-1 text-[34px] font-extrabold leading-tight tracking-tight tabular-nums">
         {formatCount(Math.max(0, p.availablePoints))}
       </p>
       <p className="text-[13px] text-white/70">
-        Worth {formatCents(p.availableValueCents)} · {p.rateText}
+        {tr('worth', {
+          availableValueCents: formatCents(p.availableValueCents),
+          rateText: p.rateText,
+        })}
       </p>
       <div className="mt-4 grid grid-cols-2 gap-3 border-t border-white/10 pt-3 text-[13px]">
         <div>
-          <p className="text-white/60">Pending</p>
+          <p className="text-white/60">{tr('pending')}</p>
           <p className="font-semibold tabular-nums">{formatPoints(p.pendingPoints)}</p>
         </div>
         <div>
-          <p className="text-white/60">Held for open orders</p>
+          <p className="text-white/60">{tr('heldForOpenOrders')}</p>
           <p className="font-semibold tabular-nums">{formatPoints(p.reservedPoints)}</p>
         </div>
       </div>
       <p className="mt-3 text-[13px] text-white/70">
         {p.redemptionEnabled
-          ? `Use them at checkout for a discount (at least ${formatPoints(p.minRedemptionPoints)}).`
-          : 'Paying with points at checkout will open soon.'}
+          ? tr('useThemAtCheckout', { minRedemptionPoints: formatPoints(p.minRedemptionPoints) })
+          : tr('payingWithPointsAt')}
       </p>
     </section>
   );
@@ -186,6 +185,7 @@ function PointsCard({ api }: Readonly<{ api: EarnApi }>) {
 
 /** The customer's code: copy and share it. */
 function CodeCard({ affiliate }: Readonly<{ affiliate: NonNullable<MyReferral['affiliate']> }>) {
+  const tr = useTranslations('referralPoints.earnPage');
   const { toast } = useToast();
   const { code } = affiliate;
   const inactive = affiliate.status !== 'ACTIVE';
@@ -194,12 +194,16 @@ function CodeCard({ affiliate }: Readonly<{ affiliate: NonNullable<MyReferral['a
     const ok = await copyText(code);
     toast(
       ok
-        ? { title: 'Code copied' }
-        : { title: 'Could not copy', description: `Your code is ${code}.`, variant: 'destructive' },
+        ? { title: tr('codeCopied') }
+        : {
+            title: tr('couldNotCopy'),
+            description: tr('yourCodeIs', { code }),
+            variant: 'destructive',
+          },
     );
   };
   const shareCode = async () => {
-    const text = `Shopping in the NIB app? Enter my code ${code} when you place your order.`;
+    const text = tr('shareText', { code });
     if (typeof navigator.share === 'function') {
       try {
         await navigator.share({ text });
@@ -211,19 +215,19 @@ function CodeCard({ affiliate }: Readonly<{ affiliate: NonNullable<MyReferral['a
     const ok = await copyText(text);
     toast(
       ok
-        ? { title: 'Message copied', description: 'Paste it in any chat to share your code.' }
+        ? { title: tr('messageCopied'), description: tr('pasteItInAny') }
         : {
-            title: 'Could not share',
-            description: `Your code is ${code}.`,
+            title: tr('couldNotShare'),
+            description: tr('yourCodeIs', { code }),
             variant: 'destructive',
           },
     );
   };
 
   return (
-    <section aria-label="Your code" className={cn(card, 'mini-rise p-5')}>
+    <section aria-label={tr('yourCode')} className={cn(card, 'mini-rise p-5')}>
       <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">
-        Your referral code
+        {tr('yourReferralCode')}
       </p>
       <p className="mt-1 break-all font-mono text-[30px] font-bold leading-tight tracking-[0.12em] text-stone-900">
         {code}
@@ -231,13 +235,12 @@ function CodeCard({ affiliate }: Readonly<{ affiliate: NonNullable<MyReferral['a
       {inactive ? (
         <p className="mt-2 flex items-start gap-2 rounded-2xl bg-amber-50 p-3 text-[13px] text-amber-900 ring-1 ring-inset ring-amber-600/20">
           <PauseCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          Your code is paused, so it can’t be used on orders right now. Points you already have stay
-          yours.
+          {tr('yourCodeIsPaused')}
         </p>
       ) : null}
       <div className="mt-4 grid grid-cols-2 gap-2">
         <button type="button" onClick={() => void copyCode()} className={btn.outline}>
-          <Copy className="h-4 w-4" aria-hidden /> Copy
+          <Copy className="h-4 w-4" aria-hidden /> {tr('copy')}
         </button>
         <button
           type="button"
@@ -245,7 +248,7 @@ function CodeCard({ affiliate }: Readonly<{ affiliate: NonNullable<MyReferral['a
           disabled={inactive}
           className={cn(btn.primary, 'px-3')}
         >
-          <Share2 className="h-4 w-4" aria-hidden /> Share
+          <Share2 className="h-4 w-4" aria-hidden /> {tr('share')}
         </button>
       </div>
     </section>
@@ -254,6 +257,7 @@ function CodeCard({ affiliate }: Readonly<{ affiliate: NonNullable<MyReferral['a
 
 /** Not an affiliate yet: get a code, or why not yet. */
 function GetCodeCard({ referral, api }: Readonly<{ referral: MyReferral; api: EarnApi }>) {
+  const tr = useTranslations('referralPoints.earnPage');
   const { toast } = useToast();
   const register = useRegisterReferral(api);
   const reasons = referral.registration?.reasons ?? [];
@@ -264,11 +268,8 @@ function GetCodeCard({ referral, api }: Readonly<{ referral: MyReferral; api: Ea
       <ToneIcon tone="brand" className="mx-auto h-14 w-14">
         <Gift className="h-7 w-7" />
       </ToneIcon>
-      <h2 className="mt-3 text-lg font-bold text-stone-900">Share your code, earn points</h2>
-      <p className="mt-1 text-sm text-stone-600">
-        Friends enter your code when they place an order. When it’s delivered and paid, you earn
-        points to spend in the shop.
-      </p>
+      <h2 className="mt-3 text-lg font-bold text-stone-900">{tr('shareYourCodeEarn')}</h2>
+      <p className="mt-1 text-sm text-stone-600">{tr('friendsEnterYourCode')}</p>
       {eligible ? (
         <button
           type="button"
@@ -276,13 +277,13 @@ function GetCodeCard({ referral, api }: Readonly<{ referral: MyReferral; api: Ea
             register.mutate(undefined, {
               onSuccess: (result) =>
                 toast({
-                  title: 'Your code is ready',
-                  description: `Share ${result.code} with your friends.`,
+                  title: tr('yourCodeIsReady'),
+                  description: tr('shareWithYourFriends', { code: result.code }),
                 }),
               onError: (e) =>
                 toast({
-                  title: 'Could not get your code',
-                  description: errorMessage(e, 'Please try again.'),
+                  title: tr('couldNotGetYour'),
+                  description: errorMessage(e, tr('pleaseTryAgain')),
                   variant: 'destructive',
                 }),
             })
@@ -290,14 +291,11 @@ function GetCodeCard({ referral, api }: Readonly<{ referral: MyReferral; api: Ea
           disabled={register.isPending}
           className={cn(btn.primary, 'mt-4 w-full')}
         >
-          {register.isPending ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Get my code'}
+          {register.isPending ? <Loader2 className="h-5 w-5 animate-spin" /> : tr('getMyCode')}
         </button>
       ) : (
         <ul className="mt-4 space-y-2 rounded-2xl bg-amber-50 p-4 text-left text-sm text-amber-900 ring-1 ring-inset ring-amber-600/20">
-          {(reasons.length
-            ? reasons
-            : ['Invites are not open right now. Please check again later.']
-          ).map((reason) => (
+          {(reasons.length ? reasons : [tr('invitesNotOpen')]).map((reason) => (
             <li key={reason} className="flex gap-2">
               <Clock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               <span>{reason}</span>
@@ -310,16 +308,14 @@ function GetCodeCard({ referral, api }: Readonly<{ referral: MyReferral; api: Ea
 }
 
 function ReferredOrders({ api }: Readonly<{ api: EarnApi }>) {
+  const tLabels = useTranslations('referralPoints.labels');
+  const tr = useTranslations('referralPoints.earnPage');
   const [page, setPage] = useState(1);
   const orders = useMyReferredOrders(page, api);
   if (orders.isLoading) return <Skeleton className="h-24 w-full rounded-3xl" />;
   const rows = orders.data?.rows ?? [];
   if (!rows.length) {
-    return (
-      <p className={cn(card, 'p-4 text-sm text-stone-600')}>
-        No orders with your code yet. Share it, and the orders show up here.
-      </p>
-    );
+    return <p className={cn(card, 'p-4 text-sm text-stone-600')}>{tr('noOrdersWithYour')}</p>;
   }
   const more = (orders.data?.total ?? 0) > page * 20;
   return (
@@ -328,12 +324,12 @@ function ReferredOrders({ api }: Readonly<{ api: EarnApi }>) {
         <div key={`${o.reference}-${o.placedAt}`} className="flex items-start gap-3 p-4">
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-2 text-[15px] font-semibold text-stone-900">
-              Order {o.reference}
-              <Pill tone={STATE_TONES[o.state]}>{MY_ORDER_STATE_LABELS[o.state]}</Pill>
+              {tr('order', { reference: o.reference })}
+              <Pill tone={STATE_TONES[o.state]}>{codeLabel(tLabels, 'myOrderState', o.state)}</Pill>
             </p>
             <p className="mt-0.5 text-[13px] text-stone-500">
               {shortDate(o.placedAt)} · {o.note}
-              {o.availableOn ? ` Available ${shortDate(o.availableOn)}.` : ''}
+              {o.availableOn ? tr('available', { availableOn: shortDate(o.availableOn) }) : ''}
             </p>
           </div>
           {o.points != null ? (
@@ -349,12 +345,14 @@ function ReferredOrders({ api }: Readonly<{ api: EarnApi }>) {
 }
 
 function History({ api }: Readonly<{ api: EarnApi }>) {
+  const tLabels = useTranslations('referralPoints.labels');
+  const tr = useTranslations('referralPoints.earnPage');
   const [page, setPage] = useState(1);
   const points = useMyPoints(page, api);
   const rows = points.data?.history.rows ?? [];
   if (points.isLoading) return <Skeleton className="h-24 w-full rounded-3xl" />;
   if (!rows.length) {
-    return <p className={cn(card, 'p-4 text-sm text-stone-600')}>Nothing yet.</p>;
+    return <p className={cn(card, 'p-4 text-sm text-stone-600')}>{tr('nothingYet')}</p>;
   }
   const more = (points.data?.history.total ?? 0) > page * 20;
   return (
@@ -365,7 +363,7 @@ function History({ api }: Readonly<{ api: EarnApi }>) {
           <div key={t.reference} className="flex items-center gap-3 p-4">
             <div className="min-w-0 flex-1">
               <p className="text-[15px] font-medium text-stone-900">
-                {CUSTOMER_ENTRY_LABELS[t.type]}
+                {codeLabel(tLabels, 'customerEntry', t.type)}
               </p>
               <p className="text-[13px] text-stone-500">
                 {shortDate(t.createdAt)}
@@ -388,6 +386,7 @@ function History({ api }: Readonly<{ api: EarnApi }>) {
  * the Earn page on every channel (the mini app, the web shop, Telegram).
  */
 export function EarnContent({ api, className }: Readonly<{ api: EarnApi; className?: string }>) {
+  const tr = useTranslations('referralPoints.earnPage');
   const referral = useMyReferral(api);
 
   return (
@@ -400,15 +399,15 @@ export function EarnContent({ api, className }: Readonly<{ api: EarnApi; classNa
         <EmptyState
           tone="red"
           icon={<RefreshCw className="h-8 w-8" />}
-          title="Couldn’t load your referral code"
-          text={errorMessage(referral.error, 'Please try again.')}
+          title={tr('couldnTLoadYour')}
+          text={errorMessage(referral.error, tr('pleaseTryAgain'))}
           action={
             <button
               type="button"
               className={cn(btn.primary, 'w-full')}
               onClick={() => void referral.refetch()}
             >
-              Try again
+              {tr('tryAgain')}
             </button>
           }
         />
@@ -421,7 +420,7 @@ export function EarnContent({ api, className }: Readonly<{ api: EarnApi; classNa
           )}
 
           {referral.data.howItWorks.length ? (
-            <Section title="How it works">
+            <Section title={tr('howItWorks')}>
               <ul className={cn(card, 'space-y-2 p-4 text-sm text-stone-700')}>
                 {referral.data.howItWorks.map((line) => (
                   <li key={line} className="flex gap-2">
@@ -434,14 +433,14 @@ export function EarnContent({ api, className }: Readonly<{ api: EarnApi; classNa
           ) : null}
 
           {referral.data.affiliate ? (
-            <Section title="Orders with your code">
+            <Section title={tr('ordersWithYourCode')}>
               <ReferredOrders api={api} />
             </Section>
           ) : null}
         </>
       )}
 
-      <Section title="Points history">
+      <Section title={tr('pointsHistory')}>
         <History api={api} />
       </Section>
     </div>
@@ -450,10 +449,15 @@ export function EarnContent({ api, className }: Readonly<{ api: EarnApi; classNa
 
 /** The mini app's Earn page. */
 export function EarnPage() {
+  const tr = useTranslations('referralPoints.earnPage');
   const borrowerId = useBorrowerId();
   return (
     <div className="flex min-h-dvh flex-col">
-      <MiniHeader back={tabHref.shop(borrowerId)} title="Earn" subtitle="Points and referrals" />
+      <MiniHeader
+        back={tabHref.shop(borrowerId)}
+        title={tr('earn')}
+        subtitle={tr('pointsAndReferrals')}
+      />
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 pb-10 pt-4">
         <EarnContent api={miniAppEarnApi} />
       </main>

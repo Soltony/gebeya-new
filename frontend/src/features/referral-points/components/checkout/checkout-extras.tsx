@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { CheckCircle2, Coins, Loader2, Tag, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -112,6 +113,8 @@ function ReferralCodeField({
   extras,
   paymentType,
 }: Readonly<{ extras: CheckoutExtrasState; paymentType: 'DIRECT' | 'BNPL' }>) {
+  const te = useTranslations('errors');
+  const t = useTranslations('referralPoints.checkoutExtras');
   const referral = useMyReferral(extras.api);
   const validate = useValidateCode(extras.api);
   const [open, setOpen] = useState(false);
@@ -123,12 +126,12 @@ function ReferralCodeField({
       <div className="flex items-center gap-3 p-4">
         <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden />
         <p className="min-w-0 flex-1 text-[14px] text-stone-800">
-          Code <span className="font-mono font-semibold">{extras.code.code}</span> from{' '}
-          {extras.code.affiliateName}
+          {t('code')} <span className="font-mono font-semibold">{extras.code.code}</span>{' '}
+          {t('from', { affiliateName: extras.code.affiliateName })}
         </p>
         <button
           type="button"
-          aria-label="Remove the code"
+          aria-label={t('removeTheCode')}
           className="rounded-full p-1.5 text-stone-500 hover:bg-stone-100"
           onClick={() => {
             extras.setCode(null);
@@ -149,7 +152,7 @@ function ReferralCodeField({
         className="flex w-full items-center gap-3 p-4 text-left text-[14px] font-semibold text-shop-deeper"
       >
         <Tag className="h-[18px] w-[18px]" aria-hidden />
-        Have a referral code?
+        {t('haveAReferralCode')}
       </button>
     );
   }
@@ -164,7 +167,7 @@ function ReferralCodeField({
       }}
     >
       <label htmlFor="referral-code" className="text-[14px] font-semibold text-stone-900">
-        Referral code
+        {t('referralCode')}
       </label>
       <div className="flex gap-2">
         <input
@@ -174,7 +177,7 @@ function ReferralCodeField({
           maxLength={20}
           value={text}
           onChange={(e) => setText(e.target.value.toUpperCase())}
-          placeholder="e.g. ALI123"
+          placeholder={t('eGAli123')}
           className="h-11 min-w-0 flex-1 rounded-2xl border border-stone-300 bg-white px-3 font-mono text-[15px] uppercase tracking-wider outline-none focus:border-stone-900"
         />
         <button
@@ -182,22 +185,20 @@ function ReferralCodeField({
           disabled={validate.isPending || !text.trim()}
           className="h-11 shrink-0 rounded-2xl bg-stone-900 px-4 text-[14px] font-semibold text-white disabled:opacity-50"
         >
-          {validate.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Apply'}
+          {validate.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : t('apply')}
         </button>
       </div>
       {validate.error ? (
-        <p className="text-[13px] text-red-700">{errorMessage(validate.error)}</p>
+        <p className="text-[13px] text-red-700">{errorMessage(validate.error, te('generic'))}</p>
       ) : (
-        <p className="text-[12px] text-stone-500">
-          The person who gave you the code earns points when your order is delivered. It doesn’t
-          change your price.
-        </p>
+        <p className="text-[12px] text-stone-500">{t('thePersonWhoGave')}</p>
       )}
     </form>
   );
 }
 
 function PointsField({ extras }: Readonly<{ extras: CheckoutExtrasState }>) {
+  const t = useTranslations('referralPoints.checkoutExtras');
   const limits = extras.limits;
   if (!limits?.enabled || limits.available <= 0) return null;
   if (limits.maxPoints <= 0) {
@@ -205,9 +206,9 @@ function PointsField({ extras }: Readonly<{ extras: CheckoutExtrasState }>) {
       <div className="flex items-start gap-3 p-4 text-[13px] text-stone-600">
         <Coins className="mt-0.5 h-[18px] w-[18px] shrink-0 text-stone-400" aria-hidden />
         <p>
-          You have {formatPoints(limits.available)}. They can’t be used on this order
+          {t('youHaveTheyCan', { available: formatPoints(limits.available) })}
           {limits.available < limits.minPoints
-            ? ` (at least ${formatPoints(limits.minPoints)} per order).`
+            ? t('atLeastPerOrder', { minPoints: formatPoints(limits.minPoints) })
             : '.'}
         </p>
       </div>
@@ -220,7 +221,7 @@ function PointsField({ extras }: Readonly<{ extras: CheckoutExtrasState }>) {
       <label className="flex items-center gap-3">
         <Coins className="h-[18px] w-[18px] shrink-0 text-amber-600" aria-hidden />
         <span className="min-w-0 flex-1">
-          <span className="block text-[14px] font-semibold text-stone-900">Use my points</span>
+          <span className="block text-[14px] font-semibold text-stone-900">{t('useMyPoints')}</span>
           <span className="block text-[12px] text-stone-500">
             {formatPoints(limits.available)} · {limits.rateText}
           </span>
@@ -237,7 +238,7 @@ function PointsField({ extras }: Readonly<{ extras: CheckoutExtrasState }>) {
         <div className="space-y-2">
           <input
             type="range"
-            aria-label="Points to use"
+            aria-label={t('pointsToUse')}
             className="w-full accent-stone-900"
             min={limits.minPoints}
             max={limits.maxPoints}
@@ -249,7 +250,7 @@ function PointsField({ extras }: Readonly<{ extras: CheckoutExtrasState }>) {
             <input
               type="number"
               inputMode="numeric"
-              aria-label="Points"
+              aria-label={t('points')}
               min={limits.minPoints}
               max={limits.maxPoints}
               step={1}
@@ -264,17 +265,20 @@ function PointsField({ extras }: Readonly<{ extras: CheckoutExtrasState }>) {
               className="font-semibold text-shop-deeper"
               onClick={() => extras.setPoints(limits.maxPoints)}
             >
-              Use the most ({formatPoints(limits.maxPoints)})
+              {t('useTheMost', { maxPoints: formatPoints(limits.maxPoints) })}
             </button>
           </div>
           {error ? (
             <p className="text-[13px] text-red-700">{error}</p>
           ) : applied ? (
             <p className="text-[13px] font-medium text-emerald-700">
-              {formatPoints(applied.points)} take {formatEtb(applied.discount)} off.
+              {t('takeOff', {
+                points: formatPoints(applied.points),
+                discount: formatEtb(applied.discount),
+              })}
             </p>
           ) : (
-            <p className="text-[13px] text-stone-500">Working out the discount…</p>
+            <p className="text-[13px] text-stone-500">{t('workingOutTheDiscount')}</p>
           )}
         </div>
       ) : null}

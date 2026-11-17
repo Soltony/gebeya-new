@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { translator } from '@/testing/i18n';
 import type { DiscountRule } from '../types';
 import {
   addTier,
@@ -54,35 +55,39 @@ const rule: DiscountRule = {
   updatedAt: '2026-11-02T10:00:00.000Z',
 };
 
+const t = translator('marketplace.discounts');
+
 describe('describing a discount', () => {
   test('value, condition, products, merchants and dates', () => {
-    expect(describeValue(rule)).toBe('10% off (up to 500.00 ETB)');
-    expect(describeValue({ type: 'FIXED', value: 100, maxDiscountAmount: null })).toBe(
+    expect(describeValue(rule, t)).toBe('10% off (up to 500.00 ETB)');
+    expect(describeValue({ type: 'FIXED', value: 100, maxDiscountAmount: null }, t)).toBe(
       '100.00 ETB off each item',
     );
-    expect(describeValue({ type: 'FIXED_ORDER', value: 250, maxDiscountAmount: null })).toBe(
+    expect(describeValue({ type: 'FIXED_ORDER', value: 250, maxDiscountAmount: null }, t)).toBe(
       '250.00 ETB off the order',
     );
-    expect(describeValue({ type: 'BUY_X_GET_Y', value: 0, maxDiscountAmount: null })).toBe(
+    expect(describeValue({ type: 'BUY_X_GET_Y', value: 0, maxDiscountAmount: null }, t)).toBe(
       'Buy X get Y (not applied)',
     );
-    expect(describeCondition(rule)).toBe('Order of 5,000.00 ETB or more');
-    expect(describeCondition({ minQuantity: 3, minAmount: null })).toBe('Order of 3 or more items');
-    expect(describeCondition({ minQuantity: 1, minAmount: null })).toBe('No minimum');
-    expect(describeProducts(rule, options)).toBe('Categories: Shoes');
-    expect(describeProducts({ categoryIds: null, itemIds: ['i1', 'gone'] }, options)).toBe(
+    expect(describeCondition(rule, t)).toBe('Order of 5,000.00 ETB or more');
+    expect(describeCondition({ minQuantity: 3, minAmount: null }, t)).toBe(
+      'Order of 3 or more items',
+    );
+    expect(describeCondition({ minQuantity: 1, minAmount: null }, t)).toBe('No minimum');
+    expect(describeProducts(rule, options, t)).toBe('Categories: Shoes');
+    expect(describeProducts({ categoryIds: null, itemIds: ['i1', 'gone'] }, options, t)).toBe(
       'Items: Sheep, Removed',
     );
-    expect(describeMerchants(rule, options)).toBe('Shoe Land');
-    expect(describeMerchants({ ...rule, merchantIds: null }, options)).toBe('Every merchant');
-    expect(describeSchedule(rule)).toBe('2026-12-01 to 2026-12-31');
-    expect(describeSchedule({ startDate: null, endDate: null })).toBe('No end date');
+    expect(describeMerchants(rule, options, t)).toBe('Shoe Land');
+    expect(describeMerchants({ ...rule, merchantIds: null }, options, t)).toBe('Every merchant');
+    expect(describeSchedule(rule, t)).toBe('2026-12-01 to 2026-12-31');
+    expect(describeSchedule({ startDate: null, endDate: null }, t)).toBe('No end date');
   });
 });
 
 describe('the form', () => {
   test('a rule round-trips through the form', () => {
-    const result = discountRequestOf(discountFormOf(rule));
+    const result = discountRequestOf(discountFormOf(rule), t);
     expect(result).toEqual({
       ok: true,
       request: {
@@ -118,7 +123,7 @@ describe('the form', () => {
       stackable: false,
       active: false,
     };
-    expect(discountRequestOf(form)).toMatchObject({
+    expect(discountRequestOf(form, t)).toMatchObject({
       ok: true,
       request: {
         merchantId: 'm1',
@@ -138,7 +143,7 @@ describe('the form', () => {
       value: '200',
       maxDiscountAmount: '50',
     };
-    expect(discountRequestOf(form)).toMatchObject({
+    expect(discountRequestOf(form, t)).toMatchObject({
       ok: true,
       request: { maxDiscountAmount: null },
     });
@@ -164,13 +169,13 @@ describe('the form', () => {
     ],
   ])('refuses %j', (change, error) => {
     const form = { ...emptyDiscountForm('BANK'), name: 'Sale', value: '10', ...change };
-    expect(discountRequestOf(form)).toEqual({ ok: false, error });
+    expect(discountRequestOf(form, t)).toEqual({ ok: false, error });
   });
 
   test('a Buy X get Y rule must be given a type that is applied', () => {
     const form = discountFormOf({ ...rule, type: 'BUY_X_GET_Y', value: 0 });
     expect(form.type).toBe('PERCENTAGE');
-    expect(discountRequestOf(form)).toEqual({
+    expect(discountRequestOf(form, t)).toEqual({
       ok: false,
       error: 'The discount must be more than 0.',
     });
@@ -196,28 +201,31 @@ describe('tiers', () => {
   };
 
   test('described as a range of values and one line per tier', () => {
-    expect(describeValue(tiered)).toBe('5–15% off · 3 tiers');
-    expect(describeCondition(tiered)).toBe('Tiers by number of items');
-    expect(describeTiers(tiered)).toEqual([
+    expect(describeValue(tiered, t)).toBe('5–15% off · 3 tiers');
+    expect(describeCondition(tiered, t)).toBe('Tiers by number of items');
+    expect(describeTiers(tiered, t)).toEqual([
       '2–4 items: 5%',
       '5–9 items: 10%',
       '10 or more items: 15%',
     ]);
     expect(
-      describeTiers({
-        type: 'FIXED_ORDER',
-        tierBasis: 'AMOUNT',
-        tiers: [
-          { from: 1000, to: 4999.99, value: 100 },
-          { from: 5000, to: null, value: 400 },
-        ],
-      }),
+      describeTiers(
+        {
+          type: 'FIXED_ORDER',
+          tierBasis: 'AMOUNT',
+          tiers: [
+            { from: 1000, to: 4999.99, value: 100 },
+            { from: 5000, to: null, value: 400 },
+          ],
+        },
+        t,
+      ),
     ).toEqual(['1,000.00 ETB–4,999.99 ETB: 100.00 ETB', '5,000.00 ETB or more: 400.00 ETB']);
-    expect(describeTiers(rule)).toBeNull();
+    expect(describeTiers(rule, t)).toBeNull();
   });
 
   test('a tiered rule round-trips; the first tier is the value and the minimum', () => {
-    expect(discountRequestOf(discountFormOf(tiered))).toMatchObject({
+    expect(discountRequestOf(discountFormOf(tiered), t)).toMatchObject({
       ok: true,
       request: {
         value: 5,
@@ -240,7 +248,7 @@ describe('tiers', () => {
         { from: '5000', to: '', value: '10' },
       ],
     };
-    expect(discountRequestOf(form)).toMatchObject({
+    expect(discountRequestOf(form, t)).toMatchObject({
       ok: true,
       request: { value: 5, minQuantity: 1, minAmount: 1000, tierBasis: 'AMOUNT' },
     });
@@ -276,7 +284,7 @@ describe('tiers', () => {
       pricing: 'TIERED' as const,
       tiers,
     };
-    expect(discountRequestOf(form)).toEqual({ ok: false, error });
+    expect(discountRequestOf(form, t)).toEqual({ ok: false, error });
   });
 
   test('editing: the next tier starts just above, unless its start was typed in', () => {

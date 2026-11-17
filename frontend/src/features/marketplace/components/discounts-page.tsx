@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import Link from 'next/link';
 import {
@@ -68,7 +69,7 @@ import {
   describeTiers,
   describeValue,
   formatEtb,
-  STATE_LABELS,
+  stateLabel,
   STATE_STYLES,
 } from '../lib/discounts';
 import type { DiscountChange, DiscountRule, DiscountScope, DiscountState } from '../types';
@@ -88,12 +89,6 @@ function changeName(change: DiscountChange): string {
   }
 }
 
-const CHANGE_LABELS: Record<DiscountChange['changeType'], string> = {
-  CREATE: 'New discount',
-  UPDATE: 'Change',
-  DELETE: 'Removal',
-};
-
 function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
     <Card>
@@ -108,40 +103,23 @@ function Stat({ label, value, note }: { label: string; value: string; note?: str
 
 /** How overlapping discounts are settled (marketplace/domain/discount-engine.ts). */
 function HowDiscountsWork() {
+  const t = useTranslations('marketplace.discountsPage');
   return (
     <Collapsible>
       <Card>
         <CollapsibleTrigger className="flex w-full items-center gap-2 p-4 text-left text-sm font-medium">
           <Info className="h-4 w-4 text-muted-foreground" />
-          How discounts are applied
+          {t('howDiscountsAreApplied')}
           <ChevronDown className="ml-auto h-4 w-4 text-muted-foreground" />
         </CollapsibleTrigger>
         <CollapsibleContent>
           <ul className="list-disc space-y-1.5 px-9 pb-4 text-sm text-muted-foreground">
-            <li>
-              Discounts apply by themselves, in the super app, Telegram and the web shop, to every
-              order that meets their conditions on its dates.
-            </li>
-            <li>
-              A merchant&apos;s discount covers its own products. A bank discount covers every
-              merchant&apos;s products, or those of the merchants it lists.
-            </li>
-            <li>
-              A minimum number of items or amount counts the order&apos;s items the discount covers,
-              at their regular prices.
-            </li>
-            <li>
-              Shop discounts come first: an item gets at most one, the one that saves the customer
-              the most.
-            </li>
-            <li>
-              Bank discounts come next, on the price left after the shop discount: again at most one
-              per item. A bank discount that does not combine skips items with a shop discount.
-            </li>
-            <li>
-              Nothing goes below zero. Each order records every discount it got and who offered it:
-              the bank funds its discounts, a merchant its own.
-            </li>
+            <li>{t('discountsApplyByThemselves')}</li>
+            <li>{t('aMerchantSDiscount')}</li>
+            <li>{t('aMinimumNumberOf')}</li>
+            <li>{t('shopDiscountsComeFirst')}</li>
+            <li>{t('bankDiscountsComeNext')}</li>
+            <li>{t('nothingGoesBelowZero')}</li>
           </ul>
         </CollapsibleContent>
       </Card>
@@ -154,6 +132,8 @@ function HowDiscountsWork() {
  * pause or remove them (each approved on Merchants approvals).
  */
 export function DiscountsPage() {
+  const t = useTranslations('marketplace.discountsPage');
+  const td = useTranslations('marketplace.discounts');
   const { toast } = useToast();
   const { can } = usePermissions();
   const discounts = useDiscounts();
@@ -177,10 +157,10 @@ export function DiscountsPage() {
   if (!discounts.data) {
     return (
       <div className="flex-1 space-y-3 p-8 pt-6">
-        <h2 className="text-3xl font-bold tracking-tight">Discounts</h2>
-        <p className="text-destructive">The discounts could not be loaded.</p>
+        <h2 className="text-3xl font-bold tracking-tight">{t('discounts')}</h2>
+        <p className="text-destructive">{t('theDiscountsCouldNot')}</p>
         <Button variant="outline" onClick={() => discounts.refetch()}>
-          Try again
+          {t('tryAgain')}
         </Button>
       </div>
     );
@@ -217,14 +197,14 @@ export function DiscountsPage() {
           toast({
             title:
               status === 'INACTIVE'
-                ? 'Pause submitted for approval'
-                : 'Resume submitted for approval',
-            description: `${rule.name} changes once a checker approves it.`,
+                ? t('pauseSubmittedForApproval')
+                : t('resumeSubmittedForApproval'),
+            description: t('changesOnceAChecker', { name: rule.name }),
           }),
         onError: (e) =>
           toast({
-            title: 'Could not submit the change',
-            description: e instanceof Error ? e.message : 'Please try again.',
+            title: t('couldNotSubmitThe'),
+            description: e instanceof Error ? e.message : t('pleaseTryAgain'),
             variant: 'destructive',
           }),
       },
@@ -234,13 +214,13 @@ export function DiscountsPage() {
     remove.mutate(rule.id, {
       onSuccess: () =>
         toast({
-          title: 'Removal submitted for approval',
-          description: `${rule.name} is removed once a checker approves it. Past orders keep it.`,
+          title: t('removalSubmittedForApproval'),
+          description: t('isRemovedOnceA', { name: rule.name }),
         }),
       onError: (e) =>
         toast({
-          title: 'Could not submit the removal',
-          description: e instanceof Error ? e.message : 'Please try again.',
+          title: t('couldNotSubmitThe2'),
+          description: e instanceof Error ? e.message : t('pleaseTryAgain'),
           variant: 'destructive',
         }),
       onSettled: () => setDeleting(null),
@@ -250,11 +230,9 @@ export function DiscountsPage() {
     <div className="flex-1 space-y-4 p-8 pt-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="text-3xl font-bold tracking-tight">Discounts</h2>
+          <h2 className="text-3xl font-bold tracking-tight">{t('discounts')}</h2>
           <p className="text-muted-foreground">
-            {isMerchantUser
-              ? "Your shop's discounts, and the bank's discounts on your products."
-              : 'Bank discounts across merchants, and the discounts merchants offer.'}
+            {isMerchantUser ? t('yourShopSDiscounts') : t('bankDiscountsAcrossMerchants')}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -262,14 +240,14 @@ export function DiscountsPage() {
             <Button variant="outline" asChild>
               <Link href="/admin/discount-settlements">
                 <Wallet className="mr-2 h-4 w-4" />
-                Settlements
+                {t('settlements')}
               </Link>
             </Button>
           )}
           {canCreate && (
             <Button onClick={() => setEditing({ rule: null })}>
               <PlusCircle className="mr-2 h-4 w-4" />
-              New discount
+              {t('newDiscount')}
             </Button>
           )}
         </div>
@@ -277,36 +255,32 @@ export function DiscountsPage() {
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat
-          label="Active now"
+          label={t('activeNow')}
           value={rules.filter((r) => r.state === 'ACTIVE').length.toLocaleString()}
-          note={`${rules.length} in all`}
+          note={t('inAll', { length: rules.length })}
         />
         <Stat
-          label="Scheduled"
+          label={t('scheduled')}
           value={rules.filter((r) => r.state === 'SCHEDULED').length.toLocaleString()}
-          note="Start on a later date"
+          note={t('startOnALater')}
         />
         <Stat
-          label="Discounted orders"
+          label={t('discountedOrders')}
           value={data.usage.orders.toLocaleString()}
-          note={
-            isMerchantUser ? "Your shop's orders, cancelled left out" : 'Cancelled orders left out'
-          }
+          note={isMerchantUser ? t('yourShopSOrders') : t('cancelledOrdersLeftOut')}
         />
         <Stat
-          label="Discounts given"
+          label={t('discountsGiven')}
           value={formatEtb(data.usage.amount)}
-          note="Bank and shop discounts together"
+          note={t('bankAndShopDiscounts')}
         />
       </div>
 
       {requests.length > 0 && (
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-lg">Your requests</CardTitle>
-            <CardDescription>
-              New discounts waiting for approval, and requests a checker turned down.
-            </CardDescription>
+            <CardTitle className="text-lg">{t('yourRequests')}</CardTitle>
+            <CardDescription>{t('newDiscountsWaitingFor')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
             {requests.map((change) => (
@@ -322,25 +296,27 @@ export function DiscountsPage() {
                 <div>
                   <p className="font-medium">{changeName(change)}</p>
                   <p className="text-xs text-muted-foreground">
-                    {CHANGE_LABELS[change.changeType]} · sent{' '}
-                    {new Date(change.createdAt).toLocaleDateString()}
+                    {t('sent', {
+                      change: t(`changeType.${change.changeType}`),
+                      date: new Date(change.createdAt).toLocaleDateString(),
+                    })}
                   </p>
                   {change.rejectionReason && (
                     <p className="mt-1 text-sm text-destructive">
-                      Reason: {change.rejectionReason}
+                      {t('reason', { rejectionReason: change.rejectionReason })}
                     </p>
                   )}
                 </div>
                 {change.status === 'REJECTED' ? (
                   <Badge variant="destructive" className="gap-1">
-                    <AlertTriangle className="h-3 w-3" /> Turned down
+                    <AlertTriangle className="h-3 w-3" /> {t('turnedDown')}
                   </Badge>
                 ) : (
                   <Badge
                     variant="outline"
                     className="gap-1 border-amber-300 bg-amber-100 text-amber-800"
                   >
-                    <Clock className="h-3 w-3" /> Waiting for approval
+                    <Clock className="h-3 w-3" /> {t('waitingForApproval')}
                   </Badge>
                 )}
               </div>
@@ -354,30 +330,30 @@ export function DiscountsPage() {
       <div className="flex flex-wrap items-center gap-3">
         <Tabs value={owner} onValueChange={(v) => setOwner(v as DiscountScope | typeof ALL)}>
           <TabsList>
-            <TabsTrigger value={ALL}>All ({rules.length})</TabsTrigger>
+            <TabsTrigger value={ALL}>{t('all', { length: rules.length })}</TabsTrigger>
             <TabsTrigger value="MERCHANT">
-              {isMerchantUser ? 'Yours' : 'Merchants'} ({count('MERCHANT')})
+              {isMerchantUser ? t('yours') : t('merchants')} ({count('MERCHANT')})
             </TabsTrigger>
             <TabsTrigger value="BANK">
-              {isMerchantUser ? 'From the bank' : 'Bank'} ({count('BANK')})
+              {isMerchantUser ? t('fromTheBank') : t('bank')} ({count('BANK')})
             </TabsTrigger>
           </TabsList>
         </Tabs>
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder={isMerchantUser ? 'Search name' : 'Search name or merchant'}
+          placeholder={isMerchantUser ? t('searchName') : t('searchNameOrMerchant')}
           className="h-9 w-64"
         />
         <Select value={state} onValueChange={(v) => setState(v as DiscountState | typeof ALL)}>
-          <SelectTrigger className="h-9 w-44" aria-label="Status">
+          <SelectTrigger className="h-9 w-44" aria-label={t('status')}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>Any status</SelectItem>
-            {(Object.keys(STATE_LABELS) as DiscountState[]).map((s) => (
+            <SelectItem value={ALL}>{t('anyStatus')}</SelectItem>
+            {(['ACTIVE', 'SCHEDULED', 'EXPIRED', 'INACTIVE'] as DiscountState[]).map((s) => (
               <SelectItem key={s} value={s}>
-                {STATE_LABELS[s]}
+                {stateLabel(s, td)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -388,13 +364,13 @@ export function DiscountsPage() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Discount</TableHead>
-              <TableHead>Offered by</TableHead>
-              <TableHead>Applies to</TableHead>
-              <TableHead>Minimum</TableHead>
-              <TableHead>Dates</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right">Used</TableHead>
+              <TableHead>{t('discount')}</TableHead>
+              <TableHead>{t('offeredBy')}</TableHead>
+              <TableHead>{t('appliesTo')}</TableHead>
+              <TableHead>{t('minimum')}</TableHead>
+              <TableHead>{t('dates')}</TableHead>
+              <TableHead>{t('status')}</TableHead>
+              <TableHead className="text-right">{t('used')}</TableHead>
               <TableHead className="w-10" />
             </TableRow>
           </TableHeader>
@@ -402,7 +378,7 @@ export function DiscountsPage() {
             {shown.length === 0 && (
               <TableRow>
                 <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
-                  {rules.length === 0 ? 'No discounts yet.' : 'No discounts match the filters.'}
+                  {rules.length === 0 ? t('noDiscountsYet') : t('noDiscountsMatchThe')}
                 </TableCell>
               </TableRow>
             )}
@@ -416,7 +392,7 @@ export function DiscountsPage() {
                       rule.supported ? 'text-muted-foreground' : 'text-destructive',
                     )}
                   >
-                    {describeValue(rule)}
+                    {describeValue(rule, td)}
                   </div>
                 </TableCell>
                 <TableCell className="py-2">
@@ -425,38 +401,38 @@ export function DiscountsPage() {
                       variant="outline"
                       className="gap-1 border-indigo-300 bg-indigo-50 text-indigo-700"
                     >
-                      <Landmark className="h-3 w-3" /> Bank
+                      <Landmark className="h-3 w-3" /> {t('bank')}
                     </Badge>
                   ) : (
                     <span className="inline-flex items-center gap-1 text-sm">
                       <Store className="h-3.5 w-3.5 text-muted-foreground" />
-                      {rule.merchant?.name ?? 'Merchant'}
+                      {rule.merchant?.name ?? t('merchant')}
                     </span>
                   )}
                 </TableCell>
                 <TableCell className="max-w-64 py-2 text-sm">
-                  {rule.scope === 'BANK' && <div>{describeMerchants(rule, options)}</div>}
+                  {rule.scope === 'BANK' && <div>{describeMerchants(rule, options, td)}</div>}
                   <div className={rule.scope === 'BANK' ? 'text-xs text-muted-foreground' : ''}>
-                    {describeProducts(rule, options)}
+                    {describeProducts(rule, options, td)}
                   </div>
                   {rule.scope === 'BANK' && !rule.stackable && (
-                    <div className="text-xs text-muted-foreground">Not with shop discounts</div>
+                    <div className="text-xs text-muted-foreground">{t('notWithShopDiscounts')}</div>
                   )}
                 </TableCell>
                 <TableCell className="py-2 text-sm">
-                  <div>{describeCondition(rule)}</div>
-                  {describeTiers(rule)?.map((line) => (
+                  <div>{describeCondition(rule, td)}</div>
+                  {describeTiers(rule, td)?.map((line) => (
                     <div key={line} className="whitespace-nowrap text-xs text-muted-foreground">
                       {line}
                     </div>
                   ))}
                 </TableCell>
                 <TableCell className="whitespace-nowrap py-2 text-sm">
-                  {describeSchedule(rule)}
+                  {describeSchedule(rule, td)}
                 </TableCell>
                 <TableCell className="space-y-1 py-2">
                   <Badge variant="outline" className={STATE_STYLES[rule.state]}>
-                    {STATE_LABELS[rule.state]}
+                    {stateLabel(rule.state, td)}
                   </Badge>
                   {rule.pendingChange && (
                     <div>
@@ -464,14 +440,16 @@ export function DiscountsPage() {
                         variant="outline"
                         className="border-amber-300 bg-amber-100 text-amber-800"
                       >
-                        {rule.pendingChange === 'DELETE' ? 'Removal pending' : 'Change pending'}
+                        {rule.pendingChange === 'DELETE' ? t('removalPending') : t('changePending')}
                       </Badge>
                     </div>
                   )}
                 </TableCell>
                 <TableCell className="whitespace-nowrap py-2 text-right text-sm tabular-nums">
                   <div>
-                    {rule.usage.orders} order{rule.usage.orders === 1 ? '' : 's'}
+                    {t('order', {
+                      orders: rule.usage.orders,
+                    })}
                   </div>
                   {rule.usage.amount > 0 && (
                     <div className="text-xs text-muted-foreground">
@@ -487,7 +465,7 @@ export function DiscountsPage() {
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8"
-                          aria-label={`Actions for ${rule.name}`}
+                          aria-label={t('actionsFor', { name: rule.name })}
                         >
                           <MoreHorizontal className="h-4 w-4" />
                         </Button>
@@ -495,7 +473,7 @@ export function DiscountsPage() {
                       <DropdownMenuContent align="end">
                         {rule.canEdit && (
                           <DropdownMenuItem onSelect={() => setEditing({ rule })}>
-                            Change
+                            {t('change')}
                           </DropdownMenuItem>
                         )}
                         {rule.canEdit && rule.supported && (
@@ -504,7 +482,7 @@ export function DiscountsPage() {
                               setStatus(rule, rule.status === 'INACTIVE' ? 'ACTIVE' : 'INACTIVE')
                             }
                           >
-                            {rule.status === 'INACTIVE' ? 'Resume' : 'Pause'}
+                            {rule.status === 'INACTIVE' ? t('resume') : t('pause')}
                           </DropdownMenuItem>
                         )}
                         {rule.canDelete && (
@@ -512,7 +490,7 @@ export function DiscountsPage() {
                             className="text-destructive"
                             onSelect={() => setDeleting(rule)}
                           >
-                            Remove
+                            {t('remove')}
                           </DropdownMenuItem>
                         )}
                       </DropdownMenuContent>
@@ -532,14 +510,11 @@ export function DiscountsPage() {
       <AlertDialog open={!!deleting} onOpenChange={(open) => !open && setDeleting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Remove {deleting?.name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              New orders stop getting it once a checker approves the removal. Orders that already
-              have it keep it. To stop it for a while instead, pause it.
-            </AlertDialogDescription>
+            <AlertDialogTitle>{t('remove2', { name: deleting?.name ?? '' })}</AlertDialogTitle>
+            <AlertDialogDescription>{t('newOrdersStopGetting')}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Keep it</AlertDialogCancel>
+            <AlertDialogCancel>{t('keepIt')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={(e) => {
                 e.preventDefault();
@@ -548,7 +523,7 @@ export function DiscountsPage() {
               disabled={remove.isPending}
             >
               {remove.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Submit removal
+              {t('submitRemoval')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

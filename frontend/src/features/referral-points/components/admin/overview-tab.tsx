@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Button } from '@/shared/shadcn/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
@@ -35,6 +36,8 @@ export function OverviewTab({
   showPoints,
   onOpenReport,
 }: Readonly<{ showPoints: boolean; onOpenReport: (filters: ReportFilters) => void }>) {
+  const tLabels = useTranslations('referralPoints.labels');
+  const t = useTranslations('referralPoints.overviewTab');
   const [period, setPeriod] = useState<Period>({});
   const overview = useReferralOverview(period);
   const points = usePointsOverview(showPoints);
@@ -54,7 +57,7 @@ export function OverviewTab({
             <Card>
               <CardHeader className="pb-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <CardTitle className="text-base">Referral program</CardTitle>
+                  <CardTitle className="text-base">{t('referralProgram')}</CardTitle>
                   <Pill
                     className={
                       data.program.open
@@ -62,38 +65,43 @@ export function OverviewTab({
                         : 'border-stone-300 bg-stone-50 text-stone-600'
                     }
                   >
-                    {data.program.open ? 'Accepting codes' : 'Not accepting codes'}
+                    {data.program.open ? t('acceptingCodes') : t('notAcceptingCodes')}
                   </Pill>
-                  {data.program.pendingChange ? <PendingApproval what="A rules change" /> : null}
+                  {data.program.pendingChange ? <PendingApproval what={t('aRulesChange')} /> : null}
                 </div>
                 <CardDescription>
                   {data.program.ruleVersion
-                    ? `Earning rules version ${data.program.ruleVersion}`
-                    : 'No earning rules approved yet: codes are not accepted until the first ones are.'}
+                    ? t('earningRulesVersion', { ruleVersion: data.program.ruleVersion })
+                    : t('noEarningRulesApproved')}
                 </CardDescription>
               </CardHeader>
               <CardContent className="grid gap-4 md:grid-cols-2">
                 <Bullets lines={data.program.description} />
                 <div className="space-y-3 text-sm">
                   <p>
-                    Earned this month:{' '}
+                    {t('earnedThisMonth')}{' '}
                     <strong className="tabular-nums">
                       {formatPoints(data.program.earnedThisMonth)}
                     </strong>
                     {data.program.monthlyCapPoints != null ? (
                       <span className="text-muted-foreground">
                         {' '}
-                        (each affiliate at most {formatPoints(data.program.monthlyCapPoints)} a
-                        month)
+                        {t('eachAffiliateAtMost', {
+                          monthlyCapPoints: formatPoints(data.program.monthlyCapPoints),
+                        })}
                       </span>
                     ) : null}
                   </p>
                   {data.program.budget ? (
                     <div className="space-y-1.5">
                       <p>
-                        Program budget: {formatPoints(data.program.budget.used)} of{' '}
-                        {formatPoints(data.program.budget.points)} given ·{' '}
-                        <strong>{formatPoints(data.program.budget.left)} left</strong>
+                        {t('programBudgetOfGiven', {
+                          used: formatPoints(data.program.budget.used),
+                          points: formatPoints(data.program.budget.points),
+                        })}{' '}
+                        <strong>
+                          {t('left', { left: formatPoints(data.program.budget.left) })}
+                        </strong>
                       </p>
                       <Progress
                         value={Math.min(
@@ -105,7 +113,9 @@ export function OverviewTab({
                     </div>
                   ) : (
                     <p className="text-muted-foreground">
-                      No program budget: {formatPoints(data.program.earnedAllTime)} given so far.
+                      {t('noProgramBudgetGiven', {
+                        earnedAllTime: formatPoints(data.program.earnedAllTime),
+                      })}
                     </p>
                   )}
                 </div>
@@ -114,29 +124,38 @@ export function OverviewTab({
 
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Figure
-                label="Active affiliates"
+                label={t('activeAffiliates')}
                 value={formatCount(data.affiliates.ACTIVE)}
-                note={`${formatCount(data.affiliates.SELF)} customers · ${formatCount(data.affiliates.ADMIN)} agents · ${formatCount(data.affiliates.INACTIVE)} inactive`}
+                note={t('customersAgentsInactive', {
+                  SELF: formatCount(data.affiliates.SELF),
+                  ADMIN: formatCount(data.affiliates.ADMIN),
+                  INACTIVE: formatCount(data.affiliates.INACTIVE),
+                })}
               />
               <Figure
-                label="Referred orders"
+                label={t('referredOrders')}
                 value={formatCount(referredTotal)}
-                note={`${formatCount(data.referredOrders.EARNED)} earned · ${formatCount(data.referredOrders.ATTRIBUTED)} waiting`}
+                note={t('earnedWaiting', {
+                  EARNED: formatCount(data.referredOrders.EARNED),
+                  ATTRIBUTED: formatCount(data.referredOrders.ATTRIBUTED),
+                })}
               />
               <Figure
-                label="Points pending"
+                label={t('pointsPending')}
                 tone="warning"
                 value={formatPoints(data.points.pendingPoints)}
-                note="In the return window"
+                note={t('inTheReturnWindow')}
               />
               <Figure
-                label="Points released"
+                label={t('pointsReleased')}
                 tone="success"
                 value={formatPoints(data.points.availablePoints)}
                 note={
                   data.points.takenBackPoints
-                    ? `${formatPoints(data.points.takenBackPoints)} cancelled or taken back`
-                    : 'Available to the affiliates'
+                    ? t('cancelledOrTakenBack', {
+                        takenBackPoints: formatPoints(data.points.takenBackPoints),
+                      })
+                    : t('availableToTheAffiliates')
                 }
               />
             </div>
@@ -144,22 +163,22 @@ export function OverviewTab({
             <div className="grid gap-4 lg:grid-cols-2">
               <Card>
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-base">Referred orders</CardTitle>
+                  <CardTitle className="text-base">{t('referredOrders')}</CardTitle>
                   <CardDescription>
-                    Sales that earned points:{' '}
+                    {t('salesThatEarnedPoints')}{' '}
                     <span className="font-medium text-foreground">
                       {formatCents(data.points.eligibleCents)}
                     </span>{' '}
-                    paid or financed in money.
+                    {t('paidOrFinancedIn')}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="grid grid-cols-2 gap-2">
                   {(
                     [
-                      ['ATTRIBUTED', 'Waiting for delivery and payment'],
-                      ['EARNED', 'Earned points'],
-                      ['NOT_ELIGIBLE', 'Not eligible'],
-                      ['CANCELLED', 'Order cancelled'],
+                      ['ATTRIBUTED', t('referralState.ATTRIBUTED')],
+                      ['EARNED', t('referralState.EARNED')],
+                      ['NOT_ELIGIBLE', t('referralState.NOT_ELIGIBLE')],
+                      ['CANCELLED', t('referralState.CANCELLED')],
                     ] as const
                   ).map(([status, label]) => (
                     <Button
@@ -179,21 +198,21 @@ export function OverviewTab({
 
               <Card>
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-base">Top affiliates</CardTitle>
-                  <CardDescription>By points earned in the period</CardDescription>
+                  <CardTitle className="text-base">{t('topAffiliates')}</CardTitle>
+                  <CardDescription>{t('byPointsEarnedIn')}</CardDescription>
                 </CardHeader>
                 <CardContent className="p-0">
                   {data.top.length === 0 ? (
                     <p className="px-6 pb-6 text-sm text-muted-foreground">
-                      No points earned in this period.
+                      {t('noPointsEarnedIn')}
                     </p>
                   ) : (
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>Affiliate</TableHead>
-                          <TableHead className="text-right">Orders</TableHead>
-                          <TableHead className="text-right">Points</TableHead>
+                          <TableHead>{t('affiliate')}</TableHead>
+                          <TableHead className="text-right">{t('orders')}</TableHead>
+                          <TableHead className="text-right">{t('points')}</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -240,7 +259,7 @@ export function OverviewTab({
         <Card>
           <CardHeader className="pb-3">
             <div className="flex flex-wrap items-center gap-2">
-              <CardTitle className="text-base">Points customers hold</CardTitle>
+              <CardTitle className="text-base">{t('pointsCustomersHold')}</CardTitle>
               <Pill
                 className={
                   points.data.config.settings.redemptionEnabled
@@ -249,32 +268,34 @@ export function OverviewTab({
                 }
               >
                 {points.data.config.settings.redemptionEnabled
-                  ? 'Points accepted at checkout'
-                  : 'Points not accepted at checkout'}
+                  ? t('pointsAcceptedAtCheckout')
+                  : t('pointsNotAcceptedAt')}
               </Pill>
             </div>
             <CardDescription>
-              Valued at today’s rate,{' '}
-              {rateText(
-                points.data.config.settings.ratePoints,
-                points.data.config.settings.rateBirrCents,
-              )}
-              . Across {formatCount(points.data.totals.wallets)} wallets; not limited to the period.
+              {t('valuedAtTodayS', {
+                ratePoints: rateText(
+                  points.data.config.settings.ratePoints,
+                  points.data.config.settings.rateBirrCents,
+                  tLabels,
+                ),
+                wallets: formatCount(points.data.totals.wallets),
+              })}
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3 sm:grid-cols-3">
             <Figure
-              label="Available"
+              label={t('available')}
               value={formatPoints(points.data.totals.availablePoints)}
               note={formatCents(points.data.liability.availableCents)}
             />
             <Figure
-              label="Pending"
+              label={t('pending')}
               value={formatPoints(points.data.totals.pendingPoints)}
               note={formatCents(points.data.liability.pendingCents)}
             />
             <Figure
-              label="Reserved for open orders"
+              label={t('reservedForOpenOrders')}
               value={formatPoints(points.data.totals.reservedPoints)}
               note={formatCents(points.data.liability.reservedCents)}
             />

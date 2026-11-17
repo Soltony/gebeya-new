@@ -1,6 +1,8 @@
 'use client';
 
 /* Moved from gebeya/src/app/bnpl/orders/page.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
+import type { Translate } from '@/shared/i18n/translate';
 import { useState, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -59,7 +61,6 @@ const getSeenOrderResponsesKey = (borrowerId: string) => `bnpl_seen_order_respon
 const orderStatusTabs = [
   {
     value: 'active',
-    label: 'Active',
     statuses: [
       'PENDING',
       'PENDING_MERCHANT_CONFIRMATION',
@@ -68,48 +69,45 @@ const orderStatusTabs = [
       'PENDING_DELIVERY',
       'ON_DELIVERY',
     ],
-    empty: 'No active orders.',
   },
   {
     value: 'delivered',
-    label: 'Delivered',
     statuses: ['DELIVERED'],
-    empty: 'No delivered orders.',
   },
   {
     value: 'cancelled',
-    label: 'Cancelled',
     statuses: ['CANCELLED'],
-    empty: 'No cancelled orders.',
   },
 ] as const;
 
-/** Each status in the customer's words (never the raw code). */
-const STATUS: Record<string, { label: string; tone: Tone; icon: typeof Clock }> = {
-  PENDING: { label: 'Pending', tone: 'amber', icon: Clock },
-  PENDING_MERCHANT_CONFIRMATION: { label: 'Waiting for the shop', tone: 'amber', icon: Clock },
-  CONFIRMED: { label: 'Confirmed', tone: 'blue', icon: CheckCircle2 },
-  SHIPPED: { label: 'Shipped', tone: 'blue', icon: Truck },
-  PENDING_DELIVERY: { label: 'Preparing delivery', tone: 'blue', icon: Package },
-  ON_DELIVERY: { label: 'On the way', tone: 'blue', icon: Truck },
-  DELIVERED: { label: 'Delivered', tone: 'green', icon: PackageCheck },
-  CANCELLED: { label: 'Cancelled', tone: 'red', icon: XCircle },
+/** Each status in the customer's words (never the raw code): status.<STATUS> in borrowerPortal.bnplOrdersPage. */
+const STATUS: Record<string, { tone: Tone; icon: typeof Clock }> = {
+  PENDING: { tone: 'amber', icon: Clock },
+  PENDING_MERCHANT_CONFIRMATION: { tone: 'amber', icon: Clock },
+  CONFIRMED: { tone: 'blue', icon: CheckCircle2 },
+  SHIPPED: { tone: 'blue', icon: Truck },
+  PENDING_DELIVERY: { tone: 'blue', icon: Package },
+  ON_DELIVERY: { tone: 'blue', icon: Truck },
+  DELIVERED: { tone: 'green', icon: PackageCheck },
+  CANCELLED: { tone: 'red', icon: XCircle },
 };
-const statusOf = (status: string) =>
-  STATUS[status] ?? {
-    label: status.replace(/_/g, ' ').toLowerCase(),
-    tone: 'neutral',
-    icon: Package,
-  };
+const statusOf = (status: string, t: Translate) =>
+  STATUS[status]
+    ? { ...STATUS[status], label: t(`status.${status}`) }
+    : {
+        label: status.replace(/_/g, ' ').toLowerCase(),
+        tone: 'neutral' as Tone,
+        icon: Package,
+      };
 
-/** Placed → confirmed → delivered, for the order's progress line. */
-const PROGRESS: Array<{ label: string; reached: string[] }> = [
-  { label: 'Placed', reached: Object.keys(STATUS).filter((s) => s !== 'CANCELLED') },
+/** Placed → confirmed → delivered, for the order's progress line (progress.<key>). */
+const PROGRESS: Array<{ key: string; reached: string[] }> = [
+  { key: 'placed', reached: Object.keys(STATUS).filter((s) => s !== 'CANCELLED') },
   {
-    label: 'Confirmed',
+    key: 'confirmed',
     reached: ['CONFIRMED', 'SHIPPED', 'PENDING_DELIVERY', 'ON_DELIVERY', 'DELIVERED'],
   },
-  { label: 'Delivered', reached: ['DELIVERED'] },
+  { key: 'delivered', reached: ['DELIVERED'] },
 ];
 
 import { Suspense } from 'react';
@@ -130,6 +128,7 @@ function loyaltyPointsOf(order: any): { points: number; amount: number } | null 
   return points > 0 ? { points, amount: cents / 100 } : null;
 }
 function BnplOrdersPageInner() {
+  const t = useTranslations('borrowerPortal.bnplOrdersPage');
   const searchParams = useSearchParams();
   const router = useRouter();
   const borrowerId = searchParams?.get('borrowerId') || searchParams?.get('borrowerid') || '';
@@ -250,19 +249,17 @@ function BnplOrdersPageInner() {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || 'Failed to confirm delivery');
+        throw new Error(err.error || t('failedToConfirmDelivery'));
       }
       const order = orders.find((o) => o.id === orderId);
       const isDirectPayment = order?.paymentType === 'DIRECT';
       toast({
-        title: 'Delivery confirmed',
-        description: isDirectPayment
-          ? 'Your order has been marked as delivered.'
-          : 'Your order has been marked as delivered and the loan has been disbursed.',
+        title: t('deliveryConfirmed'),
+        description: isDirectPayment ? t('yourOrderHasBeen') : t('yourOrderHasBeen2'),
       });
       load();
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     } finally {
       setConfirming(null);
     }
@@ -331,21 +328,19 @@ function BnplOrdersPageInner() {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || 'Failed to send OTP');
+        throw new Error(err.error || t('failedToSendOtp'));
       }
       const sent: { devCode?: string } = await res.json().catch(() => ({}));
       const devCode = typeof sent.devCode === 'string' ? sent.devCode : null;
       setDevOtp(devCode);
       if (devCode) setOtpCode(devCode);
       toast({
-        title: 'OTP Sent',
-        description: devCode
-          ? 'Test mode: no SMS was sent. The code is filled in for you.'
-          : 'A verification code has been sent to your phone.',
+        title: t('otpSent'),
+        description: devCode ? t('testModeNoSms2') : t('aVerificationCodeHas'),
       });
       setDeliveryStep('otp');
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     } finally {
       setOtpSending(false);
     }
@@ -367,11 +362,11 @@ function BnplOrdersPageInner() {
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
-          throw new Error(err.error || 'Invalid or expired code');
+          throw new Error(err.error || t('invalidOrExpiredCode'));
         }
         toast({
-          title: 'Delivery confirmed',
-          description: 'Your order is delivered and paid with your points.',
+          title: t('deliveryConfirmed'),
+          description: t('yourOrderIsDelivered'),
         });
         closeDeliveryDialog();
         load();
@@ -379,7 +374,7 @@ function BnplOrdersPageInner() {
       }
       // A points order of the retired affiliate program (test data only) can't be confirmed.
       if (pointsOrder?.paymentType === 'POINTS') {
-        throw new Error('This order can’t be confirmed. Please cancel it and order again.');
+        throw new Error(t('thisOrderCanT'));
       }
       const verifyRes = await bffFetch('/api/delivery-otp', {
         method: 'PUT',
@@ -388,13 +383,13 @@ function BnplOrdersPageInner() {
       });
       if (!verifyRes.ok) {
         const err = await verifyRes.json().catch(() => ({}));
-        throw new Error(err.error || 'Invalid or expired OTP');
+        throw new Error(err.error || t('invalidOrExpiredOtp'));
       }
       // OTP verified, confirm delivery
       await confirmDelivered(deliveryOrderId);
       closeDeliveryDialog();
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     } finally {
       setOtpVerifying(false);
     }
@@ -416,7 +411,7 @@ function BnplOrdersPageInner() {
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || 'Failed to initiate payment.');
+        throw new Error(err.error || t('failedToInitiatePayment'));
       }
 
       const { paymentToken, transactionId } = await res.json();
@@ -437,17 +432,14 @@ function BnplOrdersPageInner() {
 
         closeDeliveryDialog();
         toast({
-          title: 'Processing Payment',
-          description:
-            'Your payment request has been sent. You will be notified once it is confirmed.',
+          title: t('processingPayment'),
+          description: t('yourPaymentRequestHas'),
         });
       } else {
-        throw new Error(
-          'Could not communicate with the payment app. Please open this page inside the Super App.',
-        );
+        throw new Error(t('couldNotCommunicateWith'));
       }
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     } finally {
       setPaymentProcessing(false);
     }
@@ -483,16 +475,16 @@ function BnplOrdersPageInner() {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || 'Failed to cancel order');
+        throw new Error(err.error || t('failedToCancelOrder'));
       }
       toast({
-        title: 'Order cancelled',
-        description: 'Your order has been cancelled successfully.',
+        title: t('orderCancelled'),
+        description: t('yourOrderHasBeen3'),
       });
       setCancelDialogOpen(false);
       load();
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     } finally {
       setCancelling(false);
     }
@@ -501,7 +493,7 @@ function BnplOrdersPageInner() {
   // Get first item for summary display
   const getFirstItem = (o: any) => {
     const first = o.orderItems?.[0];
-    if (!first) return { name: 'Order', imageUrl: null };
+    if (!first) return { name: t('order'), imageUrl: null };
     const raw = first.item?.imageUrl;
     let imageUrl = raw || null;
     // imageUrl may be a JSON array like '["url1","url2"]'
@@ -513,7 +505,7 @@ function BnplOrdersPageInner() {
         /* use raw */
       }
     }
-    return { name: first.item?.name || 'Item', imageUrl };
+    return { name: first.item?.name || t('item'), imageUrl };
   };
 
   const getOrdersForTab = (tabValue: (typeof orderStatusTabs)[number]['value']) => {
@@ -562,11 +554,11 @@ function BnplOrdersPageInner() {
       return tabValue === 'active' ? (
         <EmptyState
           icon={<ShoppingBag className="h-8 w-8" />}
-          title="No active orders"
-          text="Orders you place show here until they are delivered."
+          title={t('noActiveOrders')}
+          text={t('ordersYouPlaceShow')}
           action={
             <Link href={tabHref.shop(borrowerId)} className={cn(btn.primary, 'w-full')}>
-              Go to the shop
+              {t('goToTheShop')}
             </Link>
           }
         />
@@ -574,15 +566,15 @@ function BnplOrdersPageInner() {
         <EmptyState
           tone="green"
           icon={<PackageCheck className="h-8 w-8" />}
-          title="No delivered orders yet"
-          text="Orders you have received show here."
+          title={t('noDeliveredOrdersYet')}
+          text={t('ordersYouHaveReceived')}
         />
       ) : (
         <EmptyState
           tone="neutral"
           icon={<XCircle className="h-8 w-8" />}
-          title="No cancelled orders"
-          text="Orders cancelled by you or the shop show here."
+          title={t('noCancelledOrders')}
+          text={t('ordersCancelledByYou')}
         />
       );
     }
@@ -593,7 +585,7 @@ function BnplOrdersPageInner() {
           const isOpen = expanded[o.id] || false;
           const firstItem = getFirstItem(o);
           const more = (o.orderItems?.length ?? 0) - 1;
-          const st = statusOf(o.status);
+          const st = statusOf(o.status, t);
           const direct = o.paymentType === 'DIRECT';
           const points = o.paymentType === 'POINTS';
           const unseen = Boolean(arrivedUnseen?.has(`${o.id}:${o.status}`));
@@ -618,7 +610,7 @@ function BnplOrdersPageInner() {
                     <span className="truncate text-[15px] font-semibold text-stone-900">
                       {firstItem.name}
                       {more > 0 ? (
-                        <span className="font-normal text-stone-500"> +{more} more</span>
+                        <span className="font-normal text-stone-500"> {t('more', { more })}</span>
                       ) : null}
                     </span>
                     <Money
@@ -627,7 +619,7 @@ function BnplOrdersPageInner() {
                     />
                   </span>
                   <span className="mt-0.5 block truncate text-[13px] text-stone-500">
-                    {o.merchant?.name ?? 'Shop'} · {shortDate(o.createdAt)}
+                    {o.merchant?.name ?? t('shop')} · {shortDate(o.createdAt)}
                   </span>
                   <span className="mt-2 flex flex-wrap items-center gap-1.5">
                     <Pill tone={st.tone}>{st.label}</Pill>
@@ -635,24 +627,24 @@ function BnplOrdersPageInner() {
                       {direct ? (
                         <>
                           <Truck className="h-3 w-3" />
-                          Pay on delivery
+                          {t('payOnDelivery')}
                         </>
                       ) : points ? (
                         <>
                           <Coins className="h-3 w-3" />
-                          Paid with points
+                          {t('paidWithPoints')}
                         </>
                       ) : (
                         <>
                           <CreditCard className="h-3 w-3" />
-                          Pay later
+                          {t('payLater')}
                         </>
                       )}
                     </Pill>
                     {unseen ? (
                       <span className="flex items-center gap-1 text-[11px] font-semibold text-red-600">
                         <span className="h-2 w-2 rounded-full bg-red-600" aria-hidden />
-                        New
+                        {t('new')}
                       </span>
                     ) : null}
                   </span>
@@ -672,10 +664,10 @@ function BnplOrdersPageInner() {
                   {o.status === 'ON_DELIVERY' && (
                     <p className="rounded-2xl bg-sky-50 p-3.5 text-[13px] leading-snug text-sky-900">
                       {direct
-                        ? `Got your items? Confirm the delivery, then pay ${fmtCurr(o.totalAmount)} ETB in the NIB app.`
+                        ? t('gotYourItemsConfirm', { totalAmount: fmtCurr(o.totalAmount) })
                         : points
-                          ? 'Got your items? Confirm the delivery with the code we send you.'
-                          : 'Got your items? Confirm the delivery to start your loan and pay the shop.'}
+                          ? t('gotYourItemsConfirm2')
+                          : t('gotYourItemsConfirm3')}
                     </p>
                   )}
 
@@ -684,7 +676,7 @@ function BnplOrdersPageInner() {
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
                       <div>
                         <p className="text-sm font-semibold text-red-800">
-                          Cancelled by {o.cancelledBy === 'MERCHANT' ? 'the shop' : 'you'}
+                          {t('cancelledBy', { by: o.cancelledBy === 'MERCHANT' ? 'shop' : 'you' })}
                         </p>
                         <p className="mt-0.5 text-[13px] text-red-700">{o.cancelReason}</p>
                       </div>
@@ -693,26 +685,26 @@ function BnplOrdersPageInner() {
 
                   <dl className="space-y-2.5 text-sm">
                     <div className="flex justify-between gap-4">
-                      <dt className="text-stone-500">Order</dt>
+                      <dt className="text-stone-500">{t('order')}</dt>
                       <dd className="font-medium tabular-nums text-stone-900">{shortRef(o.id)}</dd>
                     </div>
                     <div className="flex justify-between gap-4">
-                      <dt className="text-stone-500">Placed</dt>
+                      <dt className="text-stone-500">{t('placed')}</dt>
                       <dd className="text-stone-900">{fmtDate(o.createdAt)}</dd>
                     </div>
                     {loyalty ? (
                       <div className="flex justify-between gap-4">
-                        <dt className="text-stone-500">Loyalty points</dt>
+                        <dt className="text-stone-500">{t('loyaltyPoints')}</dt>
                         <dd className="text-right tabular-nums text-stone-900">
-                          −{fmtCurr(loyalty.amount)} ETB
+                          {t('etb', { amount: fmtCurr(loyalty.amount) })}
                           <span className="block text-[12px] text-stone-500">
-                            {loyalty.points.toLocaleString('en-US')} points
+                            {t('points', { points: loyalty.points.toLocaleString('en-US') })}
                           </span>
                         </dd>
                       </div>
                     ) : null}
                     <div className="flex justify-between gap-4">
-                      <dt className="text-stone-500">Items</dt>
+                      <dt className="text-stone-500">{t('items')}</dt>
                       <dd className="text-right text-stone-900">
                         {o.orderItems?.map((it: any) => (
                           <span key={it.id} className="block">
@@ -770,9 +762,9 @@ function BnplOrdersPageInner() {
                           {confirming === o.id || (otpSending && deliveryOrderId === o.id) ? (
                             <Loader2 className="h-5 w-5 animate-spin" />
                           ) : direct ? (
-                            'Confirm delivery and pay'
+                            t('confirmDeliveryAndPay')
                           ) : (
-                            'Confirm delivery'
+                            t('confirmDelivery')
                           )}
                         </button>
                       )}
@@ -782,7 +774,7 @@ function BnplOrdersPageInner() {
                           onClick={() => openCancelDialog(o.id)}
                           className={cn(btn.danger, 'h-11 w-full')}
                         >
-                          Cancel order
+                          {t('cancelOrder')}
                         </button>
                       )}
                     </div>
@@ -798,7 +790,7 @@ function BnplOrdersPageInner() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <MiniHeader title="My orders" subtitle="Follow your orders and confirm deliveries" />
+      <MiniHeader title={t('myOrders')} subtitle={t('followYourOrdersAnd')} />
 
       <main className="mx-auto w-full max-w-2xl flex-1 space-y-4 px-4 pb-6 pt-4">
         <div className="grid grid-cols-3 rounded-full bg-stone-200/70 p-1" role="tablist">
@@ -818,7 +810,7 @@ function BnplOrdersPageInner() {
                   active ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600',
                 )}
               >
-                {tab.label}
+                {t(`tab.${tab.value}`)}
                 <span className="tabular-nums opacity-60">{loaded ? count : ''}</span>
                 {notificationCount > 0 && (
                   <span
@@ -840,8 +832,8 @@ function BnplOrdersPageInner() {
       <MiniSheet
         open={cancelDialogOpen}
         onOpenChange={(open) => !cancelling && setCancelDialogOpen(open)}
-        title="Cancel this order?"
-        description="The shop is told right away. This can't be undone."
+        title={t('cancelThisOrder')}
+        description={t('theShopIsTold')}
         footer={
           <div className="grid grid-cols-2 gap-2">
             <button
@@ -850,7 +842,7 @@ function BnplOrdersPageInner() {
               onClick={() => setCancelDialogOpen(false)}
               disabled={cancelling}
             >
-              Keep order
+              {t('keepOrder')}
             </button>
             <button
               type="button"
@@ -858,17 +850,17 @@ function BnplOrdersPageInner() {
               onClick={cancelOrder}
               disabled={cancelling}
             >
-              {cancelling ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Cancel order'}
+              {cancelling ? <Loader2 className="h-5 w-5 animate-spin" /> : t('cancelOrder')}
             </button>
           </div>
         }
       >
         <label htmlFor="cancel-reason" className="text-sm font-medium text-stone-700">
-          Reason (optional)
+          {t('reasonOptional')}
         </label>
         <Textarea
           id="cancel-reason"
-          placeholder="Why are you cancelling this order?"
+          placeholder={t('whyAreYouCancelling')}
           value={cancelReason}
           onChange={(e) => setCancelReason(e.target.value)}
           rows={3}
@@ -882,8 +874,8 @@ function BnplOrdersPageInner() {
         onOpenChange={(open) => {
           if (!open) closeDeliveryDialog();
         }}
-        title="Confirm the delivery"
-        description="Please read and accept the delivery agreement to continue."
+        title={t('confirmTheDelivery')}
+        description={t('pleaseReadAndAccept')}
         footer={
           <div className="space-y-3">
             <label
@@ -896,11 +888,11 @@ function BnplOrdersPageInner() {
                 onCheckedChange={(v) => setAgreementAccepted(v === true)}
                 className="mt-0.5"
               />
-              I received my items and accept the delivery agreement
+              {t('iReceivedMyItems')}
             </label>
             <div className="grid grid-cols-2 gap-2">
               <button type="button" className={btn.outline} onClick={closeDeliveryDialog}>
-                Not now
+                {t('notNow')}
               </button>
               <button
                 type="button"
@@ -911,7 +903,7 @@ function BnplOrdersPageInner() {
                 {otpSending || paymentProcessing ? (
                   <Loader2 className="h-5 w-5 animate-spin" />
                 ) : (
-                  'Continue'
+                  t('continue')
                 )}
               </button>
             </div>
@@ -928,7 +920,7 @@ function BnplOrdersPageInner() {
           </div>
         ) : (
           <p className="rounded-2xl bg-stone-50 p-4 text-center text-sm text-stone-500">
-            There are no extra terms for this delivery.
+            {t('thereAreNoExtra')}
           </p>
         )}
       </MiniSheet>
@@ -939,12 +931,12 @@ function BnplOrdersPageInner() {
         onOpenChange={(open) => {
           if (!open) closeDeliveryDialog();
         }}
-        title="Enter the code"
-        description="We sent a 6-digit code to your phone. Enter it to confirm the delivery."
+        title={t('enterTheCode')}
+        description={t('weSentA6')}
         footer={
           <div className="grid grid-cols-2 gap-2">
             <button type="button" className={btn.outline} onClick={closeDeliveryDialog}>
-              Cancel
+              {t('cancel')}
             </button>
             <button
               type="button"
@@ -955,7 +947,7 @@ function BnplOrdersPageInner() {
               {otpVerifying || confirming !== null ? (
                 <Loader2 className="h-5 w-5 animate-spin" />
               ) : (
-                'Confirm delivery'
+                t('confirmDelivery')
               )}
             </button>
           </div>
@@ -966,7 +958,7 @@ function BnplOrdersPageInner() {
             role="note"
             className="mb-3 rounded-2xl border border-dashed border-amber-400 bg-amber-50 p-3 text-xs text-amber-900"
           >
-            Test mode: no SMS was sent. Your code is{' '}
+            {t('testModeNoSms')}{' '}
             <span className="font-mono font-bold tracking-widest">{devOtp}</span>
           </p>
         )}
@@ -976,7 +968,7 @@ function BnplOrdersPageInner() {
           maxLength={6}
           inputMode="numeric"
           autoComplete="one-time-code"
-          aria-label="6-digit code"
+          aria-label={t('n6DigitCode')}
           placeholder="••••••"
           className="h-16 w-full rounded-2xl border border-stone-200 bg-stone-50 text-center font-mono text-3xl font-bold tracking-[0.5em] text-stone-900 outline-none focus:border-shop-deep focus:bg-white focus:ring-2 focus:ring-shop/30"
           autoFocus
@@ -987,7 +979,7 @@ function BnplOrdersPageInner() {
           onClick={() => deliveryOrderId && sendDeliveryOtp(deliveryOrderId)}
           disabled={otpSending}
         >
-          {otpSending ? 'Sending…' : "Didn't get it? Send a new code"}
+          {otpSending ? t('sending') : t('didnTGetIt')}
         </button>
       </MiniSheet>
     </div>
@@ -996,12 +988,13 @@ function BnplOrdersPageInner() {
 
 /** Placed → confirmed → delivered. */
 function OrderProgress({ status }: { status: string }) {
+  const t = useTranslations('borrowerPortal.bnplOrdersPage');
   return (
-    <ol className="grid grid-cols-3" aria-label="Order progress">
+    <ol className="grid grid-cols-3" aria-label={t('orderProgress')}>
       {PROGRESS.map((step, i) => {
         const done = step.reached.includes(status);
         return (
-          <li key={step.label} className="relative flex flex-col items-center gap-1.5 text-center">
+          <li key={step.key} className="relative flex flex-col items-center gap-1.5 text-center">
             {i > 0 && (
               <span
                 aria-hidden
@@ -1026,7 +1019,7 @@ function OrderProgress({ status }: { status: string }) {
             <span
               className={cn('text-xs', done ? 'font-semibold text-stone-900' : 'text-stone-500')}
             >
-              {step.label}
+              {t(`progress.${step.key}`)}
             </span>
           </li>
         );

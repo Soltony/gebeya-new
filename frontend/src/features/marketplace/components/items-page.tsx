@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/merchants/page.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/shared/shadcn/button';
 import { Badge } from '@/shared/shadcn/badge';
@@ -47,6 +48,7 @@ interface PendingItemChange {
 }
 
 export default function MerchantsPage() {
+  const t = useTranslations('marketplace.itemsPage');
   useRequirePermission('merchants');
   const { toast } = useToast();
   const [items, setItems] = useState<any[]>([]);
@@ -78,11 +80,11 @@ export default function MerchantsPage() {
   const handleDelete = async (id: string) => {
     try {
       const res = await bffFetch(`/api/merchants/items?id=${id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Delete failed');
-      toast({ title: 'Item deleted' });
+      if (!res.ok) throw new Error(t('deleteFailed'));
+      toast({ title: t('itemDeleted') });
       fetchItems();
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     }
   };
 
@@ -106,15 +108,15 @@ export default function MerchantsPage() {
   return (
     <div className="flex-1 space-y-4 p-8 pt-6">
       <div>
-        <h2 className="text-3xl font-bold tracking-tight">Items</h2>
-        <p className="text-muted-foreground">Manage merchant items.</p>
+        <h2 className="text-3xl font-bold tracking-tight">{t('items')}</h2>
+        <p className="text-muted-foreground">{t('manageMerchantItems')}</p>
       </div>
 
       <div className="flex justify-end">
         <Link href="/admin/merchants/items/new">
           <Button className="bg-orange-500 hover:bg-orange-600">
             <PlusCircle className="mr-2 h-4 w-4" />
-            Add Item
+            {t('addItem')}
           </Button>
         </Link>
       </div>
@@ -124,11 +126,9 @@ export default function MerchantsPage() {
         <Card className="border-destructive/30 bg-red-50/50">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-destructive text-lg">
-              <AlertTriangle className="h-5 w-5" /> Rejected Requests
+              <AlertTriangle className="h-5 w-5" /> {t('rejectedRequests')}
             </CardTitle>
-            <CardDescription>
-              These item creation requests were rejected. Please review the reason and resubmit.
-            </CardDescription>
+            <CardDescription>{t('theseItemCreationRequests')}</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
@@ -143,17 +143,17 @@ export default function MerchantsPage() {
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-2">
                         <span className="font-medium">{name}</span>
-                        <Badge variant="destructive">Rejected</Badge>
+                        <Badge variant="destructive">{t('rejected')}</Badge>
                       </div>
                       <Link href="/admin/merchants/items/new">
                         <Button size="sm" variant="outline" className="gap-1">
-                          <RotateCcw className="h-3 w-3" /> Resubmit
+                          <RotateCcw className="h-3 w-3" /> {t('resubmit')}
                         </Button>
                       </Link>
                     </div>
                     {c.rejectionReason && (
                       <div className="text-sm text-destructive bg-red-50 rounded p-2 mt-1">
-                        <span className="font-medium">Reason: </span>
+                        <span className="font-medium">{t('reason')} </span>
                         {c.rejectionReason}
                       </div>
                     )}
@@ -170,18 +170,18 @@ export default function MerchantsPage() {
         <Card className="border-amber-300/50 bg-amber-50/50">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-amber-700 text-lg">
-              <Clock className="h-5 w-5" /> Pending Approval
+              <Clock className="h-5 w-5" /> {t('pendingApproval')}
             </CardTitle>
-            <CardDescription>These new items are waiting for checker approval.</CardDescription>
+            <CardDescription>{t('theseNewItemsAre')}</CardDescription>
           </CardHeader>
           <CardContent>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Submitted</TableHead>
+                  <TableHead>{t('name')}</TableHead>
+                  <TableHead>{t('type')}</TableHead>
+                  <TableHead>{t('status')}</TableHead>
+                  <TableHead>{t('submitted')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -198,12 +198,12 @@ export default function MerchantsPage() {
                       <TableCell className="font-medium">{name}</TableCell>
                       <TableCell>
                         <Badge className="bg-emerald-100 text-emerald-800 border-emerald-300">
-                          CREATE
+                          {t('create')}
                         </Badge>
                       </TableCell>
                       <TableCell>
                         <Badge className="bg-amber-100 text-amber-800 border-amber-300">
-                          Pending Approval
+                          {t('pendingApproval')}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-muted-foreground">
@@ -221,14 +221,14 @@ export default function MerchantsPage() {
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Name</TableHead>
-            <TableHead>Merchant</TableHead>
-            <TableHead>Category</TableHead>
-            <TableHead>Price</TableHead>
-            <TableHead>Selling Option</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>Approval</TableHead>
-            <TableHead className="text-right">Actions</TableHead>
+            <TableHead>{t('name')}</TableHead>
+            <TableHead>{t('merchant')}</TableHead>
+            <TableHead>{t('category')}</TableHead>
+            <TableHead>{t('price')}</TableHead>
+            <TableHead>{t('sellingOption')}</TableHead>
+            <TableHead>{t('status')}</TableHead>
+            <TableHead>{t('approval')}</TableHead>
+            <TableHead className="text-right">{t('actions')}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -252,10 +252,10 @@ export default function MerchantsPage() {
                     }
                   >
                     {item.sellingOption === 'DIRECT_ONLY'
-                      ? 'Direct Only'
+                      ? t('directOnly')
                       : item.sellingOption === 'BOTH'
-                        ? 'BNPL + Direct'
-                        : 'BNPL Only'}
+                        ? t('bnplDirect')
+                        : t('bnplOnly')}
                   </Badge>
                 </TableCell>
                 <TableCell>
@@ -264,12 +264,12 @@ export default function MerchantsPage() {
                 <TableCell>
                   {approval?.status === 'PENDING' && (
                     <Badge className="bg-amber-100 text-amber-800 border-amber-300">
-                      Update Pending
+                      {t('updatePending')}
                     </Badge>
                   )}
                   {approval?.status === 'REJECTED' && (
                     <div>
-                      <Badge variant="destructive">Update Rejected</Badge>
+                      <Badge variant="destructive">{t('updateRejected')}</Badge>
                       {approval.change.rejectionReason && (
                         <p
                           className="text-xs text-destructive mt-1 max-w-[200px] truncate"
@@ -285,26 +285,26 @@ export default function MerchantsPage() {
                 <TableCell className="text-right space-x-2">
                   <Link href={`/admin/merchants/items/${item.id}`}>
                     <Button size="sm" variant="outline">
-                      Edit
+                      {t('edit')}
                     </Button>
                   </Link>
                   <AlertDialog>
                     <AlertDialogTrigger asChild>
                       <Button size="sm" variant="destructive">
-                        Delete
+                        {t('delete')}
                       </Button>
                     </AlertDialogTrigger>
                     <AlertDialogContent>
                       <AlertDialogHeader>
-                        <AlertDialogTitle>Delete {item.name}?</AlertDialogTitle>
+                        <AlertDialogTitle>{t('delete2', { name: item.name })}</AlertDialogTitle>
                         <AlertDialogDescription>
-                          This will permanently delete the item and its variants.
+                          {t('thisWillPermanentlyDelete')}
                         </AlertDialogDescription>
                       </AlertDialogHeader>
                       <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
                         <AlertDialogAction onClick={() => handleDelete(item.id)}>
-                          Delete
+                          {t('delete')}
                         </AlertDialogAction>
                       </AlertDialogFooter>
                     </AlertDialogContent>
@@ -316,7 +316,7 @@ export default function MerchantsPage() {
           {items.length === 0 && (
             <TableRow>
               <TableCell colSpan={8} className="text-center text-muted-foreground py-8">
-                No items found.
+                {t('noItemsFound')}
               </TableCell>
             </TableRow>
           )}

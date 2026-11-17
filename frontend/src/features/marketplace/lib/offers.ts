@@ -4,6 +4,7 @@
  * shown already includes those one unit qualifies for; quotes give the exact
  * price of a basket.
  */
+import type { Translate } from '@/shared/i18n/translate';
 export interface ItemOffer {
   id: string;
   name: string;
@@ -100,29 +101,33 @@ export function offerApplied(
 }
 
 /** "Buy 3 or more: 10% off", "Buy 2–4: 5% off", "Spend 5,000.00 ETB or more: 500.00 ETB off the order". */
-export function offerText(offer: ItemOffer | OfferLine, money: (amount: number) => string): string {
+export function offerText(
+  offer: ItemOffer | OfferLine,
+  money: (amount: number) => string,
+  t: Translate,
+): string {
   const line: OfferLine =
     'ruleId' in offer ? offer : { ...offer, ruleId: offer.id, maxQuantity: null, maxAmount: null };
-  const cap = line.maxDiscountAmount ? ` (up to ${money(line.maxDiscountAmount)})` : '';
+  const capped = (text: string) =>
+    line.maxDiscountAmount ? t('capped', { text, cap: money(line.maxDiscountAmount) }) : text;
   const what =
     line.type === 'PERCENTAGE'
-      ? `${line.value}% off${cap}`
+      ? capped(t('percentOff', { value: line.value }))
       : line.type === 'FIXED'
-        ? `${money(line.value)} off each${cap}`
-        : `${money(line.value)} off the order`;
-  const when = [
+        ? capped(t('offEach', { amount: money(line.value) }))
+        : t('offOrder', { amount: money(line.value) });
+  const buy =
     line.maxQuantity !== null
-      ? `Buy ${line.minQuantity}–${line.maxQuantity}`
+      ? t('buyBetween', { min: line.minQuantity, max: line.maxQuantity })
       : line.minQuantity > 1
-        ? `Buy ${line.minQuantity} or more`
-        : null,
+        ? t('buyOrMore', { min: line.minQuantity })
+        : null;
+  const spend =
     line.minAmount !== null
       ? line.maxAmount !== null
-        ? `Spend ${money(line.minAmount)}–${money(line.maxAmount)}`
-        : `Spend ${money(line.minAmount)} or more`
-      : null,
-  ]
-    .filter(Boolean)
-    .join(' and ');
-  return when ? `${when}: ${what}` : what;
+        ? t('spendBetween', { min: money(line.minAmount), max: money(line.maxAmount) })
+        : t('spendOrMore', { min: money(line.minAmount) })
+      : null;
+  const when = buy && spend ? t('both', { first: buy, second: spend }) : (buy ?? spend);
+  return when ? t('when', { when, what }) : what;
 }

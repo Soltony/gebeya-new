@@ -1,9 +1,13 @@
 import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import { requireUser } from '@/features/auth/api/session';
 import { staffPageData } from '@/features/gebeya-core/api/page-data';
 import { ReportsClient } from '@/features/reports/components/reports-client';
 
-export const metadata: Metadata = { title: 'Reports' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('gebeya.titles');
+  return { title: t('reports') };
+}
 
 type Providers = Parameters<typeof ReportsClient>[0]['providers'];
 

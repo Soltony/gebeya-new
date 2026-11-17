@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/branch/locations/page.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent } from '@/shared/shadcn/card';
 import { Button } from '@/shared/shadcn/button';
@@ -39,6 +40,7 @@ import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permissi
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
 export default function LocationsPage() {
+  const t = useTranslations('organization.branchLocationsPage');
   useRequirePermission('branch');
   const { toast } = useToast();
   const [locations, setLocations] = useState<any[]>([]);
@@ -78,7 +80,7 @@ export default function LocationsPage() {
         const err = await res.json();
         throw new Error(err.error);
       }
-      toast({ title: editing ? 'Location updated' : 'Location created' });
+      toast({ title: editing ? t('locationUpdated') : t('locationCreated') });
       setDialogOpen(false);
       setEditing(null);
       setName('');
@@ -86,7 +88,7 @@ export default function LocationsPage() {
       setContactInfo('');
       fetchLocations();
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -95,21 +97,19 @@ export default function LocationsPage() {
   const handleDelete = async (id: string) => {
     try {
       const res = await bffFetch(`/api/branches/locations?id=${id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Delete failed');
-      toast({ title: 'Location deleted' });
+      if (!res.ok) throw new Error(t('deleteFailed'));
+      toast({ title: t('locationDeleted') });
       fetchLocations();
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     }
   };
 
   return (
     <div className="flex-1 space-y-4 p-8 pt-6">
       <div>
-        <h2 className="text-3xl font-bold tracking-tight">Locations</h2>
-        <p className="text-muted-foreground">
-          Manage stock locations used when assigning item quantities.
-        </p>
+        <h2 className="text-3xl font-bold tracking-tight">{t('locations')}</h2>
+        <p className="text-muted-foreground">{t('manageStockLocationsUsed')}</p>
       </div>
 
       <Card>
@@ -130,44 +130,44 @@ export default function LocationsPage() {
               <DialogTrigger asChild>
                 <Button className="bg-orange-500 hover:bg-orange-600">
                   <PlusCircle className="mr-2 h-4 w-4" />
-                  Add Location
+                  {t('addLocation')}
                 </Button>
               </DialogTrigger>
               <DialogContent>
                 <DialogHeader>
-                  <DialogTitle>{editing ? 'Edit Location' : 'Add Location'}</DialogTitle>
+                  <DialogTitle>{editing ? t('editLocation') : t('addLocation')}</DialogTitle>
                 </DialogHeader>
                 <div className="space-y-4">
                   <div>
-                    <Label>Name</Label>
+                    <Label>{t('name')}</Label>
                     <Input
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      placeholder="Location name"
+                      placeholder={t('locationName')}
                     />
                   </div>
                   <div>
-                    <Label>Address</Label>
+                    <Label>{t('address')}</Label>
                     <Input
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
-                      placeholder="Address"
+                      placeholder={t('address')}
                     />
                   </div>
                   <div>
-                    <Label>Contact</Label>
+                    <Label>{t('contact')}</Label>
                     <Input
                       value={contactInfo}
                       onChange={(e) => setContactInfo(e.target.value)}
-                      placeholder="Contact info"
+                      placeholder={t('contactInfo')}
                     />
                   </div>
                   <div className="flex justify-end gap-2">
                     <Button variant="outline" onClick={() => setDialogOpen(false)}>
-                      Cancel
+                      {t('cancel')}
                     </Button>
                     <Button onClick={handleSave} disabled={loading || !name.trim()}>
-                      {loading ? 'Saving...' : 'Save'}
+                      {loading ? t('saving') : t('save')}
                     </Button>
                   </div>
                 </div>
@@ -177,11 +177,11 @@ export default function LocationsPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Address</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Contact</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableHead>{t('name')}</TableHead>
+                <TableHead>{t('address')}</TableHead>
+                <TableHead>{t('status')}</TableHead>
+                <TableHead>{t('contact')}</TableHead>
+                <TableHead className="text-right">{t('actions')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -205,25 +205,25 @@ export default function LocationsPage() {
                         setDialogOpen(true);
                       }}
                     >
-                      Edit
+                      {t('edit')}
                     </Button>
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
                         <Button size="sm" variant="destructive">
-                          Delete
+                          {t('delete')}
                         </Button>
                       </AlertDialogTrigger>
                       <AlertDialogContent>
                         <AlertDialogHeader>
-                          <AlertDialogTitle>Delete {l.name}?</AlertDialogTitle>
+                          <AlertDialogTitle>{t('delete2', { name: l.name })}</AlertDialogTitle>
                           <AlertDialogDescription>
-                            This will permanently delete the location.
+                            {t('thisWillPermanentlyDelete')}
                           </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
-                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                          <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
                           <AlertDialogAction onClick={() => handleDelete(l.id)}>
-                            Delete
+                            {t('delete')}
                           </AlertDialogAction>
                         </AlertDialogFooter>
                       </AlertDialogContent>
@@ -234,7 +234,7 @@ export default function LocationsPage() {
               {locations.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
-                    No locations found.
+                    {t('noLocationsFound')}
                   </TableCell>
                 </TableRow>
               )}

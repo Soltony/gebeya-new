@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/apply/upload/client.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import React, { useState, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import type {
@@ -57,6 +58,7 @@ interface UploadStatus {
 }
 
 export function UploadClient({ application: initialApplication }: UploadClientProps) {
+  const t = useTranslations('borrowerPortal.applyUploadClient');
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
@@ -88,7 +90,7 @@ export function UploadClient({ application: initialApplication }: UploadClientPr
     // The server checks the name and the content again.
     const nameError = checkFileName(file.name, ['pdf', 'jpg', 'jpeg', 'png']);
     if (nameError) {
-      toast({ title: 'Error', description: nameError, variant: 'destructive' });
+      toast({ title: t('error'), description: nameError, variant: 'destructive' });
       event.target.value = '';
       return;
     }
@@ -108,7 +110,7 @@ export function UploadClient({ application: initialApplication }: UploadClientPr
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.error || 'Upload failed');
+        throw new Error(errorData.error || t('uploadFailed'));
       }
 
       const newUpload: UploadedDocument = await response.json();
@@ -122,9 +124,9 @@ export function UploadClient({ application: initialApplication }: UploadClientPr
         setApplication((prev) => ({ ...prev, status: 'PENDING_DOCUMENTS', rejectionReason: null }));
       }
 
-      toast({ title: 'Success', description: `${file.name} uploaded successfully.` });
+      toast({ title: t('success'), description: t('uploadedSuccessfully', { name: file.name }) });
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: t('error'), description: error.message, variant: 'destructive' });
     } finally {
       setUploadStatus((prev) => ({ ...prev, [requiredDocId]: { isUploading: false } }));
     }
@@ -141,18 +143,18 @@ export function UploadClient({ application: initialApplication }: UploadClientPr
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.error || 'Failed to submit application.');
+        throw new Error(errorData.error || t('failedToSubmitApplication'));
       }
 
       const updatedApplication = await response.json();
       setApplication((prev) => ({ ...prev, ...updatedApplication }));
 
       toast({
-        title: 'Application Submitted',
-        description: 'Your application is now pending review.',
+        title: t('applicationSubmitted'),
+        description: t('yourApplicationIsNow'),
       });
     } catch (error: any) {
-      toast({ title: 'Submission Error', description: error.message, variant: 'destructive' });
+      toast({ title: t('submissionError'), description: error.message, variant: 'destructive' });
     } finally {
       setIsSubmitting(false);
       setIsConfirming(false);
@@ -172,17 +174,13 @@ export function UploadClient({ application: initialApplication }: UploadClientPr
           <div className="container py-8 md:py-12 max-w-3xl mx-auto">
             <Card className="text-center">
               <CardHeader>
-                <CardTitle>Application Submitted</CardTitle>
-                <CardDescription>
-                  Your application is currently being reviewed by our team.
-                </CardDescription>
+                <CardTitle>{t('applicationSubmitted')}</CardTitle>
+                <CardDescription>{t('yourApplicationIsCurrently')}</CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col items-center gap-4 py-8">
                 <Clock className="h-16 w-16 text-muted-foreground" />
-                <p className="font-semibold text-lg">Status: Pending Review</p>
-                <p className="text-muted-foreground max-w-md">
-                  You will be notified once a decision has been made. You can close this page.
-                </p>
+                <p className="font-semibold text-lg">{t('statusPendingReview')}</p>
+                <p className="text-muted-foreground max-w-md">{t('youWillBeNotified')}</p>
               </CardContent>
               <CardFooter>
                 <Button
@@ -190,7 +188,7 @@ export function UploadClient({ application: initialApplication }: UploadClientPr
                   style={{ backgroundColor: providerColor }}
                   onClick={handleBack}
                 >
-                  Back to Dashboard
+                  {t('backToDashboard')}
                 </Button>
               </CardFooter>
             </Card>
@@ -206,17 +204,14 @@ export function UploadClient({ application: initialApplication }: UploadClientPr
         <div className="container py-8 md:py-12 max-w-3xl mx-auto">
           <Card>
             <CardHeader>
-              <CardTitle>Required Documents for {application.product.name}</CardTitle>
-              <CardDescription>
-                Please upload all the required documents listed below to proceed with your
-                application.
-              </CardDescription>
+              <CardTitle>{t('requiredDocumentsFor', { name: application.product.name })}</CardTitle>
+              <CardDescription>{t('pleaseUploadAllThe')}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {application.status === 'NEEDS_REVISION' && application.rejectionReason && (
                 <Alert variant="destructive">
                   <AlertCircle className="h-4 w-4" />
-                  <AlertTitle>Revisions Requested</AlertTitle>
+                  <AlertTitle>{t('revisionsRequested')}</AlertTitle>
                   <AlertDescription>{application.rejectionReason}</AlertDescription>
                 </Alert>
               )}
@@ -246,7 +241,7 @@ export function UploadClient({ application: initialApplication }: UploadClientPr
                         <Button asChild variant="outline" size="sm">
                           <label htmlFor={`file-upload-${doc.id}`} className="cursor-pointer">
                             <Upload className="h-4 w-4 mr-2" />
-                            {uploadedDoc ? 'Re-upload' : 'Upload File'}
+                            {uploadedDoc ? t('reUpload') : t('uploadFile')}
                             <input
                               id={`file-upload-${doc.id}`}
                               type="file"
@@ -262,7 +257,7 @@ export function UploadClient({ application: initialApplication }: UploadClientPr
               })}
               {requiredDocs.length === 0 && (
                 <p className="text-center text-muted-foreground py-8">
-                  No documents are required for this loan product.
+                  {t('noDocumentsAreRequired')}
                 </p>
               )}
             </CardContent>
@@ -274,7 +269,7 @@ export function UploadClient({ application: initialApplication }: UploadClientPr
                 onClick={() => setIsConfirming(true)}
               >
                 {isSubmitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                Submit for Review
+                {t('submitForReview')}
               </Button>
             </CardFooter>
           </Card>
@@ -283,20 +278,17 @@ export function UploadClient({ application: initialApplication }: UploadClientPr
       <AlertDialog open={isConfirming} onOpenChange={setIsConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Submit Application?</AlertDialogTitle>
-            <AlertDialogDescription>
-              You have uploaded all the required documents. Are you sure you want to submit your
-              application for review? You won't be able to change the documents after this point.
-            </AlertDialogDescription>
+            <AlertDialogTitle>{t('submitApplication')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('youHaveUploadedAll')}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleSubmitForReview}
               style={{ backgroundColor: providerColor }}
               className="text-white"
             >
-              Confirm & Submit
+              {t('confirmSubmit')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

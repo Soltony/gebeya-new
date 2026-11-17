@@ -1,10 +1,14 @@
 import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import ReversalApprovalDetailClient from '@/features/change-requests/components/reversal-approval-detail-client';
 import type { PendingChangeWithDetails } from '@/features/change-requests/types/reversal-approval-detail';
 import { staffPageAttempt, staffPageData } from '@/features/gebeya-core/api/page-data';
 import type { AuthenticatedUser } from '@/shared/gebeya/hooks/use-auth';
 
-export const metadata: Metadata = { title: 'Reversal Approval' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('gebeya.titles');
+  return { title: t('reversalApproval') };
+}
 
 /**
  * gebeya/src/app/admin/reversal-approvals/[id]/page.tsx. The backend builds the

@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/merchants/items/[id]/page.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useState, useEffect, useMemo, useRef, use } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
@@ -29,6 +30,7 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_IMAGES = 10;
 
 export default function EditItemPage({ params }: { params: Promise<{ id: string }> }) {
+  const t = useTranslations('marketplace.itemEditPage');
   const { id } = use(params);
   useRequirePermission('merchants');
   const router = useRouter();
@@ -159,8 +161,8 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
   const handleSave = async () => {
     if (!merchantId || !categoryId || !name || price === '' || !Number.isFinite(Number(price))) {
       toast({
-        title: 'Error',
-        description: 'Merchant, Category, Name, and a valid Price are required.',
+        title: t('error'),
+        description: t('merchantCategoryNameAnd'),
         variant: 'destructive',
       });
       return;
@@ -173,7 +175,7 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
       try {
         stockSaved = (await stockCard.current?.saveIfChanged()) ?? false;
       } catch (e: any) {
-        throw new Error(`Stock not saved: ${e.message}`, { cause: e });
+        throw new Error(t('stockNotSaved', { message: e.message }), { cause: e });
       }
 
       let newImageUrl = imageUrl;
@@ -219,44 +221,41 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
 
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(stockSaved ? `${err.error} Stock levels were saved.` : err.error);
+        throw new Error(stockSaved ? t('stockLevelsWereSaved', { error: err.error }) : err.error);
       }
 
       toast({
-        title: 'Item update submitted for approval',
-        description: stockSaved ? 'Stock levels were saved.' : undefined,
+        title: t('itemUpdateSubmittedFor'),
+        description: stockSaved ? t('stockLevelsWereSaved2') : undefined,
       });
       router.push('/admin/merchants');
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     } finally {
       setLoading(false);
     }
   };
 
-  if (fetching) return <div className="p-8 text-muted-foreground">Loading item…</div>;
+  if (fetching) return <div className="p-8 text-muted-foreground">{t('loadingItem')}</div>;
 
   return (
     <div className="flex-1 space-y-4 p-8 pt-6">
       <div>
-        <h2 className="text-3xl font-bold tracking-tight">Edit Item</h2>
-        <p className="text-muted-foreground">
-          Changes to the details, ordering and attributes are sent for approval. Stock is saved
-          separately, straight away.
-        </p>
+        <h2 className="text-3xl font-bold tracking-tight">{t('editItem')}</h2>
+        <p className="text-muted-foreground">{t('changesToTheDetails')}</p>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Details</CardTitle>
+          <CardTitle className="text-base">{t('details')}</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <Label>Merchant</Label>
+              <Label>{t('merchant')}</Label>
               <Select value={merchantId} onValueChange={setMerchantId}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Select merchant" />
+                  <SelectValue placeholder={t('selectMerchant')} />
                 </SelectTrigger>
                 <SelectContent>
                   {merchants.map((m) => (
@@ -268,10 +267,10 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
               </Select>
             </div>
             <div>
-              <Label>Category</Label>
+              <Label>{t('category')}</Label>
               <Select value={categoryId} onValueChange={setCategoryId}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Select category" />
+                  <SelectValue placeholder={t('selectCategory')} />
                 </SelectTrigger>
                 <SelectContent>
                   {categories.map((c) => (
@@ -283,51 +282,51 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
               </Select>
             </div>
             <div>
-              <Label>Name</Label>
+              <Label>{t('name')}</Label>
               <Input value={name} onChange={(e) => setName(e.target.value)} />
             </div>
             <div>
-              <Label>Description</Label>
+              <Label>{t('description')}</Label>
               <Input value={description} onChange={(e) => setDescription(e.target.value)} />
             </div>
             <div>
-              <Label>Price (ETB)</Label>
+              <Label>{t('priceEtb')}</Label>
               <Input type="number" value={price} onChange={(e) => setPrice(e.target.value)} />
             </div>
             <div>
-              <Label>Status</Label>
+              <Label>{t('status')}</Label>
               <Select value={status} onValueChange={setStatus}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="ACTIVE">ACTIVE</SelectItem>
-                  <SelectItem value="INACTIVE">INACTIVE</SelectItem>
+                  <SelectItem value="ACTIVE">{t('active')}</SelectItem>
+                  <SelectItem value="INACTIVE">{t('inactive')}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             {isBnplEnabled ? (
               <div>
-                <Label>Selling Option</Label>
+                <Label>{t('sellingOption')}</Label>
                 <Select value={sellingOption} onValueChange={setSellingOption}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="BNPL_ONLY">BNPL Only</SelectItem>
-                    <SelectItem value="DIRECT_ONLY">Direct Payment Only</SelectItem>
-                    <SelectItem value="BOTH">Both (BNPL + Direct)</SelectItem>
+                    <SelectItem value="BNPL_ONLY">{t('bnplOnly')}</SelectItem>
+                    <SelectItem value="DIRECT_ONLY">{t('directPaymentOnly')}</SelectItem>
+                    <SelectItem value="BOTH">{t('bothBnplDirect')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
             ) : (
               <div>
-                <Label>Selling Option</Label>
+                <Label>{t('sellingOption')}</Label>
                 <Input value="Direct Payment Only" disabled />
               </div>
             )}
             <div>
-              <Label>Product video URL</Label>
+              <Label>{t('productVideoUrl')}</Label>
               <Input
                 value={videoUrl}
                 onChange={(e) => setVideoUrl(e.target.value)}
@@ -335,7 +334,7 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
               />
             </div>
             <div className="md:col-span-2">
-              <Label>Images (first image is the main display image)</Label>
+              <Label>{t('imagesFirstImageIs')}</Label>
               <Input
                 type="file"
                 accept={IMAGE_TYPES.join(',')}
@@ -345,12 +344,12 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
                   const files: File[] = [];
                   for (const f of Array.from(e.target.files || [])) {
                     const problem = !IMAGE_TYPES.includes(f.type)
-                      ? `"${f.name}" is not an allowed image type. Use JPEG, PNG, GIF, or WebP.`
+                      ? t('imageTypeNotAllowed', { name: f.name })
                       : (checkFileName(f.name, IMAGE_EXTENSIONS) ??
-                        (f.size > MAX_IMAGE_BYTES ? `"${f.name}" exceeds the 5 MB limit.` : null));
+                        (f.size > MAX_IMAGE_BYTES ? t('imageTooLarge', { name: f.name }) : null));
                     if (problem) {
                       toast({
-                        title: 'Image not added',
+                        title: t('imageNotAdded'),
                         description: problem,
                         variant: 'destructive',
                       });
@@ -360,8 +359,8 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
                   }
                   if (files.length > MAX_IMAGES) {
                     toast({
-                      title: 'Too many images',
-                      description: `A maximum of ${MAX_IMAGES} images is allowed.`,
+                      title: t('tooManyImages'),
+                      description: t('aMaximumOfImages', { MAX_IMAGES }),
                       variant: 'destructive',
                     });
                     files.length = MAX_IMAGES;
@@ -385,12 +384,12 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
                     <div key={i} className="relative">
                       <img
                         src={src}
-                        alt={`Preview ${i + 1}`}
+                        alt={t('preview', { value: i + 1 })}
                         className="h-20 w-20 rounded-lg border bg-white object-cover"
                       />
                       {i === 0 && imagePreviews.length > 1 && (
                         <span className="absolute -top-1 -right-1 bg-orange-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-medium">
-                          Main
+                          {t('main')}
                         </span>
                       )}
                     </div>
@@ -404,23 +403,23 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Ordering</CardTitle>
-          <CardDescription>How orders for this item are handled.</CardDescription>
+          <CardTitle className="text-base">{t('ordering')}</CardTitle>
+          <CardDescription>{t('howOrdersForThis')}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3 md:grid-cols-2">
           <SettingCheckbox
             id="requiresConfirmation"
             checked={requiresMerchantAvailabilityConfirmation}
             onCheckedChange={setRequiresMerchantAvailabilityConfirmation}
-            title="Require merchant availability confirmation"
-            description="The merchant confirms the item is available before the order goes to delivery."
+            title={t('requireMerchantAvailabilityConfirmation')}
+            description={t('theMerchantConfirmsThe')}
           />
           <SettingCheckbox
             id="trackInventory"
             checked={trackInventory}
             onCheckedChange={setTrackInventory}
-            title="Track stock"
-            description="Orders reserve from the stock counts below and are refused when they run out. Enter the stock first."
+            title={t('trackStock')}
+            description={t('ordersReserveFromThe')}
           />
         </CardContent>
       </Card>
@@ -429,10 +428,10 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
 
       <div className="flex justify-end gap-3">
         <Button variant="outline" onClick={() => router.push('/admin/merchants')}>
-          Cancel
+          {t('cancel')}
         </Button>
         <Button className="bg-amber-500 hover:bg-amber-600" onClick={handleSave} disabled={loading}>
-          {loading ? 'Submitting…' : 'Submit for approval'}
+          {loading ? t('submitting') : t('submitForApproval')}
         </Button>
       </div>
 

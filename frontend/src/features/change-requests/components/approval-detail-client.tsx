@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/approvals/[id]/client.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import React, { useMemo, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/shared/shadcn/card';
 import {
@@ -45,6 +46,7 @@ export default function ApprovalsDetailClient({
   change: PendingChangeWithDetails;
   currentUser: User;
 }) {
+  const tr = useTranslations('changeRequests.approvalDetailClient');
   const { toast } = useToast();
   const router = useRouter();
   const [processing, setProcessing] = useState(false);
@@ -60,22 +62,19 @@ export default function ApprovalsDetailClient({
 
   const whatRequestIs = useMemo(() => {
     if (!parsedPayload) return `${change.changeType} ${change.entityType}`;
-    const who = change.createdBy?.fullName || 'Someone';
-    if (change.changeType === 'CREATE')
-      return `${who} requested to create ${change.entityType} "${change.entityName}"`;
-    if (change.changeType === 'UPDATE')
-      return `${who} requested to update ${change.entityType} "${change.entityName}"`;
-    if (change.changeType === 'DELETE')
-      return `${who} requested to remove ${change.entityType} "${change.entityName}"`;
+    const who = change.createdBy?.fullName || tr('someone');
+    const values = { who, entityType: change.entityType, entityName: change.entityName ?? '' };
+    if (change.changeType === 'CREATE') return tr('requestedToCreate', values);
+    if (change.changeType === 'UPDATE') return tr('requestedToUpdate', values);
+    if (change.changeType === 'DELETE') return tr('requestedToRemove', values);
     return `${change.changeType} ${change.entityType}`;
-  }, [parsedPayload, change]);
+  }, [parsedPayload, change, tr]);
 
   const impact = useMemo(() => {
-    if (change.changeType === 'DELETE') return 'This will remove the item and any associated data.';
-    if (change.changeType === 'CREATE')
-      return 'This will add a new item which may affect related workflows.';
-    return 'This will update existing configuration and may change behavior for affected users.';
-  }, [change.changeType]);
+    if (change.changeType === 'DELETE') return tr('impactDelete');
+    if (change.changeType === 'CREATE') return tr('impactCreate');
+    return tr('impactUpdate');
+  }, [change.changeType, tr]);
 
   const changesList = useMemo(() => {
     const out: { field: string; before?: any; after?: any }[] = [];
@@ -158,7 +157,10 @@ export default function ApprovalsDetailClient({
             <div key={idx} className="text-sm">
               <span className="font-medium">{g.label}</span>
               {g.minScore !== null ? (
-                <span className="text-muted-foreground"> (min score {g.minScore})</span>
+                <span className="text-muted-foreground">
+                  {' '}
+                  {tr('minScore', { minScore: g.minScore })}
+                </span>
               ) : null}
             </div>
           ))}
@@ -171,8 +173,8 @@ export default function ApprovalsDetailClient({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Grade</TableHead>
-              <TableHead>Min Score</TableHead>
+              <TableHead>{tr('grade')}</TableHead>
+              <TableHead>{tr('minScore2')}</TableHead>
               {cols.map((c) => (
                 <TableHead key={c.label}>{c.label}</TableHead>
               ))}
@@ -350,13 +352,8 @@ export default function ApprovalsDetailClient({
 
   const metricLabel = (metric: any) => {
     const m = String(metric ?? '').toUpperCase();
-    const map: Record<string, string> = {
-      PAID_EARLY: 'Paid Early',
-      PAID_LATE: 'Paid Late',
-      TOTAL_COUNT: 'Total Loans Count',
-      PAID_ON_TIME: 'Paid On Time',
-    };
-    return map[m] ?? String(metric ?? '');
+    const known = ['PAID_EARLY', 'PAID_LATE', 'TOTAL_COUNT', 'PAID_ON_TIME'];
+    return known.includes(m) ? tr(`metric.${m}`) : String(metric ?? '');
   };
 
   const renderLoanCycleConfig = (source: any) => {
@@ -379,33 +376,33 @@ export default function ApprovalsDetailClient({
     return (
       <Card>
         <CardHeader>
-          <CardTitle>Loan Cycle Configuration</CardTitle>
-          <CardDescription>Progression metric, cycle ranges, and grade percentages</CardDescription>
+          <CardTitle>{tr('loanCycleConfiguration')}</CardTitle>
+          <CardDescription>{tr('progressionMetricCycleRanges')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <div className="text-xs text-muted-foreground mb-1">Progression Metric</div>
+              <div className="text-xs text-muted-foreground mb-1">{tr('progressionMetric')}</div>
               <div className="font-medium">{metricLabel(metric) || '—'}</div>
             </div>
             <div>
-              <div className="text-xs text-muted-foreground mb-1">Enabled</div>
+              <div className="text-xs text-muted-foreground mb-1">{tr('enabled')}</div>
               <div className="font-medium">
-                {typeof enabled === 'boolean' ? (enabled ? 'Yes' : 'No') : '—'}
+                {typeof enabled === 'boolean' ? (enabled ? tr('yes') : tr('no')) : '—'}
               </div>
             </div>
           </div>
 
           {cycleRanges.length > 0 && (
             <div className="space-y-2">
-              <div className="font-medium">Cycle Ranges</div>
+              <div className="font-medium">{tr('cycleRanges')}</div>
               <div className="border rounded-md overflow-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Label</TableHead>
-                      <TableHead>Min</TableHead>
-                      <TableHead>Max</TableHead>
+                      <TableHead>{tr('label')}</TableHead>
+                      <TableHead>{tr('min')}</TableHead>
+                      <TableHead>{tr('max')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -424,13 +421,13 @@ export default function ApprovalsDetailClient({
 
           {grades.length > 0 && cycleRanges.length > 0 && (
             <div className="space-y-2">
-              <div className="font-medium">Grades &amp; Percentages</div>
+              <div className="font-medium">{tr('gradesPercentages')}</div>
               <div className="border rounded-md overflow-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Grade</TableHead>
-                      <TableHead>Min Score</TableHead>
+                      <TableHead>{tr('grade')}</TableHead>
+                      <TableHead>{tr('minScore2')}</TableHead>
                       {cycleRanges.map((r) => (
                         <TableHead key={r.label}>{r.label}</TableHead>
                       ))}
@@ -456,7 +453,7 @@ export default function ApprovalsDetailClient({
 
           {Array.isArray(legacyCycles) && legacyCycles.length > 0 && (
             <div className="space-y-1">
-              <div className="text-xs text-muted-foreground">Legacy Cycles</div>
+              <div className="text-xs text-muted-foreground">{tr('legacyCycles')}</div>
               <div className="text-sm">{legacyCycles.map((c: any) => String(c)).join(', ')}</div>
             </div>
           )}
@@ -546,7 +543,7 @@ export default function ApprovalsDetailClient({
     accountNumber: string;
     salary: number | string;
   }> | null>(null);
-  const [salaryPreviewTitle, setSalaryPreviewTitle] = useState<string>('Salary Mappings');
+  const [salaryPreviewTitle, setSalaryPreviewTitle] = useState<string>(tr('salaryMappings'));
   const [salaryPageSize] = useState<number>(20);
   const [salaryCurrentPage, setSalaryCurrentPage] = useState<number>(1);
 
@@ -554,8 +551,8 @@ export default function ApprovalsDetailClient({
     const rows = normalizeSalaryAdvanceMappings(raw);
     if (!rows) {
       toast({
-        title: 'No preview available',
-        description: 'Salary mappings were not found or could not be parsed.',
+        title: tr('noPreviewAvailable2'),
+        description: tr('salaryMappingsWereNot'),
         variant: 'destructive',
       });
       return;
@@ -571,11 +568,9 @@ export default function ApprovalsDetailClient({
     if (!rows) return renderValue(raw);
     return (
       <div className="flex items-center gap-2">
-        <div className="text-sm text-muted-foreground">
-          {rows.length} mapping{rows.length === 1 ? '' : 's'}
-        </div>
+        <div className="text-sm text-muted-foreground">{tr('mapping', { count: rows.length })}</div>
         <Button variant="link" className="p-0 h-auto" onClick={() => openSalaryPreview(raw, title)}>
-          Preview
+          {tr('preview')}
         </Button>
       </div>
     );
@@ -610,7 +605,7 @@ export default function ApprovalsDetailClient({
     }
     if (typeof v === 'number' || typeof v === 'boolean') return String(v);
     if (Array.isArray(v)) {
-      if (v.length === 0) return '0 items';
+      if (v.length === 0) return tr('zeroItems');
 
       // Scoring Engine rules: show readable conditions + score
       if (v.every(isScoringEngineRule)) {
@@ -655,26 +650,30 @@ export default function ApprovalsDetailClient({
         if (rule.type === 'fixed') {
           valueString = formatCurrency(raw);
         } else if (rule.type === 'percentageOfPrincipal') {
-          valueString = `${Number.isFinite(Number(raw)) ? Number(raw) : String(raw)}% of principal`;
+          valueString = tr('percentOfPrincipal', {
+            value: Number.isFinite(Number(raw)) ? Number(raw) : String(raw),
+          });
         } else if (rule.type === 'percentageOfCompound') {
-          valueString = `${Number.isFinite(Number(raw)) ? Number(raw) : String(raw)}% of outstanding balance`;
+          valueString = tr('percentOfOutstanding', {
+            value: Number.isFinite(Number(raw)) ? Number(raw) : String(raw),
+          });
         } else {
           valueString = String(raw);
         }
 
         const when =
           toDay === Infinity
-            ? `from day ${fromDay} onwards after due date`
-            : `from day ${fromDay} to day ${toDay} after due date`;
+            ? tr('fromDayOnwards', { fromDay })
+            : tr('fromDayToDay', { fromDay, toDay });
         const freqText =
           freq === 'one-time'
-            ? ' (one-time)'
+            ? tr('frequencyOneTime')
             : freq === 'daily'
-              ? ' (daily)'
-              : freq
-                ? ` (${freq})`
-                : '';
-        return `${valueString} ${when}${freqText}`;
+              ? tr('frequencyDaily')
+              : freq || '';
+        return freqText
+          ? tr('penaltyWithFrequency', { value: valueString, when, frequency: freqText })
+          : tr('penalty', { value: valueString, when });
       };
 
       if (v.every(isLoanAmountTier)) {
@@ -688,8 +687,8 @@ export default function ApprovalsDetailClient({
                 from !== '' && to !== ''
                   ? `${from}–${to}`
                   : from !== ''
-                    ? `from ${from}`
-                    : `Tier ${i + 1}`;
+                    ? tr('fromValue', { from })
+                    : tr('tierN', { n: i + 1 });
               return (
                 <div key={i} className="flex flex-col gap-1">
                   <div className="flex items-center gap-4">
@@ -813,7 +812,7 @@ export default function ApprovalsDetailClient({
               <li key={i}>
                 <span>{m._label}</span>
                 {m._type && <span className="text-xs text-muted-foreground"> ({m._type})</span>}
-                {m._isId && <span className="ml-2 text-xs text-muted-foreground">ID</span>}
+                {m._isId && <span className="ml-2 text-xs text-muted-foreground">{tr('id')}</span>}
               </li>
             ))}
           </ul>
@@ -829,14 +828,14 @@ export default function ApprovalsDetailClient({
             <div className="flex items-center justify-between">
               <div className="text-sm font-medium">{String((v as any).name)}</div>
               <div className="text-xs text-muted-foreground">
-                Weight (max points): {String((v as any).weight)}
+                {tr('weightMaxPoints', { weight: String((v as any).weight) })}
               </div>
             </div>
             <div className="text-sm">
               {(v as any).rules?.length ? (
                 renderRules((v as any).rules)
               ) : (
-                <span className="text-muted-foreground">No rules defined.</span>
+                <span className="text-muted-foreground">{tr('noRulesDefined')}</span>
               )}
             </div>
           </div>
@@ -856,7 +855,9 @@ export default function ApprovalsDetailClient({
             </div>
           ))}
           {keys.length > 8 && (
-            <div className="text-xs text-muted-foreground">and {keys.length - 8} more…</div>
+            <div className="text-xs text-muted-foreground">
+              {tr('andMore', { value: keys.length - 8 })}
+            </div>
           )}
         </div>
       );
@@ -911,13 +912,13 @@ export default function ApprovalsDetailClient({
     const formatScoringRuleLine = (r: any) => {
       const rawCond = String(r.condition ?? '').trim();
       const labelMap: Record<string, string> = {
-        '>': 'Greater than',
-        '<': 'Less than',
-        '>=': 'Greater than or equal to',
-        '<=': 'Less than or equal to',
-        '==': 'Equal to',
-        '!=': 'Not equal to',
-        between: 'Between',
+        '>': tr('operator.gt'),
+        '<': tr('operator.lt'),
+        '>=': tr('operator.gte'),
+        '<=': tr('operator.lte'),
+        '==': tr('operator.eq'),
+        '!=': tr('operator.ne'),
+        between: tr('operator.between'),
       };
       const condLabel = labelMap[rawCond] ?? rawCond;
 
@@ -1047,7 +1048,7 @@ export default function ApprovalsDetailClient({
             <div key={i} className="border rounded p-3 bg-muted/30">
               <div className="flex items-center justify-between">
                 <div className="font-medium">
-                  {r.name || r.ruleName || r.id || r.ruleId || `Rule ${i + 1}`}
+                  {r.name || r.ruleName || r.id || r.ruleId || tr('rule', { value: i + 1 })}
                 </div>
                 <div className="text-xs text-muted-foreground">
                   {r.active === false ? 'inactive' : ''}
@@ -1058,12 +1059,12 @@ export default function ApprovalsDetailClient({
               )}
               {r.parameter && (
                 <div className="text-xs text-muted-foreground mt-2">
-                  Parameter: {String(r.parameter)}
+                  {tr('parameter', { parameter: String(r.parameter) })}
                 </div>
               )}
               {r.weight !== undefined && (
                 <div className="text-xs text-muted-foreground mt-1">
-                  Weight (max points): {String(r.weight)}
+                  {tr('weightMaxPoints', { weight: String(r.weight) })}
                 </div>
               )}
               {cond && (
@@ -1082,7 +1083,7 @@ export default function ApprovalsDetailClient({
                           )
                         }
                       >
-                        Show
+                        {tr('show')}
                       </Button>
                     </div>
                   ) : (
@@ -1097,7 +1098,7 @@ export default function ApprovalsDetailClient({
                   {r.conditions.map((c: any, idx: number) => (
                     <div key={idx} className="flex items-center gap-3">
                       <div className="text-xs text-muted-foreground w-36">
-                        {c.operator ?? c.op ?? c.type ?? 'Condition'}
+                        {c.operator ?? c.op ?? c.type ?? tr('condition')}
                       </div>
                       <div className="text-sm">
                         {String(c.value ?? c.min ?? c.from ?? '')}
@@ -1112,7 +1113,7 @@ export default function ApprovalsDetailClient({
               )}
               {r.columns && Array.isArray(r.columns) && (
                 <div className="mt-2">
-                  <div className="text-xs text-muted-foreground mb-1">Columns</div>
+                  <div className="text-xs text-muted-foreground mb-1">{tr('columns')}</div>
                   <div className="flex flex-wrap gap-2">
                     {Array.from(new Set(r.columns.map((c: any) => String(c)))).map(
                       (c: any, idx: number) => (
@@ -1138,20 +1139,20 @@ export default function ApprovalsDetailClient({
       typeof obj.weight === 'number' &&
       Array.isArray(obj.rules)
     ) {
-      const title = obj.name || `Parameter ${idx + 1}`;
+      const title = obj.name || tr('parameterN', { n: idx + 1 });
       return (
         <div key={idx} className="border rounded-md p-4 bg-white">
           <div className="flex items-center justify-between">
             <div className="font-medium">{title}</div>
             <div className="text-xs text-muted-foreground">
-              Weight (max points): {String(obj.weight)}
+              {tr('weightMaxPoints', { weight: String(obj.weight) })}
             </div>
           </div>
           <div className="mt-3">
             {obj.rules?.length ? (
               <div className="space-y-2">{renderRules(obj.rules)}</div>
             ) : (
-              <div className="text-sm text-muted-foreground">No rules defined.</div>
+              <div className="text-sm text-muted-foreground">{tr('noRulesDefined')}</div>
             )}
           </div>
         </div>
@@ -1159,13 +1160,17 @@ export default function ApprovalsDetailClient({
     }
 
     // show id in muted small text, but prefer readable name as header
-    const title = obj.name || obj.title || obj.label || `Item ${idx + 1}`;
+    const title = obj.name || obj.title || obj.label || tr('itemN', { n: idx + 1 });
     const idVal = obj.id || obj.key || obj._id || obj.identifier;
     return (
       <div key={idx} className="border rounded-md p-4 bg-white">
         <div className="flex items-center justify-between">
           <div className="font-medium">{title}</div>
-          {idVal && <div className="text-xs text-muted-foreground">ID: {String(idVal)}</div>}
+          {idVal && (
+            <div className="text-xs text-muted-foreground">
+              {tr('id2', { idVal: String(idVal) })}
+            </div>
+          )}
         </div>
         <div className="mt-3 space-y-2">
           {Object.entries(obj).map(([k, v]) => {
@@ -1223,7 +1228,7 @@ export default function ApprovalsDetailClient({
 
   const openPreview = async () => {
     if (!file || !file.fileContent) {
-      setPreviewError('No file available');
+      setPreviewError(tr('noFileAvailable'));
       setPreviewOpen(true);
       return;
     }
@@ -1241,7 +1246,7 @@ export default function ApprovalsDetailClient({
         const workbook = new ExcelJS.Workbook();
         await workbook.xlsx.load(bytes.buffer as any);
         const worksheet = workbook.worksheets[0];
-        if (!worksheet) throw new Error('No worksheet');
+        if (!worksheet) throw new Error(tr('noWorksheet'));
         const columnCount = worksheet.columnCount || 0;
         const headers: string[] = [];
         const headerRow = worksheet.getRow(1);
@@ -1267,7 +1272,7 @@ export default function ApprovalsDetailClient({
       } else if (name.endsWith('.csv') || name.endsWith('.txt')) {
         const csvText = atob(file.fileContent);
         const lines = csvText.split(/\r?\n/).filter(Boolean);
-        if (lines.length === 0) throw new Error('Empty file');
+        if (lines.length === 0) throw new Error(tr('emptyFile'));
         const headers = lines[0]!.split(',').map((h) => h.trim());
         const rows = lines.slice(1).map((l) => {
           const parts = l.split(',');
@@ -1278,7 +1283,7 @@ export default function ApprovalsDetailClient({
         setPreviewHeaders(headers);
         setPreviewRows(rows);
       } else {
-        setPreviewError('Preview not supported for this file type');
+        setPreviewError(tr('previewNotSupported'));
       }
     } catch (err: any) {
       setPreviewError(String(err?.message || err));
@@ -1315,14 +1320,17 @@ export default function ApprovalsDetailClient({
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || 'Failed');
+        throw new Error(err.error || tr('failed'));
       }
-      toast({ title: 'Success', description: `Change ${approved ? 'approved' : 'rejected'}.` });
+      toast({
+        title: tr('success'),
+        description: tr('change', { outcome: approved ? 'approved' : 'rejected' }),
+      });
       router.push('/admin/approvals');
     } catch (e: any) {
       toast({
-        title: 'Error',
-        description: e.message || 'Failed to process change',
+        title: tr('error'),
+        description: e.message || tr('failedToProcessChange'),
         variant: 'destructive',
       });
     } finally {
@@ -1335,12 +1343,12 @@ export default function ApprovalsDetailClient({
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-4">
           <Button variant="ghost" onClick={() => router.push('/admin/approvals')}>
-            ← Back
+            {tr('back')}
           </Button>
           <h1 className="text-2xl font-bold">{whatRequestIs}</h1>
         </div>
         <div className="text-sm text-muted-foreground">
-          Requested {format(new Date(change.createdAt), 'PPpp')}
+          {tr('requested', { value: format(new Date(change.createdAt), 'PPpp') })}
         </div>
       </div>
 
@@ -1349,14 +1357,12 @@ export default function ApprovalsDetailClient({
           {change.entityType === 'ScoringRules' && parsedPayload && (
             <Card>
               <CardHeader>
-                <CardTitle>Scoring Rules Context</CardTitle>
-                <CardDescription>
-                  Provider and selected products for this scoring configuration
-                </CardDescription>
+                <CardTitle>{tr('scoringRulesContext')}</CardTitle>
+                <CardDescription>{tr('providerAndSelectedProducts')}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
                 <div className="flex items-start gap-4">
-                  <div className="text-xs text-muted-foreground w-36">Provider</div>
+                  <div className="text-xs text-muted-foreground w-36">{tr('provider')}</div>
                   <div className="text-sm font-medium">
                     {parsedPayload.provider?.name ||
                       change.providerName ||
@@ -1366,7 +1372,7 @@ export default function ApprovalsDetailClient({
                   </div>
                 </div>
                 <div className="flex items-start gap-4">
-                  <div className="text-xs text-muted-foreground w-36">Applied Products</div>
+                  <div className="text-xs text-muted-foreground w-36">{tr('appliedProducts')}</div>
                   <div className="text-sm">
                     {Array.isArray(parsedPayload.appliedProducts) &&
                     parsedPayload.appliedProducts.length > 0
@@ -1386,15 +1392,15 @@ export default function ApprovalsDetailClient({
 
           <Card>
             <CardHeader>
-              <CardTitle>Summary</CardTitle>
+              <CardTitle>{tr('summary')}</CardTitle>
               <CardDescription>
                 {change.entityType} • {change.changeType}
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <p className="font-medium">What this request is</p>
+              <p className="font-medium">{tr('whatThisRequestIs')}</p>
               <p className="text-sm text-muted-foreground mb-3">{whatRequestIs}</p>
-              <p className="font-medium">Impact</p>
+              <p className="font-medium">{tr('impact')}</p>
               <p className="text-sm text-muted-foreground">{impact}</p>
             </CardContent>
           </Card>
@@ -1402,8 +1408,8 @@ export default function ApprovalsDetailClient({
           {Array.isArray(parsedPayload?.summary) && parsedPayload.summary.length > 0 && (
             <Card>
               <CardHeader>
-                <CardTitle>What changes</CardTitle>
-                <CardDescription>In plain words, from what is in force to what is asked</CardDescription>
+                <CardTitle>{tr('whatChanges')}</CardTitle>
+                <CardDescription>{tr('inPlainWordsFrom')}</CardDescription>
               </CardHeader>
               <CardContent>
                 <ul className="list-disc space-y-1 pl-5 text-sm">
@@ -1413,7 +1419,7 @@ export default function ApprovalsDetailClient({
                 </ul>
                 {parsedPayload.updated?.note ? (
                   <p className="mt-3 text-sm text-muted-foreground">
-                    Note from the requester: {String(parsedPayload.updated.note)}
+                    {tr('noteFromTheRequester', { note: String(parsedPayload.updated.note) })}
                   </p>
                 ) : null}
               </CardContent>
@@ -1422,8 +1428,8 @@ export default function ApprovalsDetailClient({
 
           <Card>
             <CardHeader>
-              <CardTitle>Changes</CardTitle>
-              <CardDescription>Field / Before / After</CardDescription>
+              <CardTitle>{tr('changes')}</CardTitle>
+              <CardDescription>{tr('fieldBeforeAfter')}</CardDescription>
             </CardHeader>
             <CardContent>
               {(() => {
@@ -1434,15 +1440,15 @@ export default function ApprovalsDetailClient({
 
                 return list.length === 0;
               })() ? (
-                <p className="text-sm text-muted-foreground">No detectable field-level changes.</p>
+                <p className="text-sm text-muted-foreground">{tr('noDetectableFieldLevel')}</p>
               ) : (
                 <div className="overflow-auto">
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Field</TableHead>
-                        <TableHead>Before</TableHead>
-                        <TableHead>After</TableHead>
+                        <TableHead>{tr('field')}</TableHead>
+                        <TableHead>{tr('before')}</TableHead>
+                        <TableHead>{tr('after')}</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -1465,9 +1471,9 @@ export default function ApprovalsDetailClient({
                                 c.field === 'enabled' ? (
                                 typeof c.before === 'boolean' ? (
                                   c.before ? (
-                                    'Yes'
+                                    tr('yes')
                                   ) : (
-                                    'No'
+                                    tr('no')
                                   )
                                 ) : (
                                   '—'
@@ -1484,13 +1490,13 @@ export default function ApprovalsDetailClient({
                               ) : change.entityType === 'TermsAndConditions' &&
                                 c.field === 'content' ? (
                                 <span className="text-sm text-muted-foreground">
-                                  See the Terms &amp; Conditions section below.
+                                  {tr('seeTheTermsConditions')}
                                 </span>
                               ) : c.field === 'salaryAdvanceMappings' ? (
-                                renderSalaryMappingsCompact(c.before, 'Salary Mappings (Before)')
+                                renderSalaryMappingsCompact(c.before, tr('salaryMappingsBefore'))
                               ) : c.field === 'columns' ? (
                                 Array.isArray(c.before) ? (
-                                  `${c.before.length} column${c.before.length === 1 ? '' : 's'}`
+                                  tr('columnCount', { count: c.before.length })
                                 ) : c.before === undefined ? (
                                   '—'
                                 ) : (
@@ -1507,9 +1513,9 @@ export default function ApprovalsDetailClient({
                                 c.field === 'enabled' ? (
                                 typeof c.after === 'boolean' ? (
                                   c.after ? (
-                                    'Yes'
+                                    tr('yes')
                                   ) : (
-                                    'No'
+                                    tr('no')
                                   )
                                 ) : (
                                   '—'
@@ -1526,13 +1532,13 @@ export default function ApprovalsDetailClient({
                               ) : change.entityType === 'TermsAndConditions' &&
                                 c.field === 'content' ? (
                                 <span className="text-sm text-muted-foreground">
-                                  See the Terms &amp; Conditions section below.
+                                  {tr('seeTheTermsConditions')}
                                 </span>
                               ) : c.field === 'salaryAdvanceMappings' ? (
-                                renderSalaryMappingsCompact(c.after, 'Salary Mappings (After)')
+                                renderSalaryMappingsCompact(c.after, tr('salaryMappingsAfter'))
                               ) : c.field === 'columns' ? (
                                 Array.isArray(c.after) ? (
-                                  `${c.after.length} column${c.after.length === 1 ? '' : 's'}`
+                                  tr('columnCount', { count: c.after.length })
                                 ) : c.after === undefined ? (
                                   '—'
                                 ) : (
@@ -1557,8 +1563,8 @@ export default function ApprovalsDetailClient({
             change.entityType !== 'LoanCycleConfig' && (
               <Card>
                 <CardHeader>
-                  <CardTitle>Details</CardTitle>
-                  <CardDescription>Plain-language summary of the attached data</CardDescription>
+                  <CardTitle>{tr('details')}</CardTitle>
+                  <CardDescription>{tr('plainLanguageSummaryOf')}</CardDescription>
                 </CardHeader>
                 <CardContent>
                   {(() => {
@@ -1570,7 +1576,9 @@ export default function ApprovalsDetailClient({
                           : parsedPayload.updated || parsedPayload.created;
                     if (!source || Object.keys(source).length === 0)
                       return (
-                        <div className="text-sm text-muted-foreground">No additional details.</div>
+                        <div className="text-sm text-muted-foreground">
+                          {tr('noAdditionalDetails')}
+                        </div>
                       );
                     const entries = Object.entries(source).filter(([k]) => k !== 'fileContent');
                     // if the source is an array of objects, render each item as a clear card
@@ -1615,7 +1623,7 @@ export default function ApprovalsDetailClient({
                                           </div>
                                           <div className="text-sm">
                                             {col.type ? String(col.type) : '—'}
-                                            {col.isIdentifier ? ' • Identifier' : ''}
+                                            {col.isIdentifier ? tr('identifier') : ''}
                                           </div>
                                         </div>
                                       ))}
@@ -1624,7 +1632,7 @@ export default function ApprovalsDetailClient({
                                 }
                                 if (isPenaltyRulesKey) return renderValue(v);
                                 if (isSalaryMappingsKey)
-                                  return renderSalaryMappingsCompact(v, 'Salary Mappings');
+                                  return renderSalaryMappingsCompact(v, tr('salaryMappings'));
                                 if (isParametersKey) return renderParameters(v);
                                 if (isScoringRulesKey) return renderRules(v);
                                 return renderValue(v);
@@ -1658,8 +1666,17 @@ export default function ApprovalsDetailClient({
                 <DialogTitle>{salaryPreviewTitle}</DialogTitle>
                 <DialogDescription>
                   {salaryPreviewRows
-                    ? `Displaying ${Math.min(salaryPreviewRows.slice((salaryCurrentPage - 1) * salaryPageSize, salaryCurrentPage * salaryPageSize).length, salaryPreviewRows.length)} of ${salaryPreviewRows.length} mappings.`
-                    : 'Displaying salary mappings.'}
+                    ? tr('displayingOfMappings', {
+                        length: Math.min(
+                          salaryPreviewRows.slice(
+                            (salaryCurrentPage - 1) * salaryPageSize,
+                            salaryCurrentPage * salaryPageSize,
+                          ).length,
+                          salaryPreviewRows.length,
+                        ),
+                        length2: salaryPreviewRows.length,
+                      })
+                    : tr('displayingSalaryMappings')}
                 </DialogDescription>
               </DialogHeader>
               <div className="grow overflow-auto border rounded-md">
@@ -1668,8 +1685,8 @@ export default function ApprovalsDetailClient({
                     <Table>
                       <TableHeader className="sticky top-0 bg-background">
                         <TableRow>
-                          <TableHead>Account Number</TableHead>
-                          <TableHead>Salary</TableHead>
+                          <TableHead>{tr('accountNumber')}</TableHead>
+                          <TableHead>{tr('salary')}</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -1688,15 +1705,19 @@ export default function ApprovalsDetailClient({
                     </Table>
                   </div>
                 ) : (
-                  <div className="p-4 text-sm text-muted-foreground">No mappings to preview.</div>
+                  <div className="p-4 text-sm text-muted-foreground">
+                    {tr('noMappingsToPreview')}
+                  </div>
                 )}
               </div>
               {salaryPreviewRows && salaryPreviewRows.length > 0 && (
                 <div className="px-4 py-3 border-t">
                   <div className="flex items-center justify-between">
                     <div className="text-sm text-muted-foreground">
-                      Page {salaryCurrentPage} of{' '}
-                      {Math.max(1, Math.ceil(salaryPreviewRows.length / salaryPageSize))}
+                      {tr('pageOf', {
+                        salaryCurrentPage,
+                        value: Math.max(1, Math.ceil(salaryPreviewRows.length / salaryPageSize)),
+                      })}
                     </div>
                     <div className="flex items-center space-x-2">
                       <Button
@@ -1705,7 +1726,7 @@ export default function ApprovalsDetailClient({
                         onClick={() => setSalaryCurrentPage((p) => Math.max(1, p - 1))}
                         disabled={salaryCurrentPage === 1}
                       >
-                        Previous
+                        {tr('previous')}
                       </Button>
                       <Button
                         variant="outline"
@@ -1719,7 +1740,7 @@ export default function ApprovalsDetailClient({
                           salaryCurrentPage >= Math.ceil(salaryPreviewRows.length / salaryPageSize)
                         }
                       >
-                        Next
+                        {tr('next')}
                       </Button>
                     </div>
                   </div>
@@ -1727,7 +1748,7 @@ export default function ApprovalsDetailClient({
               )}
               <DialogFooter>
                 <Button variant="outline" onClick={() => setSalaryPreviewOpen(false)}>
-                  Close
+                  {tr('close')}
                 </Button>
               </DialogFooter>
             </DialogContent>
@@ -1736,27 +1757,27 @@ export default function ApprovalsDetailClient({
           {change.entityType === 'TermsAndConditions' && parsedPayload && (
             <Card>
               <CardHeader>
-                <CardTitle>Terms &amp; Conditions</CardTitle>
-                <CardDescription>Current vs Proposed</CardDescription>
+                <CardTitle>{tr('termsConditions')}</CardTitle>
+                <CardDescription>{tr('currentVsProposed')}</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <p className="text-xs font-medium text-muted-foreground uppercase mb-2">
-                      Current
+                      {tr('current')}
                     </p>
                     <div className="border rounded p-3 max-h-64 overflow-auto whitespace-pre-wrap bg-muted/40">
-                      {parsedPayload.original?.content || 'No current terms.'}
+                      {parsedPayload.original?.content || tr('noCurrentTerms')}
                     </div>
                   </div>
                   <div>
                     <p className="text-xs font-medium text-muted-foreground uppercase mb-2">
-                      Proposed
+                      {tr('proposed')}
                     </p>
                     <div className="border rounded p-3 max-h-64 overflow-auto whitespace-pre-wrap bg-muted/20">
                       {parsedPayload.updated?.content ||
                         parsedPayload.created?.content ||
-                        'No proposed terms.'}
+                        tr('noProposedTerms')}
                     </div>
                   </div>
                 </div>
@@ -1767,7 +1788,7 @@ export default function ApprovalsDetailClient({
           {file && (
             <Card>
               <CardHeader>
-                <CardTitle>File Preview</CardTitle>
+                <CardTitle>{tr('filePreview')}</CardTitle>
                 <CardDescription>{file.fileName}</CardDescription>
               </CardHeader>
               <CardContent>
@@ -1775,10 +1796,10 @@ export default function ApprovalsDetailClient({
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>File Name</TableHead>
-                        <TableHead>Rows</TableHead>
-                        <TableHead>Uploaded By</TableHead>
-                        <TableHead>Date</TableHead>
+                        <TableHead>{tr('fileName')}</TableHead>
+                        <TableHead>{tr('rows')}</TableHead>
+                        <TableHead>{tr('uploadedBy')}</TableHead>
+                        <TableHead>{tr('date')}</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -1790,7 +1811,7 @@ export default function ApprovalsDetailClient({
                           </Button>
                         </TableCell>
                         <TableCell>{previewRows ? previewRows.length : '—'}</TableCell>
-                        <TableCell>{change.createdBy?.fullName || 'Unknown'}</TableCell>
+                        <TableCell>{change.createdBy?.fullName || tr('unknown')}</TableCell>
                         <TableCell>
                           {format(new Date(change.createdAt), 'yyyy-MM-dd HH:mm')}
                         </TableCell>
@@ -1803,9 +1824,7 @@ export default function ApprovalsDetailClient({
                 ) : (
                   <div className="space-y-2">
                     <div className="space-y-2">
-                      <p className="text-sm text-muted-foreground">
-                        Click the file name to preview the uploaded data.
-                      </p>
+                      <p className="text-sm text-muted-foreground">{tr('clickTheFileName')}</p>
                       <Button
                         onClick={() => {
                           try {
@@ -1822,14 +1841,14 @@ export default function ApprovalsDetailClient({
                             URL.revokeObjectURL(url);
                           } catch (e) {
                             toast({
-                              title: 'Error',
-                              description: 'Unable to download file',
+                              title: tr('error'),
+                              description: tr('unableToDownloadFile'),
                               variant: 'destructive',
                             });
                           }
                         }}
                       >
-                        Download
+                        {tr('download')}
                       </Button>
                     </div>
                   </div>
@@ -1839,21 +1858,32 @@ export default function ApprovalsDetailClient({
                     <DialogHeader className="relative">
                       <div className="flex items-start w-full">
                         <div>
-                          <DialogTitle>Viewing Upload: {file.fileName}</DialogTitle>
+                          <DialogTitle>
+                            {tr('viewingUpload', { fileName: file.fileName })}
+                          </DialogTitle>
                           <DialogDescription>
                             {previewRows
-                              ? `Displaying ${Math.min(previewRows.slice((currentPage - 1) * pageSize, currentPage * pageSize).length, previewRows.length)} of ${previewRows.length} rows from the uploaded file.`
-                              : 'Displaying rows from the uploaded file.'}
+                              ? tr('displayingOfRowsFrom', {
+                                  length: Math.min(
+                                    previewRows.slice(
+                                      (currentPage - 1) * pageSize,
+                                      currentPage * pageSize,
+                                    ).length,
+                                    previewRows.length,
+                                  ),
+                                  length2: previewRows.length,
+                                })
+                              : tr('displayingRowsFromThe')}
                           </DialogDescription>
                         </div>
                       </div>
                     </DialogHeader>
                     <div className="grow overflow-auto border rounded-md">
                       {parsing ? (
-                        <div className="p-4">Parsing file preview...</div>
+                        <div className="p-4">{tr('parsingFilePreview')}</div>
                       ) : previewError ? (
                         <div className="p-4 text-sm text-muted-foreground">
-                          Preview failed: {previewError}
+                          {tr('previewFailed', { previewError })}
                         </div>
                       ) : previewRows && previewRows.length > 0 && previewHeaders ? (
                         <div className="p-4 space-y-3">
@@ -1884,15 +1914,17 @@ export default function ApprovalsDetailClient({
                           {/* pagination moved to footer */}
                         </div>
                       ) : (
-                        <div className="p-4">No preview available.</div>
+                        <div className="p-4">{tr('noPreviewAvailable')}</div>
                       )}
                     </div>
                     {previewRows && previewRows.length > 0 && previewHeaders && (
                       <div className="px-4 py-3 border-t">
                         <div className="flex items-center justify-between">
                           <div className="text-sm text-muted-foreground">
-                            Page {currentPage} of{' '}
-                            {Math.max(1, Math.ceil(previewRows.length / pageSize))}
+                            {tr('pageOf2', {
+                              currentPage,
+                              value: Math.max(1, Math.ceil(previewRows.length / pageSize)),
+                            })}
                           </div>
                           <div className="flex items-center space-x-2">
                             <Button
@@ -1901,7 +1933,7 @@ export default function ApprovalsDetailClient({
                               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                               disabled={currentPage === 1}
                             >
-                              Previous
+                              {tr('previous')}
                             </Button>
                             <Button
                               variant="outline"
@@ -1913,7 +1945,7 @@ export default function ApprovalsDetailClient({
                               }
                               disabled={currentPage >= Math.ceil(previewRows.length / pageSize)}
                             >
-                              Next
+                              {tr('next')}
                             </Button>
                           </div>
                         </div>
@@ -1921,7 +1953,7 @@ export default function ApprovalsDetailClient({
                     )}
                     <DialogFooter>
                       <Button variant="outline" onClick={() => setPreviewOpen(false)}>
-                        Close
+                        {tr('close')}
                       </Button>
                     </DialogFooter>
                   </DialogContent>
@@ -1934,59 +1966,59 @@ export default function ApprovalsDetailClient({
         <div className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>Decision</CardTitle>
-              <CardDescription>Approve or reject this request</CardDescription>
+              <CardTitle>{tr('decision')}</CardTitle>
+              <CardDescription>{tr('approveOrRejectThis')}</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="space-y-3">
                 <div className="flex flex-col">
-                  <label className="text-sm font-medium mb-1">Rejection Reason (optional)</label>
+                  <label className="text-sm font-medium mb-1">
+                    {tr('rejectionReasonOptional')}
+                  </label>
                   <Textarea
                     value={rejectionReason}
                     onChange={(e) => setRejectionReason(e.target.value)}
-                    placeholder="Explain why this request should be rejected"
+                    placeholder={tr('explainWhyThisRequest')}
                   />
                 </div>
 
                 <div className="flex space-x-2">
                   <Button variant="outline" onClick={() => router.push('/admin/approvals')}>
-                    Cancel
+                    {tr('cancel')}
                   </Button>
                   <Button
                     onClick={() => handleProcess(true)}
                     disabled={processing}
                     className="text-black"
                   >
-                    {processing ? 'Processing...' : 'Approve'}
+                    {processing ? tr('processing') : tr('approve')}
                   </Button>
                   <Button
                     variant="destructive"
                     onClick={() => handleProcess(false)}
                     disabled={processing || !rejectionReason.trim()}
                   >
-                    {processing ? 'Processing...' : 'Reject'}
+                    {processing ? tr('processing') : tr('reject')}
                   </Button>
                 </div>
 
-                <div className="text-xs text-muted-foreground">
-                  Decision will be recorded and submitter will be notified.
-                </div>
+                <div className="text-xs text-muted-foreground">{tr('decisionWillBeRecorded')}</div>
               </div>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader>
-              <CardTitle>Meta</CardTitle>
+              <CardTitle>{tr('meta')}</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-sm text-muted-foreground">Requested by</div>
-              <div className="font-medium mb-2">{change.createdBy?.fullName || 'Unknown'}</div>
-              <div className="text-sm text-muted-foreground">Entity</div>
+              <div className="text-sm text-muted-foreground">{tr('requestedBy')}</div>
+              <div className="font-medium mb-2">{change.createdBy?.fullName || tr('unknown')}</div>
+              <div className="text-sm text-muted-foreground">{tr('entity')}</div>
               <div className="font-medium mb-2">
                 {change.entityType} {change.providerName ? `• ${change.providerName}` : ''}
               </div>
-              <div className="text-sm text-muted-foreground">Type</div>
+              <div className="text-sm text-muted-foreground">{tr('type')}</div>
               <div className="font-medium">
                 <Badge>{change.changeType}</Badge>
               </div>

@@ -1,8 +1,12 @@
 import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import { MerchantApprovalsClient } from '@/features/change-requests/components/merchants-approvals-client';
 import { staffPageData } from '@/features/gebeya-core/api/page-data';
 
-export const metadata: Metadata = { title: 'Merchants Approvals' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('gebeya.titles');
+  return { title: t('merchantsApprovals') };
+}
 
 type Changes = Parameters<typeof MerchantApprovalsClient>[0]['changes'];
 

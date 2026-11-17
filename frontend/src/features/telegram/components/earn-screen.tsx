@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { Loader2, Phone } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { EarnContent } from '@/features/referral-points/components/earn/earn-page';
@@ -14,6 +15,7 @@ import { useBackButton } from '@/features/telegram/components/use-telegram-butto
  * wallet and code as in the NIB app and the web shop, for the linked phone.
  */
 export function EarnScreen() {
+  const t = useTranslations('telegram.earnScreen');
   const { api, me, linkPhone } = useTelegram();
   const earnApi = useMemo(() => telegramEarnApi(api), [api]);
   const [linking, setLinking] = useState(false);
@@ -22,18 +24,16 @@ export function EarnScreen() {
   return (
     <div>
       <header className="px-4 pb-3 pt-5">
-        <h1 className="text-[26px] font-bold leading-tight">Earn</h1>
-        <p className="tg-hint mt-0.5 text-[13px]">
-          Share your code, earn points when friends order, and spend them when you shop.
-        </p>
+        <h1 className="text-[26px] font-bold leading-tight">{t('earn')}</h1>
+        <p className="tg-hint mt-0.5 text-[13px]">{t('shareYourCodeEarn')}</p>
       </header>
       <div className="px-3 pb-4">
         {!me?.phoneLinked ? (
           <div className="tg-section">
             <EmptyState
               icon={<Phone className="h-7 w-7" />}
-              title="Link your phone number"
-              text="Your points and referral code are kept under your phone number. Share it once to see them here."
+              title={t('linkYourPhoneNumber')}
+              text={t('yourPointsAndReferral')}
               action={
                 <button
                   type="button"
@@ -44,7 +44,7 @@ export function EarnScreen() {
                     void linkPhone().finally(() => setLinking(false));
                   }}
                 >
-                  {linking ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Share phone number'}
+                  {linking ? <Loader2 className="h-5 w-5 animate-spin" /> : t('sharePhoneNumber')}
                 </button>
               }
             />

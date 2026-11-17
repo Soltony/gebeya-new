@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/loan/account-selector.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import { Check, Landmark, Loader2, RefreshCw } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
@@ -27,6 +28,7 @@ type Props = {
 };
 
 export default function AccountSelector({ phoneNumber, onSelected }: Props) {
+  const t = useTranslations('borrowerPortal.accountSelector');
   const [externalAccounts, setExternalAccounts] = useState<ExternalAccount[] | null>(null);
   const [associations, setAssociations] = useState<PhoneAccount[]>([]);
   const [loading, setLoading] = useState(false);
@@ -53,7 +55,7 @@ export default function AccountSelector({ phoneNumber, onSelected }: Props) {
       if (!res.ok) {
         const txt = await res.text();
         console.warn(`[AccountSelector] external service returned ${res.status} ${txt}`);
-        setError(`External service error: ${res.status} ${txt}`);
+        setError(t('externalServiceError', { status: res.status, txt }));
         setExternalAccounts([]);
         return;
       }
@@ -101,7 +103,7 @@ export default function AccountSelector({ phoneNumber, onSelected }: Props) {
       if (!res.ok) {
         const txt = await res.text();
         console.warn(`[AccountSelector] save failed ${res.status} ${txt}`);
-        setError(`Save failed: ${res.status} ${txt}`);
+        setError(t('saveFailed', { status: res.status, txt }));
         return;
       }
       const saved = await res.json();
@@ -131,7 +133,7 @@ export default function AccountSelector({ phoneNumber, onSelected }: Props) {
       });
       if (!res.ok) {
         console.warn(`[AccountSelector] setActive failed ${res.status}`);
-        setError(`Set active failed: ${res.status}`);
+        setError(t('setActiveFailed', { status: res.status }));
       } else {
         const updated = await res.json();
         await fetchAssociations();
@@ -180,7 +182,7 @@ export default function AccountSelector({ phoneNumber, onSelected }: Props) {
               {accountNumber}
             </span>
             <span className="block truncate text-[13px] text-stone-500">
-              {[name, note].filter(Boolean).join(' · ') || 'NIB account'}
+              {[name, note].filter(Boolean).join(' · ') || t('nibAccount')}
             </span>
           </span>
           {working === accountNumber ? (
@@ -188,10 +190,10 @@ export default function AccountSelector({ phoneNumber, onSelected }: Props) {
           ) : inUse ? (
             <Pill tone="green">
               <Check className="h-3 w-3" />
-              In use
+              {t('inUse')}
             </Pill>
           ) : (
-            <span className="shrink-0 text-sm font-semibold text-shop-deeper">Use</span>
+            <span className="shrink-0 text-sm font-semibold text-shop-deeper">{t('use')}</span>
           )}
         </button>
       </li>
@@ -201,13 +203,13 @@ export default function AccountSelector({ phoneNumber, onSelected }: Props) {
   return (
     <div className="space-y-4">
       <p className="text-[13px] text-stone-500">
-        NIB accounts registered to{' '}
+        {t('nibAccountsRegisteredTo')}{' '}
         <span className="font-semibold text-stone-800">{phoneNumber}</span>
       </p>
 
       {error && (
         <div className="rounded-2xl bg-red-50 p-3.5 text-sm text-red-800">
-          <p className="font-semibold">We couldn&apos;t finish that.</p>
+          <p className="font-semibold">{t('weCouldnTFinish')}</p>
           <p className="mt-0.5 line-clamp-2 break-all text-xs text-red-700/80">{error}</p>
           <button
             type="button"
@@ -218,13 +220,13 @@ export default function AccountSelector({ phoneNumber, onSelected }: Props) {
             className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-red-800 underline-offset-2 hover:underline"
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            Try again
+            {t('tryAgain')}
           </button>
         </div>
       )}
 
       {externalAccounts === null ? (
-        <div className="space-y-2" aria-label="Loading accounts">
+        <div className="space-y-2" aria-label={t('loadingAccounts')}>
           {[0, 1].map((i) => (
             <Skeleton key={i} className="h-[68px] rounded-2xl" />
           ))}
@@ -232,7 +234,7 @@ export default function AccountSelector({ phoneNumber, onSelected }: Props) {
       ) : externalAccounts.length === 0 && savedOnly.length === 0 ? (
         !error && (
           <p className="rounded-2xl border border-dashed border-stone-200 bg-white px-4 py-6 text-center text-sm text-stone-500">
-            No NIB accounts were found for this phone number.
+            {t('noNibAccountsWere')}
           </p>
         )
       ) : (
@@ -245,7 +247,9 @@ export default function AccountSelector({ phoneNumber, onSelected }: Props) {
             );
           })}
           {savedOnly.map((a) =>
-            row(a.accountNumber, a.customerName, 'Saved', () => handleSetActive(a.accountNumber)),
+            row(a.accountNumber, a.customerName, t('saved'), () =>
+              handleSetActive(a.accountNumber),
+            ),
           )}
         </ul>
       )}

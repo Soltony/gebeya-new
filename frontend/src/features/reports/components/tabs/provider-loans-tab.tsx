@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { useLoansReport } from '../../hooks/use-reports';
 import { formatDay, sumOf } from '../../lib/format';
 import { reportQuery } from '../../lib/report-filters';
@@ -13,6 +14,7 @@ import { tabPaging, tabSort, type ReportTabProps } from './tab-props';
 export const LOANS_ORDER: TableSort = { by: 'disbursedDate', dir: 'desc' };
 
 export function ProviderLoansTab(props: ReportTabProps) {
+  const t = useTranslations('reports.providerLoansTab');
   const { filters, update } = props;
   const result = useLoansReport(reportQuery(filters, { status: filters.status }));
   const rows = result.data?.data;
@@ -21,32 +23,32 @@ export function ProviderLoansTab(props: ReportTabProps) {
   );
 
   const columns: ReportColumn<LoanReportRow>[] = [
-    { id: 'provider', header: 'Provider', sortKey: 'provider', cell: (r) => r.provider },
-    { id: 'loanId', header: 'Loan ID', cell: (r) => <IdCell id={r.loanId} /> },
+    { id: 'provider', header: t('provider'), sortKey: 'provider', cell: (r) => r.provider },
+    { id: 'loanId', header: t('loanId'), cell: (r) => <IdCell id={r.loanId} /> },
     {
       id: 'borrower',
-      header: 'Borrower',
+      header: t('borrower'),
       cell: (r) => (
         <BorrowerCell name={r.borrowerName} phone={r.borrowerPhone} account={r.borrowerAccount} />
       ),
     },
     {
       id: 'disbursed',
-      header: 'Disbursed',
+      header: t('disbursed'),
       sortKey: 'disbursedDate',
       cell: (r) => formatDay(r.disbursedDate),
       className: 'whitespace-nowrap',
     },
     {
       id: 'due',
-      header: 'Due Date',
+      header: t('dueDate'),
       sortKey: 'dueDate',
       cell: (r) => formatDay(r.dueDate),
       className: 'whitespace-nowrap',
     },
     {
       id: 'principalDisbursed',
-      header: 'Principal Disbursed',
+      header: t('principalDisbursed'),
       align: 'right',
       sortKey: 'principalDisbursed',
       cell: (r) => <Money value={r.principalDisbursed} />,
@@ -54,45 +56,45 @@ export function ProviderLoansTab(props: ReportTabProps) {
     },
     {
       id: 'principalOutstanding',
-      header: 'Principal Outstanding',
+      header: t('principalOutstanding'),
       align: 'right',
       cell: (r) => <Money value={r.principalOutstanding} />,
       footer: total((r) => r.principalOutstanding),
     },
     {
       id: 'interestOutstanding',
-      header: 'Interest Outstanding',
+      header: t('interestOutstanding'),
       align: 'right',
       cell: (r) => <Money value={r.interestOutstanding} />,
       footer: total((r) => r.interestOutstanding),
     },
     {
       id: 'serviceFeeOutstanding',
-      header: 'Service Fee Outstanding',
+      header: t('serviceFeeOutstanding'),
       align: 'right',
       cell: (r) => <Money value={r.serviceFeeOutstanding} />,
       footer: total((r) => r.serviceFeeOutstanding),
     },
     {
       id: 'penaltyOutstanding',
-      header: 'Penalty Outstanding',
+      header: t('penaltyOutstanding'),
       align: 'right',
       cell: (r) => <Money value={r.penaltyOutstanding} />,
       footer: total((r) => r.penaltyOutstanding),
     },
     {
       id: 'totalOutstanding',
-      header: 'Total Outstanding',
+      header: t('totalOutstanding'),
       align: 'right',
       cell: (r) => <Money value={r.totalOutstanding} bold />,
       footer: total((r) => r.totalOutstanding, true),
     },
-    { id: 'status', header: 'Status', cell: (r) => <LoanStatusBadge status={r.status} /> },
+    { id: 'status', header: t('status'), cell: (r) => <LoanStatusBadge status={r.status} /> },
   ];
 
   return (
     <ReportTable
-      caption="Provider loans"
+      caption={t('providerLoans')}
       columns={columns}
       rows={rows}
       rowKey={(r) => r.loanId}

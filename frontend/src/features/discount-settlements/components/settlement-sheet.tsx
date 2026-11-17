@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { AlertTriangle, Ban, CheckCheck, Download, Landmark, Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Alert, AlertDescription } from '@/shared/shadcn/alert';
@@ -57,6 +58,7 @@ export function SettlementSheet({
   id,
   onClose,
 }: Readonly<{ id: string | null; onClose: () => void }>) {
+  const t = useTranslations('discountSettlements.settlementSheet');
   const detail = useSettlement(id);
   return (
     <Sheet open={!!id} onOpenChange={(open) => !open && onClose()}>
@@ -66,7 +68,7 @@ export function SettlementSheet({
             <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
           </div>
         ) : detail.isError || !detail.data ? (
-          <p className="p-4 text-destructive">{errorMessage(detail.error)}</p>
+          <p className="p-4 text-destructive">{errorMessage(detail.error, t('pleaseTryAgain'))}</p>
         ) : (
           <Detail data={detail.data} />
         )}
@@ -76,6 +78,8 @@ export function SettlementSheet({
 }
 
 function Detail({ data }: Readonly<{ data: SettlementDetail }>) {
+  const t = useTranslations('discountSettlements.settlementSheet');
+  const tg = useTranslations('gebeya.labels');
   const { toast } = useToast();
   const { settlement: s, actions } = data;
   const approve = useApprove();
@@ -86,16 +90,20 @@ function Detail({ data }: Readonly<{ data: SettlementDetail }>) {
     approve.mutate([s.id], {
       onSuccess: (result) => {
         if (result.approved.length)
-          toast({ title: `${s.reference} approved`, description: 'It can be paid now.' });
+          toast({ title: `${s.reference} approved`, description: t('itCanBePaid') });
         else
           toast({
-            title: 'Not approved',
+            title: t('notApproved'),
             description: result.refused[0]?.reason,
             variant: 'destructive',
           });
       },
       onError: (error) =>
-        toast({ title: 'Not approved', description: errorMessage(error), variant: 'destructive' }),
+        toast({
+          title: t('notApproved'),
+          description: errorMessage(error, t('pleaseTryAgain')),
+          variant: 'destructive',
+        }),
     });
 
   const statement = async () => {
@@ -103,7 +111,11 @@ function Detail({ data }: Readonly<{ data: SettlementDetail }>) {
     try {
       await downloadStatement(s.id, s.reference);
     } catch (error) {
-      toast({ title: 'No statement', description: errorMessage(error), variant: 'destructive' });
+      toast({
+        title: t('noStatement'),
+        description: errorMessage(error, t('pleaseTryAgain')),
+        variant: 'destructive',
+      });
     } finally {
       setDownloading(false);
     }
@@ -117,9 +129,12 @@ function Detail({ data }: Readonly<{ data: SettlementDetail }>) {
           <StatusBadge status={s.status} />
         </div>
         <SheetDescription>
-          Bank discounts owed to{' '}
-          <span className="font-medium text-foreground">{s.merchantName}</span> for orders placed{' '}
-          {formatRange(s.firstOrderAt, s.lastOrderAt)} (cut-off {formatDay(s.cutoffDate)}).
+          {t('bankDiscountsOwedTo')}{' '}
+          <span className="font-medium text-foreground">{s.merchantName}</span>{' '}
+          {t('forOrdersPlacedCut', {
+            firstOrderAt: formatRange(s.firstOrderAt, s.lastOrderAt),
+            cutoffDate: formatDay(s.cutoffDate),
+          })}
         </SheetDescription>
       </SheetHeader>
 
@@ -127,20 +142,22 @@ function Detail({ data }: Readonly<{ data: SettlementDetail }>) {
         <div>
           <p className="text-xs text-muted-foreground">
             {s.status === 'PAID'
-              ? 'Amount paid'
+              ? t('amountPaid')
               : s.status === 'VOID'
-                ? 'Amount (void)'
-                : 'Amount to pay'}
+                ? t('amountVoid')
+                : t('amountToPay')}
           </p>
           <p className="text-2xl font-semibold tabular-nums">{formatEtb(s.amount)}</p>
           <p className="text-xs text-muted-foreground">
-            {s.orderCount} order{s.orderCount === 1 ? '' : 's'} · {s.lineCount} discount
-            {s.lineCount === 1 ? '' : 's'}
+            {t('orderDiscount', {
+              orderCount: s.orderCount,
+              lineCount: s.lineCount,
+            })}
           </p>
         </div>
         <div>
-          <p className="text-xs text-muted-foreground">Into account</p>
-          <p className="font-mono text-base">{s.accountNumber ?? 'No account number on file'}</p>
+          <p className="text-xs text-muted-foreground">{t('intoAccount')}</p>
+          <p className="font-mono text-base">{s.accountNumber ?? t('noAccountNumberOn')}</p>
         </div>
       </div>
 
@@ -163,12 +180,12 @@ function Detail({ data }: Readonly<{ data: SettlementDetail }>) {
             ) : (
               <CheckCheck className="mr-1 h-4 w-4" />
             )}
-            Approve for payment
+            {t('approveForPayment')}
           </Button>
         ) : null}
         {actions.recordPayment ? (
           <Button onClick={() => setDialog('payment')}>
-            <Landmark className="mr-1 h-4 w-4" /> Record payment
+            <Landmark className="mr-1 h-4 w-4" /> {t('recordPayment')}
           </Button>
         ) : null}
         <Button variant="outline" onClick={statement} disabled={downloading}>
@@ -177,11 +194,11 @@ function Detail({ data }: Readonly<{ data: SettlementDetail }>) {
           ) : (
             <Download className="mr-1 h-4 w-4" />
           )}
-          Statement (Excel)
+          {t('statementExcel')}
         </Button>
         {actions.void ? (
           <Button variant="ghost" className="text-destructive" onClick={() => setDialog('void')}>
-            <Ban className="mr-1 h-4 w-4" /> Void
+            <Ban className="mr-1 h-4 w-4" /> {t('void')}
           </Button>
         ) : null}
       </div>
@@ -190,45 +207,55 @@ function Detail({ data }: Readonly<{ data: SettlementDetail }>) {
       ) : null}
 
       <dl className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2">
-        <Fact label="Prepared">
-          {formatDateTime(s.createdAt)} by {s.preparedByName ?? '—'}
+        <Fact label={t('prepared')}>
+          {t('by', {
+            createdAt: formatDateTime(s.createdAt),
+            preparedByName: s.preparedByName ?? '—',
+          })}
         </Fact>
-        <Fact label="Approved">
+        <Fact label={t('approved')}>
           {s.approvedAt ? `${formatDateTime(s.approvedAt)} by ${s.approvedByName ?? '—'}` : '—'}
         </Fact>
         {s.status === 'PAID' ? (
           <>
-            <Fact label="Paid">
-              {formatDay(s.paidOn)} · transfer{' '}
+            <Fact label={t('paid')}>
+              {t('transfer', { paidOn: formatDay(s.paidOn) })}{' '}
               <span className="font-mono">{s.paymentReference}</span>
             </Fact>
-            <Fact label="Paid into">
+            <Fact label={t('paidInto')}>
               <span className="font-mono">{s.paidToAccount}</span>
             </Fact>
-            <Fact label="Payment recorded">
-              {formatDateTime(s.paymentRecordedAt)} by {s.paymentRecordedByName ?? '—'}
+            <Fact label={t('paymentRecorded')}>
+              {t('by2', {
+                paymentRecordedAt: formatDateTime(s.paymentRecordedAt),
+                paymentRecordedByName: s.paymentRecordedByName ?? '—',
+              })}
             </Fact>
-            {s.paymentNote ? <Fact label="Payment note">{s.paymentNote}</Fact> : null}
+            {s.paymentNote ? <Fact label={t('paymentNote')}>{s.paymentNote}</Fact> : null}
           </>
         ) : null}
         {s.status === 'VOID' ? (
-          <Fact label="Voided">
-            {formatDateTime(s.voidedAt)} by {s.voidedByName ?? '—'}: {s.voidReason}
+          <Fact label={t('voided')}>
+            {t('by3', {
+              voidedAt: formatDateTime(s.voidedAt),
+              voidedByName: s.voidedByName ?? '—',
+              voidReason: s.voidReason ?? '',
+            })}
           </Fact>
         ) : null}
-        {s.note ? <Fact label="Note">{s.note}</Fact> : null}
+        {s.note ? <Fact label={t('note')}>{s.note}</Fact> : null}
       </dl>
 
       <div className="overflow-x-auto rounded-md border">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Order date</TableHead>
-              <TableHead>Order</TableHead>
-              <TableHead>Customer</TableHead>
-              <TableHead>Item</TableHead>
-              <TableHead>Discount</TableHead>
-              <TableHead className="text-right">Amount</TableHead>
+              <TableHead>{t('orderDate')}</TableHead>
+              <TableHead>{t('order')}</TableHead>
+              <TableHead>{t('customer')}</TableHead>
+              <TableHead>{t('item')}</TableHead>
+              <TableHead>{t('discount')}</TableHead>
+              <TableHead className="text-right">{t('amount')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -241,14 +268,16 @@ function Detail({ data }: Readonly<{ data: SettlementDetail }>) {
                   <span className="font-mono text-xs">{line.orderRef}</span>
                   {line.attention ? (
                     <div className="text-xs text-red-700">
-                      Now {line.orderStatus?.toLowerCase().replaceAll('_', ' ') ?? 'removed'}
+                      {t('now', {
+                        value: line.orderStatus?.toLowerCase().replaceAll('_', ' ') ?? t('removed'),
+                      })}
                     </div>
                   ) : null}
                 </TableCell>
                 <TableCell className="text-xs">
                   <div className="tabular-nums">{line.customer}</div>
                   <div className="text-muted-foreground">
-                    {orderChannelLabel(line.channel)} · {paymentTypeLabel(line.paymentType)}
+                    {orderChannelLabel(line.channel, tg)} · {paymentTypeLabel(line.paymentType, t)}
                   </div>
                 </TableCell>
                 <TableCell className="text-xs">
@@ -264,7 +293,7 @@ function Detail({ data }: Readonly<{ data: SettlementDetail }>) {
           </TableBody>
           <TableFooter>
             <TableRow>
-              <TableCell colSpan={5}>Total</TableCell>
+              <TableCell colSpan={5}>{t('total')}</TableCell>
               <TableCell className="whitespace-nowrap text-right tabular-nums">
                 {formatEtb(s.amount)}
               </TableCell>
@@ -293,6 +322,7 @@ function PaymentDialog({
   open,
   onOpenChange,
 }: Readonly<{ settlement: Settlement; open: boolean; onOpenChange: (open: boolean) => void }>) {
+  const t = useTranslations('discountSettlements.settlementSheet');
   const { toast } = useToast();
   const record = useRecordPayment(s.id);
   const today = addisDay();
@@ -316,14 +346,16 @@ function PaymentDialog({
         onSuccess: (paid) => {
           toast({
             title: `${s.reference} paid`,
-            description: `Transfer ${paid.settlement.paymentReference ?? ''} recorded.`,
+            description: t('transferRecorded', {
+              paymentReference: paid.settlement.paymentReference ?? '',
+            }),
           });
           onOpenChange(false);
         },
         onError: (error) =>
           toast({
-            title: 'Not recorded',
-            description: errorMessage(error),
+            title: t('notRecorded'),
+            description: errorMessage(error, t('pleaseTryAgain')),
             variant: 'destructive',
           }),
       },
@@ -333,21 +365,20 @@ function PaymentDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Record payment</DialogTitle>
+          <DialogTitle>{t('recordPayment')}</DialogTitle>
           <DialogDescription>
-            After transferring{' '}
-            <span className="font-semibold text-foreground">{formatEtb(s.amount)}</span> to{' '}
-            {s.merchantName}, record the bank’s reference. A reference can be recorded once, so the
-            same transfer never counts twice.
+            {t('afterTransferring')}{' '}
+            <span className="font-semibold text-foreground">{formatEtb(s.amount)}</span>{' '}
+            {t('toRecordTheBank', { merchantName: s.merchantName })}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5">
-            <Label htmlFor="ft">Transfer reference (FT)</Label>
+            <Label htmlFor="ft">{t('transferReferenceFt')}</Label>
             <Input
               id="ft"
               autoFocus
-              placeholder="e.g. FT24310ABC12"
+              placeholder={t('eGFt24310abc12')}
               value={reference}
               maxLength={60}
               onChange={(e) => setReference(e.target.value)}
@@ -355,7 +386,7 @@ function PaymentDialog({
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="paid-on">Value date</Label>
+              <Label htmlFor="paid-on">{t('valueDate')}</Label>
               <Input
                 id="paid-on"
                 type="date"
@@ -365,7 +396,7 @@ function PaymentDialog({
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="paid-to">Paid into account</Label>
+              <Label htmlFor="paid-to">{t('paidIntoAccount')}</Label>
               <Input
                 id="paid-to"
                 value={account}
@@ -376,12 +407,12 @@ function PaymentDialog({
           </div>
           {s.accountNumber && account.trim() && account.trim() !== s.accountNumber ? (
             <p className="flex items-center gap-1 text-xs text-amber-700">
-              <AlertTriangle className="h-3 w-3" /> Not the merchant’s account on file (
-              {s.accountNumber}).
+              <AlertTriangle className="h-3 w-3" />{' '}
+              {t('notTheMerchantS', { accountNumber: s.accountNumber })}
             </p>
           ) : null}
           <div className="space-y-1.5">
-            <Label htmlFor="pay-note">Note (optional)</Label>
+            <Label htmlFor="pay-note">{t('noteOptional')}</Label>
             <Textarea
               id="pay-note"
               rows={2}
@@ -393,14 +424,14 @@ function PaymentDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {t('cancel')}
           </Button>
           <Button
             disabled={record.isPending || reference.trim().length < 3 || !paidOn || !account.trim()}
             onClick={submit}
           >
             {record.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
-            Record payment of {formatEtb(s.amount)}
+            {t('recordPaymentOf', { amount: formatEtb(s.amount) })}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -414,6 +445,7 @@ function VoidDialog({
   open,
   onOpenChange,
 }: Readonly<{ settlement: Settlement; open: boolean; onOpenChange: (open: boolean) => void }>) {
+  const t = useTranslations('discountSettlements.settlementSheet');
   const { toast } = useToast();
   const voidIt = useVoidSettlement(s.id);
   const [reason, setReason] = useState('');
@@ -426,39 +458,45 @@ function VoidDialog({
       onSuccess: () => {
         toast({
           title: `${s.reference} voided`,
-          description: 'Its discounts are due again and go into the next settlement.',
+          description: t('itsDiscountsAreDue'),
         });
         onOpenChange(false);
       },
       onError: (error) =>
-        toast({ title: 'Not voided', description: errorMessage(error), variant: 'destructive' }),
+        toast({
+          title: t('notVoided'),
+          description: errorMessage(error, t('pleaseTryAgain')),
+          variant: 'destructive',
+        }),
     });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Void {s.reference}?</DialogTitle>
+          <DialogTitle>{t('void2', { reference: s.reference })}</DialogTitle>
           <DialogDescription>
-            Nothing has been paid for it. Its {s.lineCount} discount{s.lineCount === 1 ? '' : 's'} (
-            {formatEtb(s.amount)}) become due again and go into the next settlement prepared for{' '}
-            {s.merchantName}.
+            {t('nothingHasBeenPaid', {
+              lineCount: s.lineCount,
+              amount: formatEtb(s.amount),
+              merchantName: s.merchantName,
+            })}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-1.5">
-          <Label htmlFor="void-reason">Reason</Label>
+          <Label htmlFor="void-reason">{t('reason')}</Label>
           <Textarea
             id="void-reason"
             rows={3}
             maxLength={1000}
-            placeholder="e.g. Wrong cut-off day"
+            placeholder={t('eGWrongCut')}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
           />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Keep it
+            {t('keepIt')}
           </Button>
           <Button
             variant="destructive"
@@ -466,7 +504,7 @@ function VoidDialog({
             onClick={submit}
           >
             {voidIt.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
-            Void settlement
+            {t('voidSettlement')}
           </Button>
         </DialogFooter>
       </DialogContent>

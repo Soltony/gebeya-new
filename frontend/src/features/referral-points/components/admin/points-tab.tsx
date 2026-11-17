@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import {
   CheckCircle2,
   Loader2,
@@ -52,6 +53,7 @@ import {
   useWallets,
 } from '../../hooks/use-referral-admin';
 import {
+  codeLabel,
   ENTRY_TYPE_LABELS,
   errorMessage,
   errorProblems,
@@ -87,6 +89,9 @@ function SettingsDialog({
   open,
   onOpenChange,
 }: Readonly<{ initial: PointsSettings; open: boolean; onOpenChange: (open: boolean) => void }>) {
+  const te = useTranslations('errors');
+  const tLabels = useTranslations('referralPoints.labels');
+  const tr = useTranslations('referralPoints.pointsTab');
   const { toast } = useToast();
   const submit = useSubmitPointsConfig();
   const [settings, setSettings] = useState<PointsSettings>(initial);
@@ -106,11 +111,8 @@ function SettingsDialog({
     >
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Change the points settings</DialogTitle>
-          <DialogDescription>
-            Applies from its approval on. Every redemption keeps the rate it used, so past orders
-            never change.
-          </DialogDescription>
+          <DialogTitle>{tr('changeThePointsSettings')}</DialogTitle>
+          <DialogDescription>{tr('appliesFromItsApproval')}</DialogDescription>
         </DialogHeader>
         <form
           className="space-y-4"
@@ -121,8 +123,8 @@ function SettingsDialog({
               {
                 onSuccess: () => {
                   toast({
-                    title: 'Sent for approval',
-                    description: 'The new settings apply once another person approves them.',
+                    title: tr('sentForApproval'),
+                    description: tr('theNewSettingsApply'),
                   });
                   onOpenChange(false);
                 },
@@ -131,10 +133,10 @@ function SettingsDialog({
           }}
         >
           <Field
-            label="Exchange rate"
+            label={tr('exchangeRate')}
             hint={
               rateBirrCents > 0 && settings.ratePoints > 0
-                ? rateText(settings.ratePoints, rateBirrCents)
+                ? rateText(settings.ratePoints, rateBirrCents, tLabels)
                 : undefined
             }
           >
@@ -143,12 +145,12 @@ function SettingsDialog({
                 type="number"
                 min={1}
                 step="1"
-                aria-label="Points"
+                aria-label={tr('points')}
                 className="w-32"
                 value={settings.ratePoints}
                 onChange={(e) => set('ratePoints', Number(e.target.value))}
               />
-              <span className="text-sm text-muted-foreground">points =</span>
+              <span className="text-sm text-muted-foreground">{tr('points2')}</span>
               <Input
                 type="number"
                 min={0.01}
@@ -158,13 +160,13 @@ function SettingsDialog({
                 value={birr}
                 onChange={(e) => setBirr(e.target.value)}
               />
-              <span className="text-sm text-muted-foreground">ETB</span>
+              <span className="text-sm text-muted-foreground">{tr('etb')}</span>
             </div>
           </Field>
           <div className="flex items-center justify-between rounded-lg border p-3">
             <div>
-              <p className="text-sm font-medium">Customers can pay with points at checkout</p>
-              <p className="text-xs text-muted-foreground">Direct payment and pay later alike.</p>
+              <p className="text-sm font-medium">{tr('customersCanPayWith')}</p>
+              <p className="text-xs text-muted-foreground">{tr('directPaymentAndPay')}</p>
             </div>
             <Switch
               checked={settings.redemptionEnabled}
@@ -172,7 +174,7 @@ function SettingsDialog({
             />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Fewest points per order">
+            <Field label={tr('fewestPointsPerOrder')}>
               <Input
                 type="number"
                 min={1}
@@ -181,10 +183,7 @@ function SettingsDialog({
                 onChange={(e) => set('minRedemptionPoints', Number(e.target.value))}
               />
             </Field>
-            <Field
-              label="Most of an order (%)"
-              hint="Pay later always keeps at least 1 ETB and the product’s minimum loan to finance."
-            >
+            <Field label={tr('mostOfAnOrder')} hint={tr('payLaterAlwaysKeeps')}>
               <Input
                 type="number"
                 min={1}
@@ -195,12 +194,12 @@ function SettingsDialog({
               />
             </Field>
           </div>
-          <Field label="Note for the approver (optional)">
+          <Field label={tr('noteForTheApprover')}>
             <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} />
           </Field>
           {submit.error ? (
             <div className="space-y-1 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
-              <p>{errorMessage(submit.error)}</p>
+              <p>{errorMessage(submit.error, te('generic'))}</p>
               {problems.length ? (
                 <ul className="list-disc pl-5">
                   {problems.map((p) => (
@@ -212,11 +211,11 @@ function SettingsDialog({
           ) : null}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
+              {tr('cancel')}
             </Button>
             <Button type="submit" disabled={submit.isPending}>
               {submit.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
-              Send for approval
+              {tr('sendForApproval')}
             </Button>
           </DialogFooter>
         </form>
@@ -231,6 +230,8 @@ function AdjustmentDialog({
   onOpenChange,
   phone: initialPhone,
 }: Readonly<{ open: boolean; onOpenChange: (open: boolean) => void; phone?: string }>) {
+  const te = useTranslations('errors');
+  const tr = useTranslations('referralPoints.pointsTab');
   const { toast } = useToast();
   const submit = useSubmitAdjustment();
   const [phone, setPhone] = useState(initialPhone ?? '');
@@ -251,11 +252,8 @@ function AdjustmentDialog({
     >
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Adjust a customer’s points</DialogTitle>
-          <DialogDescription>
-            For corrections and goodwill. It waits in Approvals and is posted to the ledger, with
-            your reason, once another person approves it.
-          </DialogDescription>
+          <DialogTitle>{tr('adjustACustomerS')}</DialogTitle>
+          <DialogDescription>{tr('forCorrectionsAndGoodwill')}</DialogDescription>
         </DialogHeader>
         <form
           className="space-y-3"
@@ -265,7 +263,7 @@ function AdjustmentDialog({
               { phone: phone.trim(), points: direction === 'ADD' ? n : -n, reason: reason.trim() },
               {
                 onSuccess: () => {
-                  toast({ title: 'Sent for approval' });
+                  toast({ title: tr('sentForApproval') });
                   setPoints('');
                   setReason('');
                   onOpenChange(false);
@@ -274,7 +272,7 @@ function AdjustmentDialog({
             );
           }}
         >
-          <Field label="Customer phone number">
+          <Field label={tr('customerPhoneNumber')}>
             <Input
               inputMode="tel"
               placeholder="0911 000 000"
@@ -284,37 +282,37 @@ function AdjustmentDialog({
           </Field>
           <div className="grid grid-cols-[140px_1fr] gap-2">
             <Select value={direction} onValueChange={(v) => setDirection(v as 'ADD' | 'REMOVE')}>
-              <SelectTrigger aria-label="Add or remove">
+              <SelectTrigger aria-label={tr('addOrRemove')}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="ADD">Add</SelectItem>
-                <SelectItem value="REMOVE">Remove</SelectItem>
+                <SelectItem value="ADD">{tr('add')}</SelectItem>
+                <SelectItem value="REMOVE">{tr('remove')}</SelectItem>
               </SelectContent>
             </Select>
             <Input
               type="number"
               min={1}
               step="1"
-              aria-label="Points"
-              placeholder="Points"
+              aria-label={tr('points')}
+              placeholder={tr('points')}
               value={points}
               onChange={(e) => setPoints(e.target.value)}
             />
           </div>
-          <Field label="Reason" hint="At least 5 characters; the customer doesn’t see it.">
+          <Field label={tr('reason')} hint={tr('atLeast5Characters')}>
             <Textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
           </Field>
           {submit.error ? (
-            <p className="text-sm text-destructive">{errorMessage(submit.error)}</p>
+            <p className="text-sm text-destructive">{errorMessage(submit.error, te('generic'))}</p>
           ) : null}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
+              {tr('cancel')}
             </Button>
             <Button type="submit" disabled={!valid || submit.isPending}>
               {submit.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
-              Send for approval
+              {tr('sendForApproval')}
             </Button>
           </DialogFooter>
         </form>
@@ -324,48 +322,56 @@ function AdjustmentDialog({
 }
 
 function ReconciliationResult({ report }: Readonly<{ report: ReconciliationReport }>) {
+  const tr = useTranslations('referralPoints.pointsTab');
   if (report.ok) {
     return (
       <p className="flex items-center gap-2 text-sm text-emerald-700">
-        <CheckCircle2 className="h-4 w-4" /> Everything agrees ({formatDateTime(report.ranAt)}):
-        wallets match the ledger, reserved points match open orders, and every redemption matches
-        its order’s points discount.
+        <CheckCircle2 className="h-4 w-4" />{' '}
+        {tr('everythingAgreesWalletsMatch', { ranAt: formatDateTime(report.ranAt) })}
       </p>
     );
   }
   return (
     <div className="space-y-2 text-sm">
       <p className="flex items-center gap-2 font-medium text-destructive">
-        <TriangleAlert className="h-4 w-4" /> Differences found ({formatDateTime(report.ranAt)})
+        <TriangleAlert className="h-4 w-4" />{' '}
+        {tr('differencesFound', { ranAt: formatDateTime(report.ranAt) })}
       </p>
       <ul className="list-disc space-y-1 pl-5">
         {report.wallets.map((w) => (
           <li key={`w-${w.customerId}`}>
-            Wallet {w.customerId}: {w.fields.join(', ')} differ from the ledger
+            {tr('walletDifferFromThe', { customerId: w.customerId, fields: w.fields.join(', ') })}
           </li>
         ))}
         {report.reserved.map((r) => (
           <li key={`r-${r.customerId}`}>
-            Wallet {r.customerId}: {formatPoints(r.walletReserved)} reserved, open orders hold{' '}
-            {formatPoints(r.openRedemptions)}
+            {tr('walletReservedOpenOrders', {
+              customerId: r.customerId,
+              walletReserved: formatPoints(r.walletReserved),
+              openRedemptions: formatPoints(r.openRedemptions),
+            })}
           </li>
         ))}
         {report.redemptions.map((r) => (
           <li key={`o-${r.orderId}`}>
-            Order {r.orderId} ({r.status.toLowerCase()}
-            {r.orderStatus ? `, order ${r.orderStatus.toLowerCase()}` : ''}):{' '}
+            {tr('order', { orderId: r.orderId, status: r.status.toLowerCase() })}
+            {r.orderStatus ? tr('order2', { orderStatus: r.orderStatus.toLowerCase() }) : ''}):{' '}
             {r.status === 'RELEASED'
-              ? 'points were returned but the order was delivered'
-              : `redemption ${formatCents(r.redemptionCents)}, order discount ${formatCents(r.orderDiscountCents)}`}
+              ? tr('pointsWereReturnedBut')
+              : tr('redemptionOrderDiscount', {
+                  redemptionCents: formatCents(r.redemptionCents),
+                  orderDiscountCents: formatCents(r.orderDiscountCents),
+                })}
           </li>
         ))}
       </ul>
-      <p className="text-muted-foreground">Recorded in the audit trail.</p>
+      <p className="text-muted-foreground">{tr('recordedInTheAudit')}</p>
     </div>
   );
 }
 
 function WalletsList({ onLedger }: Readonly<{ onLedger: (customerId: string) => void }>) {
+  const tr = useTranslations('referralPoints.pointsTab');
   const [page, setPage] = useState(1);
   const [text, setText] = useState('');
   const [search, setSearch] = useState<string | undefined>();
@@ -384,7 +390,7 @@ function WalletsList({ onLedger }: Readonly<{ onLedger: (customerId: string) => 
         <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
         <Input
           className="h-9 w-[240px] pl-8"
-          placeholder="Phone number"
+          placeholder={tr('phoneNumber')}
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
@@ -396,12 +402,12 @@ function WalletsList({ onLedger }: Readonly<{ onLedger: (customerId: string) => 
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Customer</TableHead>
-                    <TableHead className="text-right">Available</TableHead>
-                    <TableHead className="text-right">Pending</TableHead>
-                    <TableHead className="text-right">Reserved</TableHead>
-                    <TableHead className="text-right">Earned</TableHead>
-                    <TableHead className="text-right">Spent</TableHead>
+                    <TableHead>{tr('customer')}</TableHead>
+                    <TableHead className="text-right">{tr('available')}</TableHead>
+                    <TableHead className="text-right">{tr('pending')}</TableHead>
+                    <TableHead className="text-right">{tr('reserved')}</TableHead>
+                    <TableHead className="text-right">{tr('earned')}</TableHead>
+                    <TableHead className="text-right">{tr('spent')}</TableHead>
                     <TableHead />
                   </TableRow>
                 </TableHeader>
@@ -426,7 +432,7 @@ function WalletsList({ onLedger }: Readonly<{ onLedger: (customerId: string) => 
                       </TableCell>
                       <TableCell className="text-right">
                         <Button variant="link" size="sm" onClick={() => onLedger(w.customerId)}>
-                          Ledger
+                          {tr('ledger')}
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -435,9 +441,7 @@ function WalletsList({ onLedger }: Readonly<{ onLedger: (customerId: string) => 
               </Table>
             ) : (
               <p className="p-6 text-sm text-muted-foreground">
-                {search
-                  ? 'No wallet matches.'
-                  : 'No wallets yet: one opens with a customer’s first points.'}
+                {search ? tr('noWalletMatches') : tr('noWalletsYetOne')}
               </p>
             )}
           </Loadable>
@@ -454,6 +458,8 @@ function LedgerList({
   customerId,
   onCustomer,
 }: Readonly<{ customerId?: string; onCustomer: (customerId?: string) => void }>) {
+  const tLabels = useTranslations('referralPoints.labels');
+  const tr = useTranslations('referralPoints.pointsTab');
   const [page, setPage] = useState(1);
   const [type, setType] = useState<EntryType | undefined>();
   const [text, setText] = useState('');
@@ -474,7 +480,7 @@ function LedgerList({
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input
             className="h-9 w-[260px] pl-8"
-            placeholder="Reference, order or note"
+            placeholder={tr('referenceOrderOrNote')}
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
@@ -490,17 +496,17 @@ function LedgerList({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ANY}>Every entry type</SelectItem>
+            <SelectItem value={ANY}>{tr('everyEntryType')}</SelectItem>
             {(Object.keys(ENTRY_TYPE_LABELS) as EntryType[]).map((t) => (
               <SelectItem key={t} value={t}>
-                {ENTRY_TYPE_LABELS[t]}
+                {codeLabel(tLabels, 'entryType', t)}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
         {customerId ? (
           <FilterChip
-            label={`Wallet ${customerId}`}
+            label={tr('wallet', { customerId })}
             onClear={() => {
               setPage(1);
               onCustomer(undefined);
@@ -515,12 +521,12 @@ function LedgerList({
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>When</TableHead>
-                    <TableHead>Reference</TableHead>
-                    <TableHead>Entry</TableHead>
-                    <TableHead className="text-right">Points</TableHead>
-                    <TableHead className="text-right">Available after</TableHead>
-                    <TableHead>Source</TableHead>
+                    <TableHead>{tr('when')}</TableHead>
+                    <TableHead>{tr('reference')}</TableHead>
+                    <TableHead>{tr('entry')}</TableHead>
+                    <TableHead className="text-right">{tr('points')}</TableHead>
+                    <TableHead className="text-right">{tr('availableAfter')}</TableHead>
+                    <TableHead>{tr('source')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -531,7 +537,7 @@ function LedgerList({
                       </TableCell>
                       <TableCell className="font-mono text-xs">{t.reference}</TableCell>
                       <TableCell>
-                        <div className="text-sm">{ENTRY_TYPE_LABELS[t.type]}</div>
+                        <div className="text-sm">{codeLabel(tLabels, 'entryType', t.type)}</div>
                         {t.note ? (
                           <div className="max-w-[260px] text-xs text-muted-foreground">
                             {t.note}
@@ -551,18 +557,18 @@ function LedgerList({
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">
                         {t.sourceType === 'ORDER'
-                          ? `Order ${t.sourceId}`
+                          ? tr('order3', { sourceId: t.sourceId })
                           : t.sourceType === 'REFERRAL_COMMISSION'
-                            ? 'Referral reward'
-                            : 'Adjustment'}
-                        {t.approvedById ? ` · approved by ${t.approvedById}` : ''}
+                            ? tr('referralReward')
+                            : tr('adjustment')}
+                        {t.approvedById ? tr('approvedBy', { approvedById: t.approvedById }) : ''}
                       </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
             ) : (
-              <p className="p-6 text-sm text-muted-foreground">No ledger entries match.</p>
+              <p className="p-6 text-sm text-muted-foreground">{tr('noLedgerEntriesMatch')}</p>
             )}
           </Loadable>
         </CardContent>
@@ -576,6 +582,9 @@ function LedgerList({
 
 /** Points & Rewards: the rate and policy, what customers hold, the ledger, adjustments, checks. */
 export function PointsTab() {
+  const te = useTranslations('errors');
+  const tLabels = useTranslations('referralPoints.labels');
+  const tr = useTranslations('referralPoints.pointsTab');
   const { can } = usePermissions();
   const overview = usePointsOverview();
   const history = useConfigHistory();
@@ -594,7 +603,11 @@ export function PointsTab() {
             <CardHeader className="pb-3">
               <div className="flex flex-wrap items-center gap-2">
                 <CardTitle className="text-base">
-                  {rateText(data.config.settings.ratePoints, data.config.settings.rateBirrCents)}
+                  {rateText(
+                    data.config.settings.ratePoints,
+                    data.config.settings.rateBirrCents,
+                    tLabels,
+                  )}
                 </CardTitle>
                 <Pill
                   className={
@@ -603,30 +616,33 @@ export function PointsTab() {
                       : 'border-stone-300 bg-stone-50 text-stone-600'
                   }
                 >
-                  {data.config.settings.redemptionEnabled ? 'Redemption on' : 'Redemption off'}
+                  {data.config.settings.redemptionEnabled
+                    ? tr('redemptionOn')
+                    : tr('redemptionOff')}
                 </Pill>
-                {data.config.pendingChange ? <PendingApproval what="A settings change" /> : null}
+                {data.config.pendingChange ? (
+                  <PendingApproval what={tr('aSettingsChange')} />
+                ) : null}
                 {can('points:update') ? (
                   <Button
                     size="sm"
                     variant="outline"
                     className="ml-auto"
                     disabled={data.config.pendingChange}
-                    title={
-                      data.config.pendingChange
-                        ? 'Approve or reject the waiting change first'
-                        : undefined
-                    }
+                    title={data.config.pendingChange ? tr('approveOrRejectThe') : undefined}
                     onClick={() => setEditing(true)}
                   >
-                    <Pencil className="mr-1 h-4 w-4" /> Change settings
+                    <Pencil className="mr-1 h-4 w-4" /> {tr('changeSettings')}
                   </Button>
                 ) : null}
               </div>
               <CardDescription>
                 {data.config.version
-                  ? `Version ${data.config.version}, approved ${formatDateTime(data.config.approvedAt)}. The one rate for the whole bank, for every loyalty activity.`
-                  : 'Built-in default: redemption is off until settings are approved.'}
+                  ? tr('versionApprovedTheOne', {
+                      version: data.config.version,
+                      approvedAt: formatDateTime(data.config.approvedAt),
+                    })
+                  : tr('builtInDefaultRedemption')}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -636,34 +652,39 @@ export function PointsTab() {
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Figure
-              label="Available to spend"
+              label={tr('availableToSpend')}
               tone="primary"
               value={formatPoints(data.totals.availablePoints)}
-              note={`${formatCents(data.liability.availableCents)} at today’s rate`}
+              note={tr('atTodaySRate', {
+                availableCents: formatCents(data.liability.availableCents),
+              })}
             />
             <Figure
-              label="Pending"
+              label={tr('pending')}
               tone="warning"
               value={formatPoints(data.totals.pendingPoints)}
-              note={`${formatCents(data.liability.pendingCents)} once released`}
+              note={tr('onceReleased', { pendingCents: formatCents(data.liability.pendingCents) })}
             />
             <Figure
-              label="Reserved for open orders"
+              label={tr('reservedForOpenOrders')}
               value={formatPoints(data.totals.reservedPoints)}
               note={formatCents(data.liability.reservedCents)}
             />
             <Figure
-              label="Spent at checkout"
+              label={tr('spentAtCheckout')}
               tone="success"
               value={formatPoints(data.totals.totalRedeemed)}
-              note={`${formatCount(data.totals.wallets)} wallets · ${formatPoints(data.totals.totalEarned)} earned in all`}
+              note={tr('walletsEarnedInAll', {
+                wallets: formatCount(data.totals.wallets),
+                totalEarned: formatPoints(data.totals.totalEarned),
+              })}
             />
           </div>
 
           <div className="flex flex-wrap gap-2">
             {can('points:update') ? (
               <Button variant="outline" onClick={() => setAdjusting(true)}>
-                <PlusCircle className="mr-1 h-4 w-4" /> Adjust points
+                <PlusCircle className="mr-1 h-4 w-4" /> {tr('adjustPoints')}
               </Button>
             ) : null}
             <Button
@@ -676,7 +697,7 @@ export function PointsTab() {
               ) : (
                 <Scale className="mr-1 h-4 w-4" />
               )}
-              Run reconciliation
+              {tr('runReconciliation')}
             </Button>
           </div>
           {reconcile.data ? (
@@ -687,14 +708,16 @@ export function PointsTab() {
             </Card>
           ) : null}
           {reconcile.error ? (
-            <p className="text-sm text-destructive">{errorMessage(reconcile.error)}</p>
+            <p className="text-sm text-destructive">
+              {errorMessage(reconcile.error, te('generic'))}
+            </p>
           ) : null}
 
           <Tabs value={section} onValueChange={(v) => setSection(v as typeof section)}>
             <TabsList>
-              <TabsTrigger value="wallets">Wallets</TabsTrigger>
-              <TabsTrigger value="ledger">Ledger</TabsTrigger>
-              <TabsTrigger value="history">Settings history</TabsTrigger>
+              <TabsTrigger value="wallets">{tr('wallets')}</TabsTrigger>
+              <TabsTrigger value="ledger">{tr('ledger')}</TabsTrigger>
+              <TabsTrigger value="history">{tr('settingsHistory')}</TabsTrigger>
             </TabsList>
             <TabsContent value="wallets" className="mt-3">
               <WalletsList
@@ -719,11 +742,11 @@ export function PointsTab() {
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead>Version</TableHead>
-                            <TableHead>Rate</TableHead>
-                            <TableHead>Redemption</TableHead>
-                            <TableHead>Approved</TableHead>
-                            <TableHead>Made / approved by</TableHead>
+                            <TableHead>{tr('version')}</TableHead>
+                            <TableHead>{tr('rate')}</TableHead>
+                            <TableHead>{tr('redemption')}</TableHead>
+                            <TableHead>{tr('approved')}</TableHead>
+                            <TableHead>{tr('madeApprovedBy')}</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -731,12 +754,17 @@ export function PointsTab() {
                             <TableRow key={v.version}>
                               <TableCell>{v.version}</TableCell>
                               <TableCell>
-                                {rateText(v.config.ratePoints, v.config.rateBirrCents)}
+                                {rateText(v.config.ratePoints, v.config.rateBirrCents, tLabels)}
                               </TableCell>
                               <TableCell className="text-sm">
                                 {v.config.redemptionEnabled
-                                  ? `On · ${formatPoints(v.config.minRedemptionPoints)} min · up to ${v.config.maxRedemptionPercent}%`
-                                  : 'Off'}
+                                  ? tr('onMinUpTo', {
+                                      minRedemptionPoints: formatPoints(
+                                        v.config.minRedemptionPoints,
+                                      ),
+                                      maxRedemptionPercent: v.config.maxRedemptionPercent,
+                                    })
+                                  : tr('off')}
                               </TableCell>
                               <TableCell>{formatDateTime(v.createdAt)}</TableCell>
                               <TableCell className="text-sm">
@@ -747,7 +775,9 @@ export function PointsTab() {
                         </TableBody>
                       </Table>
                     ) : (
-                      <p className="p-6 text-sm text-muted-foreground">No settings approved yet.</p>
+                      <p className="p-6 text-sm text-muted-foreground">
+                        {tr('noSettingsApprovedYet')}
+                      </p>
                     )}
                   </Loadable>
                 </CardContent>

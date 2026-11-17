@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/sms-management/campaigns/[id]/campaign-detail-client.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
@@ -44,6 +45,7 @@ interface CampaignDetailClientProps {
 }
 
 export function CampaignDetailClient({ campaign: initialCampaign }: CampaignDetailClientProps) {
+  const t = useTranslations('sms.campaignDetailClient');
   const router = useRouter();
   const { toast } = useToast();
   const [campaign, setCampaign] = useState(initialCampaign);
@@ -53,13 +55,13 @@ export function CampaignDetailClient({ campaign: initialCampaign }: CampaignDeta
     setRefreshing(true);
     try {
       const res = await bffFetch(`/api/sms/campaigns/${campaign.id}`);
-      if (!res.ok) throw new Error('Failed to refresh');
+      if (!res.ok) throw new Error(t('failedToRefresh'));
       const data = await res.json();
       setCampaign(data);
     } catch (error) {
       toast({
-        title: 'Error',
-        description: 'Failed to refresh campaign data',
+        title: t('error'),
+        description: t('failedToRefreshCampaign'),
         variant: 'destructive',
       });
     } finally {
@@ -70,11 +72,11 @@ export function CampaignDetailClient({ campaign: initialCampaign }: CampaignDeta
   const handleResendFailed = async (logId: string) => {
     try {
       const res = await bffFetch(`/api/sms/logs/${logId}/resend`, { method: 'POST' });
-      if (!res.ok) throw new Error('Failed to resend');
-      toast({ title: 'Success', description: 'SMS resent successfully' });
+      if (!res.ok) throw new Error(t('failedToResend'));
+      toast({ title: t('success'), description: t('smsResentSuccessfully') });
       refreshCampaign();
     } catch (error) {
-      toast({ title: 'Error', description: 'Failed to resend SMS', variant: 'destructive' });
+      toast({ title: t('error'), description: t('failedToResendSms'), variant: 'destructive' });
     }
   };
 
@@ -118,11 +120,11 @@ export function CampaignDetailClient({ campaign: initialCampaign }: CampaignDeta
         <div className="flex items-center gap-4">
           <Button variant="ghost" onClick={() => router.push('/admin/sms-management')}>
             <ArrowLeft className="h-4 w-4 mr-2" />
-            Back
+            {t('back')}
           </Button>
           <div>
             <h1 className="text-2xl font-bold">{campaign.name}</h1>
-            <p className="text-muted-foreground">Campaign Details</p>
+            <p className="text-muted-foreground">{t('campaignDetails')}</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -141,7 +143,7 @@ export function CampaignDetailClient({ campaign: initialCampaign }: CampaignDeta
       <div className="grid gap-4 md:grid-cols-4">
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">Total Recipients</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('totalRecipients')}</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold flex items-center gap-2">
@@ -152,7 +154,7 @@ export function CampaignDetailClient({ campaign: initialCampaign }: CampaignDeta
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">Sent</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('sent')}</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-green-600 flex items-center gap-2">
@@ -163,7 +165,7 @@ export function CampaignDetailClient({ campaign: initialCampaign }: CampaignDeta
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">Delivered</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('delivered')}</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-blue-600 flex items-center gap-2">
@@ -174,7 +176,7 @@ export function CampaignDetailClient({ campaign: initialCampaign }: CampaignDeta
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">Failed</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('failed')}</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-red-600 flex items-center gap-2">
@@ -189,13 +191,16 @@ export function CampaignDetailClient({ campaign: initialCampaign }: CampaignDeta
       {campaign.status === 'PROCESSING' && (
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">Progress</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('progress')}</CardTitle>
           </CardHeader>
           <CardContent>
             <Progress value={progressPercent} className="h-3" />
             <p className="text-sm text-muted-foreground mt-2">
-              {campaign.sentCount + campaign.failedCount} of {campaign.totalRecipients} processed (
-              {progressPercent}%)
+              {t('ofProcessed', {
+                value: campaign.sentCount + campaign.failedCount,
+                totalRecipients: campaign.totalRecipients,
+                progressPercent,
+              })}
             </p>
           </CardContent>
         </Card>
@@ -205,27 +210,27 @@ export function CampaignDetailClient({ campaign: initialCampaign }: CampaignDeta
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Campaign Information</CardTitle>
+            <CardTitle>{t('campaignInformation')}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <p className="text-sm text-muted-foreground">Template</p>
-                <p className="font-medium">{campaign.template?.name || 'Custom Message'}</p>
+                <p className="text-sm text-muted-foreground">{t('template')}</p>
+                <p className="font-medium">{campaign.template?.name || t('customMessage')}</p>
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Schedule Type</p>
+                <p className="text-sm text-muted-foreground">{t('scheduleType')}</p>
                 <p className="font-medium">{campaign.scheduleType}</p>
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Created At</p>
+                <p className="text-sm text-muted-foreground">{t('createdAt')}</p>
                 <p className="font-medium">
                   {format(new Date(campaign.createdAt), 'MMM dd, yyyy HH:mm')}
                 </p>
               </div>
               {campaign.scheduledAt && (
                 <div>
-                  <p className="text-sm text-muted-foreground">Scheduled For</p>
+                  <p className="text-sm text-muted-foreground">{t('scheduledFor')}</p>
                   <p className="font-medium">
                     {format(new Date(campaign.scheduledAt), 'MMM dd, yyyy HH:mm')}
                   </p>
@@ -233,7 +238,7 @@ export function CampaignDetailClient({ campaign: initialCampaign }: CampaignDeta
               )}
               {campaign.startedAt && (
                 <div>
-                  <p className="text-sm text-muted-foreground">Started At</p>
+                  <p className="text-sm text-muted-foreground">{t('startedAt')}</p>
                   <p className="font-medium">
                     {format(new Date(campaign.startedAt), 'MMM dd, yyyy HH:mm')}
                   </p>
@@ -241,7 +246,7 @@ export function CampaignDetailClient({ campaign: initialCampaign }: CampaignDeta
               )}
               {campaign.completedAt && (
                 <div>
-                  <p className="text-sm text-muted-foreground">Completed At</p>
+                  <p className="text-sm text-muted-foreground">{t('completedAt')}</p>
                   <p className="font-medium">
                     {format(new Date(campaign.completedAt), 'MMM dd, yyyy HH:mm')}
                   </p>
@@ -253,24 +258,24 @@ export function CampaignDetailClient({ campaign: initialCampaign }: CampaignDeta
 
         <Card>
           <CardHeader>
-            <CardTitle>Target Criteria</CardTitle>
+            <CardTitle>{t('targetCriteria')}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
             {criteria.providerIds?.length && (
               <div>
-                <span className="text-sm text-muted-foreground">Providers: </span>
+                <span className="text-sm text-muted-foreground">{t('providers')} </span>
                 <span className="font-medium">{criteria.providerIds.join(', ')}</span>
               </div>
             )}
             {criteria.productIds?.length && (
               <div>
-                <span className="text-sm text-muted-foreground">Products: </span>
+                <span className="text-sm text-muted-foreground">{t('products')} </span>
                 <span className="font-medium">{criteria.productIds.join(', ')}</span>
               </div>
             )}
             {(criteria.overdueFrom !== undefined || criteria.overdueTo !== undefined) && (
               <div>
-                <span className="text-sm text-muted-foreground">Days Overdue: </span>
+                <span className="text-sm text-muted-foreground">{t('daysOverdue')} </span>
                 <span className="font-medium">
                   {criteria.overdueFrom ?? '0'} - {criteria.overdueTo ?? '∞'}
                 </span>
@@ -278,7 +283,7 @@ export function CampaignDetailClient({ campaign: initialCampaign }: CampaignDeta
             )}
             {(criteria.loanAgeFrom !== undefined || criteria.loanAgeTo !== undefined) && (
               <div>
-                <span className="text-sm text-muted-foreground">Loan Age (days): </span>
+                <span className="text-sm text-muted-foreground">{t('loanAgeDays')} </span>
                 <span className="font-medium">
                   {criteria.loanAgeFrom ?? '0'} - {criteria.loanAgeTo ?? '∞'}
                 </span>
@@ -286,12 +291,12 @@ export function CampaignDetailClient({ campaign: initialCampaign }: CampaignDeta
             )}
             {criteria.repaymentStatus && (
               <div>
-                <span className="text-sm text-muted-foreground">Repayment Status: </span>
+                <span className="text-sm text-muted-foreground">{t('repaymentStatus')} </span>
                 <span className="font-medium">{criteria.repaymentStatus}</span>
               </div>
             )}
             {Object.keys(criteria).length === 0 && (
-              <p className="text-muted-foreground">All loans (no filters applied)</p>
+              <p className="text-muted-foreground">{t('allLoansNoFilters')}</p>
             )}
           </CardContent>
         </Card>
@@ -301,7 +306,7 @@ export function CampaignDetailClient({ campaign: initialCampaign }: CampaignDeta
       {campaign.customMessage && (
         <Card>
           <CardHeader>
-            <CardTitle>Message Content</CardTitle>
+            <CardTitle>{t('messageContent')}</CardTitle>
           </CardHeader>
           <CardContent>
             <pre className="whitespace-pre-wrap bg-muted p-4 rounded-md text-sm">
@@ -314,21 +319,21 @@ export function CampaignDetailClient({ campaign: initialCampaign }: CampaignDeta
       {/* SMS Logs */}
       <Card>
         <CardHeader>
-          <CardTitle>SMS Log (Last 100)</CardTitle>
-          <CardDescription>Individual message delivery status</CardDescription>
+          <CardTitle>{t('smsLogLast100')}</CardTitle>
+          <CardDescription>{t('individualMessageDeliveryStatus')}</CardDescription>
         </CardHeader>
         <CardContent>
           {campaign.smsLogs?.length === 0 ? (
-            <p className="text-center text-muted-foreground py-8">No SMS logs yet</p>
+            <p className="text-center text-muted-foreground py-8">{t('noSmsLogsYet')}</p>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Recipient</TableHead>
-                  <TableHead>Message Preview</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Sent At</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead>{t('recipient')}</TableHead>
+                  <TableHead>{t('messagePreview')}</TableHead>
+                  <TableHead>{t('status')}</TableHead>
+                  <TableHead>{t('sentAt')}</TableHead>
+                  <TableHead className="text-right">{t('actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -358,7 +363,7 @@ export function CampaignDetailClient({ campaign: initialCampaign }: CampaignDeta
                           onClick={() => handleResendFailed(log.id)}
                         >
                           <RefreshCw className="h-4 w-4 mr-1" />
-                          Resend
+                          {t('resend')}
                         </Button>
                       )}
                     </TableCell>

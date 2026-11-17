@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import type { HTMLAttributes, ReactNode } from 'react';
 import { badgeVariants } from '@/shared/shadcn/badge';
@@ -8,9 +9,9 @@ import { Card, CardContent } from '@/shared/shadcn/card';
 import { Input } from '@/shared/shadcn/input';
 import { cn } from '@/shared/gebeya/lib/utils';
 import {
-  LINE_STATE_LABELS,
+  lineStateLabel,
   LINE_STATE_STYLES,
-  SETTLEMENT_STATUS_LABELS,
+  settlementStatusLabel,
   SETTLEMENT_STATUS_STYLES,
   formatEtb,
 } from '../lib/format';
@@ -31,12 +32,14 @@ export function Pill({
 }
 
 export function StateBadge({ state }: Readonly<{ state: LineState }>) {
-  return <Pill className={LINE_STATE_STYLES[state]}>{LINE_STATE_LABELS[state]}</Pill>;
+  const t = useTranslations('discountSettlements.shared');
+  return <Pill className={LINE_STATE_STYLES[state]}>{lineStateLabel(state, t)}</Pill>;
 }
 
 export function StatusBadge({ status }: Readonly<{ status: SettlementStatus }>) {
+  const t = useTranslations('discountSettlements.shared');
   return (
-    <Pill className={SETTLEMENT_STATUS_STYLES[status]}>{SETTLEMENT_STATUS_LABELS[status]}</Pill>
+    <Pill className={SETTLEMENT_STATUS_STYLES[status]}>{settlementStatusLabel(status, t)}</Pill>
   );
 }
 
@@ -93,6 +96,7 @@ export function PeriodFilter({
   today,
   onChange,
 }: Readonly<{ period: Period; today: string; onChange: (period: Period) => void }>) {
+  const t = useTranslations('discountSettlements.shared');
   const monthStart = `${today.slice(0, 7)}-01`;
   const lastMonth = (() => {
     const [year, month] = today.split('-').map(Number) as [number, number];
@@ -101,28 +105,28 @@ export function PeriodFilter({
     return { from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10) };
   })();
   const presets: Array<{ label: string; from?: string; to?: string }> = [
-    { label: 'All time' },
-    { label: 'This month', from: monthStart, to: today },
-    { label: 'Last month', ...lastMonth },
+    { label: t('allTime') },
+    { label: t('thisMonth'), from: monthStart, to: today },
+    { label: t('lastMonth'), ...lastMonth },
   ];
   const active = (p: { from?: string; to?: string }) =>
     (p.from ?? '') === (period.from ?? '') && (p.to ?? '') === (period.to ?? '');
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="text-sm text-muted-foreground">Orders placed</span>
+      <span className="text-sm text-muted-foreground">{t('ordersPlaced')}</span>
       <Input
         type="date"
-        aria-label="From"
+        aria-label={t('from')}
         className="h-9 w-[150px]"
         max={period.to || today}
         value={period.from ?? ''}
         onChange={(e) => onChange({ ...period, from: e.target.value || undefined })}
       />
-      <span className="text-sm text-muted-foreground">to</span>
+      <span className="text-sm text-muted-foreground">{t('to')}</span>
       <Input
         type="date"
-        aria-label="To"
+        aria-label={t('to2')}
         className="h-9 w-[150px]"
         min={period.from}
         max={today}
@@ -148,12 +152,13 @@ export function PeriodFilter({
 
 /** A filter shown as a removable chip. */
 export function FilterChip({ label, onClear }: Readonly<{ label: string; onClear: () => void }>) {
+  const t = useTranslations('discountSettlements.shared');
   return (
     <span className="inline-flex items-center gap-1 rounded-full border bg-muted/40 py-0.5 pl-3 pr-1 text-xs">
       {label}
       <button
         type="button"
-        aria-label={`Remove filter ${label}`}
+        aria-label={t('removeFilter', { label })}
         className="rounded-full p-0.5 hover:bg-muted"
         onClick={onClear}
       >
@@ -169,18 +174,23 @@ export function Pager({
   total,
   onPage,
 }: Readonly<{ page: number; pageSize: number; total: number; onPage: (page: number) => void }>) {
+  const t = useTranslations('discountSettlements.shared');
   const pages = Math.max(1, Math.ceil(total / pageSize));
   if (total <= pageSize) return null;
   return (
     <div className="flex items-center justify-end gap-2 text-sm text-muted-foreground">
       <span>
-        {(page - 1) * pageSize + 1}–{Math.min(total, page * pageSize)} of {total}
+        {t('of', {
+          value: (page - 1) * pageSize + 1,
+          total: Math.min(total, page * pageSize),
+          total2: total,
+        })}
       </span>
       <Button
         variant="outline"
         size="icon"
         className="h-8 w-8"
-        aria-label="Previous page"
+        aria-label={t('previousPage')}
         disabled={page <= 1}
         onClick={() => onPage(page - 1)}
       >
@@ -190,7 +200,7 @@ export function Pager({
         variant="outline"
         size="icon"
         className="h-8 w-8"
-        aria-label="Next page"
+        aria-label={t('nextPage')}
         disabled={page >= pages}
         onClick={() => onPage(page + 1)}
       >

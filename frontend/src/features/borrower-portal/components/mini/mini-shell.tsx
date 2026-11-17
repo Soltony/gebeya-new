@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -99,11 +100,12 @@ function useOrderUpdates(borrowerId: string, enabled: boolean): number {
 }
 
 function BackButton({ back }: { back: (() => void) | string }) {
+  const t = useTranslations('borrowerPortal.miniShell');
   const router = useRouter();
   return (
     <button
       type="button"
-      aria-label="Back"
+      aria-label={t('back')}
       onClick={() => {
         if (typeof back === 'function') back();
         else if (window.history.length > 1) router.back();
@@ -134,6 +136,7 @@ export function MiniHeader({
   /** A second row, e.g. a search field. */
   children?: ReactNode;
 }>) {
+  const t = useTranslations('borrowerPortal.miniShell');
   return (
     <header className="sticky top-0 z-40 border-b border-stone-200/70 bg-white/90 pt-[env(safe-area-inset-top)] backdrop-blur-lg">
       <div className="mx-auto flex h-14 max-w-2xl items-center gap-2 px-3">
@@ -150,10 +153,10 @@ export function MiniHeader({
             />
             <span className="leading-none">
               <span className="block text-[17px] font-extrabold tracking-tight text-stone-900">
-                Gebeya
+                {t('gebeya')}
               </span>
               <span className="mt-0.5 block text-[11px] text-stone-500">
-                by Nib International Bank
+                {t('byNibInternationalBank')}
               </span>
             </span>
           </div>
@@ -184,18 +187,19 @@ export function MiniTabBar({
   /** The orders screen counts its own; elsewhere the bar asks for it. */
   ordersBadge?: number;
 }>) {
+  const t = useTranslations('borrowerPortal.miniShell');
   const fetched = useOrderUpdates(borrowerId, ordersBadge === undefined);
   const badge = ordersBadge ?? fetched;
   const tabs = [
-    { key: 'shop' as const, label: 'Shop', icon: Store },
-    { key: 'orders' as const, label: 'Orders', icon: Package, badge },
-    { key: 'loans' as const, label: 'Loans', icon: HandCoins },
+    { key: 'shop' as const, label: t('shop'), icon: Store },
+    { key: 'orders' as const, label: t('orders'), icon: Package, badge },
+    { key: 'loans' as const, label: t('loans'), icon: HandCoins },
   ];
   return (
     <>
       <div className="h-[calc(4.25rem+env(safe-area-inset-bottom))]" aria-hidden />
       <nav
-        aria-label="Main"
+        aria-label={t('main')}
         className="fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg"
       >
         <ul className="mx-auto grid max-w-2xl grid-cols-3">
@@ -221,7 +225,7 @@ export function MiniTabBar({
                     {count ? (
                       <span className="absolute -top-0.5 right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white ring-2 ring-white">
                         {count}
-                        <span className="sr-only"> new updates</span>
+                        <span className="sr-only"> {t('newUpdates')}</span>
                       </span>
                     ) : null}
                   </span>

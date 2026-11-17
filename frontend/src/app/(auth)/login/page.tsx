@@ -5,7 +5,10 @@ import { LoginForm } from '@/features/auth/components/login-form';
 import { appConfig } from '@/infrastructure/config/app.config';
 import { env } from '@/infrastructure/config/env';
 
-export const metadata: Metadata = { title: 'Sign in' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('gebeya.titles');
+  return { title: t('signIn') };
+}
 
 const REASONS = ['idle', 'expired', 'signed_out', 'password_reset'] as const;
 

@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/admin/sms-management-client.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/shadcn/tabs';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
@@ -106,6 +107,7 @@ interface SmsManagementClientProps {
 }
 
 export function SmsManagementClient({ providers }: SmsManagementClientProps) {
+  const tr = useTranslations('sms.smsManagementClient');
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState('overview');
 
@@ -171,7 +173,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
     try {
       setLoadingStats(true);
       const res = await bffFetch('/api/sms/stats');
-      if (!res.ok) throw new Error('Failed to load stats');
+      if (!res.ok) throw new Error(tr('failedToLoadStats'));
       const data = await res.json();
       setStats(data);
     } catch (error) {
@@ -179,28 +181,32 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
     } finally {
       setLoadingStats(false);
     }
-  }, []);
+  }, [tr]);
 
   const loadTemplates = useCallback(async () => {
     try {
       setLoadingTemplates(true);
       const res = await bffFetch('/api/sms/templates');
-      if (!res.ok) throw new Error('Failed to load templates');
+      if (!res.ok) throw new Error(tr('failedToLoadTemplates'));
       const data = await res.json();
       setTemplates(data);
     } catch (error) {
       console.error('Failed to load templates:', error);
-      toast({ title: 'Error', description: 'Failed to load templates', variant: 'destructive' });
+      toast({
+        title: tr('error'),
+        description: tr('failedToLoadTemplates'),
+        variant: 'destructive',
+      });
     } finally {
       setLoadingTemplates(false);
     }
-  }, [toast]);
+  }, [toast, tr]);
 
   const loadCampaigns = useCallback(async () => {
     try {
       setLoadingCampaigns(true);
       const res = await bffFetch('/api/sms/campaigns');
-      if (!res.ok) throw new Error('Failed to load campaigns');
+      if (!res.ok) throw new Error(tr('failedToLoadCampaigns'));
       const data = await res.json();
       setCampaigns(
         data.map((c: any) => ({
@@ -211,11 +217,15 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
       );
     } catch (error) {
       console.error('Failed to load campaigns:', error);
-      toast({ title: 'Error', description: 'Failed to load campaigns', variant: 'destructive' });
+      toast({
+        title: tr('error'),
+        description: tr('failedToLoadCampaigns'),
+        variant: 'destructive',
+      });
     } finally {
       setLoadingCampaigns(false);
     }
-  }, [toast]);
+  }, [toast, tr]);
 
   const loadLogs = useCallback(
     async (page = 1) => {
@@ -230,22 +240,22 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
         if (logsFilter.search) params.set('search', logsFilter.search);
 
         const res = await bffFetch(`/api/sms/logs?${params}`);
-        if (!res.ok) throw new Error('Failed to load logs');
+        if (!res.ok) throw new Error(tr('failedToLoadLogs'));
         const data = await res.json();
         setSmsLogs(data.logs);
         setLogsPagination(data.pagination);
       } catch (error) {
         console.error('Failed to load SMS logs:', error);
         toast({
-          title: 'Error',
-          description: 'Failed to load SMS history',
+          title: tr('error'),
+          description: tr('failedToLoadSms'),
           variant: 'destructive',
         });
       } finally {
         setLoadingLogs(false);
       }
     },
-    [logsFilter, toast],
+    [logsFilter, toast, tr],
   );
 
   useEffect(() => {
@@ -259,8 +269,8 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
   const handleSaveTemplate = async () => {
     if (!templateForm.name.trim() || !templateForm.content.trim()) {
       toast({
-        title: 'Error',
-        description: 'Name and content are required',
+        title: tr('error'),
+        description: tr('nameAndContentAre'),
         variant: 'destructive',
       });
       return;
@@ -281,19 +291,21 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
 
       if (!res.ok) {
         const error = await res.json();
-        throw new Error(error.error || 'Failed to save template');
+        throw new Error(error.error || tr('failedToSaveTemplate'));
       }
 
       toast({
-        title: 'Success',
-        description: `Template ${editingTemplate ? 'updated' : 'created'} successfully`,
+        title: tr('success'),
+        description: tr('templateSuccessfully', {
+          action: editingTemplate ? 'updated' : 'created',
+        }),
       });
       setShowTemplateDialog(false);
       setEditingTemplate(null);
       setTemplateForm({ name: '', content: '', description: '' });
       loadTemplates();
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: tr('error'), description: error.message, variant: 'destructive' });
     } finally {
       setSavingTemplate(false);
     }
@@ -304,13 +316,13 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
 
     try {
       const res = await bffFetch(`/api/sms/templates/${deleteTemplateId}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Failed to delete template');
+      if (!res.ok) throw new Error(tr('failedToDeleteTemplate'));
 
-      toast({ title: 'Success', description: 'Template deleted successfully' });
+      toast({ title: tr('success'), description: tr('templateDeletedSuccessfully') });
       setDeleteTemplateId(null);
       loadTemplates();
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: tr('error'), description: error.message, variant: 'destructive' });
     }
   };
 
@@ -323,11 +335,11 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(campaignForm.targetCriteria),
       });
-      if (!res.ok) throw new Error('Failed to preview recipients');
+      if (!res.ok) throw new Error(tr('failedToPreviewRecipients'));
       const data = await res.json();
       setPreviewData(data);
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: tr('error'), description: error.message, variant: 'destructive' });
     } finally {
       setPreviewLoading(false);
     }
@@ -335,14 +347,18 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
 
   const handleCreateCampaign = async () => {
     if (!campaignForm.name.trim()) {
-      toast({ title: 'Error', description: 'Campaign name is required', variant: 'destructive' });
+      toast({
+        title: tr('error'),
+        description: tr('campaignNameIsRequired'),
+        variant: 'destructive',
+      });
       return;
     }
     if (!campaignForm.templateId || campaignForm.templateId === 'none') {
       if (!campaignForm.customMessage.trim()) {
         toast({
-          title: 'Error',
-          description: 'Select a template or enter a custom message',
+          title: tr('error'),
+          description: tr('selectATemplateOr'),
           variant: 'destructive',
         });
         return;
@@ -359,15 +375,15 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
 
       if (!res.ok) {
         const error = await res.json();
-        throw new Error(error.error || 'Failed to create campaign');
+        throw new Error(error.error || tr('failedToCreateCampaign'));
       }
 
       toast({
-        title: 'Success',
+        title: tr('success'),
         description:
           campaignForm.scheduleType === 'IMMEDIATE'
-            ? 'Campaign started! SMS messages are being sent.'
-            : 'Campaign scheduled successfully.',
+            ? tr('campaignStartedSmsMessages')
+            : tr('campaignScheduledSuccessfully'),
       });
       setShowCampaignDialog(false);
       setCampaignForm({
@@ -382,7 +398,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
       loadCampaigns();
       loadStats();
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: tr('error'), description: error.message, variant: 'destructive' });
     } finally {
       setSavingCampaign(false);
     }
@@ -392,13 +408,13 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
   const handleResendSingle = async (logId: string) => {
     try {
       const res = await bffFetch(`/api/sms/logs/${logId}/resend`, { method: 'POST' });
-      if (!res.ok) throw new Error('Failed to resend SMS');
+      if (!res.ok) throw new Error(tr('failedToResendSms'));
 
-      toast({ title: 'Success', description: 'SMS resent successfully' });
+      toast({ title: tr('success'), description: tr('smsResentSuccessfully') });
       loadLogs(logsPagination.page);
       loadStats();
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: tr('error'), description: error.message, variant: 'destructive' });
     }
   };
 
@@ -412,18 +428,22 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'resend-bulk', smsLogIds: selectedLogs }),
       });
-      if (!res.ok) throw new Error('Failed to resend SMS messages');
+      if (!res.ok) throw new Error(tr('failedToResendSms2'));
 
       const result = await res.json();
       toast({
-        title: 'Bulk Resend Complete',
-        description: `${result.successful} succeeded, ${result.failed} failed out of ${result.total} messages`,
+        title: tr('bulkResendComplete'),
+        description: tr('succeededFailedOutOf', {
+          successful: result.successful,
+          failed: result.failed,
+          total: result.total,
+        }),
       });
       setSelectedLogs([]);
       loadLogs(logsPagination.page);
       loadStats();
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: tr('error'), description: error.message, variant: 'destructive' });
     } finally {
       setResending(false);
     }
@@ -433,8 +453,8 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
   const handleQuickSend = async () => {
     if (!quickSendForm.phone.trim() || !quickSendForm.message.trim()) {
       toast({
-        title: 'Error',
-        description: 'Phone number and message are required',
+        title: tr('error'),
+        description: tr('phoneNumberAndMessage'),
         variant: 'destructive',
       });
       return;
@@ -454,21 +474,21 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
 
       if (!res.ok) {
         const error = await res.json();
-        throw new Error(error.error || 'Failed to send SMS');
+        throw new Error(error.error || tr('failedToSendSms'));
       }
 
       const result = await res.json();
       if (result.success) {
-        toast({ title: 'Success', description: 'SMS sent successfully' });
+        toast({ title: tr('success'), description: tr('smsSentSuccessfully') });
         setShowQuickSendDialog(false);
         setQuickSendForm({ phone: '', message: '', templateId: '' });
         loadLogs(1);
         loadStats();
       } else {
-        throw new Error(result.error || 'SMS sending failed');
+        throw new Error(result.error || tr('smsSendingFailed'));
       }
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: tr('error'), description: error.message, variant: 'destructive' });
     } finally {
       setSendingQuickSms(false);
     }
@@ -510,19 +530,17 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
     <div className="container mx-auto py-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">SMS Management</h1>
-          <p className="text-muted-foreground">
-            Send, customize, and track SMS notifications to borrowers
-          </p>
+          <h1 className="text-3xl font-bold tracking-tight">{tr('smsManagement')}</h1>
+          <p className="text-muted-foreground">{tr('sendCustomizeAndTrack')}</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => setShowQuickSendDialog(true)}>
             <Send className="h-4 w-4 mr-2" />
-            Quick Send
+            {tr('quickSend')}
           </Button>
           <Button onClick={() => setShowCampaignDialog(true)}>
             <Plus className="h-4 w-4 mr-2" />
-            New Campaign
+            {tr('newCampaign')}
           </Button>
         </div>
       </div>
@@ -531,19 +549,19 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
         <TabsList>
           <TabsTrigger value="overview" className="gap-2">
             <BarChart3 className="h-4 w-4" />
-            Overview
+            {tr('overview')}
           </TabsTrigger>
           <TabsTrigger value="templates" className="gap-2">
             <FileText className="h-4 w-4" />
-            Templates
+            {tr('templates')}
           </TabsTrigger>
           <TabsTrigger value="campaigns" className="gap-2">
             <Users className="h-4 w-4" />
-            Campaigns
+            {tr('campaigns')}
           </TabsTrigger>
           <TabsTrigger value="history" className="gap-2">
             <History className="h-4 w-4" />
-            History
+            {tr('history')}
           </TabsTrigger>
         </TabsList>
 
@@ -552,7 +570,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Total SMS</CardTitle>
+                <CardTitle className="text-sm font-medium">{tr('totalSms')}</CardTitle>
                 <Mail className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
@@ -567,7 +585,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
             </Card>
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Sent</CardTitle>
+                <CardTitle className="text-sm font-medium">{tr('sent')}</CardTitle>
                 <CheckCircle className="h-4 w-4 text-green-500" />
               </CardHeader>
               <CardContent>
@@ -582,7 +600,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
             </Card>
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Delivered</CardTitle>
+                <CardTitle className="text-sm font-medium">{tr('delivered')}</CardTitle>
                 <CheckCircle className="h-4 w-4 text-blue-500" />
               </CardHeader>
               <CardContent>
@@ -597,7 +615,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
             </Card>
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Failed</CardTitle>
+                <CardTitle className="text-sm font-medium">{tr('failed')}</CardTitle>
                 <XCircle className="h-4 w-4 text-red-500" />
               </CardHeader>
               <CardContent>
@@ -612,7 +630,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
             </Card>
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Pending</CardTitle>
+                <CardTitle className="text-sm font-medium">{tr('pending')}</CardTitle>
                 <Clock className="h-4 w-4 text-yellow-500" />
               </CardHeader>
               <CardContent>
@@ -630,8 +648,8 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
           <div className="grid gap-4 md:grid-cols-2">
             <Card>
               <CardHeader>
-                <CardTitle>Recent Campaigns</CardTitle>
-                <CardDescription>Latest SMS campaigns</CardDescription>
+                <CardTitle>{tr('recentCampaigns')}</CardTitle>
+                <CardDescription>{tr('latestSmsCampaigns')}</CardDescription>
               </CardHeader>
               <CardContent>
                 {loadingCampaigns ? (
@@ -639,7 +657,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                     <Loader2 className="h-6 w-6 animate-spin" />
                   </div>
                 ) : campaigns.length === 0 ? (
-                  <p className="text-center text-muted-foreground py-8">No campaigns yet</p>
+                  <p className="text-center text-muted-foreground py-8">{tr('noCampaignsYet')}</p>
                 ) : (
                   <div className="space-y-4">
                     {campaigns.slice(0, 5).map((campaign) => (
@@ -647,7 +665,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                         <div>
                           <p className="font-medium">{campaign.name}</p>
                           <p className="text-sm text-muted-foreground">
-                            {campaign.totalRecipients} recipients
+                            {tr('recipients', { totalRecipients: campaign.totalRecipients })}
                           </p>
                         </div>
                         {renderStatusBadge(campaign.status)}
@@ -660,8 +678,8 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
 
             <Card>
               <CardHeader>
-                <CardTitle>Available Templates</CardTitle>
-                <CardDescription>Message templates for quick use</CardDescription>
+                <CardTitle>{tr('availableTemplates')}</CardTitle>
+                <CardDescription>{tr('messageTemplatesForQuick')}</CardDescription>
               </CardHeader>
               <CardContent>
                 {loadingTemplates ? (
@@ -669,7 +687,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                     <Loader2 className="h-6 w-6 animate-spin" />
                   </div>
                 ) : templates.length === 0 ? (
-                  <p className="text-center text-muted-foreground py-8">No templates yet</p>
+                  <p className="text-center text-muted-foreground py-8">{tr('noTemplatesYet')}</p>
                 ) : (
                   <div className="space-y-4">
                     {templates.slice(0, 5).map((template) => (
@@ -681,7 +699,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                           </p>
                         </div>
                         <Badge variant={template.isActive ? 'default' : 'secondary'}>
-                          {template.isActive ? 'Active' : 'Inactive'}
+                          {template.isActive ? tr('active') : tr('inactive')}
                         </Badge>
                       </div>
                     ))}
@@ -697,10 +715,8 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">
               <div>
-                <CardTitle>SMS Templates</CardTitle>
-                <CardDescription>
-                  Create and manage reusable message templates with dynamic placeholders
-                </CardDescription>
+                <CardTitle>{tr('smsTemplates')}</CardTitle>
+                <CardDescription>{tr('createAndManageReusable')}</CardDescription>
               </div>
               <Button
                 onClick={() => {
@@ -710,7 +726,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                 }}
               >
                 <Plus className="h-4 w-4 mr-2" />
-                New Template
+                {tr('newTemplate')}
               </Button>
             </CardHeader>
             <CardContent>
@@ -721,24 +737,22 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
               ) : templates.length === 0 ? (
                 <div className="text-center py-12">
                   <FileText className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-                  <h3 className="text-lg font-medium">No templates yet</h3>
-                  <p className="text-muted-foreground mb-4">
-                    Create your first SMS template to get started
-                  </p>
+                  <h3 className="text-lg font-medium">{tr('noTemplatesYet')}</h3>
+                  <p className="text-muted-foreground mb-4">{tr('createYourFirstSms')}</p>
                   <Button onClick={() => setShowTemplateDialog(true)}>
                     <Plus className="h-4 w-4 mr-2" />
-                    Create Template
+                    {tr('createTemplate')}
                   </Button>
                 </div>
               ) : (
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Name</TableHead>
-                      <TableHead>Content Preview</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Created</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
+                      <TableHead>{tr('name')}</TableHead>
+                      <TableHead>{tr('contentPreview')}</TableHead>
+                      <TableHead>{tr('status')}</TableHead>
+                      <TableHead>{tr('created')}</TableHead>
+                      <TableHead className="text-right">{tr('actions')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -748,7 +762,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                         <TableCell className="max-w-[300px] truncate">{template.content}</TableCell>
                         <TableCell>
                           <Badge variant={template.isActive ? 'default' : 'secondary'}>
-                            {template.isActive ? 'Active' : 'Inactive'}
+                            {template.isActive ? tr('active') : tr('inactive')}
                           </Badge>
                         </TableCell>
                         <TableCell>
@@ -794,14 +808,12 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">
               <div>
-                <CardTitle>SMS Campaigns</CardTitle>
-                <CardDescription>
-                  Bulk SMS campaigns targeting specific borrower groups
-                </CardDescription>
+                <CardTitle>{tr('smsCampaigns')}</CardTitle>
+                <CardDescription>{tr('bulkSmsCampaignsTargeting')}</CardDescription>
               </div>
               <Button onClick={() => setShowCampaignDialog(true)}>
                 <Plus className="h-4 w-4 mr-2" />
-                New Campaign
+                {tr('newCampaign')}
               </Button>
             </CardHeader>
             <CardContent>
@@ -812,33 +824,31 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
               ) : campaigns.length === 0 ? (
                 <div className="text-center py-12">
                   <Users className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-                  <h3 className="text-lg font-medium">No campaigns yet</h3>
-                  <p className="text-muted-foreground mb-4">
-                    Create a campaign to send bulk SMS to borrowers
-                  </p>
+                  <h3 className="text-lg font-medium">{tr('noCampaignsYet')}</h3>
+                  <p className="text-muted-foreground mb-4">{tr('createACampaignTo')}</p>
                   <Button onClick={() => setShowCampaignDialog(true)}>
                     <Plus className="h-4 w-4 mr-2" />
-                    Create Campaign
+                    {tr('createCampaign')}
                   </Button>
                 </div>
               ) : (
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Name</TableHead>
-                      <TableHead>Template</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Recipients</TableHead>
-                      <TableHead>Sent / Failed</TableHead>
-                      <TableHead>Created</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
+                      <TableHead>{tr('name')}</TableHead>
+                      <TableHead>{tr('template')}</TableHead>
+                      <TableHead>{tr('status')}</TableHead>
+                      <TableHead>{tr('recipients2')}</TableHead>
+                      <TableHead>{tr('sentFailed')}</TableHead>
+                      <TableHead>{tr('created')}</TableHead>
+                      <TableHead className="text-right">{tr('actions')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {campaigns.map((campaign) => (
                       <TableRow key={campaign.id}>
                         <TableCell className="font-medium">{campaign.name}</TableCell>
-                        <TableCell>{campaign.template?.name || 'Custom Message'}</TableCell>
+                        <TableCell>{campaign.template?.name || tr('customMessage2')}</TableCell>
                         <TableCell>{renderStatusBadge(campaign.status)}</TableCell>
                         <TableCell>{campaign.totalRecipients}</TableCell>
                         <TableCell>
@@ -858,7 +868,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                             }
                           >
                             <Eye className="h-4 w-4 mr-1" />
-                            View
+                            {tr('view')}
                           </Button>
                         </TableCell>
                       </TableRow>
@@ -876,10 +886,8 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div>
-                  <CardTitle>SMS History</CardTitle>
-                  <CardDescription>
-                    View all sent SMS messages and their delivery status
-                  </CardDescription>
+                  <CardTitle>{tr('smsHistory')}</CardTitle>
+                  <CardDescription>{tr('viewAllSentSms')}</CardDescription>
                 </div>
                 <div className="flex gap-2">
                   {selectedLogs.length > 0 && (
@@ -889,12 +897,12 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                       ) : (
                         <RefreshCw className="h-4 w-4 mr-2" />
                       )}
-                      Resend Selected ({selectedLogs.length})
+                      {tr('resendSelected', { length: selectedLogs.length })}
                     </Button>
                   )}
                   <Button variant="outline" onClick={() => loadLogs(1)}>
                     <RefreshCw className="h-4 w-4 mr-2" />
-                    Refresh
+                    {tr('refresh')}
                   </Button>
                 </div>
               </div>
@@ -906,7 +914,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                   <div className="relative">
                     <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
                     <Input
-                      placeholder="Search by phone or message..."
+                      placeholder={tr('searchByPhoneOr')}
                       className="pl-8"
                       value={logsFilter.search}
                       onChange={(e) => setLogsFilter({ ...logsFilter, search: e.target.value })}
@@ -922,14 +930,14 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                   }}
                 >
                   <SelectTrigger className="w-[180px]">
-                    <SelectValue placeholder="All statuses" />
+                    <SelectValue placeholder={tr('allStatuses')} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All statuses</SelectItem>
-                    <SelectItem value="PENDING">Pending</SelectItem>
-                    <SelectItem value="SENT">Sent</SelectItem>
-                    <SelectItem value="DELIVERED">Delivered</SelectItem>
-                    <SelectItem value="FAILED">Failed</SelectItem>
+                    <SelectItem value="all">{tr('allStatuses')}</SelectItem>
+                    <SelectItem value="PENDING">{tr('pending')}</SelectItem>
+                    <SelectItem value="SENT">{tr('sent')}</SelectItem>
+                    <SelectItem value="DELIVERED">{tr('delivered')}</SelectItem>
+                    <SelectItem value="FAILED">{tr('failed')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -941,8 +949,8 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
               ) : smsLogs.length === 0 ? (
                 <div className="text-center py-12">
                   <History className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-                  <h3 className="text-lg font-medium">No SMS history</h3>
-                  <p className="text-muted-foreground">SMS messages will appear here once sent</p>
+                  <h3 className="text-lg font-medium">{tr('noSmsHistory')}</h3>
+                  <p className="text-muted-foreground">{tr('smsMessagesWillAppear')}</p>
                 </div>
               ) : (
                 <>
@@ -967,12 +975,12 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                             }}
                           />
                         </TableHead>
-                        <TableHead>Recipient</TableHead>
-                        <TableHead>Message</TableHead>
-                        <TableHead>Product</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead>Sent At</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
+                        <TableHead>{tr('recipient')}</TableHead>
+                        <TableHead>{tr('message')}</TableHead>
+                        <TableHead>{tr('product')}</TableHead>
+                        <TableHead>{tr('status')}</TableHead>
+                        <TableHead>{tr('sentAt')}</TableHead>
+                        <TableHead className="text-right">{tr('actions')}</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -1019,7 +1027,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                                 onClick={() => handleResendSingle(log.id)}
                               >
                                 <RefreshCw className="h-4 w-4 mr-1" />
-                                Resend
+                                {tr('resend')}
                               </Button>
                             )}
                           </TableCell>
@@ -1031,12 +1039,14 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                   {/* Pagination */}
                   <div className="flex items-center justify-between">
                     <p className="text-sm text-muted-foreground">
-                      Showing {(logsPagination.page - 1) * logsPagination.pageSize + 1} to{' '}
-                      {Math.min(
-                        logsPagination.page * logsPagination.pageSize,
-                        logsPagination.total,
-                      )}{' '}
-                      of {logsPagination.total} messages
+                      {tr('showingToOfMessages', {
+                        value: (logsPagination.page - 1) * logsPagination.pageSize + 1,
+                        value2: Math.min(
+                          logsPagination.page * logsPagination.pageSize,
+                          logsPagination.total,
+                        ),
+                        total: logsPagination.total,
+                      })}
                     </p>
                     <div className="flex gap-2">
                       <Button
@@ -1046,7 +1056,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                         onClick={() => loadLogs(logsPagination.page - 1)}
                       >
                         <ChevronLeft className="h-4 w-4" />
-                        Previous
+                        {tr('previous')}
                       </Button>
                       <Button
                         variant="outline"
@@ -1054,7 +1064,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                         disabled={logsPagination.page >= logsPagination.totalPages}
                         onClick={() => loadLogs(logsPagination.page + 1)}
                       >
-                        Next
+                        {tr('next')}
                         <ChevronRight className="h-4 w-4" />
                       </Button>
                     </div>
@@ -1070,37 +1080,39 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
       <Dialog open={showTemplateDialog} onOpenChange={setShowTemplateDialog}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>{editingTemplate ? 'Edit Template' : 'Create New Template'}</DialogTitle>
-            <DialogDescription>
-              Create a reusable SMS template with dynamic placeholders
-            </DialogDescription>
+            <DialogTitle>
+              {editingTemplate ? tr('editTemplate') : tr('createNewTemplate')}
+            </DialogTitle>
+            <DialogDescription>{tr('createAReusableSms')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="template-name">Template Name</Label>
+              <Label htmlFor="template-name">{tr('templateName')}</Label>
               <Input
                 id="template-name"
-                placeholder="e.g., Payment Reminder"
+                placeholder={tr('eGPaymentReminder')}
                 value={templateForm.name}
                 onChange={(e) => setTemplateForm({ ...templateForm, name: e.target.value })}
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="template-content">Message Content</Label>
+              <Label htmlFor="template-content">{tr('messageContent')}</Label>
               <Textarea
                 id="template-content"
-                placeholder="Enter your message template..."
+                placeholder={tr('enterYourMessageTemplate')}
                 className="min-h-[120px]"
                 value={templateForm.content}
                 onChange={(e) => setTemplateForm({ ...templateForm, content: e.target.value })}
               />
               <p className="text-sm text-muted-foreground">
-                Characters: {templateForm.content.length} / 160 (SMS segments:{' '}
-                {Math.ceil(templateForm.content.length / 160) || 1})
+                {tr('characters160SmsSegments', {
+                  length: templateForm.content.length,
+                  value: Math.ceil(templateForm.content.length / 160) || 1,
+                })}
               </p>
             </div>
             <div className="space-y-2">
-              <Label>Available Placeholders</Label>
+              <Label>{tr('availablePlaceholders')}</Label>
               <div className="flex flex-wrap gap-2">
                 {SMS_PLACEHOLDERS.map((placeholder) => (
                   <Button
@@ -1116,10 +1128,10 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
               </div>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="template-description">Description (Optional)</Label>
+              <Label htmlFor="template-description">{tr('descriptionOptional')}</Label>
               <Input
                 id="template-description"
-                placeholder="Brief description of when to use this template"
+                placeholder={tr('briefDescriptionOfWhen')}
                 value={templateForm.description}
                 onChange={(e) => setTemplateForm({ ...templateForm, description: e.target.value })}
               />
@@ -1127,11 +1139,11 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
           </div>
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="outline">Cancel</Button>
+              <Button variant="outline">{tr('cancel')}</Button>
             </DialogClose>
             <Button onClick={handleSaveTemplate} disabled={savingTemplate}>
               {savingTemplate && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              {editingTemplate ? 'Update Template' : 'Create Template'}
+              {editingTemplate ? tr('updateTemplate') : tr('createTemplate')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1141,18 +1153,16 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
       <AlertDialog open={!!deleteTemplateId} onOpenChange={() => setDeleteTemplateId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Template</AlertDialogTitle>
-            <AlertDialogDescription>
-              Are you sure you want to delete this template? This action cannot be undone.
-            </AlertDialogDescription>
+            <AlertDialogTitle>{tr('deleteTemplate')}</AlertDialogTitle>
+            <AlertDialogDescription>{tr('areYouSureYou')}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{tr('cancel')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDeleteTemplate}
               className="bg-red-600 hover:bg-red-700"
             >
-              Delete
+              {tr('delete')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1170,18 +1180,16 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
       >
         <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Create SMS Campaign</DialogTitle>
-            <DialogDescription>
-              Send bulk SMS to borrowers based on specific criteria
-            </DialogDescription>
+            <DialogTitle>{tr('createSmsCampaign')}</DialogTitle>
+            <DialogDescription>{tr('sendBulkSmsTo')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-6">
             {/* Campaign Name */}
             <div className="space-y-2">
-              <Label htmlFor="campaign-name">Campaign Name *</Label>
+              <Label htmlFor="campaign-name">{tr('campaignName')}</Label>
               <Input
                 id="campaign-name"
-                placeholder="e.g., 30-Day Overdue Reminder"
+                placeholder={tr('eG30Day')}
                 value={campaignForm.name}
                 onChange={(e) => setCampaignForm({ ...campaignForm, name: e.target.value })}
               />
@@ -1191,12 +1199,12 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
 
             {/* Target Criteria */}
             <div className="space-y-4">
-              <Label className="text-base font-semibold">Target Criteria</Label>
+              <Label className="text-base font-semibold">{tr('targetCriteria')}</Label>
 
               {/* Provider & Product Selection */}
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="space-y-2">
-                  <Label>Providers</Label>
+                  <Label>{tr('providers')}</Label>
                   <Select
                     value={campaignForm.targetCriteria.providerIds?.[0] || 'all'}
                     onValueChange={(value) =>
@@ -1211,10 +1219,10 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                     }
                   >
                     <SelectTrigger>
-                      <SelectValue placeholder="All providers" />
+                      <SelectValue placeholder={tr('allProviders')} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">All providers</SelectItem>
+                      <SelectItem value="all">{tr('allProviders')}</SelectItem>
                       {providers.map((p) => (
                         <SelectItem key={p.id} value={p.id}>
                           {p.name}
@@ -1225,7 +1233,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                 </div>
 
                 <div className="space-y-2">
-                  <Label>Products</Label>
+                  <Label>{tr('products')}</Label>
                   <Select
                     value={campaignForm.targetCriteria.productIds?.[0] || 'all'}
                     onValueChange={(value) =>
@@ -1239,10 +1247,10 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                     }
                   >
                     <SelectTrigger>
-                      <SelectValue placeholder="All products" />
+                      <SelectValue placeholder={tr('allProducts')} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">All products</SelectItem>
+                      <SelectItem value="all">{tr('allProducts')}</SelectItem>
                       {providers
                         .filter(
                           (p) =>
@@ -1263,11 +1271,11 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
               {/* Loan Age / Overdue Days */}
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="space-y-2">
-                  <Label>Days Overdue (From)</Label>
+                  <Label>{tr('daysOverdueFrom')}</Label>
                   <Input
                     type="number"
                     min="0"
-                    placeholder="e.g., 30"
+                    placeholder={tr('eG30')}
                     value={campaignForm.targetCriteria.overdueFrom || ''}
                     onChange={(e) =>
                       setCampaignForm({
@@ -1281,11 +1289,11 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>Days Overdue (To)</Label>
+                  <Label>{tr('daysOverdueTo')}</Label>
                   <Input
                     type="number"
                     min="0"
-                    placeholder="e.g., 60"
+                    placeholder={tr('eG60')}
                     value={campaignForm.targetCriteria.overdueTo || ''}
                     onChange={(e) =>
                       setCampaignForm({
@@ -1302,11 +1310,11 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
 
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="space-y-2">
-                  <Label>Loan Age - Days (From)</Label>
+                  <Label>{tr('loanAgeDaysFrom')}</Label>
                   <Input
                     type="number"
                     min="0"
-                    placeholder="e.g., 0"
+                    placeholder={tr('eG0')}
                     value={campaignForm.targetCriteria.loanAgeFrom || ''}
                     onChange={(e) =>
                       setCampaignForm({
@@ -1320,11 +1328,11 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>Loan Age - Days (To)</Label>
+                  <Label>{tr('loanAgeDaysTo')}</Label>
                   <Input
                     type="number"
                     min="0"
-                    placeholder="e.g., 30"
+                    placeholder={tr('eG30')}
                     value={campaignForm.targetCriteria.loanAgeTo || ''}
                     onChange={(e) =>
                       setCampaignForm({
@@ -1341,7 +1349,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
 
               {/* Repayment Status */}
               <div className="space-y-2">
-                <Label>Repayment Status</Label>
+                <Label>{tr('repaymentStatus')}</Label>
                 <Select
                   value={campaignForm.targetCriteria.repaymentStatus || 'any'}
                   onValueChange={(value: any) =>
@@ -1355,12 +1363,12 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                   }
                 >
                   <SelectTrigger className="w-[200px]">
-                    <SelectValue placeholder="Any status" />
+                    <SelectValue placeholder={tr('anyStatus')} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="any">Any status</SelectItem>
-                    <SelectItem value="Unpaid">Unpaid</SelectItem>
-                    <SelectItem value="Paid">Paid</SelectItem>
+                    <SelectItem value="any">{tr('anyStatus')}</SelectItem>
+                    <SelectItem value="Unpaid">{tr('unpaid')}</SelectItem>
+                    <SelectItem value="Paid">{tr('paid')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -1372,7 +1380,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                 ) : (
                   <Eye className="h-4 w-4 mr-2" />
                 )}
-                Preview Recipients
+                {tr('previewRecipients')}
               </Button>
 
               {/* Preview Results */}
@@ -1380,7 +1388,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                 <Card>
                   <CardHeader className="py-3">
                     <CardTitle className="text-sm">
-                      {previewData.count} borrowers match criteria
+                      {tr('borrowersMatchCriteria', { count: previewData.count })}
                     </CardTitle>
                   </CardHeader>
                   {previewData.preview.length > 0 && (
@@ -1392,7 +1400,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                               <span>{item.borrowerId}</span>
                               <span className="text-muted-foreground">{item.productName}</span>
                               <span className="text-muted-foreground">
-                                {item.daysOverdue} days overdue
+                                {tr('daysOverdue', { daysOverdue: item.daysOverdue })}
                               </span>
                             </div>
                           ))}
@@ -1408,10 +1416,10 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
 
             {/* Message */}
             <div className="space-y-4">
-              <Label className="text-base font-semibold">Message</Label>
+              <Label className="text-base font-semibold">{tr('message')}</Label>
 
               <div className="space-y-2">
-                <Label>Use Template</Label>
+                <Label>{tr('useTemplate')}</Label>
                 <Select
                   value={campaignForm.templateId || 'none'}
                   onValueChange={(value) =>
@@ -1422,10 +1430,10 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                   }
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="Select a template (optional)" />
+                    <SelectValue placeholder={tr('selectATemplateOptional')} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="none">No template (custom message)</SelectItem>
+                    <SelectItem value="none">{tr('noTemplateCustomMessage')}</SelectItem>
                     {templates
                       .filter((t) => t.isActive)
                       .map((t) => (
@@ -1439,9 +1447,9 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
 
               {(!campaignForm.templateId || campaignForm.templateId === 'none') && (
                 <div className="space-y-2">
-                  <Label>Custom Message *</Label>
+                  <Label>{tr('customMessage')}</Label>
                   <Textarea
-                    placeholder="Enter your message..."
+                    placeholder={tr('enterYourMessage')}
                     className="min-h-[100px]"
                     value={campaignForm.customMessage}
                     onChange={(e) =>
@@ -1474,7 +1482,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
 
             {/* Schedule */}
             <div className="space-y-4">
-              <Label className="text-base font-semibold">Schedule</Label>
+              <Label className="text-base font-semibold">{tr('schedule')}</Label>
 
               <div className="flex items-center gap-4">
                 <div className="flex items-center gap-2">
@@ -1492,7 +1500,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                     }
                   />
                   <Label htmlFor="immediate" className="font-normal cursor-pointer">
-                    Send immediately
+                    {tr('sendImmediately')}
                   </Label>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1504,7 +1512,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                     onChange={() => setCampaignForm({ ...campaignForm, scheduleType: 'SCHEDULED' })}
                   />
                   <Label htmlFor="scheduled" className="font-normal cursor-pointer">
-                    Schedule for later
+                    {tr('scheduleForLater')}
                   </Label>
                 </div>
               </div>
@@ -1520,7 +1528,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                         <CalendarIcon className="mr-2 h-4 w-4" />
                         {campaignForm.scheduledAt
                           ? format(campaignForm.scheduledAt, 'PPP')
-                          : 'Pick a date'}
+                          : tr('pickADate')}
                       </Button>
                     </PopoverTrigger>
                     <PopoverContent className="w-auto p-0">
@@ -1551,11 +1559,11 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
           </div>
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="outline">Cancel</Button>
+              <Button variant="outline">{tr('cancel')}</Button>
             </DialogClose>
             <Button onClick={handleCreateCampaign} disabled={savingCampaign}>
               {savingCampaign && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              {campaignForm.scheduleType === 'IMMEDIATE' ? 'Send Now' : 'Schedule Campaign'}
+              {campaignForm.scheduleType === 'IMMEDIATE' ? tr('sendNow') : tr('scheduleCampaign')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1565,21 +1573,21 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
       <Dialog open={showQuickSendDialog} onOpenChange={setShowQuickSendDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Quick Send SMS</DialogTitle>
-            <DialogDescription>Send a single SMS message to a phone number</DialogDescription>
+            <DialogTitle>{tr('quickSendSms')}</DialogTitle>
+            <DialogDescription>{tr('sendASingleSms')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="quick-phone">Phone Number *</Label>
+              <Label htmlFor="quick-phone">{tr('phoneNumber')}</Label>
               <Input
                 id="quick-phone"
-                placeholder="e.g., 0912345678"
+                placeholder={tr('eG0912345678')}
                 value={quickSendForm.phone}
                 onChange={(e) => setQuickSendForm({ ...quickSendForm, phone: e.target.value })}
               />
             </div>
             <div className="space-y-2">
-              <Label>Use Template</Label>
+              <Label>{tr('useTemplate')}</Label>
               <Select
                 value={quickSendForm.templateId || 'none'}
                 onValueChange={(value) => {
@@ -1592,10 +1600,10 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                 }}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Select a template (optional)" />
+                  <SelectValue placeholder={tr('selectATemplateOptional')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">No template</SelectItem>
+                  <SelectItem value="none">{tr('noTemplate')}</SelectItem>
                   {templates
                     .filter((t) => t.isActive)
                     .map((t) => (
@@ -1607,22 +1615,22 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
               </Select>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="quick-message">Message *</Label>
+              <Label htmlFor="quick-message">{tr('message2')}</Label>
               <Textarea
                 id="quick-message"
-                placeholder="Enter your message..."
+                placeholder={tr('enterYourMessage')}
                 className="min-h-[100px]"
                 value={quickSendForm.message}
                 onChange={(e) => setQuickSendForm({ ...quickSendForm, message: e.target.value })}
               />
               <p className="text-sm text-muted-foreground">
-                Characters: {quickSendForm.message.length} / 160
+                {tr('characters160', { length: quickSendForm.message.length })}
               </p>
             </div>
           </div>
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="outline">Cancel</Button>
+              <Button variant="outline">{tr('cancel')}</Button>
             </DialogClose>
             <Button onClick={handleQuickSend} disabled={sendingQuickSms}>
               {sendingQuickSms ? (
@@ -1630,7 +1638,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
               ) : (
                 <Send className="h-4 w-4 mr-2" />
               )}
-              Send SMS
+              {tr('sendSms')}
             </Button>
           </DialogFooter>
         </DialogContent>

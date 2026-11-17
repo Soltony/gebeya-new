@@ -1,11 +1,15 @@
 import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import { redirect } from 'next/navigation';
 import { staffPageData } from '@/features/gebeya-core/api/page-data';
 import { DashboardClient } from '@/features/reports/components/dashboard-client';
 import type { AuthenticatedUser } from '@/shared/gebeya/hooks/use-auth';
 import { allMenuItems } from '@/shared/gebeya/lib/menu-items';
 
-export const metadata: Metadata = { title: 'Dashboard' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('gebeya.titles');
+  return { title: t('dashboard') };
+}
 
 type DashboardData = Parameters<typeof DashboardClient>[0]['dashboardData'];
 

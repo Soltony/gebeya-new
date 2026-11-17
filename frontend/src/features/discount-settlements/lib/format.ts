@@ -1,3 +1,4 @@
+import type { Translate } from '@/shared/i18n/translate';
 import type { LineState, SettlementStatus } from '../types';
 
 export { formatEtb } from '@/features/marketplace/lib/discounts';
@@ -6,14 +7,8 @@ export { orderChannelLabel } from '@/shared/gebeya/lib/order-status';
 /** Settlement days are Addis Ababa days (the backend's cut-offs and value dates). */
 const TIME_ZONE = 'Africa/Addis_Ababa';
 
-export const LINE_STATE_LABELS: Record<LineState, string> = {
-  PENDING_DELIVERY: 'Not delivered yet',
-  DUE: 'Due',
-  PENDING_APPROVAL: 'Awaiting approval',
-  APPROVED: 'Approved, to pay',
-  PAID: 'Paid',
-  CANCELLED: 'Order cancelled',
-};
+/** "Due", "Paid"… (`lineState.<STATE>` in the caller's discountSettlements namespace). */
+export const lineStateLabel = (state: LineState, t: Translate) => t(`lineState.${state}`);
 
 export const LINE_STATE_STYLES: Record<LineState, string> = {
   PENDING_DELIVERY: 'border-stone-300 bg-stone-50 text-stone-700',
@@ -24,12 +19,9 @@ export const LINE_STATE_STYLES: Record<LineState, string> = {
   CANCELLED: 'border-stone-300 bg-white text-stone-500',
 };
 
-export const SETTLEMENT_STATUS_LABELS: Record<SettlementStatus, string> = {
-  PENDING_APPROVAL: 'Awaiting approval',
-  APPROVED: 'Approved, to pay',
-  PAID: 'Paid',
-  VOID: 'Void',
-};
+/** "Awaiting approval", "Void"… (`settlementStatus.<STATUS>`). */
+export const settlementStatusLabel = (status: SettlementStatus, t: Translate) =>
+  t(`settlementStatus.${status}`);
 
 export const SETTLEMENT_STATUS_STYLES: Record<SettlementStatus, string> = {
   PENDING_APPROVAL: LINE_STATE_STYLES.PENDING_APPROVAL,
@@ -38,8 +30,10 @@ export const SETTLEMENT_STATUS_STYLES: Record<SettlementStatus, string> = {
   VOID: 'border-stone-300 bg-white text-stone-500 line-through',
 };
 
-export const paymentTypeLabel = (paymentType: string): string =>
-  ({ BNPL: 'Pay later', DIRECT: 'Paid directly', POINTS: 'Points' })[paymentType] ?? paymentType;
+export const paymentTypeLabel = (paymentType: string, t: Translate): string =>
+  ['BNPL', 'DIRECT', 'POINTS'].includes(paymentType)
+    ? t(`paymentType.${paymentType}`)
+    : paymentType;
 
 /** yyyy-mm-dd of an instant in Addis Ababa. */
 export function addisDay(at: Date | string = new Date()): string {
@@ -79,7 +73,6 @@ export function formatDateTime(value: string | null | undefined): string {
 }
 
 /** "1 discount", "3 discounts". */
-export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 /** "1 Nov 2026 – 2 Nov 2026", or one day when both fall on it. */
 export function formatRange(from: string, to: string): string {
@@ -93,6 +86,6 @@ export function daysSince(value: string, today = addisDay()): number {
   return Math.max(0, Math.round((Date.parse(`${today}T00:00:00Z`) - from) / 86_400_000));
 }
 
-/** The message of a failed call, for a toast. */
-export const errorMessage = (error: unknown) =>
-  error instanceof Error && error.message ? error.message : 'Please try again.';
+/** The message of a failed call, for a toast; `fallback` when it has none. */
+export const errorMessage = (error: unknown, fallback: string) =>
+  error instanceof Error && error.message ? error.message : fallback;

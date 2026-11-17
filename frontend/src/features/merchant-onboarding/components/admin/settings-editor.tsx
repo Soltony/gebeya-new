@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { AlertTriangle, FileText } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Alert, AlertDescription } from '@/shared/shadcn/alert';
@@ -56,6 +57,7 @@ function TermsCard({
   readOnly: boolean;
   onChange: (policy: RegistrationPolicy) => void;
 }>) {
+  const t = useTranslations('merchantOnboarding.settingsEditor');
   const { terms } = policy;
   const setTerms = (next: Partial<RegistrationPolicy['terms']>) =>
     onChange({ ...policy, terms: { ...terms, ...next } });
@@ -65,12 +67,8 @@ function TermsCard({
     <Card className="xl:col-span-2">
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
         <div className="space-y-1.5">
-          <CardTitle className="text-base">Merchant terms</CardTitle>
-          <CardDescription>
-            What applicants accept. They read it from a checkbox question set to “Link to the
-            merchant terms” (Form tab). Each application records the policy version it was submitted
-            under, so you can tell which terms it accepted.
-          </CardDescription>
+          <CardTitle className="text-base">{t('merchantTerms')}</CardTitle>
+          <CardDescription>{t('whatApplicantsAcceptThey')}</CardDescription>
         </div>
         {!written && !readOnly ? (
           <Button
@@ -82,7 +80,7 @@ function TermsCard({
             }
           >
             <FileText className="mr-1.5 h-4 w-4" />
-            Start from the template
+            {t('startFromTheTemplate')}
           </Button>
         ) : null}
       </CardHeader>
@@ -90,29 +88,27 @@ function TermsCard({
         {written ? (
           <Alert>
             <AlertTriangle className="h-4 w-4" />
-            <AlertDescription>
-              This is legal text: have it reviewed before you submit the change for approval.
-            </AlertDescription>
+            <AlertDescription>{t('thisIsLegalText')}</AlertDescription>
           </Alert>
         ) : null}
         <LocalizedInput
-          label="Title"
+          label={t('title')}
           value={terms.title}
           onChange={(title) => setTerms({ title })}
-          hint="Shown above the terms, e.g. “Gebeya merchant terms”."
+          hint={t('shownAboveTheTerms')}
         />
         <LocalizedInput
-          label="Terms"
+          label={t('terms')}
           multiline
           rows={12}
           value={terms.body}
           onChange={(body) => setTerms({ body })}
-          hint="Plain text. Leave a blank line between paragraphs."
+          hint={t('plainTextLeaveA')}
         />
         <p className="text-sm text-muted-foreground">
           {linked.length ? (
             <>
-              Shown from:{' '}
+              {t('shownFrom')}{' '}
               {linked.map((f, i) => (
                 <span key={f.key}>
                   {i ? ', ' : ''}“{f.label.en}”
@@ -120,9 +116,9 @@ function TermsCard({
               ))}
             </>
           ) : written ? (
-            'No question links to these terms yet: open the confirmation question in the Form tab and switch on “Link to the merchant terms”.'
+            t('noQuestionLinksTo')
           ) : (
-            'Without terms, no “Read the merchant terms” link is shown.'
+            t('withoutTermsNoRead')
           )}
         </p>
       </CardContent>
@@ -142,6 +138,7 @@ export function SettingsEditor({
   readOnly: boolean;
   onChange: (policy: RegistrationPolicy) => void;
 }>) {
+  const t = useTranslations('merchantOnboarding.settingsEditor');
   const { decision, approval } = policy;
   const setDecision = (next: Partial<RegistrationPolicy['decision']>) =>
     onChange({ ...policy, decision: { ...decision, ...next } });
@@ -154,32 +151,30 @@ export function SettingsEditor({
     <fieldset disabled={readOnly} className="grid gap-4 xl:grid-cols-2">
       <Card className="xl:col-span-2">
         <CardHeader>
-          <CardTitle className="text-base">Registration</CardTitle>
-          <CardDescription>
-            The “Sell on Gebeya” page of the web shop (/store/sell).
-          </CardDescription>
+          <CardTitle className="text-base">{t('registration')}</CardTitle>
+          <CardDescription>{t('theSellOnGebeya')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <Toggle
-            label="Accept applications"
-            hint="Off: the page shows the message below; applications already started can still be finished when a reviewer asked for changes."
+            label={t('acceptApplications')}
+            hint={t('offThePageShows')}
             checked={policy.open}
             onChange={(open) => onChange({ ...policy, open })}
           />
           <LocalizedInput
-            label="Page title"
+            label={t('pageTitle')}
             required
             value={policy.intro.title}
             onChange={(title) => onChange({ ...policy, intro: { ...policy.intro, title } })}
           />
           <LocalizedInput
-            label="Introduction"
+            label={t('introduction')}
             multiline
             value={policy.intro.body}
             onChange={(body) => onChange({ ...policy, intro: { ...policy.intro, body } })}
           />
           <LocalizedInput
-            label="Message while closed"
+            label={t('messageWhileClosed')}
             required
             multiline
             rows={2}
@@ -193,48 +188,41 @@ export function SettingsEditor({
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Decisions</CardTitle>
-          <CardDescription>What happens when an application is submitted.</CardDescription>
+          <CardTitle className="text-base">{t('decisions')}</CardTitle>
+          <CardDescription>{t('whatHappensWhenAn')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <Toggle
-            label="Decline on its own"
-            hint="An application failing a “decline” rule (or under the decline score) is declined at once. Off: a reviewer is advised to decline and decides."
+            label={t('declineOnItsOwn')}
+            hint={t('anApplicationFailingA')}
             checked={decision.autoDecline}
             onChange={(autoDecline) => setDecision({ autoDecline })}
           />
           <Toggle
-            label="Tell applicants why"
-            hint="A declined applicant sees the requirements they did not meet (those shown to applicants)."
+            label={t('tellApplicantsWhy')}
+            hint={t('aDeclinedApplicantSees')}
             checked={decision.showDeclineReasons}
             onChange={(showDeclineReasons) => setDecision({ showDeclineReasons })}
           />
           <Toggle
-            label="Approve on its own"
-            hint="An application meeting every rule (and the approval score) becomes a merchant at once, without a reviewer."
+            label={t('approveOnItsOwn')}
+            hint={t('anApplicationMeetingEvery')}
             checked={decision.autoApprove}
             onChange={(autoApprove) => setDecision({ autoApprove })}
           />
           {decision.autoApprove ? (
             <Alert>
               <AlertTriangle className="h-4 w-4" />
-              <AlertDescription>
-                No one looks at the documents of applications approved on their own. Keep the
-                criteria strict (and “review” rules for what needs a human eye).
-              </AlertDescription>
+              <AlertDescription>{t('noOneLooksAt')}</AlertDescription>
             </Alert>
           ) : null}
           <Toggle
-            label="Two people approve"
-            hint="A reviewer's approval waits in Merchants approvals for a second person, who creates the merchant."
+            label={t('twoPeopleApprove')}
+            hint={t('aReviewerSApproval')}
             checked={decision.dualControl}
             onChange={(dualControl) => setDecision({ dualControl })}
           />
-          <Setting
-            label="Days before a declined applicant may apply again"
-            hint="0: at once."
-            htmlFor="reapply-days"
-          >
+          <Setting label={t('daysBeforeADeclined')} hint={t('n0AtOnce')} htmlFor="reapply-days">
             <NumberField
               id="reapply-days"
               className="w-32"
@@ -250,21 +238,20 @@ export function SettingsEditor({
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Score</CardTitle>
+          <CardTitle className="text-base">{t('score')}</CardTitle>
           <CardDescription>
-            Rules add their points when met. The best possible score now is{' '}
-            {maxScoreOf(policy.rules)}.
+            {t('rulesAddTheirPoints', { rules: maxScoreOf(policy.rules) })}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <Toggle
-            label="Use a score"
-            hint="Reviewers see it with each application; the marks below act on it."
+            label={t('useAScore')}
+            hint={t('reviewersSeeItWith')}
             checked={decision.scoring.enabled}
             onChange={(enabled) => setScoring({ enabled })}
           />
           <div className="grid gap-4 sm:grid-cols-2">
-            <Setting label="Decline below" hint="Empty: the score never declines.">
+            <Setting label={t('declineBelow')} hint={t('emptyTheScoreNever')}>
               <NumberField
                 value={decision.scoring.declineBelow}
                 onChange={(declineBelow) =>
@@ -274,10 +261,7 @@ export function SettingsEditor({
                 }
               />
             </Setting>
-            <Setting
-              label="Approve on its own from"
-              hint="Below it, a reviewer decides. Empty: no mark."
-            >
+            <Setting label={t('approveOnItsOwn2')} hint={t('belowItAReviewer')}>
               <NumberField
                 value={decision.scoring.approveFrom}
                 onChange={(approveFrom) =>
@@ -291,14 +275,11 @@ export function SettingsEditor({
 
       <Card className="xl:col-span-2">
         <CardHeader>
-          <CardTitle className="text-base">What an approval creates</CardTitle>
-          <CardDescription>
-            The merchant (from the built-in questions) and, if you want, its merchant user: the
-            applicant, signing in with the phone they verified; the password goes by SMS.
-          </CardDescription>
+          <CardTitle className="text-base">{t('whatAnApprovalCreates')}</CardTitle>
+          <CardDescription>{t('theMerchantFromThe')}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-2">
-          <Setting label="Merchant status">
+          <Setting label={t('merchantStatus')}>
             <Select
               value={approval.merchantStatus}
               onValueChange={(v) => setApproval({ merchantStatus: v as 'ACTIVE' | 'INACTIVE' })}
@@ -307,12 +288,12 @@ export function SettingsEditor({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="ACTIVE">Active (can sell at once)</SelectItem>
-                <SelectItem value="INACTIVE">Inactive (staff activate it)</SelectItem>
+                <SelectItem value="ACTIVE">{t('activeCanSellAt')}</SelectItem>
+                <SelectItem value="INACTIVE">{t('inactiveStaffActivateIt')}</SelectItem>
               </SelectContent>
             </Select>
           </Setting>
-          <Setting label="Branch when the application names none">
+          <Setting label={t('branchWhenTheApplication')}>
             <Select
               value={approval.defaultBranchId ?? NONE}
               onValueChange={(v) => setApproval({ defaultBranchId: v === NONE ? null : v })}
@@ -321,7 +302,7 @@ export function SettingsEditor({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="max-h-72">
-                <SelectItem value={NONE}>No branch</SelectItem>
+                <SelectItem value={NONE}>{t('noBranch')}</SelectItem>
                 {options.branches.map((b) => (
                   <SelectItem key={b.value} value={b.value}>
                     {b.label.en}
@@ -331,22 +312,19 @@ export function SettingsEditor({
             </Select>
           </Setting>
           <Toggle
-            label="Pay later (BNPL) on"
-            hint="The merchant's products can be bought on BNPL loans."
+            label={t('payLaterBnplOn')}
+            hint={t('theMerchantSProducts')}
             checked={approval.bnplEnabled}
             onChange={(bnplEnabled) => setApproval({ bnplEnabled })}
           />
           <Toggle
-            label="Create the merchant user"
-            hint="Off: staff add users on the Branch page."
+            label={t('createTheMerchantUser')}
+            hint={t('offStaffAddUsers')}
             checked={approval.createUser}
             onChange={(createUser) => setApproval({ createUser })}
           />
           {approval.createUser ? (
-            <Setting
-              label="Role of the merchant user"
-              hint="What the user may do in the portal. Administrator roles are never offered."
-            >
+            <Setting label={t('roleOfTheMerchant')} hint={t('whatTheUserMay')}>
               <Select
                 value={approval.roleName}
                 onValueChange={(roleName) => setApproval({ roleName })}
@@ -358,7 +336,7 @@ export function SettingsEditor({
                   {[...new Set([approval.roleName, ...options.roles])].map((role) => (
                     <SelectItem key={role} value={role}>
                       {role}
-                      {options.roles.includes(role) ? '' : ' (not found)'}
+                      {options.roles.includes(role) ? '' : t('notFound')}
                     </SelectItem>
                   ))}
                 </SelectContent>

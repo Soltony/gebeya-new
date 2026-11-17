@@ -6,6 +6,15 @@ import type {
   MyReferredOrderState,
   ReferralStatus,
 } from '../types';
+import type { Translate } from '@/shared/i18n/translate';
+
+/** A translator bound to referralPoints.labels (useTranslations gives one). */
+export type LabelTranslator = Translate & { has: (key: string) => boolean };
+
+/** A code's name under referralPoints.labels.<list>, or the code itself when it has none. */
+export function codeLabel(t: LabelTranslator, list: string, code: string): string {
+  return t.has(`${list}.${code}`) ? t(`${list}.${code}`) : code;
+}
 
 export { addisDay, formatDay, formatDateTime } from '@/features/discount-settlements/lib/format';
 export { formatEtb } from '@/features/marketplace/lib/discounts';
@@ -27,10 +36,10 @@ export function formatCents(cents: number): string {
 }
 
 /** "10 points = 1 ETB" from a rate in points and cents. */
-export function rateText(ratePoints: number, rateBirrCents: number): string {
+export function rateText(ratePoints: number, rateBirrCents: number, t: LabelTranslator): string {
   const birr =
     rateBirrCents % 100 === 0 ? String(rateBirrCents / 100) : (rateBirrCents / 100).toFixed(2);
-  return `${ratePoints.toLocaleString('en-US')} ${ratePoints === 1 ? 'point' : 'points'} = ${birr} ETB`;
+  return t('rate', { count: ratePoints, points: ratePoints.toLocaleString('en-US'), birr });
 }
 
 /** The server's message for a failed call (already in plain words), or `fallback`. */
@@ -131,9 +140,8 @@ export const MY_ORDER_STATE_LABELS: Record<MyReferredOrderState, string> = {
   TAKEN_BACK: 'Taken back',
 };
 
-export const paymentTypeLabel = (paymentType: string): string =>
-  ({ BNPL: 'Pay later', DIRECT: 'Paid directly', POINTS: 'Paid with points' })[paymentType] ??
-  paymentType;
+export const paymentTypeLabel = (paymentType: string, t: LabelTranslator): string =>
+  codeLabel(t, 'paymentType', paymentType);
 
 /** "#A1B2C3": the end of an order id, as the other screens show it. */
 export const orderRef = (orderId: string) => `#${orderId.slice(-6).toUpperCase()}`;

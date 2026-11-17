@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/admin/manual-repayment/repayment-entry.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useMemo, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import { AlertTriangle, ArrowLeft, Loader2, Paperclip, Search, X } from 'lucide-react';
@@ -75,6 +76,8 @@ export function RepaymentEntry({
   policy: Policy;
   onSubmitted: () => void;
 }) {
+  const t = useTranslations('repayments.repaymentEntry');
+  const tg = useTranslations('gebeya.labels');
   const { toast } = useToast();
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -131,8 +134,8 @@ export function RepaymentEntry({
   const search = async () => {
     if (query.trim().length < 3) {
       toast({
-        title: 'Enter more characters',
-        description: 'Search by loan ID, account number or telephone — at least 3 characters.',
+        title: t('enterMoreCharacters'),
+        description: t('searchByLoanId2'),
         variant: 'destructive',
       });
       return;
@@ -143,12 +146,12 @@ export function RepaymentEntry({
         `/api/manual-repayments/search?q=${encodeURIComponent(query.trim())}`,
       );
       const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || 'Search failed.');
+      if (!res.ok) throw new Error(data?.error || t('searchFailed'));
       setResults(data.results ?? []);
       setSelected(null);
     } catch (e) {
       toast({
-        title: 'Error',
+        title: t('error'),
         description: String((e as Error)?.message ?? e),
         variant: 'destructive',
       });
@@ -161,21 +164,23 @@ export function RepaymentEntry({
     if (!file) return;
     if (!(ALLOWED_ATTACHMENT_TYPES as readonly string[]).includes(file.type)) {
       toast({
-        title: 'Unsupported file',
-        description: 'Attach a JPG, PNG, WEBP image or a PDF.',
+        title: t('unsupportedFile'),
+        description: t('attachAJpgPng'),
         variant: 'destructive',
       });
       return;
     }
     const nameError = checkFileName(file.name, ['jpg', 'jpeg', 'png', 'webp', 'pdf']);
     if (nameError) {
-      toast({ title: 'Unsupported file name', description: nameError, variant: 'destructive' });
+      toast({ title: t('unsupportedFileName'), description: nameError, variant: 'destructive' });
       return;
     }
     if (file.size > MAX_ATTACHMENT_BYTES) {
       toast({
-        title: 'File too large',
-        description: `The receipt must be under ${Math.round(MAX_ATTACHMENT_BYTES / (1024 * 1024))} MB.`,
+        title: t('fileTooLarge'),
+        description: t('theReceiptMustBe', {
+          value: Math.round(MAX_ATTACHMENT_BYTES / (1024 * 1024)),
+        }),
         variant: 'destructive',
       });
       return;
@@ -222,11 +227,14 @@ export function RepaymentEntry({
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || 'The repayment could not be recorded.');
+      if (!res.ok) throw new Error(data?.error || t('theRepaymentCouldNot'));
 
       toast({
-        title: 'Sent for approval',
-        description: `${money(numericAmount)} ETB recorded against loan ${selected.loanId}. A checker must approve it before it posts.`,
+        title: t('sentForApproval'),
+        description: t('etbRecordedAgainstLoan', {
+          numericAmount: money(numericAmount),
+          loanId: selected.loanId,
+        }),
       });
       setConfirmOpen(false);
       resetForm();
@@ -236,7 +244,7 @@ export function RepaymentEntry({
       onSubmitted();
     } catch (e) {
       toast({
-        title: 'Error',
+        title: t('error'),
         description: String((e as Error)?.message ?? e),
         variant: 'destructive',
       });
@@ -253,14 +261,15 @@ export function RepaymentEntry({
             <div>
               <CardTitle>{selected.customerName || selected.telephone}</CardTitle>
               <CardDescription>
-                Loan <span className="font-mono">{selected.loanId}</span> ·{' '}
-                {selected.productName ?? 'Unknown product'} · due {dateOnly(selected.dueDate)}
+                {t('loan')} <span className="font-mono">{selected.loanId}</span> ·{' '}
+                {selected.productName ?? t('unknownProduct')}{' '}
+                {t('due', { dueDate: dateOnly(selected.dueDate) })}
                 {selected.accountNumber ? ` · A/C ${selected.accountNumber}` : ''}
               </CardDescription>
             </div>
             <Button variant="ghost" size="sm" onClick={() => setSelected(null)}>
               <ArrowLeft className="mr-2 h-4 w-4" />
-              Back to results
+              {t('backToResults')}
             </Button>
           </CardHeader>
           <CardContent className="space-y-5">
@@ -270,16 +279,17 @@ export function RepaymentEntry({
               <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
-                  A repayment of {money(selected.pendingEntry.amount)} ETB (ref{' '}
-                  {selected.pendingEntry.referenceNumber}) is already waiting for approval on this
-                  loan. Check it before recording another.
+                  {t('aRepaymentOfEtb', {
+                    amount: money(selected.pendingEntry.amount),
+                    referenceNumber: selected.pendingEntry.referenceNumber,
+                  })}
                 </span>
               </div>
             )}
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="amount">Repayment amount (ETB)</Label>
+                <Label htmlFor="amount">{t('repaymentAmountEtb')}</Label>
                 <Input
                   id="amount"
                   type="number"
@@ -295,12 +305,12 @@ export function RepaymentEntry({
                   className="text-xs text-primary underline-offset-2 hover:underline"
                   onClick={() => setAmount(String(selected.outstanding.payableNow.toFixed(2)))}
                 >
-                  Use the full amount due ({money(selected.outstanding.payableNow)})
+                  {t('useTheFullAmount', { payableNow: money(selected.outstanding.payableNow) })}
                 </button>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="source">Payment source</Label>
+                <Label htmlFor="source">{t('paymentSource')}</Label>
                 <Select
                   value={paymentSource}
                   onValueChange={(v) => setPaymentSource(v as PaymentSource)}
@@ -311,7 +321,7 @@ export function RepaymentEntry({
                   <SelectContent>
                     {PAYMENT_SOURCES.map((s) => (
                       <SelectItem key={s} value={s}>
-                        {PAYMENT_SOURCE_LABELS[s]}
+                        {sourceLabel(s, tg)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -319,20 +329,22 @@ export function RepaymentEntry({
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="reference">Transaction / reference number</Label>
+                <Label htmlFor="reference">{t('transactionReferenceNumber')}</Label>
                 <Input
                   id="reference"
                   value={referenceNumber}
                   onChange={(e) => setReferenceNumber(e.target.value)}
-                  placeholder="e.g. FT26198YH98D or the cheque number"
+                  placeholder={t('eGFt26198yh98dOr')}
                 />
                 <p className="text-xs text-muted-foreground">
-                  Must be unique for {PAYMENT_SOURCE_LABELS[paymentSource]}.
+                  {t('mustBeUniqueFor', {
+                    source: sourceLabel(paymentSource, tg),
+                  })}
                 </p>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="payment-date">Payment date</Label>
+                <Label htmlFor="payment-date">{t('paymentDate')}</Label>
                 <Input
                   id="payment-date"
                   type="date"
@@ -343,19 +355,21 @@ export function RepaymentEntry({
               </div>
 
               <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor="remarks">Remarks (optional)</Label>
+                <Label htmlFor="remarks">{t('remarksOptional')}</Label>
                 <Textarea
                   id="remarks"
                   rows={2}
                   value={remarks}
                   onChange={(e) => setRemarks(e.target.value)}
-                  placeholder="Anything the checker should know about this payment…"
+                  placeholder={t('anythingTheCheckerShould')}
                 />
               </div>
 
               <div className="space-y-2 sm:col-span-2">
                 <Label htmlFor="attachment">
-                  Receipt / bank slip {policy.requireAttachment ? '(required)' : '(optional)'}
+                  {t('receiptBankSlip', {
+                    need: policy.requireAttachment ? 'required' : 'optional',
+                  })}
                 </Label>
                 <div className="flex items-center gap-2">
                   <Input
@@ -376,7 +390,7 @@ export function RepaymentEntry({
                           setAttachment(null);
                           if (fileInput.current) fileInput.current.value = '';
                         }}
-                        aria-label="Remove attachment"
+                        aria-label={t('removeAttachment')}
                       >
                         <X className="h-3 w-3" />
                       </button>
@@ -396,10 +410,10 @@ export function RepaymentEntry({
           </CardContent>
           <CardFooter className="justify-end gap-2">
             <Button variant="ghost" onClick={resetForm}>
-              Clear
+              {t('clear')}
             </Button>
             <Button onClick={() => setConfirmOpen(true)} disabled={problems.length > 0}>
-              Submit for approval
+              {t('submitForApproval')}
             </Button>
           </CardFooter>
         </Card>
@@ -407,28 +421,25 @@ export function RepaymentEntry({
         <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Send this repayment for approval?</DialogTitle>
-              <DialogDescription>
-                It will not touch the loan until a checker approves it. You will not be able to
-                approve it yourself.
-              </DialogDescription>
+              <DialogTitle>{t('sendThisRepaymentFor')}</DialogTitle>
+              <DialogDescription>{t('itWillNotTouch')}</DialogDescription>
             </DialogHeader>
             <dl className="space-y-2 text-sm">
-              <Row label="Customer" value={selected.customerName || selected.telephone} />
-              <Row label="Loan" value={selected.loanId} />
-              <Row label="Amount" value={`${money(numericAmount)} ETB`} />
-              <Row label="Source" value={sourceLabel(paymentSource)} />
-              <Row label="Reference" value={referenceNumber.trim()} />
-              <Row label="Payment date" value={paymentDate} />
-              <Row label="Amount due now" value={`${money(outstanding)} ETB`} />
+              <Row label={t('customer')} value={selected.customerName || selected.telephone} />
+              <Row label={t('loan')} value={selected.loanId} />
+              <Row label={t('amount')} value={`${money(numericAmount)} ETB`} />
+              <Row label={t('source')} value={sourceLabel(paymentSource, tg)} />
+              <Row label={t('reference')} value={referenceNumber.trim()} />
+              <Row label={t('paymentDate')} value={paymentDate} />
+              <Row label={t('amountDueNow')} value={`${money(outstanding)} ETB`} />
             </dl>
             <DialogFooter>
               <Button variant="ghost" onClick={() => setConfirmOpen(false)} disabled={isSubmitting}>
-                Cancel
+                {t('cancel')}
               </Button>
               <Button onClick={submit} disabled={isSubmitting}>
                 {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Confirm
+                {t('confirm')}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -440,11 +451,8 @@ export function RepaymentEntry({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Find the customer</CardTitle>
-        <CardDescription>
-          Search by loan ID, account number or customer telephone. Only loans with an outstanding
-          balance are shown.
-        </CardDescription>
+        <CardTitle>{t('findTheCustomer')}</CardTitle>
+        <CardDescription>{t('searchByLoanId')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <form
@@ -459,19 +467,19 @@ export function RepaymentEntry({
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Loan ID, account number or telephone…"
+              placeholder={t('loanIdAccountNumber')}
               className="pl-9"
             />
           </div>
           <Button type="submit" disabled={isSearching}>
             {isSearching && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Search
+            {t('search')}
           </Button>
         </form>
 
         {results && results.length === 0 && (
           <p className="py-8 text-center text-sm text-muted-foreground">
-            No loan with an outstanding balance matches “{query}”.
+            {t('noLoanWithAn', { query })}
           </p>
         )}
 
@@ -479,11 +487,11 @@ export function RepaymentEntry({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Customer</TableHead>
-                <TableHead>Loan</TableHead>
-                <TableHead>Product</TableHead>
-                <TableHead>Due</TableHead>
-                <TableHead className="text-right">Due now</TableHead>
+                <TableHead>{t('customer')}</TableHead>
+                <TableHead>{t('loan')}</TableHead>
+                <TableHead>{t('product')}</TableHead>
+                <TableHead>{t('due2')}</TableHead>
+                <TableHead className="text-right">{t('dueNow')}</TableHead>
                 <TableHead />
               </TableRow>
             </TableHeader>
@@ -505,7 +513,7 @@ export function RepaymentEntry({
                   </TableCell>
                   <TableCell className="text-right">
                     <Button size="sm" onClick={() => setSelected(r)}>
-                      Record payment
+                      {t('recordPayment')}
                     </Button>
                   </TableCell>
                 </TableRow>

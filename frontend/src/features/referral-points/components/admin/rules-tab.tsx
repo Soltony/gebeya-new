@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { Loader2, Pencil } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { usePermissions } from '@/features/auth/components/permissions-provider';
@@ -38,7 +39,7 @@ function LimitInput({
   id,
   value,
   onChange,
-  placeholder = 'No limit',
+  placeholder,
   step,
 }: Readonly<{
   id: string;
@@ -47,6 +48,7 @@ function LimitInput({
   placeholder?: string;
   step?: string;
 }>) {
+  const t = useTranslations('referralPoints.rulesTab');
   return (
     <Input
       id={id}
@@ -54,7 +56,7 @@ function LimitInput({
       min={0}
       step={step ?? '1'}
       inputMode="numeric"
-      placeholder={placeholder}
+      placeholder={placeholder ?? t('noLimit')}
       value={value ?? ''}
       onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}
     />
@@ -77,6 +79,8 @@ function Field({
 
 /** The earning rules as a form; sent to Approvals as a whole. */
 function RulesForm({ initial, onDone }: Readonly<{ initial: ReferralRules; onDone: () => void }>) {
+  const te = useTranslations('errors');
+  const t = useTranslations('referralPoints.rulesTab');
   const { toast } = useToast();
   const submit = useSubmitRules();
   const [rules, setRules] = useState<ReferralRules>(initial);
@@ -91,8 +95,10 @@ function RulesForm({ initial, onDone }: Readonly<{ initial: ReferralRules; onDon
       {
         onSuccess: (result) => {
           toast({
-            title: 'Sent for approval',
-            description: `${result.summary.length} change${result.summary.length === 1 ? '' : 's'}; they apply once another person approves them.`,
+            title: t('sentForApproval'),
+            description: t('changeTheyApplyOnce', {
+              length: result.summary.length,
+            }),
           });
           onDone();
         },
@@ -109,20 +115,18 @@ function RulesForm({ initial, onDone }: Readonly<{ initial: ReferralRules; onDon
     >
       <div className="flex items-center justify-between rounded-lg border p-3">
         <div>
-          <p className="text-sm font-medium">Accept referral codes at checkout</p>
-          <p className="text-xs text-muted-foreground">
-            Orders already placed keep their rules if this is turned off.
-          </p>
+          <p className="text-sm font-medium">{t('acceptReferralCodesAt')}</p>
+          <p className="text-xs text-muted-foreground">{t('ordersAlreadyPlacedKeep')}</p>
         </div>
         <Switch checked={rules.enabled} onCheckedChange={(v) => set('enabled', v)} />
       </div>
 
-      <Field label="Purchases that can earn">
+      <Field label={t('purchasesThatCanEarn')}>
         <div className="flex flex-wrap gap-4">
           {(
             [
-              ['direct', 'Direct payment'],
-              ['bnpl', 'Buy now, pay later'],
+              ['direct', t('directPayment')],
+              ['bnpl', t('buyNowPayLater')],
             ] as const
           ).map(([key, label]) => (
             <label key={key} className="flex items-center gap-2 text-sm">
@@ -138,10 +142,7 @@ function RulesForm({ initial, onDone }: Readonly<{ initial: ReferralRules; onDon
         </div>
       </Field>
 
-      <Field
-        label="Reward per qualifying order"
-        hint="Worked out on what the buyer paid or financed after every discount (merchant, bank and points)."
-      >
+      <Field label={t('rewardPerQualifyingOrder')} hint={t('workedOutOnWhat')}>
         <RadioGroup
           value={rules.reward.type}
           onValueChange={(type) =>
@@ -162,10 +163,10 @@ function RulesForm({ initial, onDone }: Readonly<{ initial: ReferralRules; onDon
           className="grid gap-2 sm:grid-cols-2"
         >
           <label className="flex items-center gap-2 rounded-lg border p-3 text-sm">
-            <RadioGroupItem value="FIXED" /> The same points every order
+            <RadioGroupItem value="FIXED" /> {t('theSamePointsEvery')}
           </label>
           <label className="flex items-center gap-2 rounded-lg border p-3 text-sm">
-            <RadioGroupItem value="PER_AMOUNT" /> Points for every 100 ETB
+            <RadioGroupItem value="PER_AMOUNT" /> {t('pointsForEvery100')}
           </label>
         </RadioGroup>
         {rules.reward.type === 'FIXED' ? (
@@ -173,7 +174,7 @@ function RulesForm({ initial, onDone }: Readonly<{ initial: ReferralRules; onDon
             type="number"
             min={1}
             step="1"
-            aria-label="Points per order"
+            aria-label={t('pointsPerOrder')}
             value={rules.reward.points}
             onChange={(e) => set('reward', { type: 'FIXED', points: Number(e.target.value) })}
           />
@@ -182,7 +183,7 @@ function RulesForm({ initial, onDone }: Readonly<{ initial: ReferralRules; onDon
             type="number"
             min={0.01}
             step="0.01"
-            aria-label="Points for every 100 ETB"
+            aria-label={t('pointsForEvery100')}
             value={rules.reward.pointsPer100Etb}
             onChange={(e) =>
               set('reward', { type: 'PER_AMOUNT', pointsPer100Etb: Number(e.target.value) })
@@ -192,21 +193,21 @@ function RulesForm({ initial, onDone }: Readonly<{ initial: ReferralRules; onDon
       </Field>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="At least, per order (points)">
+        <Field label={t('atLeastPerOrder')}>
           <LimitInput
             id="min-points"
             value={rules.minPointsPerOrder}
             onChange={(v) => set('minPointsPerOrder', v)}
           />
         </Field>
-        <Field label="At most, per order (points)">
+        <Field label={t('atMostPerOrder')}>
           <LimitInput
             id="max-points"
             value={rules.maxPointsPerOrder}
             onChange={(v) => set('maxPointsPerOrder', v)}
           />
         </Field>
-        <Field label="Minimum amount paid or financed (ETB)" hint="Smaller orders earn nothing.">
+        <Field label={t('minimumAmountPaidOr')} hint={t('smallerOrdersEarnNothing')}>
           <Input
             type="number"
             min={0}
@@ -215,10 +216,7 @@ function RulesForm({ initial, onDone }: Readonly<{ initial: ReferralRules; onDon
             onChange={(e) => set('minEligibleAmount', Number(e.target.value))}
           />
         </Field>
-        <Field
-          label="Return window (days)"
-          hint="Points stay pending this long after the order qualifies."
-        >
+        <Field label={t('returnWindowDays')} hint={t('pointsStayPendingThis')}>
           <Input
             type="number"
             min={0}
@@ -227,24 +225,21 @@ function RulesForm({ initial, onDone }: Readonly<{ initial: ReferralRules; onDon
             onChange={(e) => set('holdDays', Number(e.target.value))}
           />
         </Field>
-        <Field label="Monthly cap per affiliate (points)">
+        <Field label={t('monthlyCapPerAffiliate')}>
           <LimitInput
             id="monthly-cap"
             value={rules.monthlyCapPoints}
             onChange={(v) => set('monthlyCapPoints', v)}
           />
         </Field>
-        <Field
-          label="Program budget (points)"
-          hint="Points given in all; cancelled ones don’t count."
-        >
+        <Field label={t('programBudgetPoints')} hint={t('pointsGivenInAll')}>
           <LimitInput
             id="budget"
             value={rules.budgetPoints}
             onChange={(v) => set('budgetPoints', v)}
           />
         </Field>
-        <Field label="Orders per code per day">
+        <Field label={t('ordersPerCodePer')}>
           <LimitInput
             id="daily-orders"
             value={rules.maxReferredOrdersPerAffiliatePerDay}
@@ -256,10 +251,8 @@ function RulesForm({ initial, onDone }: Readonly<{ initial: ReferralRules; onDon
       <div className="space-y-3 rounded-lg border p-3">
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm font-medium">Customers get their own code on the Earn page</p>
-            <p className="text-xs text-muted-foreground">
-              No approval each; these conditions apply.
-            </p>
+            <p className="text-sm font-medium">{t('customersGetTheirOwn')}</p>
+            <p className="text-xs text-muted-foreground">{t('noApprovalEachThese')}</p>
           </div>
           <Switch
             checked={rules.selfRegistration.enabled}
@@ -270,7 +263,7 @@ function RulesForm({ initial, onDone }: Readonly<{ initial: ReferralRules; onDon
         </div>
         {rules.selfRegistration.enabled ? (
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Fully repaid loans needed">
+            <Field label={t('fullyRepaidLoansNeeded')}>
               <Input
                 type="number"
                 min={0}
@@ -291,19 +284,19 @@ function RulesForm({ initial, onDone }: Readonly<{ initial: ReferralRules; onDon
                   set('selfRegistration', { ...rules.selfRegistration, blockIfOverdue: v === true })
                 }
               />
-              Not while a payment is overdue
+              {t('notWhileAPayment')}
             </label>
           </div>
         ) : null}
       </div>
 
-      <Field label="Note for the approver (optional)">
+      <Field label={t('noteForTheApprover')}>
         <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} />
       </Field>
 
       {submit.error ? (
         <div className="space-y-1 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
-          <p>{errorMessage(submit.error)}</p>
+          <p>{errorMessage(submit.error, te('generic'))}</p>
           {problems.length ? (
             <ul className="list-disc pl-5">
               {problems.map((p) => (
@@ -316,11 +309,11 @@ function RulesForm({ initial, onDone }: Readonly<{ initial: ReferralRules; onDon
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
+          {t('cancel')}
         </Button>
         <Button type="submit" disabled={submit.isPending}>
           {submit.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
-          Send for approval
+          {t('sendForApproval')}
         </Button>
       </DialogFooter>
     </form>
@@ -329,6 +322,7 @@ function RulesForm({ initial, onDone }: Readonly<{ initial: ReferralRules; onDon
 
 /** The earning rules in force, their history, and changing them through Approvals. */
 export function RulesTab() {
+  const t = useTranslations('referralPoints.rulesTab');
   const { can } = usePermissions();
   const rules = useRules();
   const [editing, setEditing] = useState(false);
@@ -342,28 +336,28 @@ export function RulesTab() {
             <CardHeader className="pb-3">
               <div className="flex flex-wrap items-center gap-2">
                 <CardTitle className="text-base">
-                  {data.version ? `Earning rules, version ${data.version}` : 'Earning rules'}
+                  {data.version
+                    ? t('earningRulesVersion', { version: data.version })
+                    : t('earningRules')}
                 </CardTitle>
-                {data.pendingChange ? <PendingApproval what="A change" /> : null}
+                {data.pendingChange ? <PendingApproval what={t('aChange')} /> : null}
                 {can('affiliates:update') ? (
                   <Button
                     size="sm"
                     variant="outline"
                     className="ml-auto"
                     disabled={data.pendingChange}
-                    title={
-                      data.pendingChange ? 'Approve or reject the waiting change first' : undefined
-                    }
+                    title={data.pendingChange ? t('approveOrRejectThe') : undefined}
                     onClick={() => setEditing(true)}
                   >
-                    <Pencil className="mr-1 h-4 w-4" /> Change rules
+                    <Pencil className="mr-1 h-4 w-4" /> {t('changeRules')}
                   </Button>
                 ) : null}
               </div>
               <CardDescription>
                 {data.version
-                  ? `Approved ${formatDateTime(data.approvedAt)}. Each order keeps the rules it was placed under; caps and the budget follow the rules in force.`
-                  : 'Not approved yet: the built-in default is switched off, so codes are not accepted.'}
+                  ? t('approvedEachOrderKeeps', { approvedAt: formatDateTime(data.approvedAt) })
+                  : t('notApprovedYetThe')}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -374,16 +368,16 @@ export function RulesTab() {
           {data.history.length ? (
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-base">History</CardTitle>
+                <CardTitle className="text-base">{t('history')}</CardTitle>
               </CardHeader>
               <CardContent className="p-0">
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Version</TableHead>
-                      <TableHead>Approved</TableHead>
-                      <TableHead>Made by</TableHead>
-                      <TableHead>Approved by</TableHead>
+                      <TableHead>{t('version')}</TableHead>
+                      <TableHead>{t('approved')}</TableHead>
+                      <TableHead>{t('madeBy')}</TableHead>
+                      <TableHead>{t('approvedBy')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -404,11 +398,8 @@ export function RulesTab() {
           <Dialog open={editing} onOpenChange={setEditing}>
             <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
               <DialogHeader>
-                <DialogTitle>Change the earning rules</DialogTitle>
-                <DialogDescription>
-                  Your change waits in Approvals; it applies to orders placed after another person
-                  approves it.
-                </DialogDescription>
+                <DialogTitle>{t('changeTheEarningRules')}</DialogTitle>
+                <DialogDescription>{t('yourChangeWaitsIn')}</DialogDescription>
               </DialogHeader>
               {editing ? <RulesForm initial={data.rules} onDone={() => setEditing(false)} /> : null}
             </DialogContent>

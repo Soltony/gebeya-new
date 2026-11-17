@@ -1,3 +1,4 @@
+import type { Translate } from '@/shared/i18n/translate';
 import type { StockAttribute, StockMovementType } from '../types';
 
 /**
@@ -50,22 +51,30 @@ export function availableForSelection(
 }
 
 /** What a shop says about the selected combination, or null when there is nothing to say. */
-export function stockNotice(available: number | null): string | null {
+export function stockNotice(available: number | null, t: Translate): string | null {
   if (available === null) return null;
-  if (available <= 0) return 'Out of stock';
-  if (available <= 5) return `Only ${available} left`;
+  if (available <= 0) return t('outOfStock');
+  if (available <= 5) return t('onlyLeft', { available });
   return null;
 }
 
-export const MOVEMENT_LABELS: Record<StockMovementType, string> = {
-  ADJUST: 'Stock count',
-  RESERVE: 'Reserved for order',
-  RELEASE: 'Order cancelled',
-  COMMIT: 'Order delivered',
-  REMOVE: 'Removed',
-};
+const MOVEMENT_TYPES: readonly StockMovementType[] = [
+  'ADJUST',
+  'RESERVE',
+  'RELEASE',
+  'COMMIT',
+  'REMOVE',
+];
 
-/** Why a count changed; the first is the default. */
+/** "Stock count", "Reserved for order"…; an unknown type as it is. */
+export function movementLabel(type: StockMovementType, t: Translate): string {
+  return MOVEMENT_TYPES.includes(type) ? t(`movement.${type}`) : type;
+}
+
+/**
+ * Why a count changed; the first is the default. Reasons are saved in English
+ * (the history shows them to everyone), and shown with stockReasonLabel.
+ */
 export const STOCK_REASONS = [
   'Stock count',
   'Goods received',
@@ -73,6 +82,20 @@ export const STOCK_REASONS = [
   'Returned by customer',
   'Correction',
 ];
+
+const REASON_KEYS: Record<string, string> = {
+  'Stock count': 'count',
+  'Goods received': 'received',
+  'Damaged or lost': 'damaged',
+  'Returned by customer': 'returned',
+  Correction: 'correction',
+};
+
+/** A saved reason in the viewer's language; one typed by hand stays as written. */
+export function stockReasonLabel(reason: string, t: Translate): string {
+  const key = REASON_KEYS[reason];
+  return key ? t(`reason.${key}`) : reason;
+}
 
 /** "+3", "-2", or "" for no change. */
 export function signed(n: number): string {

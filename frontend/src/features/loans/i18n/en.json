@@ -1,3 +1,41 @@
 {
-  "loans": {}
+  "loans": {
+    "applicationsPage": {
+      "documentsFor": "Documents for {borrowerName}",
+      "applicationId": "Application ID: {id}",
+      "noDocumentsWereUploaded": "No documents were uploaded for this application.",
+      "requestRevision": "Request Revision",
+      "pleaseProvideAReason": "Please provide a reason for requesting revisions. This will be shown to the borrower.",
+      "reasonForRevision": "Reason for Revision",
+      "eGTheUploaded": "e.g., 'The uploaded ID is blurry. Please upload a clearer copy.'...",
+      "cancel": "Cancel",
+      "loanApplications": "Loan Applications",
+      "reviewAndProcessSme": "Review and process SME loan applications pending approval.",
+      "pendingReview": "Pending Review",
+      "theFollowingApplicationsHave": "The following applications have all documents uploaded and are ready for a decision.",
+      "dateSubmitted": "Date Submitted",
+      "borrower": "Borrower",
+      "product": "Product",
+      "provider": "Provider",
+      "amount": "Amount",
+      "status": "Status",
+      "actions": "Actions",
+      "openMenu": "Open menu",
+      "viewDocuments": "View Documents",
+      "approve": "Approve",
+      "noApplicationsAreCurrently": "No applications are currently pending review.",
+      "areYouSure": "Are you sure?",
+      "youAreAboutTo": "You are about to approve and automatically disburse the loan for",
+      "thisActionCannotBe": ". This action cannot be undone.",
+      "confirmApproval": "Confirm Approval",
+      "failedToFetchApplications": "Failed to fetch applications.",
+      "error": "Error",
+      "notAuthorized": "Not authorized",
+      "youAreNotAuthorized": "You are not authorized to update applications.",
+      "failedToUpdateStatus": "Failed to update status.",
+      "success": "Success",
+      "applicationApproved": "Application for {name} has been approved and disbursed.",
+      "applicationSentBack": "Application for {name} has been sent back for revision."
+    }
+  }
 }

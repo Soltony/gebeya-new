@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/merchants/locations/page.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
 import { Button } from '@/shared/shadcn/button';
@@ -67,6 +68,7 @@ function getLocationName(change: PendingLocationChange) {
 }
 
 export default function MerchantLocationsPage() {
+  const t = useTranslations('marketplace.merchantLocationsPage');
   useRequirePermission('merchants');
   const { toast } = useToast();
   const [locations, setLocations] = useState<LocationRecord[]>([]);
@@ -144,8 +146,8 @@ export default function MerchantLocationsPage() {
         throw new Error(err.error);
       }
       toast({
-        title: editing ? 'Location update submitted' : 'Location submitted for approval',
-        description: 'The request is now waiting for checker approval.',
+        title: editing ? t('locationUpdateSubmitted') : t('locationSubmittedForApproval'),
+        description: t('theRequestIsNow'),
       });
       setDialogOpen(false);
       setEditing(null);
@@ -155,7 +157,7 @@ export default function MerchantLocationsPage() {
       fetchLocations();
       fetchPendingChanges();
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -164,36 +166,32 @@ export default function MerchantLocationsPage() {
   const handleDelete = async (id: string) => {
     try {
       const res = await bffFetch(`/api/branches/locations?id=${id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Delete failed');
+      if (!res.ok) throw new Error(t('deleteFailed'));
       toast({
-        title: 'Location deletion submitted',
-        description: 'The delete request is now waiting for checker approval.',
+        title: t('locationDeletionSubmitted'),
+        description: t('theDeleteRequestIs'),
       });
       fetchLocations();
       fetchPendingChanges();
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     }
   };
 
   return (
     <div className="flex-1 space-y-4 p-8 pt-6">
       <div>
-        <h2 className="text-3xl font-bold tracking-tight">Locations</h2>
-        <p className="text-muted-foreground">
-          Manage stock locations used when assigning item quantities.
-        </p>
+        <h2 className="text-3xl font-bold tracking-tight">{t('locations')}</h2>
+        <p className="text-muted-foreground">{t('manageStockLocationsUsed')}</p>
       </div>
 
       {rejectedCreates.length > 0 && (
         <Card className="border-destructive/30 bg-red-50/50">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-destructive text-lg">
-              <AlertTriangle className="h-5 w-5" /> Rejected Requests
+              <AlertTriangle className="h-5 w-5" /> {t('rejectedRequests')}
             </CardTitle>
-            <CardDescription>
-              These location requests were rejected. Review the reason and submit again if needed.
-            </CardDescription>
+            <CardDescription>{t('theseLocationRequestsWere')}</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
@@ -201,11 +199,11 @@ export default function MerchantLocationsPage() {
                 <div key={change.id} className="rounded-lg border bg-white p-4">
                   <div className="flex items-center justify-between gap-3">
                     <span className="font-medium">{getLocationName(change)}</span>
-                    <Badge variant="destructive">Rejected</Badge>
+                    <Badge variant="destructive">{t('rejected')}</Badge>
                   </div>
                   {change.rejectionReason && (
                     <div className="mt-2 rounded bg-red-50 p-2 text-sm text-destructive">
-                      <span className="font-medium">Reason: </span>
+                      <span className="font-medium">{t('reason')} </span>
                       {change.rejectionReason}
                     </div>
                   )}
@@ -220,19 +218,19 @@ export default function MerchantLocationsPage() {
         <Card className="border-amber-300/50 bg-amber-50/50">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-amber-700 text-lg">
-              <Clock className="h-5 w-5" /> Pending Approval
+              <Clock className="h-5 w-5" /> {t('pendingApproval')}
             </CardTitle>
-            <CardDescription>These new locations are waiting for checker approval.</CardDescription>
+            <CardDescription>{t('theseNewLocationsAre')}</CardDescription>
           </CardHeader>
           <CardContent>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Address</TableHead>
-                  <TableHead>Contact</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Submitted</TableHead>
+                  <TableHead>{t('name')}</TableHead>
+                  <TableHead>{t('address')}</TableHead>
+                  <TableHead>{t('contact')}</TableHead>
+                  <TableHead>{t('status')}</TableHead>
+                  <TableHead>{t('submitted')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -255,7 +253,7 @@ export default function MerchantLocationsPage() {
                       <TableCell>{created.contactInfo || '—'}</TableCell>
                       <TableCell>
                         <Badge className="bg-amber-100 text-amber-800 border-amber-300">
-                          Pending Approval
+                          {t('pendingApproval')}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-muted-foreground">
@@ -288,48 +286,48 @@ export default function MerchantLocationsPage() {
               <DialogTrigger asChild>
                 <Button className="bg-amber-500 hover:bg-amber-600">
                   <PlusCircle className="mr-2 h-4 w-4" />
-                  Add Location
+                  {t('addLocation')}
                 </Button>
               </DialogTrigger>
               <DialogContent>
                 <DialogHeader>
-                  <DialogTitle>{editing ? 'Edit Location' : 'Add Location'}</DialogTitle>
+                  <DialogTitle>{editing ? t('editLocation') : t('addLocation')}</DialogTitle>
                 </DialogHeader>
                 <div className="space-y-4">
                   <div>
-                    <Label>Name</Label>
+                    <Label>{t('name')}</Label>
                     <Input
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      placeholder="Location name"
+                      placeholder={t('locationName')}
                     />
                   </div>
                   <div>
-                    <Label>Address</Label>
+                    <Label>{t('address')}</Label>
                     <Input
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
-                      placeholder="Address"
+                      placeholder={t('address')}
                     />
                   </div>
                   <div>
-                    <Label>Contact</Label>
+                    <Label>{t('contact')}</Label>
                     <Input
                       value={contactInfo}
                       onChange={(e) => setContactInfo(e.target.value)}
-                      placeholder="Contact info"
+                      placeholder={t('contactInfo')}
                     />
                   </div>
                   <div className="flex justify-end gap-2">
                     <Button variant="outline" onClick={() => setDialogOpen(false)}>
-                      Cancel
+                      {t('cancel')}
                     </Button>
                     <Button
                       className="bg-amber-500 hover:bg-amber-600"
                       onClick={handleSave}
                       disabled={loading || !name.trim()}
                     >
-                      {loading ? 'Saving...' : 'Save'}
+                      {loading ? t('saving') : t('save')}
                     </Button>
                   </div>
                 </div>
@@ -339,12 +337,12 @@ export default function MerchantLocationsPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Address</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Contact</TableHead>
-                <TableHead>Approval</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableHead>{t('name')}</TableHead>
+                <TableHead>{t('address')}</TableHead>
+                <TableHead>{t('status')}</TableHead>
+                <TableHead>{t('contact')}</TableHead>
+                <TableHead>{t('approval')}</TableHead>
+                <TableHead className="text-right">{t('actions')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -362,12 +360,12 @@ export default function MerchantLocationsPage() {
                     <TableCell>
                       {approval?.status === 'PENDING' && (
                         <Badge className="bg-amber-100 text-amber-800 border-amber-300">
-                          Update Pending
+                          {t('updatePending')}
                         </Badge>
                       )}
                       {approval?.status === 'REJECTED' && (
                         <div>
-                          <Badge variant="destructive">Update Rejected</Badge>
+                          <Badge variant="destructive">{t('updateRejected')}</Badge>
                           {approval.change.rejectionReason && (
                             <p
                               className="mt-1 max-w-[220px] truncate text-xs text-destructive"
@@ -392,25 +390,25 @@ export default function MerchantLocationsPage() {
                           setDialogOpen(true);
                         }}
                       >
-                        Edit
+                        {t('edit')}
                       </Button>
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
                           <Button size="sm" variant="destructive">
-                            Delete
+                            {t('delete')}
                           </Button>
                         </AlertDialogTrigger>
                         <AlertDialogContent>
                           <AlertDialogHeader>
-                            <AlertDialogTitle>Delete {l.name}?</AlertDialogTitle>
+                            <AlertDialogTitle>{t('delete2', { name: l.name })}</AlertDialogTitle>
                             <AlertDialogDescription>
-                              This will permanently delete the location.
+                              {t('thisWillPermanentlyDelete')}
                             </AlertDialogDescription>
                           </AlertDialogHeader>
                           <AlertDialogFooter>
-                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
                             <AlertDialogAction onClick={() => handleDelete(l.id)}>
-                              Delete
+                              {t('delete')}
                             </AlertDialogAction>
                           </AlertDialogFooter>
                         </AlertDialogContent>
@@ -422,7 +420,7 @@ export default function MerchantLocationsPage() {
               {locations.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
-                    No locations found.
+                    {t('noLocationsFound')}
                   </TableCell>
                 </TableRow>
               )}

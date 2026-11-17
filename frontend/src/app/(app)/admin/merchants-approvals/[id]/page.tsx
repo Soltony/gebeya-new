@@ -1,9 +1,13 @@
 import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import MerchantApprovalDetailClient from '@/features/change-requests/components/merchant-approval-detail-client';
 import type { MerchantPendingChangeWithDetails } from '@/features/change-requests/types/merchant-approval-detail';
 import { staffPageAttempt } from '@/features/gebeya-core/api/page-data';
 
-export const metadata: Metadata = { title: 'Merchant Approval' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('gebeya.titles');
+  return { title: t('merchantApproval') };
+}
 
 /** gebeya/src/app/admin/merchants-approvals/[id]/page.tsx */
 export default async function MerchantApprovalDetailPage({

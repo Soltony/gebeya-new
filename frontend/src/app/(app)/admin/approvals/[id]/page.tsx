@@ -1,10 +1,14 @@
 import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import ApprovalsDetailClient from '@/features/change-requests/components/approval-detail-client';
 import type { PendingChangeWithDetails } from '@/features/change-requests/types/approval-detail';
 import { staffPageAttempt, staffPageData } from '@/features/gebeya-core/api/page-data';
 import type { AuthenticatedUser } from '@/shared/gebeya/hooks/use-auth';
 
-export const metadata: Metadata = { title: 'Approval' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('gebeya.titles');
+  return { title: t('approval') };
+}
 
 /**
  * gebeya/src/app/admin/approvals/[id]/page.tsx. The backend sanitises the

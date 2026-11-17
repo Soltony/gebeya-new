@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 import type { LoanProvider } from '@/shared/gebeya/lib/types';
 import { formatMoney } from '../../lib/format';
@@ -34,6 +35,7 @@ export function FundUtilizationTab({
   error,
   onRetry,
 }: SummaryTabProps) {
+  const t = useTranslations('reports.fundUtilizationTab');
   const [sort, setSort] = useState<TableSort>({ by: 'provider', dir: 'asc' });
 
   const rows = useMemo(() => {
@@ -78,17 +80,17 @@ export function FundUtilizationTab({
   const showTotals = rows.length > 1;
 
   const columns: ReportColumn<UtilizationRow>[] = [
-    { id: 'provider', header: 'Provider', sortKey: 'provider', cell: (r) => r.provider.name },
+    { id: 'provider', header: t('provider'), sortKey: 'provider', cell: (r) => r.provider.name },
     {
       id: 'fund',
-      header: 'Provider Fund',
+      header: t('providerFund'),
       align: 'right',
       cell: (r) => <Money value={r.provider.startingCapital} />,
       footer: showTotals ? <Money value={capital} /> : undefined,
     },
     {
       id: 'disbursed',
-      header: 'Loans Disbursed',
+      header: t('loansDisbursed'),
       align: 'right',
       cell: (r) => <Money value={r.summary.portfolioSummary.disbursed} />,
       footer: showTotals ? (
@@ -97,7 +99,7 @@ export function FundUtilizationTab({
     },
     {
       id: 'outstanding',
-      header: 'Outstanding Principal',
+      header: t('outstandingPrincipal'),
       align: 'right',
       cell: (r) => <Money value={r.summary.portfolioSummary.outstanding} />,
       footer: showTotals ? (
@@ -106,7 +108,7 @@ export function FundUtilizationTab({
     },
     {
       id: 'available',
-      header: 'Available Fund',
+      header: t('availableFund'),
       align: 'right',
       sortKey: 'available',
       cell: (r) => <Money value={r.available} />,
@@ -114,7 +116,7 @@ export function FundUtilizationTab({
     },
     {
       id: 'utilization',
-      header: 'Utilization %',
+      header: t('utilization'),
       align: 'right',
       sortKey: 'utilization',
       cell: (r) => <span className="tabular-nums">{percent(r.summary.fundUtilization)}</span>,
@@ -125,7 +127,7 @@ export function FundUtilizationTab({
   return (
     <div className="space-y-2">
       <ReportTable
-        caption="Fund utilization"
+        caption={t('fundUtilization')}
         columns={columns}
         rows={rows}
         rowKey={(r) => r.provider.id}
@@ -135,11 +137,10 @@ export function FundUtilizationTab({
         onRetry={onRetry}
         sort={sort}
         onSortChange={setSort}
-        footerLabel="All providers"
+        footerLabel={t('allProviders')}
       />
       <p className="text-xs text-muted-foreground">
-        Loans Disbursed covers the selected period; outstanding principal and utilization (principal
-        ever disbursed over the provider fund, {formatMoney(capital)} in total) are as of now.
+        {t('loansDisbursedCoversThe', { capital: formatMoney(capital) })}
       </p>
     </div>
   );

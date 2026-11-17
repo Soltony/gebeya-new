@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/branch/page.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
 import { Button } from '@/shared/shadcn/button';
@@ -47,6 +48,7 @@ import { PlusCircle, Upload, Pencil, Trash2, Eye, EyeOff, RotateCcw, Send } from
 import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permission';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import type { Translate } from '@/shared/i18n/translate';
 import { checkFileName } from '@/shared/lib/file-names';
 type TabKey = 'merchants' | 'merchant-users' | 'product-categories';
 
@@ -55,32 +57,32 @@ const PHONE_REGEX = /^(09\d{8}|9\d{8}|\+2519\d{8})$/;
 const ACCOUNT_NUMBER_REGEX = /^7\d{12}$/;
 const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
 
-function validateAccountNumber(value: string): string | null {
-  if (!value.trim()) return 'Account number is required.';
-  if (!ACCOUNT_NUMBER_REGEX.test(value.trim()))
-    return 'Account number must start with 7 and be 13 characters long.';
+/** Validation messages are under marketplace.branchPage.validation. */
+function validateAccountNumber(value: string, t: Translate): string | null {
+  if (!value.trim()) return t('validation.accountNumberRequired');
+  if (!ACCOUNT_NUMBER_REGEX.test(value.trim())) return t('validation.accountNumberFormat');
   return null;
 }
 
-function validatePhone(value: string): string | null {
-  if (!value.trim()) return 'Phone number is required.';
-  if (!PHONE_REGEX.test(value.trim()))
-    return 'Invalid Ethiopian phone format. Use 0912345678, 912345678, or +251912345678.';
+function validatePhone(value: string, t: Translate): string | null {
+  if (!value.trim()) return t('validation.phoneRequired');
+  if (!PHONE_REGEX.test(value.trim())) return t('validation.phoneFormat');
   return null;
 }
 
-function validateEmail(value: string): string | null {
+function validateEmail(value: string, t: Translate): string | null {
   if (!value.trim()) return null; // email is optional for merchants
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())) return 'Invalid email address.';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())) return t('validation.emailFormat');
   return null;
 }
 
-function validateRequired(value: string, fieldName: string): string | null {
-  if (!value.trim()) return `${fieldName} is required.`;
+function validateRequired(value: string, field: string, t: Translate): string | null {
+  if (!value.trim()) return t('validation.required', { field });
   return null;
 }
 
 export default function BranchPage() {
+  const t = useTranslations('marketplace.branchPage');
   useRequirePermission('branch');
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState<TabKey>('merchants');
@@ -220,11 +222,15 @@ export default function BranchPage() {
   const handleSaveMerchant = async () => {
     // Validate all fields
     const errors: Record<string, string | null> = {};
-    errors.name = validateRequired(merchantName, 'Name');
-    errors.accountNumber = validateAccountNumber(merchantAccountNumber);
-    errors.contactPersonName = validateRequired(merchantContactPersonName, 'Contact Person Name');
-    errors.contactPersonPhone = validatePhone(merchantContactPersonPhone);
-    errors.contactPersonEmail = validateEmail(merchantContactPersonEmail);
+    errors.name = validateRequired(merchantName, t('name'), t);
+    errors.accountNumber = validateAccountNumber(merchantAccountNumber, t);
+    errors.contactPersonName = validateRequired(
+      merchantContactPersonName,
+      t('contactPersonName'),
+      t,
+    );
+    errors.contactPersonPhone = validatePhone(merchantContactPersonPhone, t);
+    errors.contactPersonEmail = validateEmail(merchantContactPersonEmail, t);
     setMerchantErrors(errors);
 
     const hasErrors = Object.values(errors).some((e) => e !== null);
@@ -274,7 +280,7 @@ export default function BranchPage() {
         body: JSON.stringify(body),
       });
       if (!res.ok) {
-        let msg = 'An unexpected error occurred. Please try again.';
+        let msg = t('unexpectedError');
         try {
           const ct = res.headers.get('content-type') || '';
           if (ct.includes('application/json')) {
@@ -288,14 +294,14 @@ export default function BranchPage() {
       }
       toast({
         title: editingMerchant
-          ? 'Update submitted for approval'
-          : 'Merchant submitted for approval',
+          ? t('updateSubmittedForApproval')
+          : t('merchantSubmittedForApproval'),
       });
       setMerchantDialogOpen(false);
       resetMerchantForm();
       fetchMerchants();
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -304,11 +310,11 @@ export default function BranchPage() {
   const handleDeleteMerchant = async (id: string) => {
     try {
       const res = await bffFetch(`/api/merchants?id=${id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Delete failed');
-      toast({ title: 'Delete submitted for approval' });
+      if (!res.ok) throw new Error(t('deleteFailed'));
+      toast({ title: t('deleteSubmittedForApproval') });
       fetchMerchants();
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     }
   };
 
@@ -329,13 +335,13 @@ export default function BranchPage() {
         const err = await res.json();
         throw new Error(err.error);
       }
-      toast({ title: editingCategory ? 'Category updated' : 'Category created' });
+      toast({ title: editingCategory ? t('categoryUpdated') : t('categoryCreated') });
       setCategoryDialogOpen(false);
       setEditingCategory(null);
       setCategoryName('');
       fetchCategories();
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -344,11 +350,11 @@ export default function BranchPage() {
   const handleDeleteCategory = async (id: string) => {
     try {
       const res = await bffFetch(`/api/merchants/categories?id=${id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Delete failed');
-      toast({ title: 'Category deleted' });
+      if (!res.ok) throw new Error(t('deleteFailed'));
+      toast({ title: t('categoryDeleted') });
       fetchCategories();
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     }
   };
 
@@ -356,15 +362,15 @@ export default function BranchPage() {
   const handleCreateMerchantUser = async () => {
     // Validate all fields
     const errors: Record<string, string | null> = {};
-    errors.fullName = validateRequired(muFullName, 'Full Name');
-    errors.email = muEmail.trim() ? validateEmail(muEmail) : 'Email is required.';
-    if (!muEmail.trim()) errors.email = 'Email is required.';
+    errors.fullName = validateRequired(muFullName, t('fullName'), t);
+    errors.email = muEmail.trim() ? validateEmail(muEmail, t) : t('validation.emailRequired');
+    if (!muEmail.trim()) errors.email = t('validation.emailRequired');
     else {
-      const emailErr = validateEmail(muEmail);
+      const emailErr = validateEmail(muEmail, t);
       if (emailErr) errors.email = emailErr;
     }
-    errors.phone = validatePhone(muPhone);
-    errors.merchantId = !muMerchantId ? 'Associate merchant is required.' : null;
+    errors.phone = validatePhone(muPhone, t);
+    errors.merchantId = !muMerchantId ? t('validation.merchantRequired') : null;
     setMuErrors(errors);
 
     const hasErrors = Object.values(errors).some((e) => e !== null);
@@ -388,7 +394,7 @@ export default function BranchPage() {
       });
       if (!res.ok) {
         const err = await res.json();
-        const msg = err.error || 'Failed to create user';
+        const msg = err.error || t('createUserFailed');
         // Surface specific field errors inline
         if (msg.toLowerCase().includes('email already exists')) {
           setMuErrors((prev) => ({ ...prev, email: msg }));
@@ -397,7 +403,7 @@ export default function BranchPage() {
         }
         throw new Error(msg);
       }
-      toast({ title: 'Merchant user submitted for approval' });
+      toast({ title: t('merchantUserSubmittedFor') });
       setMuFullName('');
       setMuEmail('');
       setMuPhone('');
@@ -406,7 +412,7 @@ export default function BranchPage() {
       setMuErrors({});
       fetchMerchantUsers();
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -415,9 +421,11 @@ export default function BranchPage() {
   const handleEditMerchantUser = async () => {
     if (!editingMerchantUser) return;
     const errors: Record<string, string | null> = {};
-    errors.fullName = validateRequired(muEditFullName, 'Full Name');
-    errors.email = !muEditEmail.trim() ? 'Email is required.' : validateEmail(muEditEmail);
-    errors.phone = validatePhone(muEditPhone);
+    errors.fullName = validateRequired(muEditFullName, t('fullName'), t);
+    errors.email = !muEditEmail.trim()
+      ? t('validation.emailRequired')
+      : validateEmail(muEditEmail, t);
+    errors.phone = validatePhone(muEditPhone, t);
     setMuEditErrors(errors);
     if (Object.values(errors).some((e) => e !== null)) return;
 
@@ -437,7 +445,7 @@ export default function BranchPage() {
       });
       if (!res.ok) {
         const err = await res.json();
-        const msg = err.error || 'Failed to update user';
+        const msg = err.error || t('updateUserFailed');
         if (msg.toLowerCase().includes('email already exists')) {
           setMuEditErrors((prev) => ({ ...prev, email: msg }));
         } else if (msg.toLowerCase().includes('phone number already exists')) {
@@ -445,13 +453,13 @@ export default function BranchPage() {
         }
         throw new Error(msg);
       }
-      toast({ title: 'Merchant user updated' });
+      toast({ title: t('merchantUserUpdated') });
       setMuEditDialogOpen(false);
       setEditingMerchantUser(null);
       setMuEditErrors({});
       fetchMerchantUsers();
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -465,11 +473,11 @@ export default function BranchPage() {
         headers: { 'Content-Type': 'application/json' },
         body,
       });
-      if (!res.ok) throw new Error('Delete failed');
-      toast({ title: 'Merchant user deleted' });
+      if (!res.ok) throw new Error(t('deleteFailed'));
+      toast({ title: t('merchantUserDeleted') });
       fetchMerchantUsers();
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     }
   };
 
@@ -482,11 +490,11 @@ export default function BranchPage() {
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || 'Failed to resend SMS');
+        throw new Error(err.error || t('failedToResendSms'));
       }
-      toast({ title: 'SMS Sent', description: `Login credentials resent to ${userName}` });
+      toast({ title: t('smsSent'), description: t('loginCredentialsResentTo', { userName }) });
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     }
   };
 
@@ -499,25 +507,25 @@ export default function BranchPage() {
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || 'Failed to reset password');
+        throw new Error(err.error || t('failedToResetPassword'));
       }
-      toast({ title: 'Password Reset', description: `New password sent via SMS to ${userName}` });
+      toast({ title: t('passwordReset'), description: t('newPasswordSentVia', { userName }) });
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     }
   };
 
   const tabs: { key: TabKey; label: string }[] = [
-    { key: 'merchants', label: 'Merchants' },
-    { key: 'merchant-users', label: 'Merchant Users' },
-    { key: 'product-categories', label: 'Product Categories' },
+    { key: 'merchants', label: t('merchants') },
+    { key: 'merchant-users', label: t('merchantUsers') },
+    { key: 'product-categories', label: t('productCategories') },
   ];
 
   return (
     <div className="flex-1 space-y-4 p-8 pt-6">
       <div>
-        <h2 className="text-3xl font-bold tracking-tight">Branch</h2>
-        <p className="text-muted-foreground">Create and manage merchants and product categories.</p>
+        <h2 className="text-3xl font-bold tracking-tight">{t('branch')}</h2>
+        <p className="text-muted-foreground">{t('createAndManageMerchants')}</p>
       </div>
 
       {/* Tabs */}
@@ -552,22 +560,24 @@ export default function BranchPage() {
                 <DialogTrigger asChild>
                   <Button className="bg-orange-500 hover:bg-orange-600">
                     <PlusCircle className="mr-2 h-4 w-4" />
-                    Add Merchant
+                    {t('addMerchant')}
                   </Button>
                 </DialogTrigger>
                 <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
                   <DialogHeader>
-                    <DialogTitle>{editingMerchant ? 'Edit Merchant' : 'Add Merchant'}</DialogTitle>
+                    <DialogTitle>
+                      {editingMerchant ? t('editMerchant') : t('addMerchant')}
+                    </DialogTitle>
                   </DialogHeader>
                   <div className="space-y-6">
                     {/* Basic Information */}
                     <div className="space-y-4">
                       <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-                        Basic Information
+                        {t('basicInformation')}
                       </h3>
                       <div>
                         <Label>
-                          Name <span className="text-red-500">*</span>
+                          {t('name')} <span className="text-red-500">*</span>
                         </Label>
                         <Input
                           value={merchantName}
@@ -575,7 +585,7 @@ export default function BranchPage() {
                             setMerchantName(e.target.value);
                             setMerchantErrors((prev) => ({ ...prev, name: null }));
                           }}
-                          placeholder="Merchant name"
+                          placeholder={t('merchantName')}
                         />
                         {merchantErrors.name && (
                           <p className="text-sm text-destructive mt-1">{merchantErrors.name}</p>
@@ -583,7 +593,7 @@ export default function BranchPage() {
                       </div>
                       <div>
                         <Label>
-                          Account Number <span className="text-red-500">*</span>
+                          {t('accountNumber')} <span className="text-red-500">*</span>
                         </Label>
                         <Input
                           value={merchantAccountNumber}
@@ -592,7 +602,7 @@ export default function BranchPage() {
                             setMerchantAccountNumber(v);
                             setMerchantErrors((prev) => ({ ...prev, accountNumber: null }));
                           }}
-                          placeholder="Account number (starts with 7, 13 digits)"
+                          placeholder={t('accountNumberStartsWith')}
                           maxLength={13}
                         />
                         {merchantErrors.accountNumber && (
@@ -602,30 +612,30 @@ export default function BranchPage() {
                         )}
                       </div>
                       <div>
-                        <Label>Status</Label>
+                        <Label>{t('status')}</Label>
                         <Select value={merchantStatus} onValueChange={setMerchantStatus}>
                           <SelectTrigger>
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="ACTIVE">Active</SelectItem>
-                            <SelectItem value="INACTIVE">Inactive</SelectItem>
+                            <SelectItem value="ACTIVE">{t('active')}</SelectItem>
+                            <SelectItem value="INACTIVE">{t('inactive')}</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
                       <div>
-                        <Label>Icon</Label>
+                        <Label>{t('icon')}</Label>
                         <div className="flex items-center gap-4">
                           {(merchantIconPreview || editingMerchant?.iconUrl) && (
                             <img
                               src={merchantIconPreview || editingMerchant?.iconUrl}
-                              alt="Merchant icon preview"
+                              alt={t('merchantIconPreview')}
                               className="h-16 w-16 rounded-lg object-cover border"
                             />
                           )}
                           <label className="flex items-center gap-2 px-4 py-2 border rounded-md cursor-pointer hover:bg-muted transition-colors text-sm">
                             <Upload className="h-4 w-4" />
-                            {merchantIconFile ? merchantIconFile.name : 'Upload icon'}
+                            {merchantIconFile ? merchantIconFile.name : t('uploadIcon')}
                             <input
                               type="file"
                               accept="image/jpeg,image/png,image/gif,image/webp"
@@ -641,8 +651,8 @@ export default function BranchPage() {
                                   ];
                                   if (!ALLOWED_TYPES.includes(file.type)) {
                                     toast({
-                                      title: 'Invalid file type',
-                                      description: 'Please upload a JPEG, PNG, GIF, or WebP image.',
+                                      title: t('invalidFileType'),
+                                      description: t('pleaseUploadAJpeg'),
                                       variant: 'destructive',
                                     });
                                     e.target.value = '';
@@ -651,7 +661,7 @@ export default function BranchPage() {
                                   const nameError = checkFileName(file.name, IMAGE_EXTENSIONS);
                                   if (nameError) {
                                     toast({
-                                      title: 'Invalid file name',
+                                      title: t('invalidFileName'),
                                       description: nameError,
                                       variant: 'destructive',
                                     });
@@ -660,8 +670,8 @@ export default function BranchPage() {
                                   }
                                   if (file.size > 5 * 1024 * 1024) {
                                     toast({
-                                      title: 'File too large',
-                                      description: 'Image must be under 5 MB.',
+                                      title: t('fileTooLarge'),
+                                      description: t('imageMustBeUnder'),
                                       variant: 'destructive',
                                     });
                                     e.target.value = '';
@@ -687,13 +697,13 @@ export default function BranchPage() {
                     {/* BNPL Toggle */}
                     <div className="space-y-4">
                       <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-                        Payment Options
+                        {t('paymentOptions')}
                       </h3>
                       <div className="flex items-center justify-between rounded-lg border p-4">
                         <div className="space-y-0.5">
-                          <Label className="text-base">Enable BNPL (Buy Now, Pay Later)</Label>
+                          <Label className="text-base">{t('enableBnplBuyNow')}</Label>
                           <p className="text-sm text-muted-foreground">
-                            Allow this merchant to support BNPL transactions
+                            {t('allowThisMerchantTo')}
                           </p>
                         </div>
                         <Switch
@@ -706,11 +716,11 @@ export default function BranchPage() {
                     {/* Business Deal / Contact Person */}
                     <div className="space-y-4">
                       <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-                        Business Deal Information
+                        {t('businessDealInformation')}
                       </h3>
                       <div>
                         <Label>
-                          Contact Person Name <span className="text-red-500">*</span>
+                          {t('contactPersonName')} <span className="text-red-500">*</span>
                         </Label>
                         <Input
                           value={merchantContactPersonName}
@@ -718,7 +728,7 @@ export default function BranchPage() {
                             setMerchantContactPersonName(e.target.value);
                             setMerchantErrors((prev) => ({ ...prev, contactPersonName: null }));
                           }}
-                          placeholder="Full name of contact person"
+                          placeholder={t('fullNameOfContact')}
                         />
                         {merchantErrors.contactPersonName && (
                           <p className="text-sm text-destructive mt-1">
@@ -729,7 +739,7 @@ export default function BranchPage() {
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                           <Label>
-                            Contact Person Phone <span className="text-red-500">*</span>
+                            {t('contactPersonPhone')} <span className="text-red-500">*</span>
                           </Label>
                           <Input
                             value={merchantContactPersonPhone}
@@ -737,7 +747,7 @@ export default function BranchPage() {
                               setMerchantContactPersonPhone(e.target.value);
                               setMerchantErrors((prev) => ({ ...prev, contactPersonPhone: null }));
                             }}
-                            placeholder="e.g., 0912345678"
+                            placeholder={t('eG0912345678')}
                           />
                           {merchantErrors.contactPersonPhone && (
                             <p className="text-sm text-destructive mt-1">
@@ -746,7 +756,7 @@ export default function BranchPage() {
                           )}
                         </div>
                         <div>
-                          <Label>Contact Person Email</Label>
+                          <Label>{t('contactPersonEmail')}</Label>
                           <Input
                             type="email"
                             value={merchantContactPersonEmail}
@@ -754,7 +764,7 @@ export default function BranchPage() {
                               setMerchantContactPersonEmail(e.target.value);
                               setMerchantErrors((prev) => ({ ...prev, contactPersonEmail: null }));
                             }}
-                            placeholder="Email address"
+                            placeholder={t('emailAddress')}
                           />
                           {merchantErrors.contactPersonEmail && (
                             <p className="text-sm text-destructive mt-1">
@@ -768,14 +778,14 @@ export default function BranchPage() {
                     {/* Additional Contact Info */}
                     <div className="space-y-4">
                       <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-                        Additional Contact Information
+                        {t('additionalContactInformation')}
                       </h3>
                       <div>
-                        <Label>Extra Contact Details</Label>
+                        <Label>{t('extraContactDetails')}</Label>
                         <Textarea
                           value={merchantAdditionalContact}
                           onChange={(e) => setMerchantAdditionalContact(e.target.value)}
-                          placeholder="Any additional contact information (e.g. secondary phone, address, social media, etc.)"
+                          placeholder={t('anyAdditionalContactInformation')}
                           rows={3}
                         />
                       </div>
@@ -783,10 +793,10 @@ export default function BranchPage() {
 
                     <div className="flex justify-end gap-2">
                       <Button variant="outline" onClick={() => setMerchantDialogOpen(false)}>
-                        Cancel
+                        {t('cancel')}
                       </Button>
                       <Button onClick={handleSaveMerchant} disabled={loading}>
-                        {loading ? 'Saving...' : 'Save'}
+                        {loading ? t('saving') : t('save')}
                       </Button>
                     </div>
                   </div>
@@ -796,11 +806,11 @@ export default function BranchPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Account Number</TableHead>
-                  <TableHead>Contact Person</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead>{t('name')}</TableHead>
+                  <TableHead>{t('accountNumber')}</TableHead>
+                  <TableHead>{t('contactPerson')}</TableHead>
+                  <TableHead>{t('status')}</TableHead>
+                  <TableHead className="text-right">{t('actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -826,7 +836,7 @@ export default function BranchPage() {
                               : 'secondary'
                         }
                       >
-                        {m.status === 'PENDING_APPROVAL' ? 'Pending' : m.status}
+                        {m.status === 'PENDING_APPROVAL' ? t('pending') : m.status}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right space-x-2">
@@ -849,25 +859,27 @@ export default function BranchPage() {
                               setMerchantDialogOpen(true);
                             }}
                           >
-                            Edit
+                            {t('edit')}
                           </Button>
                           <AlertDialog>
                             <AlertDialogTrigger asChild>
                               <Button size="sm" variant="destructive">
-                                Delete
+                                {t('delete')}
                               </Button>
                             </AlertDialogTrigger>
                             <AlertDialogContent>
                               <AlertDialogHeader>
-                                <AlertDialogTitle>Delete {m.name}?</AlertDialogTitle>
+                                <AlertDialogTitle>
+                                  {t('delete2', { name: m.name })}
+                                </AlertDialogTitle>
                                 <AlertDialogDescription>
-                                  This action will submit a delete request for approval.
+                                  {t('thisActionWillSubmit')}
                                 </AlertDialogDescription>
                               </AlertDialogHeader>
                               <AlertDialogFooter>
-                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
                                 <AlertDialogAction onClick={() => handleDeleteMerchant(m.id)}>
-                                  Delete
+                                  {t('delete')}
                                 </AlertDialogAction>
                               </AlertDialogFooter>
                             </AlertDialogContent>
@@ -875,7 +887,9 @@ export default function BranchPage() {
                         </>
                       )}
                       {m._isPending && (
-                        <span className="text-sm text-muted-foreground">Awaiting approval</span>
+                        <span className="text-sm text-muted-foreground">
+                          {t('awaitingApproval')}
+                        </span>
                       )}
                     </TableCell>
                   </TableRow>
@@ -883,7 +897,7 @@ export default function BranchPage() {
                 {merchants.length === 0 && pendingMerchants.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
-                      No merchants found.
+                      {t('noMerchantsFound')}
                     </TableCell>
                   </TableRow>
                 )}
@@ -898,13 +912,13 @@ export default function BranchPage() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <Card>
             <CardHeader>
-              <CardTitle>Register Merchant User</CardTitle>
-              <CardDescription>Create platform users with the merchant role.</CardDescription>
+              <CardTitle>{t('registerMerchantUser')}</CardTitle>
+              <CardDescription>{t('createPlatformUsersWith')}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
                 <Label>
-                  Associate Merchant <span className="text-red-500">*</span>
+                  {t('associateMerchant')} <span className="text-red-500">*</span>
                 </Label>
                 <Select
                   value={muMerchantId}
@@ -914,7 +928,7 @@ export default function BranchPage() {
                   }}
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="Select merchant" />
+                    <SelectValue placeholder={t('selectMerchant')} />
                   </SelectTrigger>
                   <SelectContent>
                     {allMerchants.map((m) => (
@@ -930,7 +944,7 @@ export default function BranchPage() {
               </div>
               <div>
                 <Label>
-                  Full name <span className="text-red-500">*</span>
+                  {t('fullName')} <span className="text-red-500">*</span>
                 </Label>
                 <Input
                   value={muFullName}
@@ -945,7 +959,7 @@ export default function BranchPage() {
               </div>
               <div>
                 <Label>
-                  Email <span className="text-red-500">*</span>
+                  {t('email')} <span className="text-red-500">*</span>
                 </Label>
                 <Input
                   type="email"
@@ -961,7 +975,7 @@ export default function BranchPage() {
               </div>
               <div>
                 <Label>
-                  Phone <span className="text-red-500">*</span>
+                  {t('phone')} <span className="text-red-500">*</span>
                 </Label>
                 <Input
                   value={muPhone}
@@ -969,20 +983,20 @@ export default function BranchPage() {
                     setMuPhone(e.target.value);
                     setMuErrors((prev) => ({ ...prev, phone: null }));
                   }}
-                  placeholder="e.g., 0912345678"
+                  placeholder={t('eG0912345678')}
                 />
                 {muErrors.phone && (
                   <p className="text-sm text-destructive mt-1">{muErrors.phone}</p>
                 )}
               </div>
               <div>
-                <Label>Password (optional — auto-generated if empty)</Label>
+                <Label>{t('passwordOptionalAutoGenerated')}</Label>
                 <div className="relative">
                   <Input
                     type={showMuPassword ? 'text' : 'password'}
                     value={muPassword}
                     onChange={(e) => setMuPassword(e.target.value)}
-                    placeholder="Leave blank to auto-generate"
+                    placeholder={t('leaveBlankToAuto')}
                     className="pr-10"
                   />
                   <Button
@@ -1001,20 +1015,17 @@ export default function BranchPage() {
                 </div>
               </div>
               <div>
-                <Label>Role</Label>
+                <Label>{t('role')}</Label>
                 <Select value={muRole} onValueChange={setMuRole}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Merchant">Merchant</SelectItem>
+                    <SelectItem value="Merchant">{t('merchant')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-              <p className="text-sm text-muted-foreground">
-                Users created here will be submitted for approval and won&apos;t appear until
-                approved.
-              </p>
+              <p className="text-sm text-muted-foreground">{t('usersCreatedHereWill')}</p>
               <div className="flex gap-2">
                 <Button
                   variant="outline"
@@ -1027,33 +1038,33 @@ export default function BranchPage() {
                     setMuErrors({});
                   }}
                 >
-                  Cancel
+                  {t('cancel')}
                 </Button>
                 <Button
                   className="bg-amber-500 hover:bg-amber-600"
                   onClick={handleCreateMerchantUser}
                   disabled={loading}
                 >
-                  Submit for Approval
+                  {t('submitForApproval')}
                 </Button>
               </div>
             </CardContent>
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle>Existing Merchant Users</CardTitle>
-              <CardDescription>Accounts with the merchant role.</CardDescription>
+              <CardTitle>{t('existingMerchantUsers')}</CardTitle>
+              <CardDescription>{t('accountsWithTheMerchant')}</CardDescription>
             </CardHeader>
             <CardContent>
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Email</TableHead>
-                    <TableHead>Phone</TableHead>
-                    <TableHead>Merchant</TableHead>
-                    <TableHead>Role</TableHead>
-                    <TableHead>Actions</TableHead>
+                    <TableHead>{t('name')}</TableHead>
+                    <TableHead>{t('email')}</TableHead>
+                    <TableHead>{t('phone')}</TableHead>
+                    <TableHead>{t('merchant')}</TableHead>
+                    <TableHead>{t('role')}</TableHead>
+                    <TableHead>{t('actions')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1070,7 +1081,7 @@ export default function BranchPage() {
                             size="sm"
                             variant="ghost"
                             className="h-8 px-2"
-                            title="Resend SMS"
+                            title={t('resendSms')}
                             onClick={() => handleResendMerchantSms(u.id, u.fullName)}
                           >
                             <Send className="h-3.5 w-3.5" />
@@ -1081,7 +1092,7 @@ export default function BranchPage() {
                                 size="sm"
                                 variant="ghost"
                                 className="h-8 px-2"
-                                title="Reset Password"
+                                title={t('resetPassword')}
                               >
                                 <RotateCcw className="h-3.5 w-3.5" />
                               </Button>
@@ -1089,19 +1100,18 @@ export default function BranchPage() {
                             <AlertDialogContent>
                               <AlertDialogHeader>
                                 <AlertDialogTitle>
-                                  Reset password for {u.fullName}?
+                                  {t('resetPasswordFor', { fullName: u.fullName })}
                                 </AlertDialogTitle>
                                 <AlertDialogDescription>
-                                  A new password will be generated and sent via SMS to{' '}
-                                  {u.phoneNumber}.
+                                  {t('aNewPasswordWill', { phoneNumber: u.phoneNumber })}
                                 </AlertDialogDescription>
                               </AlertDialogHeader>
                               <AlertDialogFooter>
-                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
                                 <AlertDialogAction
                                   onClick={() => handleResetMerchantPassword(u.id, u.fullName)}
                                 >
-                                  Reset Password
+                                  {t('resetPassword')}
                                 </AlertDialogAction>
                               </AlertDialogFooter>
                             </AlertDialogContent>
@@ -1122,27 +1132,28 @@ export default function BranchPage() {
                             }}
                           >
                             <Pencil className="h-3 w-3 mr-1" />
-                            Edit
+                            {t('edit')}
                           </Button>
                           <AlertDialog>
                             <AlertDialogTrigger asChild>
                               <Button size="sm" variant="destructive" className="h-8">
                                 <Trash2 className="h-3 w-3 mr-1" />
-                                Delete
+                                {t('delete')}
                               </Button>
                             </AlertDialogTrigger>
                             <AlertDialogContent>
                               <AlertDialogHeader>
-                                <AlertDialogTitle>Delete {u.fullName}?</AlertDialogTitle>
+                                <AlertDialogTitle>
+                                  {t('delete3', { fullName: u.fullName })}
+                                </AlertDialogTitle>
                                 <AlertDialogDescription>
-                                  This action cannot be undone. The user will be permanently
-                                  removed.
+                                  {t('thisActionCannotBe')}
                                 </AlertDialogDescription>
                               </AlertDialogHeader>
                               <AlertDialogFooter>
-                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
                                 <AlertDialogAction onClick={() => handleDeleteMerchantUser(u.id)}>
-                                  Delete
+                                  {t('delete')}
                                 </AlertDialogAction>
                               </AlertDialogFooter>
                             </AlertDialogContent>
@@ -1154,7 +1165,7 @@ export default function BranchPage() {
                   {merchantUsers.length === 0 && (
                     <TableRow>
                       <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
-                        No merchant users found.
+                        {t('noMerchantUsersFound')}
                       </TableCell>
                     </TableRow>
                   )}
@@ -1176,14 +1187,14 @@ export default function BranchPage() {
           >
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Edit Merchant User</DialogTitle>
+                <DialogTitle>{t('editMerchantUser')}</DialogTitle>
               </DialogHeader>
               <div className="space-y-4">
                 <div>
-                  <Label>Associate Merchant</Label>
+                  <Label>{t('associateMerchant')}</Label>
                   <Select value={muEditMerchantId} onValueChange={setMuEditMerchantId}>
                     <SelectTrigger>
-                      <SelectValue placeholder="Select merchant" />
+                      <SelectValue placeholder={t('selectMerchant')} />
                     </SelectTrigger>
                     <SelectContent>
                       {allMerchants.map((m) => (
@@ -1196,7 +1207,7 @@ export default function BranchPage() {
                 </div>
                 <div>
                   <Label>
-                    Full Name <span className="text-red-500">*</span>
+                    {t('fullName2')} <span className="text-red-500">*</span>
                   </Label>
                   <Input
                     value={muEditFullName}
@@ -1211,7 +1222,7 @@ export default function BranchPage() {
                 </div>
                 <div>
                   <Label>
-                    Email <span className="text-red-500">*</span>
+                    {t('email')} <span className="text-red-500">*</span>
                   </Label>
                   <Input
                     type="email"
@@ -1227,7 +1238,7 @@ export default function BranchPage() {
                 </div>
                 <div>
                   <Label>
-                    Phone <span className="text-red-500">*</span>
+                    {t('phone')} <span className="text-red-500">*</span>
                   </Label>
                   <Input
                     value={muEditPhone}
@@ -1235,30 +1246,30 @@ export default function BranchPage() {
                       setMuEditPhone(e.target.value);
                       setMuEditErrors((prev) => ({ ...prev, phone: null }));
                     }}
-                    placeholder="e.g., 0912345678"
+                    placeholder={t('eG0912345678')}
                   />
                   {muEditErrors.phone && (
                     <p className="text-sm text-destructive mt-1">{muEditErrors.phone}</p>
                   )}
                 </div>
                 <div>
-                  <Label>Status</Label>
+                  <Label>{t('status')}</Label>
                   <Select value={muEditStatus} onValueChange={setMuEditStatus}>
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Active">Active</SelectItem>
-                      <SelectItem value="Inactive">Inactive</SelectItem>
+                      <SelectItem value="Active">{t('active')}</SelectItem>
+                      <SelectItem value="Inactive">{t('inactive')}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
                 <div className="flex justify-end gap-2">
                   <Button variant="outline" onClick={() => setMuEditDialogOpen(false)}>
-                    Cancel
+                    {t('cancel')}
                   </Button>
                   <Button onClick={handleEditMerchantUser} disabled={loading}>
-                    {loading ? 'Saving...' : 'Save Changes'}
+                    {loading ? t('saving') : t('saveChanges')}
                   </Button>
                 </div>
               </div>
@@ -1285,31 +1296,33 @@ export default function BranchPage() {
                 <DialogTrigger asChild>
                   <Button className="bg-orange-500 hover:bg-orange-600">
                     <PlusCircle className="mr-2 h-4 w-4" />
-                    Add Category
+                    {t('addCategory')}
                   </Button>
                 </DialogTrigger>
                 <DialogContent>
                   <DialogHeader>
-                    <DialogTitle>{editingCategory ? 'Edit Category' : 'Add Category'}</DialogTitle>
+                    <DialogTitle>
+                      {editingCategory ? t('editCategory') : t('addCategory')}
+                    </DialogTitle>
                   </DialogHeader>
                   <div className="space-y-4">
                     <div>
-                      <Label>Name</Label>
+                      <Label>{t('name')}</Label>
                       <Input
                         value={categoryName}
                         onChange={(e) => setCategoryName(e.target.value)}
-                        placeholder="Category name"
+                        placeholder={t('categoryName')}
                       />
                     </div>
                     <div className="flex justify-end gap-2">
                       <Button variant="outline" onClick={() => setCategoryDialogOpen(false)}>
-                        Cancel
+                        {t('cancel')}
                       </Button>
                       <Button
                         onClick={handleSaveCategory}
                         disabled={loading || !categoryName.trim()}
                       >
-                        {loading ? 'Saving...' : 'Save'}
+                        {loading ? t('saving') : t('save')}
                       </Button>
                     </div>
                   </div>
@@ -1319,9 +1332,9 @@ export default function BranchPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead>{t('name')}</TableHead>
+                  <TableHead>{t('status')}</TableHead>
+                  <TableHead className="text-right">{t('actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -1341,25 +1354,25 @@ export default function BranchPage() {
                           setCategoryDialogOpen(true);
                         }}
                       >
-                        Edit
+                        {t('edit')}
                       </Button>
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
                           <Button size="sm" variant="destructive">
-                            Delete
+                            {t('delete')}
                           </Button>
                         </AlertDialogTrigger>
                         <AlertDialogContent>
                           <AlertDialogHeader>
-                            <AlertDialogTitle>Delete {c.name}?</AlertDialogTitle>
+                            <AlertDialogTitle>{t('delete2', { name: c.name })}</AlertDialogTitle>
                             <AlertDialogDescription>
-                              This will permanently delete the category.
+                              {t('thisWillPermanentlyDelete')}
                             </AlertDialogDescription>
                           </AlertDialogHeader>
                           <AlertDialogFooter>
-                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
                             <AlertDialogAction onClick={() => handleDeleteCategory(c.id)}>
-                              Delete
+                              {t('delete')}
                             </AlertDialogAction>
                           </AlertDialogFooter>
                         </AlertDialogContent>
@@ -1370,7 +1383,7 @@ export default function BranchPage() {
                 {categories.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={3} className="text-center text-muted-foreground py-8">
-                      No categories found.
+                      {t('noCategoriesFound')}
                     </TableCell>
                   </TableRow>
                 )}

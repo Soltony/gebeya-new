@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { useIsFetching, useQueryClient } from '@tanstack/react-query';
@@ -51,6 +52,7 @@ function RangeEditor({
   onApply: (range: { from: Date; to: Date }) => void;
   onClear?: () => void;
 }) {
+  const tr = useTranslations('reports.reportToolbar');
   const [draft, setDraft] = useState<DateRange | undefined>(initial);
   return (
     <>
@@ -66,12 +68,12 @@ function RangeEditor({
         <span className="text-sm text-muted-foreground">
           {draft?.from
             ? rangeLabel(toDay(draft.from), draft.to ? toDay(draft.to) : undefined)
-            : 'Pick the first and last day'}
+            : tr('pickTheFirstAnd')}
         </span>
         <div className="flex gap-2">
           {onClear ? (
             <Button variant="ghost" size="sm" onClick={onClear}>
-              Clear
+              {tr('clear')}
             </Button>
           ) : null}
           <Button
@@ -79,7 +81,7 @@ function RangeEditor({
             disabled={!draft?.from}
             onClick={() => draft?.from && onApply({ from: draft.from, to: draft.to ?? draft.from })}
           >
-            Apply
+            {tr('apply')}
           </Button>
         </div>
       </div>
@@ -99,6 +101,7 @@ function DateRangePicker({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const tr = useTranslations('reports.reportToolbar');
   const applied: DateRange | undefined =
     filters.timeframe === 'custom' && filters.from
       ? { from: parseISO(filters.from), to: parseISO(filters.to ?? filters.from) }
@@ -115,7 +118,7 @@ function DateRangePicker({
           )}
         >
           <CalendarIcon className="mr-2 h-4 w-4" />
-          {applied ? rangeLabel(filters.from!, filters.to) : 'Pick a date range'}
+          {applied ? rangeLabel(filters.from!, filters.to) : tr('pickADateRange')}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="end">
@@ -140,14 +143,15 @@ function DateRangePicker({
 }
 
 function RefreshButton() {
+  const tr = useTranslations('reports.reportToolbar');
   const client = useQueryClient();
   const fetching = useIsFetching({ queryKey: reportKeys.all }) > 0;
   return (
     <Button
       variant="outline"
       size="icon"
-      aria-label="Refresh reports"
-      title="Refresh reports"
+      aria-label={tr('refreshReports')}
+      title={tr('refreshReports')}
       onClick={() => void client.invalidateQueries({ queryKey: reportKeys.all })}
     >
       <RefreshCw className={cn('h-4 w-4', fetching && 'animate-spin')} />
@@ -156,19 +160,21 @@ function RefreshButton() {
 }
 
 function ExportMenu({ filters }: { filters: ReportFilters }) {
+  const tr = useTranslations('reports.reportToolbar');
+  const tf = useTranslations('reports.filters');
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
   const sheets = TAB_EXPORT_SHEETS[filters.tab];
-  const tabLabel = REPORT_TABS.find((t) => t.id === filters.tab)?.label ?? '';
+  const tabLabel = REPORT_TABS.some((t) => t.id === filters.tab) ? tf(`tab.${filters.tab}`) : '';
 
   async function run(tabSheets?: string[]) {
     setBusy(true);
     try {
-      await downloadWorkbook(filters, tabSheets);
+      await downloadWorkbook(filters, tabSheets, tr('couldNotGenerateExcel'));
     } catch (error) {
       toast({
-        title: 'Export failed',
-        description: error instanceof Error ? error.message : 'Could not generate the Excel file.',
+        title: tr('exportFailed'),
+        description: error instanceof Error ? error.message : tr('couldNotGenerateThe'),
         variant: 'destructive',
       });
     } finally {
@@ -185,15 +191,15 @@ function ExportMenu({ filters }: { filters: ReportFilters }) {
           ) : (
             <Download className="mr-2 h-4 w-4" />
           )}
-          {busy ? 'Exporting…' : 'Excel'}
+          {busy ? tr('exporting') : tr('excel')}
           <ChevronDown className="ml-2 h-4 w-4 opacity-60" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem disabled={!sheets} onSelect={() => void run(sheets)}>
-          Export this tab ({tabLabel})
+          {tr('exportThisTab', { tabLabel })}
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => void run()}>Export all reports</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void run()}>{tr('exportAllReports')}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -211,6 +217,8 @@ export function ReportToolbar({
   providers: LoanProvider[];
   canViewAllProviders: boolean;
 }) {
+  const tr = useTranslations('reports.reportToolbar');
+  const tf = useTranslations('reports.filters');
   const [rangeOpen, setRangeOpen] = useState(false);
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -222,13 +230,13 @@ export function ReportToolbar({
           else update({ timeframe: value as Timeframe, from: undefined, to: undefined });
         }}
       >
-        <SelectTrigger className="w-[160px]" aria-label="Period">
+        <SelectTrigger className="w-[160px]" aria-label={tr('period')}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           {TIMEFRAMES.map((t) => (
             <SelectItem key={t.value} value={t.value}>
-              {t.label}
+              {tf(`timeframe.${t.value}`)}
             </SelectItem>
           ))}
         </SelectContent>
@@ -241,11 +249,11 @@ export function ReportToolbar({
       />
       {canViewAllProviders ? (
         <Select value={filters.providerId} onValueChange={(providerId) => update({ providerId })}>
-          <SelectTrigger className="w-[180px]" aria-label="Provider">
-            <SelectValue placeholder="Select Provider" />
+          <SelectTrigger className="w-[180px]" aria-label={tr('provider')}>
+            <SelectValue placeholder={tr('selectProvider')} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Providers</SelectItem>
+            <SelectItem value="all">{tr('allProviders')}</SelectItem>
             {providers.map((p) => (
               <SelectItem key={p.id} value={p.id}>
                 {p.name}

@@ -1,5 +1,7 @@
 'use client';
 
+import { useOnboardingVocab } from './use-vocab';
+import { useTranslations } from 'next-intl';
 import { ArrowDown, ArrowUp, Eye, EyeOff, FileQuestion, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/shared/shadcn/button';
@@ -52,6 +54,8 @@ export function FormEditor({
   readOnly: boolean;
   onChange: (policy: RegistrationPolicy) => void;
 }>) {
+  const vocab = useOnboardingVocab();
+  const t = useTranslations('merchantOnboarding.formEditor');
   const { toast } = useToast();
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [sectionDialog, setSectionDialog] = useState<{
@@ -87,8 +91,8 @@ export function FormEditor({
     const uses = usesOf(policy, field.key);
     if (uses.length) {
       toast({
-        title: 'This question is in use',
-        description: `Change ${uses.join(', ')} first.`,
+        title: t('thisQuestionIsIn'),
+        description: t('changeFirst', { uses: uses.join(', ') }),
         variant: 'destructive',
       });
       return;
@@ -108,18 +112,13 @@ export function FormEditor({
       <Card>
         <CardContent className="space-y-1 p-4 text-sm text-muted-foreground">
           <p>
-            Applicants answer one section per step, then review and submit. Built-in questions
-            (marked{' '}
+            {t('applicantsAnswerOneSection')}{' '}
             <Pill variant="secondary" className="px-1.5 py-0 text-[10px]">
-              Built-in
+              {t('builtIn')}
             </Pill>
-            ) become the merchant and its user; your own questions are kept with the application and
-            can be used in the criteria.
+            {t('becomeTheMerchantAnd')}
           </p>
-          <p>
-            A question can be asked or required only when an earlier answer says so (for example the
-            VAT certificate only for VAT-registered businesses).
-          </p>
+          <p>{t('aQuestionCanBe')}</p>
         </CardContent>
       </Card>
 
@@ -130,7 +129,9 @@ export function FormEditor({
             <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
               <div className="min-w-0">
                 <CardTitle className="text-base">
-                  <span className="mr-2 text-muted-foreground">Step {sectionIndex + 1}</span>
+                  <span className="mr-2 text-muted-foreground">
+                    {t('step', { value: sectionIndex + 1 })}
+                  </span>
                   {section.title.en}
                 </CardTitle>
                 {section.description.en ? (
@@ -144,7 +145,7 @@ export function FormEditor({
                     variant="ghost"
                     disabled={sectionIndex === 0}
                     onClick={() => moveSection(sectionIndex, -1)}
-                    aria-label="Move section up"
+                    aria-label={t('moveSectionUp')}
                   >
                     <ArrowUp className="h-4 w-4" />
                   </Button>
@@ -153,14 +154,14 @@ export function FormEditor({
                     variant="ghost"
                     disabled={sectionIndex === policy.sections.length - 1}
                     onClick={() => moveSection(sectionIndex, 1)}
-                    aria-label="Move section down"
+                    aria-label={t('moveSectionDown')}
                   >
                     <ArrowDown className="h-4 w-4" />
                   </Button>
                   <Button
                     size="icon"
                     variant="ghost"
-                    aria-label="Edit section"
+                    aria-label={t('editSection')}
                     onClick={() => setSectionDialog({ index: sectionIndex, section })}
                   >
                     <Pencil className="h-4 w-4" />
@@ -168,10 +169,10 @@ export function FormEditor({
                   <Button
                     size="icon"
                     variant="ghost"
-                    aria-label="Remove section"
+                    aria-label={t('removeSection')}
                     className="hover:text-destructive"
                     disabled={fields.length > 0 || policy.sections.length === 1}
-                    title={fields.length ? 'Move or remove its questions first' : undefined}
+                    title={fields.length ? t('moveOrRemoveIts') : undefined}
                     onClick={() =>
                       onChange({
                         ...policy,
@@ -187,7 +188,7 @@ export function FormEditor({
             <CardContent className="space-y-2">
               {fields.length === 0 ? (
                 <p className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">
-                  No questions in this section.
+                  {t('noQuestionsInThis')}
                 </p>
               ) : null}
               {fields.map((field, index) => (
@@ -211,13 +212,13 @@ export function FormEditor({
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button variant="outline" size="sm" className="mt-2">
-                      <Plus className="mr-1 h-4 w-4" /> Add a question
+                      <Plus className="mr-1 h-4 w-4" /> {t('addAQuestion')}
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" className="max-h-80 overflow-y-auto">
                     {FIELD_TYPES.map((type) => (
                       <DropdownMenuItem key={type} onSelect={() => addQuestion(type, section.id)}>
-                        {FIELD_TYPE_LABELS[type]}
+                        {vocab.fieldType(type)}
                       </DropdownMenuItem>
                     ))}
                   </DropdownMenuContent>
@@ -242,7 +243,7 @@ export function FormEditor({
             })
           }
         >
-          <Plus className="mr-1 h-4 w-4" /> Add a section
+          <Plus className="mr-1 h-4 w-4" /> {t('addASection')}
         </Button>
       )}
 
@@ -265,12 +266,14 @@ export function FormEditor({
       >
         <DialogContent className="sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>{sectionDialog?.index == null ? 'New section' : 'Section'}</DialogTitle>
+            <DialogTitle>
+              {sectionDialog?.index == null ? t('newSection') : t('section')}
+            </DialogTitle>
           </DialogHeader>
           {sectionDialog ? (
             <div className="space-y-4">
               <LocalizedInput
-                label="Title"
+                label={t('title')}
                 required
                 value={sectionDialog.section.title}
                 onChange={(title) =>
@@ -281,7 +284,7 @@ export function FormEditor({
                 }
               />
               <LocalizedInput
-                label="Description"
+                label={t('description')}
                 multiline
                 rows={2}
                 value={sectionDialog.section.description}
@@ -296,7 +299,7 @@ export function FormEditor({
           ) : null}
           <DialogFooter>
             <Button variant="outline" onClick={() => setSectionDialog(null)}>
-              Cancel
+              {t('cancel')}
             </Button>
             <Button
               disabled={!sectionDialog?.section.title.en.trim()}
@@ -312,7 +315,7 @@ export function FormEditor({
                 setSectionDialog(null);
               }}
             >
-              Done
+              {t('done')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -340,6 +343,8 @@ function QuestionRow({
   onToggle: () => void;
   onRemove: () => void;
 }>) {
+  const vocab = useOnboardingVocab();
+  const t = useTranslations('merchantOnboarding.formEditor');
   const core = isCoreField(field.key) ? CORE_FIELDS[field.key] : null;
   return (
     <div
@@ -352,26 +357,26 @@ function QuestionRow({
       <button type="button" className="min-w-0 flex-1 text-left" onClick={onEdit}>
         <span className="block truncate text-sm font-medium">{field.label.en || field.key}</span>
         <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <span>{FIELD_TYPE_LABELS[field.type]}</span>
+          <span>{vocab.fieldType(field.type)}</span>
           <span className="font-mono">· {field.key}</span>
           {core ? (
             <Pill variant="secondary" className="px-1.5 py-0 text-[10px]">
-              Built-in
+              {t('builtIn')}
             </Pill>
           ) : null}
           {field.required ? (
             <Pill variant="outline" className="px-1.5 py-0 text-[10px]">
-              Required
+              {t('required')}
             </Pill>
           ) : null}
           {field.visibleWhen ? (
             <Pill variant="outline" className="border-sky-300 px-1.5 py-0 text-[10px] text-sky-800">
-              Conditional
+              {t('conditional')}
             </Pill>
           ) : null}
           {field.requiredWhen ? (
             <Pill variant="outline" className="px-1.5 py-0 text-[10px]">
-              Sometimes required
+              {t('sometimesRequired')}
             </Pill>
           ) : null}
           {!field.label.am ? (
@@ -379,18 +384,18 @@ function QuestionRow({
               variant="outline"
               className="border-amber-300 px-1.5 py-0 text-[10px] text-amber-800"
             >
-              No Amharic
+              {t('noAmharic')}
             </Pill>
           ) : null}
           {!field.enabled ? (
             <Pill variant="outline" className="px-1.5 py-0 text-[10px]">
-              Not asked
+              {t('notAsked')}
             </Pill>
           ) : null}
         </span>
       </button>
       <div className="flex">
-        <Button size="icon" variant="ghost" onClick={onEdit} aria-label="Edit question">
+        <Button size="icon" variant="ghost" onClick={onEdit} aria-label={t('editQuestion')}>
           <Pencil className="h-4 w-4" />
         </Button>
         {readOnly ? null : (
@@ -400,7 +405,7 @@ function QuestionRow({
               variant="ghost"
               disabled={first}
               onClick={() => onMove(-1)}
-              aria-label="Move up"
+              aria-label={t('moveUp')}
             >
               <ArrowUp className="h-4 w-4" />
             </Button>
@@ -409,7 +414,7 @@ function QuestionRow({
               variant="ghost"
               disabled={last}
               onClick={() => onMove(1)}
-              aria-label="Move down"
+              aria-label={t('moveDown')}
             >
               <ArrowDown className="h-4 w-4" />
             </Button>
@@ -418,8 +423,8 @@ function QuestionRow({
               variant="ghost"
               disabled={!!core?.alwaysRequired}
               onClick={onToggle}
-              aria-label={field.enabled ? 'Stop asking' : 'Ask again'}
-              title={field.enabled ? 'Stop asking' : 'Ask again'}
+              aria-label={field.enabled ? t('stopAsking') : t('askAgain')}
+              title={field.enabled ? t('stopAsking') : t('askAgain')}
             >
               {field.enabled ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
             </Button>
@@ -429,7 +434,7 @@ function QuestionRow({
               disabled={!!core}
               className="hover:text-destructive"
               onClick={onRemove}
-              aria-label="Remove question"
+              aria-label={t('removeQuestion')}
             >
               <Trash2 className="h-4 w-4" />
             </Button>

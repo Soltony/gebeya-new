@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/admin/dashboard-client.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import React, { useMemo, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
@@ -87,6 +88,7 @@ const LedgerDetailRow = ({ title, value }: { title: string; value: number }) => 
 );
 
 const DashboardView = ({ data, color }: { data: DashboardData; color: string }) => {
+  const t = useTranslations('reports.dashboardClient');
   const {
     totalLoans,
     totalDisbursed,
@@ -111,22 +113,22 @@ const DashboardView = ({ data, color }: { data: DashboardData; color: string }) 
   const loanStatusData = useMemo(
     () => [
       {
-        name: 'Paid',
+        name: t('chartPaid'),
         value: rawLoanStatusData.find((d) => d.name === 'Paid')?.value || 0,
         color: color,
       },
       {
-        name: 'Active (Unpaid)',
+        name: t('chartActiveUnpaid'),
         value: rawLoanStatusData.find((d) => d.name === 'Active (Unpaid)')?.value || 0,
         color: `${color}B3`,
       }, // 70% opacity
       {
-        name: 'Overdue',
+        name: t('chartOverdue'),
         value: rawLoanStatusData.find((d) => d.name === 'Overdue')?.value || 0,
         color: `${color}66`,
       }, // 40% opacity
     ],
-    [rawLoanStatusData, color],
+    [rawLoanStatusData, color, t],
   );
 
   const productTotals = useMemo(() => {
@@ -171,82 +173,82 @@ const DashboardView = ({ data, color }: { data: DashboardData; color: string }) 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Initial Fund</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('initialFund')}</CardTitle>
             <Wallet className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatCurrency(initialFund)}</div>
-            <p className="text-xs text-muted-foreground">Total starting capital</p>
+            <p className="text-xs text-muted-foreground">{t('totalStartingCapital')}</p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Provider Fund (Live)</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('providerFundLive')}</CardTitle>
             <Wallet className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatCurrency(providerFund)}</div>
-            <p className="text-xs text-muted-foreground">Capital remaining for disbursement</p>
+            <p className="text-xs text-muted-foreground">{t('capitalRemainingForDisbursement')}</p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Disbursed</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('totalDisbursed')}</CardTitle>
             <TrendingUp className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatCurrency(totalDisbursed)}</div>
-            <p className="text-xs text-muted-foreground">All-time total capital disbursed</p>
+            <p className="text-xs text-muted-foreground">{t('allTimeTotalCapital')}</p>
           </CardContent>
         </Card>
       </div>
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Daily Disbursement</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('dailyDisbursement')}</CardTitle>
             <ArrowUpNarrowWide className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatCurrency(dailyDisbursement)}</div>
-            <p className="text-xs text-muted-foreground">Total disbursed today</p>
+            <p className="text-xs text-muted-foreground">{t('totalDisbursedToday')}</p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Daily Repayments</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('dailyRepayments')}</CardTitle>
             <ArrowDownWideNarrow className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatCurrency(dailyRepayments)}</div>
-            <p className="text-xs text-muted-foreground">Total repaid today</p>
+            <p className="text-xs text-muted-foreground">{t('totalRepaidToday')}</p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Loans</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('totalLoans')}</CardTitle>
             <Landmark className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{totalLoans}</div>
-            <p className="text-xs text-muted-foreground">All-time total loans issued</p>
+            <p className="text-xs text-muted-foreground">{t('allTimeTotalLoans')}</p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Borrowers</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('totalBorrowers')}</CardTitle>
             <Users className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{totalUsers}</div>
-            <p className="text-xs text-muted-foreground">Unique customers with loans</p>
+            <p className="text-xs text-muted-foreground">{t('uniqueCustomersWithLoans')}</p>
           </CardContent>
         </Card>
       </div>
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
         <Card className="lg:col-span-4">
           <CardHeader>
-            <CardTitle>Loan Disbursement Over Time</CardTitle>
-            <CardDescription>Last 7 days</CardDescription>
+            <CardTitle>{t('loanDisbursementOverTime')}</CardTitle>
+            <CardDescription>{t('last7Days')}</CardDescription>
           </CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={300}>
@@ -275,8 +277,8 @@ const DashboardView = ({ data, color }: { data: DashboardData; color: string }) 
         </Card>
         <Card className="lg:col-span-3">
           <CardHeader>
-            <CardTitle>Loan Status Distribution</CardTitle>
-            <CardDescription>A breakdown of all loans by their current status.</CardDescription>
+            <CardTitle>{t('loanStatusDistribution')}</CardTitle>
+            <CardDescription>{t('aBreakdownOfAll')}</CardDescription>
           </CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={300}>
@@ -305,49 +307,46 @@ const DashboardView = ({ data, color }: { data: DashboardData; color: string }) 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card>
           <CardHeader>
-            <CardTitle>Receivables</CardTitle>
-            <CardDescription>Amounts currently receivable (uncollected)</CardDescription>
+            <CardTitle>{t('receivables')}</CardTitle>
+            <CardDescription>{t('amountsCurrentlyReceivableUncollected')}</CardDescription>
           </CardHeader>
           <CardContent>
-            <LedgerDetailRow title="Principal Receivable" value={receivables.principal} />
-            <LedgerDetailRow title="Interest Receivable" value={receivables.interest} />
-            <LedgerDetailRow title="Service Fee Receivable" value={receivables.serviceFee} />
-            <LedgerDetailRow title="Penalty Receivable" value={receivables.penalty} />
-            <LedgerDetailRow title="Tax Receivable" value={receivables.tax} />
+            <LedgerDetailRow title={t('principalReceivable')} value={receivables.principal} />
+            <LedgerDetailRow title={t('interestReceivable')} value={receivables.interest} />
+            <LedgerDetailRow title={t('serviceFeeReceivable')} value={receivables.serviceFee} />
+            <LedgerDetailRow title={t('penaltyReceivable')} value={receivables.penalty} />
+            <LedgerDetailRow title={t('taxReceivable')} value={receivables.tax} />
           </CardContent>
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Collections</CardTitle>
-            <CardDescription>Amounts already collected</CardDescription>
+            <CardTitle>{t('collections')}</CardTitle>
+            <CardDescription>{t('amountsAlreadyCollected')}</CardDescription>
           </CardHeader>
           <CardContent>
-            <LedgerDetailRow title="Principal Received" value={collections.principal} />
-            <LedgerDetailRow title="Interest Received" value={collections.interest} />
-            <LedgerDetailRow title="Service Fee Received" value={collections.serviceFee} />
-            <LedgerDetailRow title="Penalty Received" value={collections.penalty} />
-            <LedgerDetailRow title="Tax Received" value={collections.tax} />
+            <LedgerDetailRow title={t('principalReceived')} value={collections.principal} />
+            <LedgerDetailRow title={t('interestReceived')} value={collections.interest} />
+            <LedgerDetailRow title={t('serviceFeeReceived')} value={collections.serviceFee} />
+            <LedgerDetailRow title={t('penaltyReceived')} value={collections.penalty} />
+            <LedgerDetailRow title={t('taxReceived')} value={collections.tax} />
           </CardContent>
         </Card>
       </div>
       <div className="grid gap-4 mt-4">
         <Card className="col-span-full">
           <CardHeader>
-            <CardTitle>Loan Products Overview</CardTitle>
-            <CardDescription>
-              Active loans are unpaid loans. A loan is in default when it is unpaid past its due
-              date. Default rate = loans in default ÷ active loans.
-            </CardDescription>
+            <CardTitle>{t('loanProductsOverview')}</CardTitle>
+            <CardDescription>{t('activeLoansAreUnpaid')}</CardDescription>
           </CardHeader>
           <CardContent>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Product</TableHead>
-                  <TableHead>Provider</TableHead>
-                  <TableHead className="text-right">Active Loans</TableHead>
-                  <TableHead className="text-right">Loans in Default</TableHead>
-                  <TableHead className="text-right">Default Rate</TableHead>
+                  <TableHead>{t('product')}</TableHead>
+                  <TableHead>{t('provider')}</TableHead>
+                  <TableHead className="text-right">{t('activeLoans')}</TableHead>
+                  <TableHead className="text-right">{t('loansInDefault')}</TableHead>
+                  <TableHead className="text-right">{t('defaultRate')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -372,7 +371,7 @@ const DashboardView = ({ data, color }: { data: DashboardData; color: string }) 
               <TableFooter>
                 <TableRow>
                   <TableCell colSpan={2} className="font-semibold">
-                    Total
+                    {t('total')}
                   </TableCell>
                   <TableCell className="text-right font-semibold">{productTotals.active}</TableCell>
                   <TableCell className="text-right font-semibold">
@@ -392,6 +391,7 @@ const DashboardView = ({ data, color }: { data: DashboardData; color: string }) 
 };
 
 export function DashboardClient({ dashboardData: initialDashboardData }: DashboardClientProps) {
+  const t = useTranslations('reports.dashboardClient');
   const { currentUser } = useAuth();
   const [dashboardData, setDashboardData] = useState(initialDashboardData);
   // SignalR logic removed; dashboard updates will not be received in real-time
@@ -410,8 +410,8 @@ export function DashboardClient({ dashboardData: initialDashboardData }: Dashboa
   if (!overallData) {
     return (
       <div className="flex-1 space-y-4 p-8 pt-6">
-        <h2 className="text-3xl font-bold tracking-tight">Dashboard</h2>
-        <p>Loading dashboard data...</p>
+        <h2 className="text-3xl font-bold tracking-tight">{t('dashboard')}</h2>
+        <p>{t('loadingDashboardData')}</p>
       </div>
     );
   }
@@ -420,7 +420,7 @@ export function DashboardClient({ dashboardData: initialDashboardData }: Dashboa
     const providerData = overallData;
     return (
       <div className="flex-1 space-y-4 p-8 pt-6">
-        <h2 className="text-3xl font-bold tracking-tight">Dashboard</h2>
+        <h2 className="text-3xl font-bold tracking-tight">{t('dashboard')}</h2>
         <DashboardView data={providerData} color={themeColor} />
       </div>
     );
@@ -429,10 +429,10 @@ export function DashboardClient({ dashboardData: initialDashboardData }: Dashboa
   // Super admin view with tabs
   return (
     <div className="flex-1 space-y-4 p-8 pt-6">
-      <h2 className="text-3xl font-bold tracking-tight">Dashboard</h2>
+      <h2 className="text-3xl font-bold tracking-tight">{t('dashboard')}</h2>
       <Tabs defaultValue="overall">
         <TabsList>
-          <TabsTrigger value="overall">Overall</TabsTrigger>
+          <TabsTrigger value="overall">{t('overall')}</TabsTrigger>
           {providers.map((provider) => (
             <TabsTrigger key={provider.id} value={provider.id}>
               {provider.name}
@@ -451,7 +451,7 @@ export function DashboardClient({ dashboardData: initialDashboardData }: Dashboa
               {data ? (
                 <DashboardView data={data} color={provider.colorHex || themeColor} />
               ) : (
-                <p>Loading data for {provider.name}...</p>
+                <p>{t('loadingDataFor', { name: provider.name })}</p>
               )}
             </TabsContent>
           );

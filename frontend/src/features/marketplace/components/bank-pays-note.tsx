@@ -1,3 +1,4 @@
+import { useTranslations } from 'next-intl';
 import { cn } from '@/shared/gebeya/lib/utils';
 import {
   bankPaysLabel,
@@ -22,7 +23,8 @@ export function BankPaysNote({
   viewer,
   formatAmount,
 }: Readonly<{ pays: BankPays; viewer: OrdersViewer; formatAmount: (amount: number) => string }>) {
-  const label = bankPaysLabel(pays, viewer, formatAmount);
+  const t = useTranslations('marketplace.bankPays');
+  const label = bankPaysLabel(pays, viewer, formatAmount, t);
   const tone = TONES[label.tone];
   return (
     <div className="mt-1.5 max-w-[15rem] whitespace-normal font-normal" title={label.explanation}>

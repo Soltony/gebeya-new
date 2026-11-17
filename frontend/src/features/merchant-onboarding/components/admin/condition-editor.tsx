@@ -1,5 +1,7 @@
 'use client';
 
+import { useOnboardingVocab } from './use-vocab';
+import { useTranslations } from 'next-intl';
 import { FolderPlus, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/shared/shadcn/button';
 import { Checkbox } from '@/shared/shadcn/checkbox';
@@ -19,9 +21,7 @@ import { businessDay } from '../../lib/engine';
 import {
   DURATION_UNITS,
   DURATION_LABELS,
-  FACTS,
   FACT_KEYS,
-  FIELD_TYPE_LABELS,
   MAX_CONDITION_DEPTH,
   OPERATORS,
   VALUE_KIND_OF,
@@ -94,7 +94,7 @@ export function ConditionEditor({
   onChange,
   context,
   allowEmpty,
-  emptyLabel = 'Always',
+  emptyLabel,
 }: Readonly<{
   value: Condition | null;
   onChange: (value: Condition | null) => void;
@@ -102,10 +102,11 @@ export function ConditionEditor({
   allowEmpty?: boolean;
   emptyLabel?: string;
 }>) {
+  const t = useTranslations('merchantOnboarding.conditionEditor');
   if (!value) {
     return (
       <div className="flex flex-wrap items-center gap-3 rounded-md border border-dashed p-3 text-sm">
-        <span className="text-muted-foreground">{emptyLabel}</span>
+        <span className="text-muted-foreground">{emptyLabel ?? t('always')}</span>
         <Button
           type="button"
           size="sm"
@@ -114,7 +115,7 @@ export function ConditionEditor({
             onChange({ type: 'group', match: 'all', conditions: [freshTest(context)] })
           }
         >
-          <Plus className="mr-1 h-4 w-4" /> Add a condition
+          <Plus className="mr-1 h-4 w-4" /> {t('addACondition')}
         </Button>
       </div>
     );
@@ -140,7 +141,7 @@ export function ConditionEditor({
         onRemove={allowEmpty ? () => onChange(null) : undefined}
       />
       <p className="rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-        <span className="font-medium text-foreground">In words: </span>
+        <span className="font-medium text-foreground">{t('inWords')} </span>
         {describeCondition(value, { fields: context.fields }, labelOf)}
       </p>
       {problems.length ? (
@@ -167,6 +168,7 @@ function GroupEditor({
   onChange: (group: GroupCondition) => void;
   onRemove?: () => void;
 }>) {
+  const t = useTranslations('merchantOnboarding.conditionEditor');
   const set = (index: number, next: Condition) =>
     onChange({ ...group, conditions: group.conditions.map((c, i) => (i === index ? next : c)) });
   const remove = (index: number) =>
@@ -176,7 +178,7 @@ function GroupEditor({
       className={cn('space-y-2 rounded-md border p-3', depth > 1 ? 'bg-muted/30' : 'bg-background')}
     >
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-muted-foreground">Meets</span>
+        <span className="text-muted-foreground">{t('meets')}</span>
         <Select
           value={group.match}
           onValueChange={(match) => onChange({ ...group, match: match as GroupCondition['match'] })}
@@ -185,18 +187,18 @@ function GroupEditor({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">all of</SelectItem>
-            <SelectItem value="any">any of</SelectItem>
+            <SelectItem value="all">{t('allOf')}</SelectItem>
+            <SelectItem value="any">{t('anyOf')}</SelectItem>
           </SelectContent>
         </Select>
-        <span className="text-muted-foreground">these</span>
+        <span className="text-muted-foreground">{t('these')}</span>
         <label className="ml-2 inline-flex items-center gap-2 text-xs text-muted-foreground">
           <Switch
             checked={!!group.negate}
             onCheckedChange={(negate) => onChange({ ...group, negate: negate || undefined })}
-            aria-label="Turn the group around (not)"
+            aria-label={t('turnTheGroupAround')}
           />
-          Not
+          {t('not')}
         </label>
         {onRemove ? (
           <Button
@@ -207,7 +209,7 @@ function GroupEditor({
             onClick={onRemove}
           >
             <Trash2 className="mr-1 h-4 w-4" />
-            {depth === 1 ? 'Remove the condition' : 'Remove group'}
+            {depth === 1 ? t('removeTheCondition') : t('removeGroup')}
           </Button>
         ) : null}
       </div>
@@ -242,7 +244,7 @@ function GroupEditor({
             onChange({ ...group, conditions: [...group.conditions, freshTest(context)] })
           }
         >
-          <Plus className="mr-1 h-4 w-4" /> Test
+          <Plus className="mr-1 h-4 w-4" /> {t('test')}
         </Button>
         {depth < MAX_CONDITION_DEPTH ? (
           <Button
@@ -263,7 +265,7 @@ function GroupEditor({
               })
             }
           >
-            <FolderPlus className="mr-1 h-4 w-4" /> Group
+            <FolderPlus className="mr-1 h-4 w-4" /> {t('group')}
           </Button>
         ) : null}
       </div>
@@ -285,6 +287,8 @@ function TestEditor({
   onChange: (test: TestCondition) => void;
   onRemove?: () => void;
 }>) {
+  const vocab = useOnboardingVocab();
+  const t = useTranslations('merchantOnboarding.conditionEditor');
   const kind = subjectKind(test, { fields: context.fields });
   const operators = kind ? operatorsFor(kind) : [];
   const field = test.field ? context.fields.find((f) => f.key === test.field) : undefined;
@@ -305,27 +309,27 @@ function TestEditor({
     <div className="flex flex-wrap items-start gap-2 rounded-md border bg-background p-2">
       <Select value={subjectId(test)} onValueChange={pickSubject}>
         <SelectTrigger className="h-9 w-full min-w-[220px] sm:w-[260px]">
-          <SelectValue placeholder="Question or fact" />
+          <SelectValue placeholder={t('questionOrFact')} />
         </SelectTrigger>
         <SelectContent className="max-h-80">
           <SelectGroup>
-            <SelectLabel>Questions</SelectLabel>
+            <SelectLabel>{t('questions')}</SelectLabel>
             {context.fields.map((f) => (
               <SelectItem key={f.key} value={`field:${f.key}`}>
                 {f.label.en || f.key}
                 <span className="ml-1 text-xs text-muted-foreground">
-                  · {FIELD_TYPE_LABELS[f.type]}
-                  {f.enabled ? '' : ' · off'}
+                  · {vocab.fieldType(f.type)}
+                  {f.enabled ? '' : t('off')}
                 </span>
               </SelectItem>
             ))}
           </SelectGroup>
           {context.allowFacts ? (
             <SelectGroup>
-              <SelectLabel>Facts the system looks up</SelectLabel>
+              <SelectLabel>{t('factsTheSystemLooks')}</SelectLabel>
               {FACT_KEYS.map((key) => (
                 <SelectItem key={key} value={`fact:${key}`}>
-                  {FACTS[key].label}
+                  {vocab.fact(key)}
                 </SelectItem>
               ))}
             </SelectGroup>
@@ -342,12 +346,12 @@ function TestEditor({
         }}
       >
         <SelectTrigger className="h-9 w-full min-w-[180px] sm:w-[210px]">
-          <SelectValue placeholder="Test" />
+          <SelectValue placeholder={t('test')} />
         </SelectTrigger>
         <SelectContent>
           {operators.map((op) => (
             <SelectItem key={op} value={op}>
-              {OPERATORS[op].label}
+              {vocab.operator(op)}
             </SelectItem>
           ))}
         </SelectContent>
@@ -369,7 +373,7 @@ function TestEditor({
           variant="ghost"
           className="h-9 w-9 text-muted-foreground hover:text-destructive"
           onClick={onRemove}
-          aria-label="Remove test"
+          aria-label={t('removeTest')}
         >
           <Trash2 className="h-4 w-4" />
         </Button>
@@ -389,6 +393,7 @@ function OperandEditor({
   context: ConditionContext;
   onChange: (value: ConditionValue | undefined) => void;
 }>) {
+  const t = useTranslations('merchantOnboarding.conditionEditor');
   const value = test.value;
   const object = value && typeof value === 'object' && !Array.isArray(value) ? value : null;
   switch (OPERATORS[test.operator].operand) {
@@ -399,7 +404,7 @@ function OperandEditor({
         <Input
           className="h-9"
           value={typeof value === 'string' ? value : ''}
-          placeholder="Text"
+          placeholder={t('text')}
           onChange={(e) => onChange(e.target.value)}
         />
       );
@@ -409,12 +414,10 @@ function OperandEditor({
           <Input
             className="h-9 font-mono"
             value={typeof value === 'string' ? value : ''}
-            placeholder="e.g. ^AA/\d+"
+            placeholder={t('eGAaD')}
             onChange={(e) => onChange(e.target.value)}
           />
-          <p className="text-xs text-muted-foreground">
-            A regular expression; capitals do not matter.
-          </p>
+          <p className="text-xs text-muted-foreground">{t('aRegularExpressionCapitals')}</p>
         </div>
       );
     case 'count':
@@ -435,7 +438,7 @@ function OperandEditor({
               : test.operator === 'lengthAtLeast' || test.operator === 'lengthAtMost'
                 ? 'characters'
                 : field?.type === 'money'
-                  ? 'Birr'
+                  ? t('birr')
                   : ''}
           </span>
         </div>
@@ -449,7 +452,7 @@ function OperandEditor({
             value={range.min}
             onChange={(n) => onChange({ ...range, min: n ?? 0 })}
           />
-          <span className="text-xs text-muted-foreground">and</span>
+          <span className="text-xs text-muted-foreground">{t('and')}</span>
           <NumberField
             className="h-9 w-32"
             value={range.max}
@@ -478,7 +481,7 @@ function OperandEditor({
             value={range.from}
             onChange={(e) => onChange({ ...range, from: e.target.value })}
           />
-          <span className="text-xs text-muted-foreground">and</span>
+          <span className="text-xs text-muted-foreground">{t('and')}</span>
           <Input
             type="date"
             className="h-9 w-44"
@@ -526,7 +529,7 @@ function OperandEditor({
             <Input
               className="h-9"
               value={chosen.join(', ')}
-              placeholder="Values, separated by commas"
+              placeholder={t('valuesSeparatedByCommas')}
               onChange={(e) =>
                 onChange(
                   e.target.value
@@ -536,7 +539,7 @@ function OperandEditor({
                 )
               }
             />
-            <p className="text-xs text-muted-foreground">Compared without regard to capitals.</p>
+            <p className="text-xs text-muted-foreground">{t('comparedWithoutRegardTo')}</p>
           </div>
         );
       return (

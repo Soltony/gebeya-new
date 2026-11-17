@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { useNationalBankReport } from '../../hooks/use-reports';
 import { sumOf } from '../../lib/format';
 import { reportQuery } from '../../lib/report-filters';
@@ -26,6 +27,7 @@ type Amount =
  * regulator's template since the export is submitted as-is.
  */
 export function NationalBankTab(props: ReportTabProps) {
+  const t = useTranslations('reports.nationalBankTab');
   const result = useNationalBankReport(reportQuery(props.filters));
   const rows = result.data?.data;
 
@@ -50,65 +52,65 @@ export function NationalBankTab(props: ReportTabProps) {
   });
 
   const columns: ReportColumn<NationalBankRow>[] = [
-    text('firstName', 'First Name'),
-    text('middleName', 'Middle Name'),
-    text('lastName', 'Last Name'),
-    text('gender', 'Gender'),
-    text('personalIncomeLevel', 'Income Level'),
-    text('nationalId', 'National ID/Fayda No'),
-    text('tin', 'TIN'),
-    text('otherIdNo', 'Other ID No'),
-    text('region', 'Region'),
-    text('zone', 'Zone'),
-    text('subCity', 'Sub-city'),
-    text('woreda', 'Woreda'),
-    text('kebele', 'Kebele'),
-    text('houseNo', 'House No'),
-    { ...text('phoneNo', 'Tel. No'), className: 'whitespace-nowrap font-mono text-xs' },
-    amount('personalLoan', 'Personal Loan', { blankWhenZero: true }),
-    amount('workingCapitalLoan', 'Working Capital', { blankWhenZero: true }),
-    amount('buyNowPayLater', 'BNPL', { blankWhenZero: true }),
-    amount('revolvingCredit', 'Revolving Credit', { blankWhenZero: true }),
-    amount('msmeLoans', 'MSME Loans', { blankWhenZero: true }),
-    amount('otherLoanType', 'Other', { blankWhenZero: true }),
-    amount('applicationAmount', 'Application Amount', { sortKey: 'applicationAmount' }),
-    text('purposeOfLoan', 'Purpose of Loan'),
+    text('firstName', t('col.firstName')),
+    text('middleName', t('col.middleName')),
+    text('lastName', t('col.lastName')),
+    text('gender', t('col.gender')),
+    text('personalIncomeLevel', t('col.personalIncomeLevel')),
+    text('nationalId', t('col.nationalId')),
+    text('tin', t('col.tin')),
+    text('otherIdNo', t('col.otherIdNo')),
+    text('region', t('col.region')),
+    text('zone', t('col.zone')),
+    text('subCity', t('col.subCity')),
+    text('woreda', t('col.woreda')),
+    text('kebele', t('col.kebele')),
+    text('houseNo', t('col.houseNo')),
+    { ...text('phoneNo', t('col.phoneNo')), className: 'whitespace-nowrap font-mono text-xs' },
+    amount('personalLoan', t('col.personalLoan'), { blankWhenZero: true }),
+    amount('workingCapitalLoan', t('col.workingCapitalLoan'), { blankWhenZero: true }),
+    amount('buyNowPayLater', t('col.buyNowPayLater'), { blankWhenZero: true }),
+    amount('revolvingCredit', t('col.revolvingCredit'), { blankWhenZero: true }),
+    amount('msmeLoans', t('col.msmeLoans'), { blankWhenZero: true }),
+    amount('otherLoanType', t('col.otherLoanType'), { blankWhenZero: true }),
+    amount('applicationAmount', t('col.applicationAmount'), { sortKey: 'applicationAmount' }),
+    text('purposeOfLoan', t('col.purposeOfLoan')),
     {
       id: 'loanAccountRefNo',
-      header: 'Loan Account Ref No',
+      header: t('loanAccountRefNo'),
       sortKey: 'loanAccountRefNo',
       cell: (r) => <IdCell id={r.loanAccountRefNo} />,
     },
-    amount('approvedAmount', 'Approved/Disbursed Amt', { sortKey: 'approvedAmount' }),
-    { ...text('disbursementDate', 'Disbursement Date'), sortKey: 'disbursementDate' },
-    text('repaymentFrequency', 'Repayment Frequency'),
+    amount('approvedAmount', t('col.approvedAmount'), { sortKey: 'approvedAmount' }),
+    { ...text('disbursementDate', t('col.disbursementDate')), sortKey: 'disbursementDate' },
+    text('repaymentFrequency', t('col.repaymentFrequency')),
     {
       id: 'durationDays',
-      header: 'Duration (Days)',
+      header: t('durationDays'),
       align: 'right',
       cell: (r) => <span className="tabular-nums">{r.durationDays}</span>,
     },
-    amount('outstandingBalance', 'Outstanding Balance'),
-    text('settlementDate', 'Settlement Date'),
+    amount('outstandingBalance', t('col.outstandingBalance')),
+    text('settlementDate', t('col.settlementDate')),
     {
       id: 'loanClassification',
-      header: 'Loan Status',
+      header: t('loanStatus'),
       cell: (r) => <AgingBadge classification={r.loanClassification} />,
     },
     {
       id: 'loanCycle',
-      header: 'Loan Cycle',
+      header: t('loanCycle'),
       align: 'right',
       cell: (r) => <span className="tabular-nums">{r.loanCycle}</span>,
     },
-    text('interestRate', 'Interest Rate'),
-    text('serviceCharge', 'Service Charge'),
-    text('creditScore', 'Credit Score'),
+    text('interestRate', t('col.interestRate')),
+    text('serviceCharge', t('col.serviceCharge')),
+    text('creditScore', t('col.creditScore')),
   ];
 
   return (
     <ReportTable
-      caption="National Bank reporting"
+      caption={t('nationalBankReporting')}
       columns={columns}
       rows={rows}
       rowKey={(r, i) => r.loanAccountRefNo || String(i)}

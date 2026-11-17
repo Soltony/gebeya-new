@@ -1,11 +1,15 @@
 import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import { AuditLogPage } from '@/features/audit/components/audit-log-page';
 import { auditResource } from '@/features/audit/resource';
 import { listQuery, pageListParams, Prefetch } from '@/features/auth/api/prefetch';
 import { requireUser } from '@/features/auth/api/session';
 import { requireFeature } from '@/infrastructure/config/feature-flags';
 
-export const metadata: Metadata = { title: 'Audit log' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('gebeya.titles');
+  return { title: t('auditLog') };
+}
 
 export default async function Page({
   searchParams,

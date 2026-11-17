@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { StatusBadge } from '@/features/repayments/components/direct-payments-panel';
 import {
   directPaymentMethodLabel,
@@ -17,34 +18,36 @@ import { tabPaging, type ReportTabProps } from './tab-props';
 
 /** Order payments made directly (super-app gateway, NIB USSD push and YagoutPay). */
 export function DirectPaymentsTab(props: ReportTabProps) {
+  const t = useTranslations('reports.directPaymentsTab');
+  const tg = useTranslations('gebeya.labels');
   const result = useDirectPaymentsReport(reportQuery(props.filters));
   const rows = result.data?.data;
 
   const columns: ReportColumn<DirectPaymentRow>[] = [
     {
       id: 'date',
-      header: 'Date',
+      header: t('date'),
       cell: (r) => formatDay(r.createdAt, true),
       className: 'whitespace-nowrap',
     },
     {
       id: 'status',
-      header: 'Payment Status',
+      header: t('paymentStatus'),
       className: 'max-w-[260px]',
       cell: (r) => (
         <>
           <StatusBadge status={r.status} method={r.method ?? ''} />
           <div className="mt-1 text-xs text-muted-foreground">
             {r.awaitingApproval
-              ? 'Marked paid; waiting for approval.'
-              : r.statusDesc || directPaymentStatusCopy(r.status, r.method).hint}
+              ? t('markedPaidWaitingFor')
+              : r.statusDesc || directPaymentStatusCopy(r.status, r.method, tg).hint}
           </div>
           {!r.awaitingApproval && isResolvableDirectPaymentStatus(r.status) ? (
             <a
               href="/admin/pending-payments?type=orders"
               className="text-xs text-primary underline"
             >
-              Settle in Pending Payments
+              {t('settleInPendingPayments')}
             </a>
           ) : null}
         </>
@@ -52,19 +55,19 @@ export function DirectPaymentsTab(props: ReportTabProps) {
     },
     {
       id: 'order',
-      header: 'Order',
+      header: t('order'),
       cell: (r) => (
         <>
           <div className="font-mono">{r.orderRef}</div>
           <div className="text-xs text-muted-foreground">
-            {orderChannelLabel(r.channel)} · {r.orderStatus}
+            {orderChannelLabel(r.channel, tg)} · {r.orderStatus}
           </div>
         </>
       ),
     },
     {
       id: 'customer',
-      header: 'Customer',
+      header: t('customer'),
       cell: (r) => (
         <>
           <div>{r.borrowerName}</div>
@@ -74,7 +77,7 @@ export function DirectPaymentsTab(props: ReportTabProps) {
     },
     {
       id: 'merchant',
-      header: 'Merchant',
+      header: t('merchant'),
       cell: (r) => (
         <>
           <div>{r.merchantName}</div>
@@ -84,32 +87,32 @@ export function DirectPaymentsTab(props: ReportTabProps) {
     },
     {
       id: 'amount',
-      header: 'Amount',
+      header: t('amount'),
       align: 'right',
       cell: (r) => <Money value={r.amount} />,
       footer: <Money value={sumOf(rows ?? [], (r) => r.amount)} bold />,
     },
     {
       id: 'method',
-      header: 'Method',
-      cell: (r) => directPaymentMethodLabel(r.method, r.walletType),
+      header: t('method'),
+      cell: (r) => directPaymentMethodLabel(r.method, r.walletType, tg),
     },
     {
       id: 'ft',
       // A YagoutPay payment's reference is YagoutPay's (pg_ref), not a bank FT.
-      header: 'Bank Ref (FT) / YagoutPay Ref',
+      header: t('bankRefFtYagoutpay'),
       cell: (r) => r.cbsReference || '—',
       className: 'font-mono text-xs',
     },
     {
       id: 'paidAt',
-      header: 'Paid At',
+      header: t('paidAt'),
       cell: (r) => formatDay(r.completedAt, true) || '—',
       className: 'whitespace-nowrap',
     },
     {
       id: 'transactionId',
-      header: 'Transaction ID',
+      header: t('transactionId'),
       cell: (r) => r.transactionId,
       className: 'font-mono text-xs',
     },
@@ -117,7 +120,7 @@ export function DirectPaymentsTab(props: ReportTabProps) {
 
   return (
     <ReportTable
-      caption="Direct payments"
+      caption={t('directPayments')}
       columns={columns}
       rows={rows}
       rowKey={(r) => r.id}
@@ -127,7 +130,7 @@ export function DirectPaymentsTab(props: ReportTabProps) {
       onRetry={() => void result.refetch()}
       paging={tabPaging(result.data, props)}
       footerLabel={totalsLabel(result.data)}
-      emptyMessage="No direct payment records found."
+      emptyMessage={t('noDirectPaymentRecords')}
     />
   );
 }

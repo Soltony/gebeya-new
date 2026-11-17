@@ -1,10 +1,14 @@
 import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import { requireUser } from '@/features/auth/api/session';
 import { staffPageData } from '@/features/gebeya-core/api/page-data';
 import { DisbursementControlClient } from '@/features/lending-config/components/disbursement-control-client';
 import type { AuthenticatedUser } from '@/shared/gebeya/hooks/use-auth';
 
-export const metadata: Metadata = { title: 'Disbursement Control' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('gebeya.titles');
+  return { title: t('disbursementControl') };
+}
 
 /** gebeya/src/app/admin/disbursement-control/page.tsx (Super Admin only). */
 export default async function DisbursementControlPage() {

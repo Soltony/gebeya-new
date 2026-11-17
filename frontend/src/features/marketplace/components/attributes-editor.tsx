@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { Plus, Trash2, X } from 'lucide-react';
 import { Button } from '@/shared/shadcn/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
@@ -26,6 +27,7 @@ export function AttributesEditor({
   attributes: AttributeDraft[];
   onChange: (attributes: AttributeDraft[]) => void;
 }) {
+  const t = useTranslations('marketplace.attributesEditor');
   const updateAttribute = (ai: number, next: Partial<AttributeDraft>) =>
     onChange(attributes.map((a, i) => (i === ai ? { ...a, ...next } : a)));
   const updateValue = (ai: number, vi: number, next: Partial<ValueDraft>) =>
@@ -37,11 +39,8 @@ export function AttributesEditor({
     <Card>
       <CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
         <div className="space-y-1.5">
-          <CardTitle className="text-base">Attributes</CardTitle>
-          <CardDescription>
-            Options the customer chooses, such as size or colour. Each value can cost more or less
-            than the base price.
-          </CardDescription>
+          <CardTitle className="text-base">{t('attributes')}</CardTitle>
+          <CardDescription>{t('optionsTheCustomerChooses')}</CardDescription>
         </div>
         <Button
           variant="outline"
@@ -52,28 +51,25 @@ export function AttributesEditor({
           }
         >
           <Plus className="mr-1.5 h-4 w-4" />
-          Add attribute
+          {t('addAttribute')}
         </Button>
       </CardHeader>
       <CardContent className="space-y-4">
         {attributes.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            No attributes: the item is sold as a single product.
-          </p>
+          <p className="text-sm text-muted-foreground">{t('noAttributesTheItem')}</p>
         )}
         {attributes.map((attr, ai) => (
           <div key={ai} className="rounded-lg border">
             <div className="flex flex-wrap items-center gap-3 border-b bg-muted/40 px-3 py-2">
               <Input
-                aria-label="Attribute name"
-                placeholder="Attribute name, e.g. Size"
+                aria-label={t('attributeName')}
+                placeholder={t('attributeNameEG')}
                 className="h-9 max-w-xs bg-background font-medium"
                 value={attr.name}
                 onChange={(e) => updateAttribute(ai, { name: e.target.value })}
               />
               <span className="text-xs text-muted-foreground">
-                {attr.values.length} {attr.values.length === 1 ? 'value' : 'values'} · price
-                difference in ETB
+                {t('priceDifferenceInEtb', { count: attr.values.length })}
               </span>
               <Button
                 variant="ghost"
@@ -82,7 +78,7 @@ export function AttributesEditor({
                 onClick={() => onChange(attributes.filter((_, i) => i !== ai))}
               >
                 <Trash2 className="mr-1.5 h-4 w-4" />
-                Remove
+                {t('remove')}
               </Button>
             </div>
             <div className="p-3">
@@ -90,8 +86,8 @@ export function AttributesEditor({
                 {attr.values.map((v, vi) => (
                   <div key={vi} className="flex items-center gap-1.5">
                     <Input
-                      aria-label={`${attr.name || 'Attribute'} value ${vi + 1}`}
-                      placeholder="Value"
+                      aria-label={t('valueLabel', { name: attr.name || t('attribute'), n: vi + 1 })}
+                      placeholder={t('value')}
                       className="h-9 min-w-0 flex-1"
                       value={v.label}
                       onChange={(e) => updateValue(ai, vi, { label: e.target.value })}
@@ -99,20 +95,22 @@ export function AttributesEditor({
                     <div className="relative w-32 shrink-0">
                       <Input
                         type="number"
-                        aria-label={`Price difference for ${v.label || `value ${vi + 1}`}`}
+                        aria-label={t('priceDifferenceFor', {
+                          label: v.label || `value ${vi + 1}`,
+                        })}
                         className="h-9 pr-11 text-right tabular-nums"
                         value={v.priceDelta}
                         onChange={(e) => updateValue(ai, vi, { priceDelta: e.target.value })}
                       />
                       <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
-                        ETB
+                        {t('etb')}
                       </span>
                     </div>
                     <Button
                       variant="ghost"
                       size="icon"
                       className="h-9 w-9 shrink-0 text-muted-foreground hover:text-destructive"
-                      aria-label={`Remove ${v.label || 'value'}`}
+                      aria-label={t('remove2', { label: v.label || t('value') })}
                       onClick={() =>
                         updateAttribute(ai, { values: attr.values.filter((_, i) => i !== vi) })
                       }
@@ -131,7 +129,7 @@ export function AttributesEditor({
                 }
               >
                 <Plus className="mr-1.5 h-4 w-4" />
-                Add value
+                {t('addValue')}
               </Button>
             </div>
           </div>

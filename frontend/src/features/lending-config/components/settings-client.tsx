@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/admin/settings-client.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import ExcelJS from 'exceljs';
 import {
@@ -168,6 +169,7 @@ const ProductSettingsForm = ({
   onUpdate: (updatedProduct: Partial<LoanProduct>) => void;
   allDataConfigs: DataProvisioningConfig[];
 }) => {
+  const tr = useTranslations('lendingConfig.settingsClient');
   const { currentUser } = useAuth();
   const { entityActions } = usePermissions();
   const [isSaving, setIsSaving] = useState(false);
@@ -227,8 +229,8 @@ const ProductSettingsForm = ({
   const handleSwitchChange = (name: keyof LoanProduct, checked: boolean) => {
     if (!canEditProduct) {
       toast({
-        title: 'Not authorized',
-        description: 'You only have read access for Settings.',
+        title: tr('notAuthorized'),
+        description: tr('youOnlyHaveRead'),
         variant: 'destructive',
       });
       return;
@@ -243,8 +245,8 @@ const ProductSettingsForm = ({
   const handleStatusChange = async (checked: boolean) => {
     if (!canEditProduct) {
       toast({
-        title: 'Not authorized',
-        description: 'You only have read access for Settings.',
+        title: tr('notAuthorized'),
+        description: tr('youOnlyHaveRead'),
         variant: 'destructive',
       });
       return;
@@ -262,16 +264,16 @@ const ProductSettingsForm = ({
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.error || 'Failed to update status.');
+        throw new Error(errorData.error || tr('failedToUpdateStatus'));
       }
 
       toast({
-        title: 'Status Updated',
-        description: `${product.name} has been set to ${newStatus}.`,
+        title: tr('statusUpdated'),
+        description: tr('hasBeenSetTo', { name: product.name, newStatus }),
       });
       // The onUpdate call above already updated the state, so no need to do it again on success.
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: tr('error'), description: error.message, variant: 'destructive' });
       // Revert UI on failure
       onUpdate({ status: product.status });
     }
@@ -283,8 +285,8 @@ const ProductSettingsForm = ({
 
     if (!canCreateEligibilityList) {
       toast({
-        title: 'Not authorized',
-        description: 'You only have read access for Eligibility.',
+        title: tr('notAuthorized'),
+        description: tr('youOnlyHaveRead2'),
         variant: 'destructive',
       });
       if (event.target) event.target.value = '';
@@ -301,8 +303,8 @@ const ProductSettingsForm = ({
     // Validate file extension (one .xlsx, nothing executable hidden in front of it)
     if (fileNameProblem(fileName, allowedExtensions)) {
       toast({
-        title: 'Invalid file type',
-        description: 'Only .xlsx files are allowed.',
+        title: tr('invalidFileType'),
+        description: tr('onlyXlsxFilesAre'),
         variant: 'destructive',
       });
       if (event.target) event.target.value = '';
@@ -312,8 +314,8 @@ const ProductSettingsForm = ({
     // Validate file type (MIME type)
     if (file.type && !allowedTypes.includes(file.type) && !file.type.includes('sheet')) {
       toast({
-        title: 'Invalid file type',
-        description: 'Only .xlsx files are allowed.',
+        title: tr('invalidFileType'),
+        description: tr('onlyXlsxFilesAre'),
         variant: 'destructive',
       });
       if (event.target) event.target.value = '';
@@ -323,8 +325,8 @@ const ProductSettingsForm = ({
     // Validate file size
     if (file.size > MAX_FILE_SIZE) {
       toast({
-        title: 'File too large',
-        description: 'Maximum file size is 10MB.',
+        title: tr('fileTooLarge'),
+        description: tr('maximumFileSizeIs'),
         variant: 'destructive',
       });
       if (event.target) event.target.value = '';
@@ -338,7 +340,7 @@ const ProductSettingsForm = ({
       fileReader.onload = async (e) => {
         const fileContentBase64 = (e.target?.result as string)?.split(',')[1];
         if (!fileContentBase64) {
-          throw new Error('Could not read file content.');
+          throw new Error(tr('couldNotReadFile'));
         }
 
         const tempUpload: DataProvisioningUpload = {
@@ -347,7 +349,7 @@ const ProductSettingsForm = ({
           fileName: file.name,
           rowCount: 0, // Placeholder
           uploadedAt: new Date().toISOString(),
-          uploadedBy: 'you (unsaved)',
+          uploadedBy: tr('youUnsaved'),
           status: 'PENDING_APPROVAL',
           // Store content for submission
           fileContent: fileContentBase64,
@@ -356,7 +358,7 @@ const ProductSettingsForm = ({
         onUpdate({ eligibilityUpload: tempUpload });
       };
     } catch (error: any) {
-      toast({ title: 'Error reading file', description: error.message, variant: 'destructive' });
+      toast({ title: tr('errorReadingFile'), description: error.message, variant: 'destructive' });
     } finally {
       setIsUploading(false);
       if (event.target) event.target.value = '';
@@ -366,16 +368,16 @@ const ProductSettingsForm = ({
   const handleEligibilitySubmitForApproval = async () => {
     if (!canCreateEligibilityList) {
       toast({
-        title: 'Not authorized',
-        description: 'You only have read access for Eligibility.',
+        title: tr('notAuthorized'),
+        description: tr('youOnlyHaveRead2'),
         variant: 'destructive',
       });
       return;
     }
     if (!product.eligibilityUpload || !(product.eligibilityUpload as any).fileContent) {
       toast({
-        title: 'No file to submit',
-        description: 'Please upload a file first.',
+        title: tr('noFileToSubmit'),
+        description: tr('pleaseUploadAFile'),
         variant: 'destructive',
       });
       return;
@@ -399,11 +401,11 @@ const ProductSettingsForm = ({
           changeType: 'CREATE', // Using CREATE since it creates a new upload and filter
           payload: JSON.stringify(payload),
         },
-        'Failed to submit eligibility list for approval.',
+        tr('submitEligibilityFailed'),
       );
       toast({
-        title: 'Submitted for Approval',
-        description: `The new eligibility list for "${product.name}" is pending review.`,
+        title: tr('submittedForApproval'),
+        description: tr('theNewEligibilityList', { name: product.name }),
       });
 
       // Replace the temporary upload with a "pending" state placeholder
@@ -415,7 +417,7 @@ const ProductSettingsForm = ({
         } as any,
       });
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: tr('error'), description: error.message, variant: 'destructive' });
     } finally {
       setIsSaving(false);
     }
@@ -426,8 +428,8 @@ const ProductSettingsForm = ({
 
     if (!canEditProduct) {
       toast({
-        title: 'Not authorized',
-        description: 'You only have read access for Products.',
+        title: tr('notAuthorized'),
+        description: tr('youOnlyHaveRead3'),
         variant: 'destructive',
       });
       return;
@@ -444,13 +446,13 @@ const ProductSettingsForm = ({
 
       if (parsedInstallments !== null) {
         if (!Number.isFinite(parsedInstallments) || parsedInstallments <= 0) {
-          throw new Error('Installments must be greater than 0.');
+          throw new Error(tr('installmentsMustBeGreater'));
         }
         if (parsedDuration <= 0) {
-          throw new Error('Loan Duration (days) must be greater than 0.');
+          throw new Error(tr('loanDurationDaysMust'));
         }
         if (parsedInstallments > parsedDuration) {
-          throw new Error('Installments cannot be greater than duration (days).');
+          throw new Error(tr('installmentsCannotBeGreater'));
         }
       }
 
@@ -503,17 +505,17 @@ const ProductSettingsForm = ({
           changeType: 'UPDATE',
           payload: JSON.stringify(payload),
         },
-        'Failed to submit product changes for approval.',
+        tr('submitProductChangesFailed'),
       );
 
       onUpdate({ status: 'Disabled', _optimisticPending: true } as any);
 
       toast({
-        title: 'Submitted for Approval',
-        description: `Changes to ${product.name} have been submitted successfully.`,
+        title: tr('submittedForApproval'),
+        description: tr('changesToHaveBeen', { name: product.name }),
       });
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: tr('error'), description: error.message, variant: 'destructive' });
     } finally {
       setIsSaving(false);
     }
@@ -527,7 +529,7 @@ const ProductSettingsForm = ({
             <div className="flex items-center gap-2">
               <h4 className="text-sm font-semibold">{product.name}</h4>
               {((product as any)._optimisticPending || product.status === 'PENDING_APPROVAL') && (
-                <Badge variant="outline">Pending Approval</Badge>
+                <Badge variant="outline">{tr('pendingApproval')}</Badge>
               )}
               {!((product as any)._optimisticPending || product.status === 'PENDING_APPROVAL') && (
                 <Badge
@@ -556,7 +558,9 @@ const ProductSettingsForm = ({
                   className="data-[state=checked]:bg-(--provider-color)"
                   style={{ '--provider-color': providerColor } as React.CSSProperties}
                 />
-                <Label htmlFor={`status-${product.id}`}>Status ({formData.status})</Label>
+                <Label htmlFor={`status-${product.id}`}>
+                  {tr('status', { status: formData.status })}
+                </Label>
               </div>
               <div className="flex items-center space-x-2">
                 <Switch
@@ -570,65 +574,67 @@ const ProductSettingsForm = ({
                   style={{ '--provider-color': providerColor } as React.CSSProperties}
                 />
                 <Label htmlFor={`allowConcurrentLoans-${product.id}`}>
-                  Combinable with Other Loans
+                  {tr('combinableWithOtherLoans')}
                 </Label>
               </div>
               <div className="space-y-2">
-                <Label htmlFor={`minLoan-${product.id}`}>Min Loan Amount</Label>
+                <Label htmlFor={`minLoan-${product.id}`}>{tr('minLoanAmount')}</Label>
                 <Input
                   id={`minLoan-${product.id}`}
                   name="minLoan"
                   type="number"
                   value={formData.minLoan ?? ''}
                   onChange={handleChange}
-                  placeholder="e.g., 500"
+                  placeholder={tr('eG500')}
                   disabled={!canEditProduct}
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor={`maxLoan-${product.id}`}>Max Loan Amount</Label>
+                <Label htmlFor={`maxLoan-${product.id}`}>{tr('maxLoanAmount')}</Label>
                 <Input
                   id={`maxLoan-${product.id}`}
                   name="maxLoan"
                   type="number"
                   value={formData.maxLoan ?? ''}
                   onChange={handleChange}
-                  placeholder="e.g., 2500"
+                  placeholder={tr('eG2500')}
                   disabled={!canEditProduct}
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor={`duration-${product.id}`}>Loan Duration (days)</Label>
+                <Label htmlFor={`duration-${product.id}`}>{tr('loanDurationDays')}</Label>
                 <Input
                   id={`duration-${product.id}`}
                   name="duration"
                   type="number"
                   value={formData.duration ?? ''}
                   onChange={handleChange}
-                  placeholder="e.g., 30"
+                  placeholder={tr('eG30')}
                   disabled={!canEditProduct}
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor={`installments-${product.id}`}>Installments</Label>
+                <Label htmlFor={`installments-${product.id}`}>{tr('installments')}</Label>
                 <Input
                   id={`installments-${product.id}`}
                   name="installments"
                   type="number"
                   value={formData.installments ?? ''}
                   onChange={handleChange}
-                  placeholder="e.g., 4 (leave empty for single repayment)"
+                  placeholder={tr('eG4Leave')}
                   disabled={!canEditProduct}
                 />
               </div>
               {formData.installments && Number(formData.installments) > 0 && (
                 <div className="space-y-2">
-                  <Label>Repayment Interval</Label>
+                  <Label>{tr('repaymentInterval')}</Label>
                   <div className="text-sm text-muted-foreground">
-                    Every{' '}
-                    {Math.floor((Number(formData.duration) || 0) / Number(formData.installments)) ||
-                      0}{' '}
-                    days
+                    {tr('everyDays', {
+                      value:
+                        Math.floor(
+                          (Number(formData.duration) || 0) / Number(formData.installments),
+                        ) || 0,
+                    })}
                   </div>
                 </div>
               )}
@@ -637,7 +643,7 @@ const ProductSettingsForm = ({
             <div className="flex items-center space-x-2 justify-end">
               {canDeleteProduct && (
                 <Button variant="destructive" type="button" onClick={onDelete} disabled={isSaving}>
-                  <Trash2 className="h-4 w-4 mr-2" /> Delete
+                  <Trash2 className="h-4 w-4 mr-2" /> {tr('delete')}
                 </Button>
               )}
               <Button
@@ -653,8 +659,8 @@ const ProductSettingsForm = ({
               >
                 {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {(product as any)._optimisticPending || product.status === 'PENDING_APPROVAL'
-                  ? 'Pending Approval'
-                  : 'Submit for Approval'}
+                  ? tr('pendingApproval')
+                  : tr('submitForApproval')}
               </Button>
             </div>
           </form>
@@ -671,6 +677,7 @@ function ProvidersTab({
   providers: LoanProvider[];
   onProvidersChange: (updater: React.SetStateAction<LoanProvider[]>) => void;
 }) {
+  const tr = useTranslations('lendingConfig.settingsClient');
   const { currentUser } = useAuth();
   const { entityActions } = usePermissions();
   const [isProviderDialogOpen, setIsProviderDialogOpen] = useState(false);
@@ -720,16 +727,16 @@ function ProvidersTab({
     const isEditing = !!providerData.id;
     if (isEditing && !canUpdateProvider) {
       toast({
-        title: 'Not authorized',
-        description: 'You only have read access for Providers.',
+        title: tr('notAuthorized'),
+        description: tr('youOnlyHaveRead4'),
         variant: 'destructive',
       });
       return;
     }
     if (!isEditing && !canCreateProvider) {
       toast({
-        title: 'Not authorized',
-        description: 'You only have read access for Providers.',
+        title: tr('notAuthorized'),
+        description: tr('youOnlyHaveRead4'),
         variant: 'destructive',
       });
       return;
@@ -756,7 +763,7 @@ function ProvidersTab({
           changeType,
           payload: JSON.stringify(payload),
         },
-        'Failed to submit provider changes',
+        tr('submitProviderChangesFailed'),
       );
 
       onProvidersChange(
@@ -769,11 +776,11 @@ function ProvidersTab({
       );
 
       toast({
-        title: 'Submitted for Approval',
-        description: `Changes for ${providerData.name} have been submitted for review.`,
+        title: tr('submittedForApproval'),
+        description: tr('changesForHaveBeen', { name: providerData.name ?? '' }),
       });
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: tr('error'), description: error.message, variant: 'destructive' });
     }
   };
 
@@ -792,8 +799,8 @@ function ProvidersTab({
 
     if (!canCreateProduct) {
       toast({
-        title: 'Not authorized',
-        description: 'You only have read access for Products.',
+        title: tr('notAuthorized'),
+        description: tr('youOnlyHaveRead3'),
         variant: 'destructive',
       });
       return;
@@ -808,15 +815,15 @@ function ProvidersTab({
             created: { ...newProductData, providerId: selectedProviderId },
           }),
         },
-        'Failed to submit new product for approval',
+        tr('submitNewProductFailed'),
       );
       // Note: The product is not added to the local state, as it will only appear after approval.
       toast({
-        title: 'Submitted for Approval',
-        description: `${newProductData.name} has been submitted for review.`,
+        title: tr('submittedForApproval'),
+        description: tr('hasBeenSubmittedFor', { name: newProductData.name }),
       });
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: tr('error'), description: error.message, variant: 'destructive' });
     }
   };
 
@@ -852,14 +859,14 @@ function ProvidersTab({
     try {
       if (!canDeleteProvider) {
         toast({
-          title: 'Not authorized',
-          description: 'You only have read access for Providers.',
+          title: tr('notAuthorized'),
+          description: tr('youOnlyHaveRead4'),
           variant: 'destructive',
         });
         return;
       }
       const providerToDelete = providers.find((p) => p.id === providerId);
-      if (!providerToDelete) throw new Error('Provider not found');
+      if (!providerToDelete) throw new Error(tr('providerNotFound'));
 
       await postPendingChange(
         {
@@ -868,7 +875,7 @@ function ProvidersTab({
           changeType: 'DELETE',
           payload: JSON.stringify({ original: sanitizeProviderForPayload(providerToDelete) }),
         },
-        'Could not submit deletion for approval.',
+        tr('submitDeletionFailed'),
       );
 
       onProvidersChange(
@@ -878,9 +885,9 @@ function ProvidersTab({
         }),
       );
 
-      toast({ title: 'Deletion Submitted', description: 'Provider deletion is pending approval.' });
+      toast({ title: tr('deletionSubmitted'), description: tr('providerDeletionIsPending') });
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: tr('error'), description: error.message, variant: 'destructive' });
     }
   };
 
@@ -888,15 +895,15 @@ function ProvidersTab({
     try {
       if (!canDeleteProduct) {
         toast({
-          title: 'Not authorized',
-          description: 'You only have read access for Products.',
+          title: tr('notAuthorized'),
+          description: tr('youOnlyHaveRead3'),
           variant: 'destructive',
         });
         return;
       }
       const provider = providers.find((p) => p.id === providerId);
       const productToDelete = provider?.products.find((p) => p.id === productId);
-      if (!productToDelete) throw new Error('Product not found');
+      if (!productToDelete) throw new Error(tr('productNotFound'));
 
       await postPendingChange(
         {
@@ -905,7 +912,7 @@ function ProvidersTab({
           changeType: 'DELETE',
           payload: JSON.stringify({ original: sanitizeProductForPayload(productToDelete) }),
         },
-        'Could not submit product deletion for approval.',
+        tr('submitProductDeletionFailed'),
       );
 
       onProvidersChange(
@@ -920,9 +927,9 @@ function ProvidersTab({
           }
         }),
       );
-      toast({ title: 'Deletion Submitted', description: 'Product deletion is pending approval.' });
+      toast({ title: tr('deletionSubmitted'), description: tr('productDeletionIsPending') });
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: tr('error'), description: error.message, variant: 'destructive' });
     }
   };
 
@@ -937,17 +944,15 @@ function ProvidersTab({
               style={{ backgroundColor: themeColor }}
               className="text-white"
             >
-              <PlusCircle className="mr-2 h-4 w-4" /> Add Provider
+              <PlusCircle className="mr-2 h-4 w-4" /> {tr('addProvider')}
             </Button>
           )}
         </div>
         <Card>
           <CardHeader>
-            <CardTitle>Providers &amp; Products</CardTitle>
+            <CardTitle>{tr('providersProducts')}</CardTitle>
             <CardDescription>
-              {canCreateProvider
-                ? 'No providers available yet. Click "Add Provider" to create one.'
-                : 'No providers available. Please contact a Super Admin.'}
+              {canCreateProvider ? tr('noProvidersAvailableYet') : tr('noProvidersAvailablePlease')}
             </CardDescription>
           </CardHeader>
         </Card>
@@ -972,7 +977,7 @@ function ProvidersTab({
             style={{ backgroundColor: themeColor }}
             className="text-white"
           >
-            <PlusCircle className="mr-2 h-4 w-4" /> Add Provider
+            <PlusCircle className="mr-2 h-4 w-4" /> {tr('addProvider')}
           </Button>
         )}
       </div>
@@ -990,10 +995,10 @@ function ProvidersTab({
                   <div>
                     <div className="text-lg font-semibold">{provider.name}</div>
                     <div className="text-sm text-muted-foreground flex items-center">
-                      {(provider.products || []).length} products
+                      {tr('products', { length: (provider.products || []).length })}
                       {provider.status === 'PENDING_APPROVAL' && (
                         <Badge variant="outline" className="ml-2">
-                          Pending Approval
+                          {tr('pendingApproval')}
                         </Badge>
                       )}
                     </div>
@@ -1032,7 +1037,7 @@ function ProvidersTab({
                   </>
                 )}
                 <AccordionTrigger className="p-2">
-                  <span className="sr-only">Toggle</span>
+                  <span className="sr-only">{tr('toggle')}</span>
                 </AccordionTrigger>
               </div>
             </div>
@@ -1073,7 +1078,7 @@ function ProvidersTab({
                       e.currentTarget.style.backgroundColor = '';
                     }}
                   >
-                    <PlusCircle className="mr-2 h-4 w-4" /> Add New Product
+                    <PlusCircle className="mr-2 h-4 w-4" /> {tr('addNewProduct')}
                   </Button>
                 )}
               </div>
@@ -1096,19 +1101,16 @@ function ProvidersTab({
       <AlertDialog open={!!deletingId} onOpenChange={() => setDeletingId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This action will submit a request to delete the selected item. This cannot be undone
-              once approved.
-            </AlertDialogDescription>
+            <AlertDialogTitle>{tr('areYouAbsolutelySure')}</AlertDialogTitle>
+            <AlertDialogDescription>{tr('thisActionWillSubmit')}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{tr('cancel')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={confirmDelete}
               className="bg-destructive hover:bg-destructive/90"
             >
-              Submit for Deletion
+              {tr('submitForDeletion')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1130,6 +1132,7 @@ const FeeInput = ({
   onChange: (fee: FeeRule) => void;
   isEnabled: boolean;
 }) => {
+  const tr = useTranslations('lendingConfig.settingsClient');
   return (
     <div className="flex items-center gap-2">
       <Label className={cn('w-28', !isEnabled && 'text-muted-foreground/50')}>{label}</Label>
@@ -1142,8 +1145,8 @@ const FeeInput = ({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="percentage">Percentage</SelectItem>
-          <SelectItem value="fixed">Fixed</SelectItem>
+          <SelectItem value="percentage">{tr('percentage')}</SelectItem>
+          <SelectItem value="fixed">{tr('fixed')}</SelectItem>
         </SelectContent>
       </Select>
       <div className="relative flex-1">
@@ -1153,7 +1156,7 @@ const FeeInput = ({
           onChange={(e) =>
             onChange({ ...fee, value: e.target.value === '' ? '' : Number(e.target.value) })
           }
-          placeholder="Enter value"
+          placeholder={tr('enterValue')}
           className={cn(fee.type === 'percentage' ? 'pr-8' : '')}
           disabled={!isEnabled}
         />
@@ -1183,6 +1186,7 @@ const DailyFeeInput = ({
   onChange: (fee: DailyFeeRule) => void;
   isEnabled: boolean;
 }) => {
+  const tr = useTranslations('lendingConfig.settingsClient');
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
@@ -1202,8 +1206,8 @@ const DailyFeeInput = ({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="percentage">Percentage</SelectItem>
-            <SelectItem value="fixed">Fixed</SelectItem>
+            <SelectItem value="percentage">{tr('percentage')}</SelectItem>
+            <SelectItem value="fixed">{tr('fixed')}</SelectItem>
           </SelectContent>
         </Select>
         <div className="relative flex-1">
@@ -1213,7 +1217,7 @@ const DailyFeeInput = ({
             onChange={(e) =>
               onChange({ ...fee, value: e.target.value === '' ? '' : Number(e.target.value) })
             }
-            placeholder="Enter value"
+            placeholder={tr('enterValue')}
             className={cn(fee.type === 'percentage' ? 'pr-8' : '')}
             disabled={!isEnabled}
           />
@@ -1231,7 +1235,7 @@ const DailyFeeInput = ({
       </div>
       {isEnabled && fee.type === 'percentage' && (
         <div className="flex items-center gap-2 pl-[124px]">
-          <Label className="w-32 text-sm text-muted-foreground">Calculation Base</Label>
+          <Label className="w-32 text-sm text-muted-foreground">{tr('calculationBase')}</Label>
           <Select
             value={fee.calculationBase || 'principal'}
             onValueChange={(base: 'principal' | 'compound') =>
@@ -1242,8 +1246,8 @@ const DailyFeeInput = ({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="principal">Principal</SelectItem>
-              <SelectItem value="compound">Compound (Principal + Accrued)</SelectItem>
+              <SelectItem value="principal">{tr('principal')}</SelectItem>
+              <SelectItem value="compound">{tr('compoundPrincipalAccrued')}</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -1265,6 +1269,7 @@ const PenaltyRuleRow = ({
   color?: string;
   isEnabled: boolean;
 }) => {
+  const tr = useTranslations('lendingConfig.settingsClient');
   return (
     <div className="flex items-center gap-2">
       <Input
@@ -1273,7 +1278,7 @@ const PenaltyRuleRow = ({
         onChange={(e) =>
           onChange({ ...rule, fromDay: e.target.value === '' ? '' : parseInt(e.target.value) })
         }
-        placeholder="From"
+        placeholder={tr('from')}
         className="w-20"
         disabled={!isEnabled}
       />
@@ -1283,7 +1288,7 @@ const PenaltyRuleRow = ({
         onChange={(e) =>
           onChange({ ...rule, toDay: e.target.value === '' ? null : parseInt(e.target.value) })
         }
-        placeholder="To"
+        placeholder={tr('to')}
         className="w-20"
         disabled={!isEnabled}
       />
@@ -1298,9 +1303,9 @@ const PenaltyRuleRow = ({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="fixed">Fixed Amount</SelectItem>
-          <SelectItem value="percentageOfPrincipal">Percentage of Principal</SelectItem>
-          <SelectItem value="percentageOfCompound">Percentage of Compound</SelectItem>
+          <SelectItem value="fixed">{tr('fixedAmount')}</SelectItem>
+          <SelectItem value="percentageOfPrincipal">{tr('percentageOfPrincipal')}</SelectItem>
+          <SelectItem value="percentageOfCompound">{tr('percentageOfCompound')}</SelectItem>
         </SelectContent>
       </Select>
       <Select
@@ -1312,8 +1317,8 @@ const PenaltyRuleRow = ({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="daily">Daily</SelectItem>
-          <SelectItem value="one-time">One Time</SelectItem>
+          <SelectItem value="daily">{tr('daily')}</SelectItem>
+          <SelectItem value="one-time">{tr('oneTime')}</SelectItem>
         </SelectContent>
       </Select>
       <div className="relative flex-1">
@@ -1323,7 +1328,7 @@ const PenaltyRuleRow = ({
           onChange={(e) =>
             onChange({ ...rule, value: e.target.value === '' ? '' : Number(e.target.value) })
           }
-          placeholder="Value"
+          placeholder={tr('value')}
           className={cn(rule.type !== 'fixed' ? 'pr-8' : '')}
           disabled={!isEnabled}
         />
@@ -1360,6 +1365,7 @@ function LoanTiersForm({
   onUpdate: (updatedProduct: Partial<LoanProduct>) => void;
   color?: string;
 }) {
+  const tr = useTranslations('lendingConfig.settingsClient');
   const { entityActions } = usePermissions();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
@@ -1376,8 +1382,8 @@ function LoanTiersForm({
   ) => {
     if (!canEditProduct) {
       toast({
-        title: 'Not authorized',
-        description: 'You only have read access for Products.',
+        title: tr('notAuthorized'),
+        description: tr('youOnlyHaveRead3'),
         variant: 'destructive',
       });
       return;
@@ -1398,8 +1404,8 @@ function LoanTiersForm({
   const handleAddTier = () => {
     if (!canEditProduct) {
       toast({
-        title: 'Not authorized',
-        description: 'You only have read access for Products.',
+        title: tr('notAuthorized'),
+        description: tr('youOnlyHaveRead3'),
         variant: 'destructive',
       });
       return;
@@ -1421,8 +1427,8 @@ function LoanTiersForm({
   const handleRemoveTier = (index: number) => {
     if (!canEditProduct) {
       toast({
-        title: 'Not authorized',
-        description: 'You only have read access for Products.',
+        title: tr('notAuthorized'),
+        description: tr('youOnlyHaveRead3'),
         variant: 'destructive',
       });
       return;
@@ -1441,45 +1447,45 @@ function LoanTiersForm({
 
         if (isNaN(fromScore) || isNaN(toScore) || isNaN(loanAmount)) {
           toast({
-            title: 'Invalid Tier',
-            description: `In tier #${i + 1}, all fields must be valid numbers.`,
+            title: tr('invalidTier'),
+            description: tr('inTierAllFields', { value: i + 1 }),
             variant: 'destructive',
           });
-          throw new Error('Invalid tier data');
+          throw new Error(tr('invalidTierData'));
         }
         if (loanAmount <= 0) {
           toast({
-            title: 'Invalid Loan Amount',
-            description: `In tier #${i + 1}, the loan amount must be positive.`,
+            title: tr('invalidLoanAmount'),
+            description: tr('inTierTheLoan', { value: i + 1 }),
             variant: 'destructive',
           });
-          throw new Error('Invalid loan amount');
+          throw new Error(tr('invalidLoanAmount2'));
         }
         if (product.maxLoan != null && loanAmount > product.maxLoan) {
           toast({
-            title: 'Invalid Loan Amount',
-            description: `In tier #${i + 1}, the loan amount cannot exceed the product's maximum of ${product.maxLoan}.`,
+            title: tr('invalidLoanAmount'),
+            description: tr('inTierTheLoan2', { value: i + 1, maxLoan: product.maxLoan }),
             variant: 'destructive',
           });
-          throw new Error('Invalid loan amount');
+          throw new Error(tr('invalidLoanAmount2'));
         }
         if (fromScore > toScore) {
           toast({
-            title: 'Invalid Tier',
-            description: `In tier #${i + 1}, the "From Score" cannot be greater than the "To Score".`,
+            title: tr('invalidTier'),
+            description: tr('inTierTheFrom', { value: i + 1 }),
             variant: 'destructive',
           });
-          throw new Error('Invalid tier data');
+          throw new Error(tr('invalidTierData'));
         }
         if (i > 0) {
           const prevToScore = Number(tiers[i - 1]!.toScore);
           if (fromScore <= prevToScore) {
             toast({
-              title: 'Overlapping Tiers',
-              description: `Tier #${i + 1} overlaps with the previous tier. "From Score" must be greater than the previous "To Score".`,
+              title: tr('overlappingTiers'),
+              description: tr('tierOverlapsWithThe', { value: i + 1 }),
               variant: 'destructive',
             });
-            throw new Error('Overlapping Tiers');
+            throw new Error(tr('overlappingTiers'));
           }
         }
         return {
@@ -1494,16 +1500,18 @@ function LoanTiersForm({
       // This update is now part of the parent's save logic.
       onUpdate({ loanAmountTiers: tiersToSend as LoanAmountTier[] });
       toast({
-        title: 'Tiers Updated',
-        description: 'Tiers have been staged for approval. Submit the product changes to finalize.',
+        title: tr('tiersUpdated'),
+        description: tr('tiersHaveBeenStaged'),
       });
     } catch (error: any) {
       // Validation errors are already toasted.
       if (
-        !['Invalid tier data', 'Invalid loan amount', 'Overlapping Tiers'].includes(error.message)
+        ![tr('invalidTierData'), tr('invalidLoanAmount2'), tr('overlappingTiers')].includes(
+          error.message,
+        )
       ) {
         toast({
-          title: 'Error Updating Tiers',
+          title: tr('errorUpdatingTiers'),
           description: error.message,
           variant: 'destructive',
         });
@@ -1520,10 +1528,8 @@ function LoanTiersForm({
           <CardHeader className="cursor-pointer">
             <div className="flex items-center justify-between">
               <div>
-                <CardTitle>Loan Amount Tiers</CardTitle>
-                <CardDescription>
-                  Define loan amounts based on credit scores for this product.
-                </CardDescription>
+                <CardTitle>{tr('loanAmountTiers')}</CardTitle>
+                <CardDescription>{tr('defineLoanAmountsBased')}</CardDescription>
               </div>
               <ChevronDown className="h-4 w-4 transition-transform duration-200 data-[state=open]:rotate-180" />
             </div>
@@ -1533,7 +1539,7 @@ function LoanTiersForm({
           <CardContent className="space-y-4 pt-0">
             {tiers.map((tier, index) => (
               <div key={tier.id} className="flex items-center gap-4 p-2 rounded-md bg-muted/50">
-                <Label className="w-20">From Score</Label>
+                <Label className="w-20">{tr('fromScore')}</Label>
                 <Input
                   type="number"
                   value={tier.fromScore ?? ''}
@@ -1541,7 +1547,7 @@ function LoanTiersForm({
                   className="w-28"
                   disabled={index > 0 || !canEditProduct} // Only first "from" is editable
                 />
-                <Label className="w-16">To Score</Label>
+                <Label className="w-16">{tr('toScore')}</Label>
                 <Input
                   type="number"
                   value={tier.toScore ?? ''}
@@ -1549,7 +1555,7 @@ function LoanTiersForm({
                   className="w-28"
                   disabled={!canEditProduct}
                 />
-                <Label className="w-24">Loan Amount</Label>
+                <Label className="w-24">{tr('loanAmount')}</Label>
                 <Input
                   type="number"
                   value={tier.loanAmount ?? ''}
@@ -1574,7 +1580,7 @@ function LoanTiersForm({
               className="w-full"
               disabled={!canEditProduct}
             >
-              <PlusCircle className="mr-2 h-4 w-4" /> Add Tier
+              <PlusCircle className="mr-2 h-4 w-4" /> {tr('addTier')}
             </Button>
           </CardContent>
         </CollapsibleContent>
@@ -1594,6 +1600,7 @@ function ProductConfiguration({
   onProductUpdate: (updatedProduct: LoanProduct) => void;
   taxConfig: Tax;
 }) {
+  const tr = useTranslations('lendingConfig.settingsClient');
   const { entityActions } = usePermissions();
   const { toast } = useToast();
   const [isOpen, setIsOpen] = useState(false);
@@ -1642,8 +1649,8 @@ function ProductConfiguration({
   const handleAddPenaltyRule = () => {
     if (!canEditProduct) {
       toast({
-        title: 'Not authorized',
-        description: 'You only have read access for Products.',
+        title: tr('notAuthorized'),
+        description: tr('youOnlyHaveRead3'),
         variant: 'destructive',
       });
       return;
@@ -1678,8 +1685,8 @@ function ProductConfiguration({
   const handleSave = async () => {
     if (!canEditProduct) {
       toast({
-        title: 'Not authorized',
-        description: 'You only have read access for Products.',
+        title: tr('notAuthorized'),
+        description: tr('youOnlyHaveRead3'),
         variant: 'destructive',
       });
       return;
@@ -1697,19 +1704,19 @@ function ProductConfiguration({
 
         if (isNaN(fromScore) || isNaN(toScore) || isNaN(loanAmount)) {
           toast({
-            title: 'Invalid Tier',
-            description: `In tier #${i + 1}, all fields must be valid numbers.`,
+            title: tr('invalidTier'),
+            description: tr('inTierAllFields', { value: i + 1 }),
             variant: 'destructive',
           });
-          throw new Error('Invalid tier data');
+          throw new Error(tr('invalidTierData'));
         }
         if (loanAmount <= 0) {
           toast({
-            title: 'Invalid Loan Amount',
-            description: `In tier #${i + 1}, the loan amount must be positive.`,
+            title: tr('invalidLoanAmount'),
+            description: tr('inTierTheLoan', { value: i + 1 }),
             variant: 'destructive',
           });
-          throw new Error('Invalid loan amount');
+          throw new Error(tr('invalidLoanAmount2'));
         }
         if (
           config.maxLoan != null &&
@@ -1717,29 +1724,29 @@ function ProductConfiguration({
           loanAmount > Number(config.maxLoan)
         ) {
           toast({
-            title: 'Invalid Loan Amount',
-            description: `In tier #${i + 1}, the loan amount cannot exceed the product's maximum of ${config.maxLoan}.`,
+            title: tr('invalidLoanAmount'),
+            description: tr('inTierTheLoan2', { value: i + 1, maxLoan: config.maxLoan }),
             variant: 'destructive',
           });
-          throw new Error('Invalid loan amount');
+          throw new Error(tr('invalidLoanAmount2'));
         }
         if (fromScore > toScore) {
           toast({
-            title: 'Invalid Tier',
-            description: `In tier #${i + 1}, the "From Score" cannot be greater than the "To Score".`,
+            title: tr('invalidTier'),
+            description: tr('inTierTheFrom', { value: i + 1 }),
             variant: 'destructive',
           });
-          throw new Error('Invalid tier data');
+          throw new Error(tr('invalidTierData'));
         }
         if (i > 0) {
           const prevToScore = Number(tiersToValidate[i - 1].toScore);
           if (fromScore <= prevToScore) {
             toast({
-              title: 'Overlapping Tiers',
-              description: `Tier #${i + 1} overlaps with the previous tier. "From Score" must be greater than the previous "To Score".`,
+              title: tr('overlappingTiers'),
+              description: tr('tierOverlapsWithThe', { value: i + 1 }),
               variant: 'destructive',
             });
-            throw new Error('Overlapping Tiers');
+            throw new Error(tr('overlappingTiers'));
           }
         }
       }
@@ -1764,18 +1771,18 @@ function ProductConfiguration({
           changeType: 'UPDATE',
           payload: JSON.stringify(payload),
         },
-        'Failed to submit changes for approval.',
+        tr('submitChangesFailed'),
       );
 
       // Update the parent state to reflect pending status
       onProductUpdate({ ...config, status: 'Disabled', _optimisticPending: true } as any);
 
       toast({
-        title: 'Submitted for Approval',
-        description: `Changes for ${config.name} have been submitted successfully.`,
+        title: tr('submittedForApproval'),
+        description: tr('changesForHaveBeen2', { name: config.name }),
       });
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: tr('error'), description: error.message, variant: 'destructive' });
     } finally {
       setIsSaving(false);
     }
@@ -1787,7 +1794,7 @@ function ProductConfiguration({
         <button className="flex items-center justify-between w-full space-x-4 px-4 py-2 border rounded-lg bg-background hover:bg-muted/50 transition-colors">
           <h4 className="text-sm font-semibold">{product.name}</h4>
           {(config as any)._optimisticPending || config.status === 'PENDING_APPROVAL' ? (
-            <Badge variant="outline">Pending Approval</Badge>
+            <Badge variant="outline">{tr('pendingApproval')}</Badge>
           ) : (
             <ChevronDown className="h-4 w-4 transition-transform duration-200 data-[state=open]:rotate-180" />
           )}
@@ -1799,11 +1806,11 @@ function ProductConfiguration({
             <div className="flex items-center justify-between border-b pb-4">
               <div className="flex items-center gap-2">
                 <Label htmlFor={`serviceFeeEnabled-${config.id}`} className="font-medium">
-                  Service Fee
+                  {tr('serviceFee')}
                 </Label>
                 {taxAppliedTo.includes('serviceFee') && (
                   <Badge variant="outline" className="text-xs">
-                    Taxable ({taxConfig.rate}%)
+                    {tr('taxable', { rate: taxConfig.rate })}
                   </Badge>
                 )}
               </div>
@@ -1817,7 +1824,7 @@ function ProductConfiguration({
               />
             </div>
             <FeeInput
-              label="Fee Details"
+              label={tr('feeDetails')}
               fee={config.serviceFee}
               onChange={(fee) => handleUpdate({ serviceFee: fee })}
               isEnabled={!!config.serviceFeeEnabled && canEditProduct}
@@ -1826,11 +1833,11 @@ function ProductConfiguration({
             <div className="flex items-center justify-between border-b pb-4 pt-4">
               <div className="flex items-center gap-2">
                 <Label htmlFor={`dailyFeeEnabled-${config.id}`} className="font-medium">
-                  Daily Fee
+                  {tr('dailyFee')}
                 </Label>
                 {taxAppliedTo.includes('interest') && (
                   <Badge variant="outline" className="text-xs">
-                    Taxable ({taxConfig.rate}%)
+                    {tr('taxable', { rate: taxConfig.rate })}
                   </Badge>
                 )}
               </div>
@@ -1844,7 +1851,7 @@ function ProductConfiguration({
               />
             </div>
             <DailyFeeInput
-              label="Fee Details"
+              label={tr('feeDetails')}
               fee={config.dailyFee}
               onChange={(fee) => handleUpdate({ dailyFee: fee })}
               isEnabled={!!config.dailyFeeEnabled && canEditProduct}
@@ -1853,7 +1860,7 @@ function ProductConfiguration({
             <div className="flex items-center justify-between border-b pb-4 pt-4">
               <div className="flex items-center gap-2">
                 <Label htmlFor={`penaltyRulesEnabled-${config.id}`} className="font-medium">
-                  Penalty Rules
+                  {tr('penaltyRules')}
                 </Label>
               </div>
               <Switch
@@ -1869,10 +1876,10 @@ function ProductConfiguration({
               <div className="flex items-center justify-between mt-3">
                 <div className="flex items-center gap-2">
                   <Label htmlFor={`penaltyPerInstallment-${config.id}`} className="font-medium">
-                    Apply Penalty Per Installment
+                    {tr('applyPenaltyPerInstallment')}
                   </Label>
                   <div className="text-sm text-muted-foreground">
-                    (Each installment uses its own due date)
+                    {tr('eachInstallmentUsesIts')}
                   </div>
                 </div>
                 <Switch
@@ -1903,7 +1910,7 @@ function ProductConfiguration({
                   onClick={handleAddPenaltyRule}
                   disabled={!config.penaltyRulesEnabled || !canEditProduct}
                 >
-                  <PlusCircle className="h-4 w-4 mr-2" /> Add Penalty Rule
+                  <PlusCircle className="h-4 w-4 mr-2" /> {tr('addPenaltyRule')}
                 </Button>
               </div>
             </div>
@@ -1931,8 +1938,8 @@ function ProductConfiguration({
             >
               {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {(config as any)._optimisticPending || config.status === 'PENDING_APPROVAL'
-                ? 'Pending Approval'
-                : 'Submit for Approval'}
+                ? tr('pendingApproval')
+                : tr('submitForApproval')}
             </Button>
           </CardFooter>
         </Card>
@@ -1950,12 +1957,13 @@ function ConfigurationTab({
   onProductUpdate: (providerId: string, updatedProduct: LoanProduct) => void;
   taxConfig: Tax;
 }) {
+  const tr = useTranslations('lendingConfig.settingsClient');
   if (providers.length === 0) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle>Product Fee Configuration</CardTitle>
-          <CardDescription>No providers available to configure.</CardDescription>
+          <CardTitle>{tr('productFeeConfiguration')}</CardTitle>
+          <CardDescription>{tr('noProvidersAvailableTo')}</CardDescription>
         </CardHeader>
       </Card>
     );
@@ -1976,7 +1984,7 @@ function ConfigurationTab({
                 <div>
                   <div className="text-lg font-semibold">{provider.name}</div>
                   <p className="text-sm text-muted-foreground">
-                    {(provider.products || []).length} products to configure
+                    {tr('productsToConfigure', { length: (provider.products || []).length })}
                   </p>
                 </div>
               </div>
@@ -1999,12 +2007,11 @@ function ConfigurationTab({
   );
 }
 
-const TAX_COMPONENTS = [
-  { id: 'serviceFee', label: 'Service Fee' },
-  { id: 'interest', label: 'Daily Fee (Interest)' },
-];
+/** Loan components a tax can apply to; named under taxComponent.<id>. */
+const TAX_COMPONENTS = [{ id: 'serviceFee' }, { id: 'interest' }];
 
 function TaxTab({ initialTaxConfig }: { initialTaxConfig: Tax }) {
+  const tr = useTranslations('lendingConfig.settingsClient');
   const [taxConfig, setTaxConfig] = useState(initialTaxConfig);
 
   useEffect(() => {
@@ -2020,25 +2027,23 @@ function TaxTab({ initialTaxConfig }: { initialTaxConfig: Tax }) {
     <Card>
       <CardHeader className="flex-row items-start justify-between">
         <div>
-          <CardTitle>Global Tax Configuration</CardTitle>
-          <CardDescription>
-            This is a read-only view of the current system-wide tax settings.
-          </CardDescription>
+          <CardTitle>{tr('globalTaxConfiguration')}</CardTitle>
+          <CardDescription>{tr('thisIsARead')}</CardDescription>
         </div>
         <Button asChild variant="outline" size="sm">
           <Link href="/admin/tax">
             <Pencil className="mr-2 h-4 w-4" />
-            Edit Configuration
+            {tr('editConfiguration')}
           </Link>
         </Button>
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="space-y-2">
-          <Label>Tax Rate (%)</Label>
+          <Label>{tr('taxRate')}</Label>
           <Input value={`${taxConfig.rate}%`} readOnly className="max-w-xs bg-muted" />
         </div>
         <div className="space-y-4">
-          <Label>Tax is Applied On</Label>
+          <Label>{tr('taxIsAppliedOn')}</Label>
           <div className="space-y-2 rounded-md border p-4 bg-muted">
             {TAX_COMPONENTS.map((component) => (
               <div key={component.id} className="flex items-center space-x-2">
@@ -2048,7 +2053,7 @@ function TaxTab({ initialTaxConfig }: { initialTaxConfig: Tax }) {
                   disabled
                 />
                 <Label htmlFor={`tax-on-${component.id}-readonly`} className="font-normal">
-                  {component.label}
+                  {tr(`taxComponent.${component.id}`)}
                 </Label>
               </div>
             ))}
@@ -2066,6 +2071,7 @@ function EligibilityTab({
   providers: LoanProvider[];
   onProvidersChange: (updater: React.SetStateAction<LoanProvider[]>) => void;
 }) {
+  const tr = useTranslations('lendingConfig.settingsClient');
   const { entityActions } = usePermissions();
   const { toast } = useToast();
   const [isSaving, setIsSaving] = useState(false);
@@ -2080,8 +2086,8 @@ function EligibilityTab({
   const handleUpdateProduct = async (providerId: string, updatedProduct: Partial<LoanProduct>) => {
     if (!canUpdateProduct) {
       toast({
-        title: 'Not authorized',
-        description: 'You only have read access for Products.',
+        title: tr('notAuthorized'),
+        description: tr('youOnlyHaveRead3'),
         variant: 'destructive',
       });
       return;
@@ -2140,12 +2146,12 @@ function EligibilityTab({
           changeType: 'UPDATE',
           payload: JSON.stringify(payload),
         },
-        'Failed to submit changes for approval',
+        tr('submitChangesFailed'),
       );
 
       toast({
-        title: 'Submitted for Approval',
-        description: 'Disabling eligibility has been submitted for review.',
+        title: tr('submittedForApproval'),
+        description: tr('disablingEligibilityHasBeen'),
       });
 
       // Mark product as pending in the UI
@@ -2165,8 +2171,8 @@ function EligibilityTab({
       // Revert optimistic change
       onProvidersChange(previousState as any);
       toast({
-        title: 'Error',
-        description: error.message || 'Failed to update product',
+        title: tr('error'),
+        description: error.message || tr('failedToUpdateProduct'),
         variant: 'destructive',
       });
     } finally {
@@ -2183,8 +2189,8 @@ function EligibilityTab({
 
     if (!canCreateEligibilityList) {
       toast({
-        title: 'Not authorized',
-        description: 'You only have read access for Eligibility.',
+        title: tr('notAuthorized'),
+        description: tr('youOnlyHaveRead2'),
         variant: 'destructive',
       });
       if (event.target) event.target.value = '';
@@ -2201,8 +2207,8 @@ function EligibilityTab({
     // Validate file extension (one .xlsx, nothing executable hidden in front of it)
     if (fileNameProblem(fileName, allowedExtensions)) {
       toast({
-        title: 'Invalid file type',
-        description: 'Only .xlsx files are allowed.',
+        title: tr('invalidFileType'),
+        description: tr('onlyXlsxFilesAre'),
         variant: 'destructive',
       });
       if (event.target) event.target.value = '';
@@ -2212,8 +2218,8 @@ function EligibilityTab({
     // Validate file type (MIME type)
     if (file.type && !allowedTypes.includes(file.type) && !file.type.includes('sheet')) {
       toast({
-        title: 'Invalid file type',
-        description: 'Only .xlsx files are allowed.',
+        title: tr('invalidFileType'),
+        description: tr('onlyXlsxFilesAre'),
         variant: 'destructive',
       });
       if (event.target) event.target.value = '';
@@ -2223,8 +2229,8 @@ function EligibilityTab({
     // Validate file size
     if (file.size > MAX_FILE_SIZE) {
       toast({
-        title: 'File too large',
-        description: 'Maximum file size is 10MB.',
+        title: tr('fileTooLarge'),
+        description: tr('maximumFileSizeIs'),
         variant: 'destructive',
       });
       if (event.target) event.target.value = '';
@@ -2238,7 +2244,7 @@ function EligibilityTab({
       fileReader.onload = async (e) => {
         const fileContentBase64 = (e.target?.result as string)?.split(',')[1];
         if (!fileContentBase64) {
-          throw new Error('Could not read file content.');
+          throw new Error(tr('couldNotReadFile'));
         }
         const tempUpload: DataProvisioningUpload = {
           id: `temp-${Date.now()}`,
@@ -2246,14 +2252,14 @@ function EligibilityTab({
           fileName: file.name,
           rowCount: 0,
           uploadedAt: new Date().toISOString(),
-          uploadedBy: 'you (unsaved)',
+          uploadedBy: tr('youUnsaved'),
           status: 'PENDING_APPROVAL',
           fileContent: fileContentBase64,
         } as any;
         handleUpdateProduct(product.providerId, { id: product.id, eligibilityUpload: tempUpload });
       };
     } catch (error: any) {
-      toast({ title: 'Error reading file', description: error.message, variant: 'destructive' });
+      toast({ title: tr('errorReadingFile'), description: error.message, variant: 'destructive' });
     } finally {
       setIsSaving(false);
       if (event.target) event.target.value = '';
@@ -2263,16 +2269,16 @@ function EligibilityTab({
   const handleEligibilitySubmitForApproval = async (product: LoanProduct) => {
     if (!canCreateEligibilityList) {
       toast({
-        title: 'Not authorized',
-        description: 'You only have read access for Eligibility.',
+        title: tr('notAuthorized'),
+        description: tr('youOnlyHaveRead2'),
         variant: 'destructive',
       });
       return;
     }
     if (!product.eligibilityUpload || !(product.eligibilityUpload as any).fileContent) {
       toast({
-        title: 'No file to submit',
-        description: 'Please upload a file first.',
+        title: tr('noFileToSubmit'),
+        description: tr('pleaseUploadAFile'),
         variant: 'destructive',
       });
       return;
@@ -2296,11 +2302,11 @@ function EligibilityTab({
           changeType: 'CREATE',
           payload: JSON.stringify(payload),
         },
-        'Failed to submit eligibility list for approval.',
+        tr('submitEligibilityFailed'),
       );
       toast({
-        title: 'Submitted for Approval',
-        description: `The new eligibility list for "${product.name}" is pending review.`,
+        title: tr('submittedForApproval'),
+        description: tr('theNewEligibilityList', { name: product.name }),
       });
 
       const finalUploadState = {
@@ -2314,7 +2320,7 @@ function EligibilityTab({
         eligibilityUpload: finalUploadState as any,
       });
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: tr('error'), description: error.message, variant: 'destructive' });
     } finally {
       setIsSaving(false);
     }
@@ -2325,8 +2331,8 @@ function EligibilityTab({
 
     if (!canDeleteEligibilityList) {
       toast({
-        title: 'Not authorized',
-        description: 'You only have read access for Eligibility.',
+        title: tr('notAuthorized'),
+        description: tr('youOnlyHaveRead2'),
         variant: 'destructive',
       });
       return;
@@ -2341,7 +2347,7 @@ function EligibilityTab({
       );
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.error || 'Failed to delete filter.');
+        throw new Error(errorData.error || tr('failedToDeleteFilter'));
       }
       handleUpdateProduct(product.providerId, {
         id: product.id,
@@ -2349,9 +2355,9 @@ function EligibilityTab({
         eligibilityUploadId: null,
         eligibilityUpload: undefined,
       });
-      toast({ title: 'Filter Deleted', description: 'Eligibility list has been removed.' });
+      toast({ title: tr('filterDeleted'), description: tr('eligibilityListHasBeen') });
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: tr('error'), description: error.message, variant: 'destructive' });
     } finally {
       setIsSaving(false);
     }
@@ -2372,7 +2378,7 @@ function EligibilityTab({
                 <div>
                   <div className="text-lg font-semibold">{provider.name}</div>
                   <p className="text-sm text-muted-foreground">
-                    Managing {(provider.products || []).length} products
+                    {tr('managingProducts', { length: (provider.products || []).length })}
                   </p>
                 </div>
               </div>
@@ -2403,14 +2409,14 @@ function EligibilityTab({
                         }
                       />
                       <Label htmlFor={`dataProvisioningEnabled-${product.id}`}>
-                        Enable Eligibility Allow-List
+                        {tr('enableEligibilityAllowList')}
                       </Label>
                     </div>
 
                     {product.dataProvisioningEnabled && (
                       <div className="pl-8 space-y-4">
                         <div className="space-y-2">
-                          <Label>Link Data Source</Label>
+                          <Label>{tr('linkDataSource')}</Label>
                           <Select
                             value={product.dataProvisioningConfigId || ''}
                             onValueChange={(value) =>
@@ -2426,7 +2432,7 @@ function EligibilityTab({
                             }
                           >
                             <SelectTrigger className="w-full">
-                              <SelectValue placeholder="Select a data source..." />
+                              <SelectValue placeholder={tr('selectADataSource')} />
                             </SelectTrigger>
                             <SelectContent>
                               {(provider.dataProvisioningConfigs || []).map((config) => (
@@ -2438,7 +2444,7 @@ function EligibilityTab({
                           </Select>
                         </div>
                         <div className="space-y-2">
-                          <Label>Upload List</Label>
+                          <Label>{tr('uploadList')}</Label>
                           <div className="flex items-center gap-4">
                             <Button asChild variant="outline" size="sm">
                               <label
@@ -2451,7 +2457,7 @@ function EligibilityTab({
                                 )}
                               >
                                 <Upload className="h-4 w-4 mr-2" />
-                                {isSaving ? 'Uploading...' : 'Upload Excel File'}
+                                {isSaving ? tr('uploading') : tr('uploadExcelFile')}
                                 <input
                                   id={`filter-upload-${product.id}`}
                                   type="file"
@@ -2467,12 +2473,12 @@ function EligibilityTab({
                               </label>
                             </Button>
                             <p className="text-xs text-muted-foreground">
-                              The headers must match the linked data source.
+                              {tr('theHeadersMustMatch')}
                             </p>
                           </div>
                         </div>
                         <div className="space-y-2">
-                          <Label>Uploaded List</Label>
+                          <Label>{tr('uploadedList')}</Label>
                           {product.eligibilityUpload ? (
                             <div className="border rounded-lg p-3">
                               <div className="flex justify-between items-start">
@@ -2482,8 +2488,14 @@ function EligibilityTab({
                                   </p>
                                   <p className="text-sm text-muted-foreground">
                                     {product.eligibilityUpload.status === 'PENDING_APPROVAL'
-                                      ? 'Pending Approval'
-                                      : `By ${product.eligibilityUpload.uploadedBy} on ${format(new Date(product.eligibilityUpload.uploadedAt), "MMM d, yyyy 'at' h:mm a")}`}
+                                      ? tr('pendingApproval')
+                                      : tr('uploadedByOn', {
+                                          name: product.eligibilityUpload.uploadedBy,
+                                          date: format(
+                                            new Date(product.eligibilityUpload.uploadedAt),
+                                            "MMM d, yyyy 'at' h:mm a",
+                                          ),
+                                        })}
                                   </p>
                                 </div>
                                 <div className="flex gap-2 items-center">
@@ -2494,7 +2506,7 @@ function EligibilityTab({
                                       setViewingUpload(product.eligibilityUpload ?? null)
                                     }
                                   >
-                                    View
+                                    {tr('view')}
                                   </Button>
                                   {canDeleteEligibilityList && (
                                     <Button
@@ -2502,7 +2514,7 @@ function EligibilityTab({
                                       size="sm"
                                       onClick={() => handleDeleteFilter(product)}
                                     >
-                                      Delete List
+                                      {tr('deleteList')}
                                     </Button>
                                   )}
                                 </div>
@@ -2514,14 +2526,14 @@ function EligibilityTab({
                                     onClick={() => handleEligibilitySubmitForApproval(product)}
                                     disabled={!canCreateEligibilityList || isSaving}
                                   >
-                                    Submit Eligibility for Approval
+                                    {tr('submitEligibilityForApproval')}
                                   </Button>
                                 </div>
                               )}
                             </div>
                           ) : (
                             <p className="text-sm text-muted-foreground">
-                              No eligibility list has been uploaded for this product.
+                              {tr('noEligibilityListHas')}
                             </p>
                           )}
                         </div>
@@ -2548,12 +2560,13 @@ function LoanCycleTab({
   providers: LoanProvider[];
   onProviderUpdate: (providerId: string, productId: string, update: Partial<LoanProduct>) => void;
 }) {
+  const tr = useTranslations('lendingConfig.settingsClient');
   if (providers.length === 0) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle>Loan Cycle Configuration</CardTitle>
-          <CardDescription>No providers available.</CardDescription>
+          <CardTitle>{tr('loanCycleConfiguration')}</CardTitle>
+          <CardDescription>{tr('noProvidersAvailable')}</CardDescription>
         </CardHeader>
       </Card>
     );
@@ -2568,7 +2581,7 @@ function LoanCycleTab({
               <div>
                 <div className="text-lg font-semibold">{provider.name}</div>
                 <p className="text-sm text-muted-foreground">
-                  Configuring {(provider.products || []).length} products
+                  {tr('configuringProducts', { length: (provider.products || []).length })}
                 </p>
               </div>
             </div>
@@ -2598,6 +2611,7 @@ function LoanCycleForm({
   onUpdate: (update: Partial<LoanProduct>) => void;
   providerColor?: string;
 }) {
+  const tr = useTranslations('lendingConfig.settingsClient');
   const { toast } = useToast();
   const { entityActions } = usePermissions();
   const loanCycleActions = entityActions('LoanCycleConfig');
@@ -2717,7 +2731,7 @@ function LoanCycleForm({
     setEditingGrades((prev) => [
       ...prev,
       {
-        label: `Grade ${prev.length + 1}`,
+        label: tr('grade2', { value: prev.length + 1 }),
         minScore: '',
         percentages: Array.from({ length: cols }, () => 0),
       },
@@ -2731,16 +2745,16 @@ function LoanCycleForm({
   const handleSaveLoanCycle = async () => {
     if (loanCycleReadOnly) {
       toast({
-        title: 'Not authorized',
-        description: 'You are not authorized to update loan-cycle configuration.',
+        title: tr('notAuthorized'),
+        description: tr('youAreNotAuthorized'),
         variant: 'destructive',
       });
       return;
     }
     if (!product.id || !editingMetric) {
       toast({
-        title: 'Error',
-        description: 'Product and metric are required',
+        title: tr('error'),
+        description: tr('productAndMetricAre'),
         variant: 'destructive',
       });
       return;
@@ -2775,18 +2789,22 @@ function LoanCycleForm({
           changeType,
           payload: JSON.stringify(payload),
         },
-        'Failed to submit loan-cycle config for approval',
+        tr('submitLoanCycleFailed'),
       );
 
       // Mark locally as pending (so UI reflects that change was submitted)
       toast({
-        title: 'Submitted',
-        description: 'Loan cycle configuration has been submitted for approval.',
+        title: tr('submitted'),
+        description: tr('loanCycleConfigurationHas'),
       });
       // Optionally mark product as pending approval similar to other product updates
       onUpdate({ loanCycleConfigId: loanCycleConfig?.id || null });
     } catch (err: any) {
-      toast({ title: 'Error', description: err.message || String(err), variant: 'destructive' });
+      toast({
+        title: tr('error'),
+        description: err.message || String(err),
+        variant: 'destructive',
+      });
     } finally {
       setIsSavingLoanCycle(false);
     }
@@ -2798,14 +2816,14 @@ function LoanCycleForm({
         <button className="flex items-center justify-between w-full space-x-4 px-4 py-2 border rounded-lg bg-background hover:bg-muted/50 transition-colors">
           <h4 className="text-sm font-semibold">{product.name}</h4>
           <Badge variant={loanCycleConfig ? 'default' : 'secondary'}>
-            {loanCycleConfig ? 'Configured' : 'Not configured'}
+            {loanCycleConfig ? tr('configured') : tr('notConfigured')}
           </Badge>
         </button>
       </CollapsibleTrigger>
       <CollapsibleContent className="p-4 border rounded-lg bg-background mt-2">
         <div className="flex items-center justify-end">
           <div className="flex items-center gap-2">
-            <Label>Enabled</Label>
+            <Label>{tr('enabled')}</Label>
             <Switch
               checked={editingEnabled}
               onCheckedChange={(c) => setEditingEnabled(Boolean(c))}
@@ -2816,34 +2834,34 @@ function LoanCycleForm({
 
         <div className="mt-3 grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
           <div className="space-y-2">
-            <Label>Progression Metric</Label>
+            <Label>{tr('progressionMetric')}</Label>
             <Select
               onValueChange={(v) => setEditingMetric(v as LoanCycleConfig['metric'])}
               value={editingMetric || undefined}
             >
               <SelectTrigger disabled={loanCycleReadOnly}>
-                <SelectValue placeholder="Select metric" />
+                <SelectValue placeholder={tr('selectMetric')} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="TOTAL_COUNT">Total Loans Count</SelectItem>
-                <SelectItem value="PAID_ON_TIME">On-time Repayments</SelectItem>
-                <SelectItem value="PAID_EARLY">Early Repayments</SelectItem>
-                <SelectItem value="PAID_LATE">Late Repayments</SelectItem>
+                <SelectItem value="TOTAL_COUNT">{tr('totalLoansCount')}</SelectItem>
+                <SelectItem value="PAID_ON_TIME">{tr('onTimeRepayments')}</SelectItem>
+                <SelectItem value="PAID_EARLY">{tr('earlyRepayments')}</SelectItem>
+                <SelectItem value="PAID_LATE">{tr('lateRepayments')}</SelectItem>
               </SelectContent>
             </Select>
           </div>
         </div>
 
         <div className="mt-4">
-          <Label>Cycle Ranges</Label>
+          <Label>{tr('cycleRanges')}</Label>
           <div className="space-y-2 mt-2">
             {editingCycleRanges.length === 0 && (
-              <div className="text-xs text-muted-foreground">No cycle ranges defined.</div>
+              <div className="text-xs text-muted-foreground">{tr('noCycleRangesDefined')}</div>
             )}
             {editingCycleRanges.map((r, idx) => (
               <div key={idx} className="flex items-center gap-2">
                 <Input
-                  placeholder="Label"
+                  placeholder={tr('label')}
                   value={r.label}
                   onChange={(e) => updateCycleRangeField(idx, 'label', e.target.value)}
                   className="w-32"
@@ -2878,7 +2896,7 @@ function LoanCycleForm({
             ))}
             <div className="flex items-center gap-2 mt-1">
               <Input
-                placeholder="New range label"
+                placeholder={tr('newRangeLabel')}
                 value={newCycleLabel}
                 onChange={(e) => setNewCycleLabel(e.target.value)}
                 className="w-32"
@@ -2891,19 +2909,19 @@ function LoanCycleForm({
           </div>
 
           <div className="mt-4">
-            <Label className="mb-2">Grades & Percentages</Label>
+            <Label className="mb-2">{tr('gradesPercentages')}</Label>
             <div className="overflow-auto border rounded">
               <table className="min-w-full bg-background text-sm">
                 <thead>
                   <tr className="text-left">
-                    <th className="px-2 py-2">Grade</th>
-                    <th className="px-2 py-2">Min Score</th>
+                    <th className="px-2 py-2">{tr('grade')}</th>
+                    <th className="px-2 py-2">{tr('minScore')}</th>
                     {editingCycleRanges.map((r, idx) => (
                       <th key={idx} className="px-2 py-2">
                         {r.label || `${r.min}-${r.max}`}
                       </th>
                     ))}
-                    <th className="px-2 py-2">Actions</th>
+                    <th className="px-2 py-2">{tr('actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2954,7 +2972,7 @@ function LoanCycleForm({
             </div>
             <div className="mt-2 flex items-center gap-2">
               <Button type="button" onClick={addGrade} size="sm" disabled={loanCycleReadOnly}>
-                <PlusCircle className="h-4 w-4" /> Add Grade
+                <PlusCircle className="h-4 w-4" /> {tr('addGrade')}
               </Button>
             </div>
           </div>
@@ -2989,7 +3007,7 @@ function LoanCycleForm({
               );
             }}
           >
-            Reset
+            {tr('reset')}
           </Button>
           <Button
             type="button"
@@ -2998,7 +3016,7 @@ function LoanCycleForm({
             style={{ backgroundColor: providerColor }}
             className="text-white"
           >
-            {isSavingLoanCycle ? 'Saving...' : 'Save Loan Cycle'}
+            {isSavingLoanCycle ? tr('saving') : tr('saveLoanCycle')}
           </Button>
         </div>
       </CollapsibleContent>
@@ -3013,6 +3031,7 @@ export function SettingsClient({
   initialProviders: LoanProvider[];
   initialTaxConfig: Tax;
 }) {
+  const tr = useTranslations('lendingConfig.settingsClient');
   const [providers, setProviders] = useState(initialProviders);
   const [mounted, setMounted] = useState(false);
 
@@ -3055,17 +3074,17 @@ export function SettingsClient({
 
   return (
     <div className="flex-1 space-y-4 p-8 pt-6">
-      <h2 className="text-3xl font-bold tracking-tight">Settings</h2>
+      <h2 className="text-3xl font-bold tracking-tight">{tr('settings')}</h2>
       {/* Render Tabs only after client mount to avoid Radix/React hydration id mismatches */}
       {mounted ? (
         <Tabs defaultValue="providers" className="space-y-4">
           <TabsList>
-            <TabsTrigger value="providers">Providers & Products</TabsTrigger>
-            <TabsTrigger value="configuration">Fee & Tier Configuration</TabsTrigger>
-            <TabsTrigger value="loanCycles">Loan Cycle</TabsTrigger>
-            <TabsTrigger value="eligibility">Eligibility</TabsTrigger>
-            <TabsTrigger value="agreement">Agreement</TabsTrigger>
-            <TabsTrigger value="tax">Tax</TabsTrigger>
+            <TabsTrigger value="providers">{tr('providersProducts')}</TabsTrigger>
+            <TabsTrigger value="configuration">{tr('feeTierConfiguration')}</TabsTrigger>
+            <TabsTrigger value="loanCycles">{tr('loanCycle')}</TabsTrigger>
+            <TabsTrigger value="eligibility">{tr('eligibility')}</TabsTrigger>
+            <TabsTrigger value="agreement">{tr('agreement')}</TabsTrigger>
+            <TabsTrigger value="tax">{tr('tax')}</TabsTrigger>
           </TabsList>
           <TabsContent value="providers">
             <ProvidersTab providers={providers} onProvidersChange={handleProvidersChange} />
@@ -3088,8 +3107,8 @@ export function SettingsClient({
           <TabsContent value="agreement">
             <Tabs defaultValue="borrower-agreement" className="space-y-4">
               <TabsList>
-                <TabsTrigger value="borrower-agreement">Borrower Agreement</TabsTrigger>
-                <TabsTrigger value="delivery-agreement">Delivery Agreement</TabsTrigger>
+                <TabsTrigger value="borrower-agreement">{tr('borrowerAgreement')}</TabsTrigger>
+                <TabsTrigger value="delivery-agreement">{tr('deliveryAgreement')}</TabsTrigger>
               </TabsList>
               <TabsContent value="borrower-agreement">
                 <Accordion type="multiple" className="w-full space-y-4">
@@ -3143,8 +3162,8 @@ export function SettingsClient({
         <div className="space-y-4">
           {/* Server-rendered fallback: simple headings to match layout */}
           <div className="inline-flex items-center gap-4">
-            <div className="font-medium">Providers & Products</div>
-            <div className="font-medium">Fee & Tier Configuration</div>
+            <div className="font-medium">{tr('providersProducts')}</div>
+            <div className="font-medium">{tr('feeTierConfiguration')}</div>
           </div>
         </div>
       )}
@@ -3159,6 +3178,7 @@ function AgreementTab({
   provider: LoanProvider;
   onProviderUpdate: (update: Partial<LoanProvider>) => void;
 }) {
+  const tr = useTranslations('lendingConfig.settingsClient');
   const { toast } = useToast();
   const { entityActions } = usePermissions();
   const termsActions = entityActions('TermsAndConditions');
@@ -3177,8 +3197,8 @@ function AgreementTab({
         }
       } catch (error) {
         toast({
-          title: 'Error',
-          description: 'Failed to load terms and conditions.',
+          title: tr('error'),
+          description: tr('failedToLoadTerms'),
           variant: 'destructive',
         });
       } finally {
@@ -3186,21 +3206,21 @@ function AgreementTab({
       }
     };
     fetchTerms();
-  }, [provider.id, toast]);
+  }, [provider.id, toast, tr]);
 
   const handleSave = async () => {
     if (!canEditTerms) {
       toast({
-        title: 'Not authorized',
-        description: 'You are not authorized to update terms and conditions.',
+        title: tr('notAuthorized'),
+        description: tr('youAreNotAuthorized2'),
         variant: 'destructive',
       });
       return;
     }
     if (!terms || !terms.content.trim()) {
       toast({
-        title: 'Error',
-        description: 'Terms and conditions content cannot be empty.',
+        title: tr('error'),
+        description: tr('termsAndConditionsContent2'),
         variant: 'destructive',
       });
       return;
@@ -3220,15 +3240,15 @@ function AgreementTab({
           changeType: 'UPDATE', // Always an update/new version
           payload: JSON.stringify(payload),
         },
-        'Failed to submit new terms for approval.',
+        tr('submitTermsFailed'),
       );
 
       toast({
-        title: 'Submitted for Approval',
-        description: `A new version of the terms has been submitted for review.`,
+        title: tr('submittedForApproval'),
+        description: tr('aNewVersionOf'),
       });
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: tr('error'), description: error.message, variant: 'destructive' });
     } finally {
       setIsLoading(false);
     }
@@ -3246,7 +3266,7 @@ function AgreementTab({
 
   return (
     <div className="space-y-4">
-      <Label htmlFor={`terms-content-${provider.id}`}>Terms and Conditions Content</Label>
+      <Label htmlFor={`terms-content-${provider.id}`}>{tr('termsAndConditionsContent')}</Label>
       <Textarea
         id={`terms-content-${provider.id}`}
         value={terms?.content || ''}
@@ -3259,19 +3279,21 @@ function AgreementTab({
               }) as TermsAndConditions,
           )
         }
-        placeholder="Enter the terms and conditions for your loan products here."
+        placeholder={tr('enterTheTermsAnd')}
         rows={15}
         disabled={!canEditTerms}
       />
       <div className="flex justify-between items-center">
-        <p className="text-sm text-muted-foreground">Current Version: {terms?.version || 0}</p>
+        <p className="text-sm text-muted-foreground">
+          {tr('currentVersion', { version: terms?.version || 0 })}
+        </p>
         <Button onClick={handleSave} disabled={isLoading || !canEditTerms}>
           {isLoading ? (
             <Loader2 className="h-4 w-4 mr-2 animate-spin" />
           ) : (
             <Save className="h-4 w-4 mr-2" />
           )}
-          Submit New Version for Approval
+          {tr('submitNewVersionFor')}
         </Button>
       </div>
     </div>
@@ -3282,6 +3304,7 @@ function AgreementTab({
 // DELIVERY AGREEMENT TAB
 // --------------------------------------------------
 function DeliveryAgreementTab({ providerId }: { providerId: string }) {
+  const tr = useTranslations('lendingConfig.settingsClient');
   const { toast } = useToast();
   const { entityActions } = usePermissions();
   const termsActions = entityActions('TermsAndConditions');
@@ -3311,8 +3334,8 @@ function DeliveryAgreementTab({ providerId }: { providerId: string }) {
         }
       } catch {
         toast({
-          title: 'Error',
-          description: 'Failed to load delivery agreement.',
+          title: tr('error'),
+          description: tr('failedToLoadDelivery'),
           variant: 'destructive',
         });
       } finally {
@@ -3320,17 +3343,17 @@ function DeliveryAgreementTab({ providerId }: { providerId: string }) {
       }
     };
     fetchTemplate();
-  }, [providerId, toast]);
+  }, [providerId, toast, tr]);
 
   const handleSave = async () => {
     if (!canEdit) {
-      toast({ title: 'Not authorized', variant: 'destructive' });
+      toast({ title: tr('notAuthorized'), variant: 'destructive' });
       return;
     }
     if (!content.trim()) {
       toast({
-        title: 'Error',
-        description: 'Delivery agreement content cannot be empty.',
+        title: tr('error'),
+        description: tr('deliveryAgreementContentCannot'),
         variant: 'destructive',
       });
       return;
@@ -3344,12 +3367,12 @@ function DeliveryAgreementTab({ providerId }: { providerId: string }) {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || 'Failed to submit delivery agreement.');
+        throw new Error(err.error || tr('failedToSubmitDelivery'));
       }
       const saved = await res.json();
       toast({
-        title: 'Submitted for Approval',
-        description: `Delivery agreement v${saved.version} submitted and awaiting approval.`,
+        title: tr('submittedForApproval'),
+        description: tr('deliveryAgreementVSubmitted', { version: saved.version }),
       });
       // Refresh to show pending status
       const refreshRes = await bffFetch(
@@ -3360,7 +3383,7 @@ function DeliveryAgreementTab({ providerId }: { providerId: string }) {
         setPendingApproval(refreshData?.pending || null);
       }
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: tr('error'), description: error.message, variant: 'destructive' });
     } finally {
       setIsSaving(false);
     }
@@ -3378,34 +3401,32 @@ function DeliveryAgreementTab({ providerId }: { providerId: string }) {
 
   return (
     <div className="space-y-4">
-      <Label>Delivery Agreement Content</Label>
-      <p className="text-sm text-muted-foreground">
-        This agreement will be shown to the borrower before confirming delivery of an order.
-      </p>
+      <Label>{tr('deliveryAgreementContent')}</Label>
+      <p className="text-sm text-muted-foreground">{tr('thisAgreementWillBe')}</p>
       {pendingApproval && (
         <div className="rounded-md border border-orange-300 bg-orange-50 p-3 text-sm">
-          <p className="font-medium text-orange-800">Pending Approval</p>
+          <p className="font-medium text-orange-800">{tr('pendingApproval')}</p>
           <p className="text-orange-700">
-            A new version was submitted by {pendingApproval.createdBy} and is awaiting approval.
+            {tr('aNewVersionWas', { createdBy: pendingApproval.createdBy })}
           </p>
         </div>
       )}
       <Textarea
         value={content}
         onChange={(e) => setContent(e.target.value)}
-        placeholder="Enter the delivery agreement terms here..."
+        placeholder={tr('enterTheDeliveryAgreement')}
         rows={15}
         disabled={!canEdit}
       />
       <div className="flex justify-between items-center">
-        <p className="text-sm text-muted-foreground">Current Version: {currentVersion}</p>
+        <p className="text-sm text-muted-foreground">{tr('currentVersion2', { currentVersion })}</p>
         <Button onClick={handleSave} disabled={isSaving || !canEdit || !!pendingApproval}>
           {isSaving ? (
             <Loader2 className="h-4 w-4 mr-2 animate-spin" />
           ) : (
             <Save className="h-4 w-4 mr-2" />
           )}
-          {pendingApproval ? 'Pending Approval' : 'Submit for Approval'}
+          {pendingApproval ? tr('pendingApproval') : tr('submitForApproval')}
         </Button>
       </div>
     </div>
@@ -3419,6 +3440,7 @@ function UploadDataViewerDialog({
   upload: DataProvisioningUpload | null;
   onClose: () => void;
 }) {
+  const tr = useTranslations('lendingConfig.settingsClient');
   const [data, setData] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [page, setPage] = useState(1);
@@ -3438,7 +3460,7 @@ function UploadDataViewerDialog({
             `/api/settings/data-provisioning-uploads/view?uploadId=${upload.id}&page=${page}&limit=${rowsPerPage}`,
           );
           if (!response.ok) {
-            throw new Error('Failed to fetch uploaded data');
+            throw new Error(tr('failedToFetchUploaded'));
           }
           const result = await response.json();
           setData(result.data);
@@ -3452,7 +3474,7 @@ function UploadDataViewerDialog({
       };
       fetchData();
     }
-  }, [upload, page]);
+  }, [upload, page, tr]);
 
   // Special handling for temporary filter preview (async parse)
   useEffect(() => {
@@ -3527,7 +3549,7 @@ function UploadDataViewerDialog({
       return (
         <UIDialog open={!!upload} onOpenChange={onClose}>
           <UIDialogContent className="max-w-4xl h-[90vh] flex items-center justify-center">
-            <div>Loading preview...</div>
+            <div>{tr('loadingPreview')}</div>
           </UIDialogContent>
         </UIDialog>
       );
@@ -3540,8 +3562,8 @@ function UploadDataViewerDialog({
       <UIDialog open={!!upload} onOpenChange={onClose}>
         <UIDialogContent className="max-w-4xl h-[90vh] flex flex-col">
           <UIDialogHeader>
-            <UIDialogTitle>Viewing Upload: {upload.fileName}</UIDialogTitle>
-            <UIDialogDescription>This is a preview of the file you uploaded.</UIDialogDescription>
+            <UIDialogTitle>{tr('viewingUpload', { fileName: upload.fileName })}</UIDialogTitle>
+            <UIDialogDescription>{tr('thisIsAPreview')}</UIDialogDescription>
           </UIDialogHeader>
           <div className="grow overflow-auto border rounded-md">
             <Table>
@@ -3565,7 +3587,7 @@ function UploadDataViewerDialog({
           </div>
           <UIDialogFooter className="pt-4">
             <UIDialogClose asChild>
-              <Button type="button">Close</Button>
+              <Button type="button">{tr('close')}</Button>
             </UIDialogClose>
           </UIDialogFooter>
         </UIDialogContent>
@@ -3579,9 +3601,9 @@ function UploadDataViewerDialog({
     <UIDialog open={!!upload} onOpenChange={onClose}>
       <UIDialogContent className="max-w-4xl h-[90vh] flex flex-col">
         <UIDialogHeader>
-          <UIDialogTitle>Viewing Upload: {upload.fileName}</UIDialogTitle>
+          <UIDialogTitle>{tr('viewingUpload', { fileName: upload.fileName })}</UIDialogTitle>
           <UIDialogDescription>
-            Displaying {data.length} of {totalRows} rows from the uploaded file.
+            {tr('displayingOfRowsFrom', { length: data.length, totalRows })}
           </UIDialogDescription>
         </UIDialogHeader>
         <div className="grow overflow-auto border rounded-md">
@@ -3614,18 +3636,18 @@ function UploadDataViewerDialog({
         </div>
         <UIDialogFooter className="justify-between items-center pt-4">
           <span className="text-sm text-muted-foreground">
-            Page {page} of {totalPages}
+            {tr('pageOf', { page, totalPages })}
           </span>
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => setPage((p) => p - 1)} disabled={page === 1}>
-              <ChevronLeft className="h-4 w-4 mr-2" /> Previous
+              <ChevronLeft className="h-4 w-4 mr-2" /> {tr('previous')}
             </Button>
             <Button
               variant="outline"
               onClick={() => setPage((p) => p + 1)}
               disabled={page === totalPages}
             >
-              Next <ChevronRight className="h-4 w-4 ml-2" />
+              {tr('next')} <ChevronRight className="h-4 w-4 ml-2" />
             </Button>
           </div>
         </UIDialogFooter>

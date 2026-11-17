@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { ChevronLeft, ChevronRight, Loader2, Search, Settings2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -26,7 +27,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '@/shared/shadcn/tabs';
 import { useApplications } from '../../hooks/use-onboarding-admin';
 import type { ApplicationStatus } from '../../types';
-import { OUTCOME_LABELS, OutcomeBadge, StatusBadge, STATUS_LABELS, formatDateTime } from './shared';
+import { OUTCOME_LABELS, OutcomeBadge, StatusBadge, formatDateTime } from './shared';
 
 const PAGE_SIZE = 20;
 const TABS: Array<ApplicationStatus | 'ALL'> = [
@@ -45,6 +46,8 @@ const localPhone = (phone: string) => (phone.startsWith('251') ? `0${phone.slice
 
 /** Marketplace › Merchant applications: the review queue. */
 export function ApplicationsPage() {
+  const tLabels = useTranslations('merchantOnboarding.labels');
+  const t = useTranslations('merchantOnboarding.applicationsPage');
   const router = useRouter();
   const { can } = usePermissions();
   const [status, setStatus] = useState<ApplicationStatus | 'ALL'>('IN_REVIEW');
@@ -69,16 +72,13 @@ export function ApplicationsPage() {
     <div className="flex-1 space-y-4 p-8 pt-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="text-3xl font-bold tracking-tight">Merchant applications</h2>
-          <p className="max-w-3xl text-muted-foreground">
-            Businesses applying on “Sell on Gebeya”. Each application is checked against the
-            registration criteria when it is submitted; you ask for information, decline or approve.
-          </p>
+          <h2 className="text-3xl font-bold tracking-tight">{t('merchantApplications')}</h2>
+          <p className="max-w-3xl text-muted-foreground">{t('businessesApplyingOnSell')}</p>
         </div>
         {can('merchant-registration:read') ? (
           <Button variant="outline" asChild>
             <Link href="/admin/merchant-registration">
-              <Settings2 className="mr-1 h-4 w-4" /> Form and criteria
+              <Settings2 className="mr-1 h-4 w-4" /> {t('formAndCriteria')}
             </Link>
           </Button>
         ) : null}
@@ -94,7 +94,7 @@ export function ApplicationsPage() {
         <TabsList className="h-auto flex-wrap">
           {TABS.map((tab) => (
             <TabsTrigger key={tab} value={tab} className="gap-1.5">
-              {tab === 'ALL' ? 'All' : STATUS_LABELS[tab]}
+              {tab === 'ALL' ? t('all') : tLabels(`status.${tab}`)}
               <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">
                 {tab === 'ALL' ? all : (counts[tab] ?? 0)}
               </span>
@@ -117,7 +117,7 @@ export function ApplicationsPage() {
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 className="pl-9"
-                placeholder="Reference, business, contact, e-mail or phone"
+                placeholder={t('referenceBusinessContactE')}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
               />
@@ -133,16 +133,16 @@ export function ApplicationsPage() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="ALL">Any evaluation</SelectItem>
+                <SelectItem value="ALL">{t('anyEvaluation')}</SelectItem>
                 {(Object.keys(OUTCOME_LABELS) as Array<keyof typeof OUTCOME_LABELS>).map((key) => (
                   <SelectItem key={key} value={key}>
-                    {OUTCOME_LABELS[key]}
+                    {tLabels(`outcome.${key}`)}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
             <Button type="submit" variant="secondary">
-              Search
+              {t('search')}
             </Button>
           </form>
 
@@ -150,13 +150,13 @@ export function ApplicationsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Reference</TableHead>
-                  <TableHead>Business</TableHead>
-                  <TableHead>Contact</TableHead>
-                  <TableHead>Branch</TableHead>
-                  <TableHead>Evaluation</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Submitted</TableHead>
+                  <TableHead>{t('reference')}</TableHead>
+                  <TableHead>{t('business')}</TableHead>
+                  <TableHead>{t('contact')}</TableHead>
+                  <TableHead>{t('branch')}</TableHead>
+                  <TableHead>{t('evaluation')}</TableHead>
+                  <TableHead>{t('status')}</TableHead>
+                  <TableHead>{t('submitted')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -204,9 +204,7 @@ export function ApplicationsPage() {
                 ) : (
                   <TableRow>
                     <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
-                      {list.isError
-                        ? 'The applications could not be loaded.'
-                        : 'No applications here.'}
+                      {list.isError ? t('theApplicationsCouldNot') : t('noApplicationsHere')}
                     </TableCell>
                   </TableRow>
                 )}
@@ -216,7 +214,9 @@ export function ApplicationsPage() {
 
           <div className="flex items-center justify-between text-sm text-muted-foreground">
             <span>
-              {list.data?.total ?? 0} application{list.data?.total === 1 ? '' : 's'}
+              {t('application', {
+                total: list.data?.total ?? 0,
+              })}
             </span>
             <div className="flex items-center gap-2">
               <Button
@@ -227,9 +227,7 @@ export function ApplicationsPage() {
               >
                 <ChevronLeft className="h-4 w-4" />
               </Button>
-              <span className="tabular-nums">
-                Page {page} of {totalPages}
-              </span>
+              <span className="tabular-nums">{t('pageOf', { page, totalPages })}</span>
               <Button
                 size="sm"
                 variant="outline"

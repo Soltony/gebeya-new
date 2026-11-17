@@ -6,7 +6,10 @@ import { BlankLayout } from '@/shared/layouts/layouts';
 import { Button } from '@/shared/ui/button';
 import { ErrorState } from '@/shared/ui/feedback';
 
-export const metadata: Metadata = { title: 'Access denied' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('gebeya.titles');
+  return { title: t('accessDenied') };
+}
 
 export default async function ForbiddenPage() {
   const t = await getTranslations();

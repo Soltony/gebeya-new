@@ -1,6 +1,8 @@
 'use client';
 
 /* Moved from gebeya/src/components/telegram/order-screen.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
+import type { Translate } from '@/shared/i18n/translate';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -68,56 +70,58 @@ function clip(text: string, max: number): string {
 
 type Question = { message: string; title: string; okText: string };
 
-/** The confirmation before a first payment (Telegram's popup: title ≤ 64, message ≤ 256). */
-function payQuestion(order: CustomerOrder, option: PaymentOption): Question {
+/**
+ * The confirmation before a first payment (Telegram's popup: title ≤ 64, message ≤ 256;
+ * the popup.* messages keep to that in every language).
+ */
+function payQuestion(order: CustomerOrder, option: PaymentOption, t: Translate): Question {
   const { payment } = order;
-  const what = `For order ${orderRef(order.id)} from ${clip(order.merchant?.name ?? 'the shop', 40)}.`;
+  const what = t('popup.forOrder', {
+    order: orderRef(order.id),
+    shop: clip(order.merchant?.name ?? t('popup.theShop'), 40),
+  });
   if (option.kind === 'YAGOUT_CHECKOUT') {
     return {
-      title: `Pay ${formatEtb(payment.amount)} with ${option.label}?`,
-      message:
-        `${what} You'll pay on ${option.label}'s secure page with telebirr, M-PESA, CBE Birr, ` +
-        `Kacha or another option; it may add a small fee. Only pay once you have your items.`,
-      okText: `Continue to ${option.label}`,
+      title: t('popup.payWithTitle', { amount: formatEtb(payment.amount), method: option.label }),
+      message: t('popup.payWithMessage', { what, method: option.label }),
+      okText: t('popup.continueTo', { method: option.label }),
     };
   }
   return {
-    title: `Pay ${formatEtb(payment.amount)}?`,
-    message:
-      `${what} We'll send a prompt to ${payment.phone}: approve it with your PIN. ` +
-      'Only pay once you have your items.',
-    okText: 'Send prompt',
+    title: t('popup.payTitle', { amount: formatEtb(payment.amount) }),
+    message: t('popup.payMessage', { what, phone: payment.phone }),
+    okText: t('popup.sendPrompt'),
   };
 }
 
 /** The confirmation before replacing a prompt that has no result. */
-function resendQuestion(payment: TelegramOrderPayment, option: PaymentOption): Question {
+function resendQuestion(
+  payment: TelegramOrderPayment,
+  option: PaymentOption,
+  t: Translate,
+): Question {
   if (option.kind === 'YAGOUT_CHECKOUT') {
     return {
-      title: `Start a new ${option.label} payment?`,
-      message:
-        `We didn't get a result for your last ${option.label} payment.\n\n` +
-        `If money left your account, don't pay again — we'll confirm it, or you may pay twice.`,
-      okText: 'Start new payment',
+      title: t('popup.newPaymentTitle', { method: option.label }),
+      message: t('popup.newPaymentMessage', { method: option.label }),
+      okText: t('popup.startNewPayment'),
     };
   }
   return {
-    title: 'Send a new prompt?',
-    message:
-      `Only send a new prompt if you did NOT approve the last one.\n\n` +
-      `If you already entered your PIN, the money has left your account: wait for the bank's ` +
-      `confirmation instead, or you may pay twice.\n\nThe prompt goes to ${payment.phone}.`,
-    okText: 'Send new prompt',
+    title: t('popup.newPromptTitle'),
+    message: t('popup.newPromptMessage', { phone: payment.phone }),
+    okText: t('popup.sendNewPrompt'),
   };
 }
 
-const STEPS: Array<{ label: string; reachedAt: OrderStatus[] }> = [
+/** The tracker's steps, named under telegram.orderScreen.step. */
+const STEPS: Array<{ key: string; reachedAt: OrderStatus[] }> = [
   {
-    label: 'Placed',
+    key: 'placed',
     reachedAt: ['PENDING_MERCHANT_CONFIRMATION', 'ON_DELIVERY', 'DELIVERED'],
   },
-  { label: 'Confirmed', reachedAt: ['ON_DELIVERY', 'DELIVERED'] },
-  { label: 'Delivered', reachedAt: ['DELIVERED'] },
+  { key: 'confirmed', reachedAt: ['ON_DELIVERY', 'DELIVERED'] },
+  { key: 'delivered', reachedAt: ['DELIVERED'] },
 ];
 
 const STATUS_ICONS: Record<string, typeof Clock> = {
@@ -128,6 +132,8 @@ const STATUS_ICONS: Record<string, typeof Clock> = {
 };
 
 export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlaced: boolean }) {
+  const t = useTranslations('telegram.orderScreen');
+  const tg = useTranslations('gebeya.labels');
   const router = useRouter();
   const { api, alert, confirm, haptic, webApp } = useTelegram();
   const [order, setOrder] = useState<CustomerOrder | null>(null);
@@ -217,7 +223,7 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
     // A resend uses the method of the prompt it replaces.
     const option = (resending ? payment.via : null) ?? chosen;
     if (!option) return;
-    const question = resending ? resendQuestion(payment, option) : payQuestion(order, option);
+    const question = resending ? resendQuestion(payment, option, t) : payQuestion(order, option, t);
     const ok = await confirm(question.message, {
       title: question.title,
       okText: question.okText,
@@ -239,12 +245,12 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
     } catch (e: any) {
       haptic('error');
       setPaying(false);
-      await alert(e?.message || 'Please try again.', "Couldn't start the payment");
+      await alert(e?.message || t('pleaseTryAgain'), t('couldnTStartThe'));
       await load();
     } finally {
       setPaying(false);
     }
-  }, [order, paying, chosen, confirm, api, haptic, alert, load, openCheckout]);
+  }, [order, paying, chosen, confirm, api, haptic, alert, load, openCheckout, t]);
 
   // The big bottom button is only for paying; resending a prompt is a small
   // action on the payment card, so a customer who already paid is not urged
@@ -253,8 +259,8 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
   const canResend = Boolean(order?.payment.canPay) && paymentState === 'AWAITING_PIN';
   const payLabel =
     chosen && methods.length > 1
-      ? `Pay ${formatEtb(order?.payment.amount ?? 0)} with ${chosen.label}`
-      : `Pay ${formatEtb(order?.payment.amount ?? 0)}`;
+      ? t('payAmountWith', { amount: formatEtb(order?.payment.amount ?? 0), method: chosen.label })
+      : t('payAmount', { amount: formatEtb(order?.payment.amount ?? 0) });
   const nativeMainButton = useMainButton({
     text: payLabel,
     visible: canPay,
@@ -266,9 +272,9 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
 
   const cancel = async () => {
     if (!order) return;
-    const ok = await confirm('The shop will be told that you cancelled it.', {
-      title: `Cancel order ${orderRef(order.id)}?`,
-      okText: 'Cancel order',
+    const ok = await confirm(t('theShopWillBe'), {
+      title: t('cancelOrder', { id: orderRef(order.id) }),
+      okText: t('cancelOrder2'),
       destructive: true,
     });
     if (!ok) return;
@@ -283,7 +289,7 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
     } catch (e: any) {
       haptic('error');
       setCancelling(false);
-      await alert(e?.message || 'Please try again.', "Couldn't cancel the order");
+      await alert(e?.message || t('pleaseTryAgain'), t('couldnTCancelThe'));
       await load();
     } finally {
       setCancelling(false);
@@ -294,7 +300,7 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
     <BackBar
       onBack={goBack}
       hidden={nativeBack}
-      title={order ? `Order ${orderRef(order.id)}` : 'Order'}
+      title={order ? t('order', { id: orderRef(order.id) }) : t('order2')}
     />
   );
 
@@ -305,7 +311,7 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
         <EmptyState
           tone="red"
           icon={<Package className="h-7 w-7" />}
-          title="We couldn't open this order"
+          title={t('weCouldnTOpen')}
           text={error}
         />
         <OrderScreenLinks />
@@ -325,7 +331,7 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
     );
   }
 
-  const copy = orderStatusCopy(order.status);
+  const copy = orderStatusCopy(order.status, tg);
   const paymentBusy =
     order.payment.state === 'AWAITING_PIN' || order.payment.state === 'PROCESSING';
   const cancellable =
@@ -354,10 +360,8 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
                 />
               </svg>
             </span>
-            <p className="mt-3 text-[19px] font-bold">Order placed</p>
-            <p className="tg-hint mt-1 max-w-xs text-[14px] leading-snug">
-              We'll message you in this chat whenever its status changes.
-            </p>
+            <p className="mt-3 text-[19px] font-bold">{t('orderPlaced')}</p>
+            <p className="tg-hint mt-1 max-w-xs text-[14px] leading-snug">{t('weLlMessageYou')}</p>
           </div>
         )}
 
@@ -375,7 +379,12 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
               </div>
               <p className="tg-hint mt-1 text-[14px] leading-snug">
                 {order.status === 'CANCELLED'
-                  ? `Cancelled by ${order.cancelledBy === 'BORROWER' ? 'you' : 'the shop'}${order.cancelReason ? ` — ${order.cancelReason}` : ''}`
+                  ? order.cancelReason
+                    ? t('cancelledByWithReason', {
+                        by: order.cancelledBy === 'BORROWER' ? 'you' : 'shop',
+                        reason: order.cancelReason,
+                      })
+                    : t('cancelledBy', { by: order.cancelledBy === 'BORROWER' ? 'you' : 'shop' })
                   : copy.description}
               </p>
             </div>
@@ -416,7 +425,7 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
           </button>
         )}
 
-        <Section title="Items" bodyClassName="tg-divide">
+        <Section title={t('items')} bodyClassName="tg-divide">
           {order.orderItems.map((line) => {
             const options = [
               line.variant?.name,
@@ -443,20 +452,20 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
           })}
           {order.loyaltyPoints ? (
             <div className="flex items-baseline justify-between p-3.5 text-[15px]">
-              <span>Loyalty points</span>
+              <span>{t('loyaltyPoints')}</span>
               <span className="tg-tone tg-tone-text tabular-nums" data-tone="green">
                 −{formatEtb(order.loyaltyPoints.amount)}
               </span>
             </div>
           ) : null}
           <div className="flex items-baseline justify-between p-3.5 text-[17px] font-semibold">
-            <span>Total</span>
+            <span>{t('total')}</span>
             <span className="tabular-nums">{formatEtb(order.totalAmount)}</span>
           </div>
         </Section>
 
         {order.merchant && (
-          <Section title="Shop">
+          <Section title={t('shop')}>
             <div className="flex items-center gap-3 p-3.5">
               <span
                 className="tg-primary-button flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[15px] font-bold"
@@ -478,17 +487,19 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
                 <a
                   href={`tel:${order.merchant.contactPersonPhone}`}
                   className="tg-secondary-button tg-pressable flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[14px] font-semibold"
-                  aria-label={`Call ${order.merchant.contactPersonPhone}`}
+                  aria-label={t('call2', { contactPersonPhone: order.merchant.contactPersonPhone })}
                 >
                   <Phone className="tg-accent h-4 w-4" />
-                  Call
+                  {t('call')}
                 </a>
               )}
             </div>
           </Section>
         )}
 
-        <p className="tg-hint text-center text-[12px]">Placed {dateTime(order.createdAt)}</p>
+        <p className="tg-hint text-center text-[12px]">
+          {t('placed', { createdAt: dateTime(order.createdAt) })}
+        </p>
 
         {cancellable && (
           <button
@@ -497,7 +508,7 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
             onClick={cancel}
             disabled={cancelling}
           >
-            {cancelling ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Cancel order'}
+            {cancelling ? <Loader2 className="h-5 w-5 animate-spin" /> : t('cancelOrder2')}
           </button>
         )}
       </div>
@@ -508,14 +519,15 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
 
 /** Placed → confirmed → delivered, as a progress line. */
 function Tracker({ status }: { status: OrderStatus }) {
+  const t = useTranslations('telegram.orderScreen');
   const reached = STEPS.map((step) => step.reachedAt.includes(status));
   const current = reached.lastIndexOf(true);
   return (
-    <ol className="mt-4 grid grid-cols-3" aria-label="Order progress">
+    <ol className="mt-4 grid grid-cols-3" aria-label={t('orderProgress')}>
       {STEPS.map((step, i) => {
         const done = reached[i]!;
         return (
-          <li key={step.label} className="relative flex flex-col items-center gap-1.5 text-center">
+          <li key={step.key} className="relative flex flex-col items-center gap-1.5 text-center">
             {i > 0 && (
               <span
                 aria-hidden
@@ -549,7 +561,7 @@ function Tracker({ status }: { status: OrderStatus }) {
               )}
               data-tone="green"
             >
-              {step.label}
+              {t(`step.${step.key}`)}
             </span>
           </li>
         );
@@ -572,8 +584,9 @@ function PaymentNote({
   busy?: boolean;
   children?: ReactNode;
 }) {
+  const t = useTranslations('telegram.orderScreen');
   return (
-    <Section title="Payment">
+    <Section title={t('payment')}>
       <div className="flex items-start gap-3 p-4">
         <ToneIcon tone={tone}>{icon}</ToneIcon>
         <div className="min-w-0 flex-1 space-y-1 pt-0.5">
@@ -603,10 +616,11 @@ function PaymentCard({
   resending: boolean;
   onOpenCheckout: (url: string) => void;
 }) {
+  const t = useTranslations('telegram.orderScreen');
   const { payment } = order;
   // A YagoutPay payment is confirmed by YagoutPay, not by the bank.
   const yagout = payment.via?.kind === 'YAGOUT_CHECKOUT' ? payment.via.label : null;
-  const confirmer = yagout ?? 'the bank';
+  const confirmer = yagout ?? t('theBank');
   const actionClass =
     'tg-secondary-button tg-pressable mt-2.5 flex h-10 w-full items-center justify-center gap-1.5 rounded-xl text-[14px] font-semibold disabled:opacity-50';
 
@@ -617,14 +631,16 @@ function PaymentCard({
         icon={<Check className="h-[18px] w-[18px]" strokeWidth={2.5} />}
         title={
           <>
-            Paid {formatEtb(payment.amount)}
-            {yagout ? ` with ${yagout}` : ''}
+            {yagout
+              ? t('paidWith', { amount: formatEtb(payment.amount), method: yagout })
+              : t('paid', { amount: formatEtb(payment.amount) })}
           </>
         }
       >
         {payment.cbsReference && (
           <p className="tg-hint select-all break-all text-[13px]">
-            {yagout ? 'Payment' : 'Bank'} reference {payment.cbsReference}
+            {yagout ? t('payment') : t('bank')}{' '}
+            {t('reference', { cbsReference: payment.cbsReference })}
           </p>
         )}
         {payment.paidAt && <p className="tg-hint text-[12px]">{dateTime(payment.paidAt)}</p>}
@@ -637,14 +653,12 @@ function PaymentCard({
       <PaymentNote
         tone="amber"
         icon={<Clock className="h-[18px] w-[18px]" />}
-        title="Confirming your payment"
+        title={t('confirmingYourPayment')}
         busy
       >
         <p className="tg-hint text-[14px] leading-snug">
-          {yagout
-            ? `We're confirming your ${yagout} payment.`
-            : 'The bank is confirming your payment.'}{' '}
-          This can take a few minutes — please don't pay again.
+          {yagout ? t('weReConfirmingYour', { yagout }) : t('theBankIsConfirming')}{' '}
+          {t('thisCanTakeA')}
         </p>
       </PaymentNote>
     );
@@ -658,15 +672,14 @@ function PaymentCard({
         <PaymentNote
           tone="blue"
           icon={<ExternalLink className="h-[18px] w-[18px]" />}
-          title={<>Finish paying on {yagout}</>}
+          title={<>{t('finishPayingOn', { yagout: yagout ?? '' })}</>}
           busy
         >
           <p className="tg-hint text-[14px] leading-snug">
-            Pay {formatEtb(payment.amount)} on {yagout}'s page. We'll message you in this chat once
-            it's confirmed. If you closed the page, you can open it again.
+            {t('payOnSPage', { amount: formatEtb(payment.amount), yagout: yagout ?? '' })}
           </p>
           <button type="button" className={actionClass} onClick={() => onOpenCheckout(checkoutUrl)}>
-            Continue to {yagout}
+            {t('continueTo', { yagout: yagout ?? '' })}
           </button>
         </PaymentNote>
       );
@@ -677,9 +690,9 @@ function PaymentCard({
         {resending ? (
           <Loader2 className="h-4 w-4 animate-spin" />
         ) : yagout ? (
-          `Start a new ${yagout} payment`
+          t('startANewPayment', { yagout })
         ) : (
-          'I did not get a prompt, send a new one'
+          t('iDidNotGet')
         )}
       </button>
     );
@@ -690,11 +703,10 @@ function PaymentCard({
         <PaymentNote
           tone="amber"
           icon={<Clock className="h-[18px] w-[18px]" />}
-          title={<>Waiting for {confirmer} to confirm</>}
+          title={<>{t('waitingForToConfirm', { confirmer })}</>}
         >
           <p className="tg-hint text-[14px] leading-snug">
-            If you approved the {formatEtb(payment.amount)} payment, it will show here as soon as{' '}
-            {confirmer} confirms it, and we'll message you in this chat. Please don't pay again.
+            {t('ifYouApprovedThe', { amount: formatEtb(payment.amount), confirmer })}
           </p>
           {payment.message && <p className="tg-hint text-[14px] leading-snug">{payment.message}</p>}
           {resend}
@@ -706,19 +718,17 @@ function PaymentCard({
       <PaymentNote
         tone="blue"
         icon={<Smartphone className="h-[18px] w-[18px]" />}
-        title="Check your phone"
+        title={t('checkYourPhone')}
         busy
       >
         <p className="tg-hint text-[14px] leading-snug">
-          Approve the {formatEtb(payment.amount)} payment prompt sent to {payment.phone} with your
-          PIN.
+          {t('approveThePaymentPrompt', {
+            amount: formatEtb(payment.amount),
+            phone: payment.phone,
+          })}
         </p>
         {payment.message && <p className="tg-hint text-[14px] leading-snug">{payment.message}</p>}
-        {resend ?? (
-          <p className="tg-hint text-[12px]">
-            Didn't get it? You can send a new one after a minute.
-          </p>
-        )}
+        {resend ?? <p className="tg-hint text-[12px]">{t('didnTGetIt')}</p>}
       </PaymentNote>
     );
   }
@@ -731,36 +741,34 @@ function PaymentCard({
   let text: string;
   let tone: Tone = 'brand';
   if (order.status === 'CANCELLED') {
-    title = 'No payment taken';
-    text = 'No payment was taken for this order.';
+    title = t('card.noPaymentTakenTitle');
+    text = t('card.noPaymentTaken');
     tone = 'neutral';
   } else if (!payment.enabled) {
-    title = 'Nothing to pay here yet';
-    text =
-      'No payment has been taken for this order. Paying and confirming delivery in Telegram is coming soon.';
+    title = t('card.nothingToPayTitle');
+    text = t('card.nothingToPay');
     tone = 'neutral';
   } else if (!payment.merchantCanReceive && order.status !== 'DELIVERED') {
-    title = 'Pay the shop directly';
-    text =
-      "This merchant can't take payments in Telegram yet. Please arrange payment with the merchant.";
+    title = t('card.payShopDirectlyTitle');
+    text = t('card.payShopDirectly');
     tone = 'amber';
   } else if (order.status === 'PENDING_MERCHANT_CONFIRMATION') {
-    title = 'Pay on delivery';
+    title = t('card.payOnDeliveryTitle');
     text = choosing
-      ? `You'll pay when your order arrives: by a payment prompt to ${payment.phone}, or on YagoutPay's page from your mobile wallet.`
+      ? t('card.willPayChoose', { phone: payment.phone })
       : onlyYagout
-        ? "You'll pay when your order arrives, on YagoutPay's page from your mobile wallet."
-        : `You'll pay when your order arrives: we'll send a payment prompt to ${payment.phone}, and you approve it with your PIN.`;
+        ? t('card.willPayYagout')
+        : t('card.willPayPrompt', { phone: payment.phone });
   } else if (order.status === 'ON_DELIVERY') {
-    title = 'Pay on delivery';
+    title = t('card.payOnDeliveryTitle');
     text = choosing
-      ? 'Pay when your order arrives. Choose how to pay below.'
+      ? t('card.payChoose')
       : onlyYagout
-        ? "Pay when your order arrives, on YagoutPay's page from your mobile wallet."
-        : `Pay when your order arrives. We'll send a payment prompt to ${payment.phone} — approve it with your PIN.`;
+        ? t('card.payYagout')
+        : t('card.payPrompt', { phone: payment.phone });
   } else {
-    title = 'Not paid in Telegram';
-    text = 'No payment was taken in Telegram for this order.';
+    title = t('card.notPaidInTelegramTitle');
+    text = t('card.notPaidInTelegram');
     tone = 'neutral';
   }
 
@@ -769,7 +777,7 @@ function PaymentCard({
       <p className="tg-hint text-[14px] leading-snug">{text}</p>
       {payment.message && order.status === 'ON_DELIVERY' && (
         <p className="tg-destructive text-[14px] leading-snug">
-          Last attempt{yagout ? ` (${yagout})` : ''}: {payment.message}
+          {t('lastAttempt', { value: yagout ? ` (${yagout})` : '', message: payment.message })}
         </p>
       )}
     </PaymentNote>
@@ -790,9 +798,10 @@ function MethodPicker({
   onSelect: (id: string) => void;
   disabled: boolean;
 }) {
+  const t = useTranslations('telegram.orderScreen');
   const { tap } = useTelegram();
   return (
-    <Section title={<span id="pay-with">Pay with</span>}>
+    <Section title={<span id="pay-with">{t('payWith')}</span>}>
       <div className="tg-divide" role="radiogroup" aria-labelledby="pay-with">
         {methods.map((method) => {
           const active = method.id === selected?.id;
@@ -828,8 +837,8 @@ function MethodPicker({
                   className="tg-hint mt-0.5 block text-[13px] leading-snug"
                 >
                   {yagout
-                    ? `On ${method.label}'s page you can pay with telebirr, M-PESA, CBE Birr, Kacha or another option it offers.`
-                    : `A prompt to ${phone}, which must be registered with NIB International Bank.`}
+                    ? t('onSPageYou', { label: method.label })
+                    : t('aPromptToWhich', { phone })}
                 </span>
               </span>
               <span
@@ -851,6 +860,7 @@ function MethodPicker({
 
 /** Ways out of an order screen, so it is never a dead end. */
 function OrderScreenLinks() {
+  const t = useTranslations('telegram.orderScreen');
   return (
     <div className="grid grid-cols-2 gap-2 px-3 pb-4 pt-3">
       <Link
@@ -858,14 +868,14 @@ function OrderScreenLinks() {
         className="tg-section tg-pressable flex h-11 items-center justify-center gap-1.5 rounded-xl text-[14px] font-medium"
       >
         <ShoppingBag className="h-4 w-4" />
-        Continue shopping
+        {t('continueShopping')}
       </Link>
       <Link
         href="/tg/orders"
         className="tg-section tg-pressable flex h-11 items-center justify-center gap-1.5 rounded-xl text-[14px] font-medium"
       >
         <Package className="h-4 w-4" />
-        My orders
+        {t('myOrders')}
       </Link>
     </div>
   );

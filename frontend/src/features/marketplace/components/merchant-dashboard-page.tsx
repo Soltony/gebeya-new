@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/merchant-dashboard/page.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/shared/shadcn/card';
 import { Badge } from '@/shared/shadcn/badge';
@@ -39,13 +40,14 @@ const statusColors: Record<string, string> = {
   CANCELLED: 'bg-red-100 text-red-800 border-red-300',
 };
 
-const statusLabels: Record<string, string> = {
-  PENDING_MERCHANT_CONFIRMATION: 'Pending',
-  ON_DELIVERY: 'On Delivery',
-  CONFIRMED: 'Confirmed',
-  DELIVERED: 'Delivered',
-  CANCELLED: 'Cancelled',
-};
+/** Order statuses with a name under marketplace.merchantDashboardPage.status. */
+const NAMED_STATUSES = new Set([
+  'PENDING_MERCHANT_CONFIRMATION',
+  'ON_DELIVERY',
+  'CONFIRMED',
+  'DELIVERED',
+  'CANCELLED',
+]);
 
 interface DashboardData {
   totalOrders: number;
@@ -96,23 +98,26 @@ interface DashboardData {
  * for its discounts and the customers' loyalty points.
  */
 function BankPaysSummary({ pays }: Readonly<{ pays: DashboardData['bankPays'] }>) {
+  const t = useTranslations('marketplace.merchantDashboardPage');
   if (!pays || pays.toCome + pays.paid + pays.afterDelivery === 0) return null;
   return (
     <div
       className="mt-2 rounded-md border bg-muted/40 px-2 py-1.5 text-xs"
-      title="The bank pays you its discounts and the customers' loyalty points through Discount Settlements, after each order is delivered."
+      title={t('theBankPaysYou')}
     >
-      <p className="font-medium">From the bank</p>
+      <p className="font-medium">{t('fromTheBank')}</p>
       <p className="text-muted-foreground">
         <span className="font-medium text-amber-700">
-          {formatCurrency(pays.toCome)} still to come
+          {t('stillToCome', { toCome: formatCurrency(pays.toCome) })}
         </span>
         {' · '}
-        <span className="font-medium text-emerald-700">{formatCurrency(pays.paid)} paid</span>
+        <span className="font-medium text-emerald-700">
+          {t('paid', { paid: formatCurrency(pays.paid) })}
+        </span>
       </p>
       {pays.afterDelivery > 0 ? (
         <p className="text-muted-foreground">
-          + {formatCurrency(pays.afterDelivery)} once orders on their way are delivered
+          {t('onceOrdersOnTheir', { afterDelivery: formatCurrency(pays.afterDelivery) })}
         </p>
       ) : null}
     </div>
@@ -120,6 +125,7 @@ function BankPaysSummary({ pays }: Readonly<{ pays: DashboardData['bankPays'] }>
 }
 
 export default function MerchantDashboardPage() {
+  const t = useTranslations('marketplace.merchantDashboardPage');
   useRequirePermission('merchants');
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -146,7 +152,7 @@ export default function MerchantDashboardPage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <p className="text-muted-foreground">Loading dashboard...</p>
+        <p className="text-muted-foreground">{t('loadingDashboard')}</p>
       </div>
     );
   }
@@ -154,8 +160,8 @@ export default function MerchantDashboardPage() {
   if (!data) {
     return (
       <div className="flex-1 space-y-4 p-8 pt-6">
-        <h2 className="text-3xl font-bold tracking-tight">Merchant Dashboard</h2>
-        <p className="text-muted-foreground">Unable to load dashboard data.</p>
+        <h2 className="text-3xl font-bold tracking-tight">{t('merchantDashboard')}</h2>
+        <p className="text-muted-foreground">{t('unableToLoadDashboard')}</p>
       </div>
     );
   }
@@ -165,26 +171,28 @@ export default function MerchantDashboardPage() {
   return (
     <div className="flex-1 space-y-6 p-8 pt-6">
       <div>
-        <h2 className="text-3xl font-bold tracking-tight">Merchant Dashboard</h2>
-        <p className="text-muted-foreground">Overview of your store performance and sales.</p>
+        <h2 className="text-3xl font-bold tracking-tight">{t('merchantDashboard')}</h2>
+        <p className="text-muted-foreground">{t('overviewOfYourStore')}</p>
       </div>
 
       {/* Summary Cards */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Revenue</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('totalRevenue')}</CardTitle>
             <DollarSign className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatCurrency(data.totalRevenue)}</div>
             <p className="text-xs text-muted-foreground">
-              From {data.deliveredOrders} delivered orders
+              {t('fromDeliveredOrders', { deliveredOrders: data.deliveredOrders })}
             </p>
             {data.loyaltyPoints && data.loyaltyPoints.totalDiscount > 0 ? (
               <p className="mt-1 text-xs text-muted-foreground">
-                Order value {formatCurrency(data.loyaltyPoints.orderValueBeforePoints)} − loyalty
-                points {formatCurrency(data.loyaltyPoints.totalDiscount)}
+                {t('orderValueLoyaltyPoints', {
+                  orderValueBeforePoints: formatCurrency(data.loyaltyPoints.orderValueBeforePoints),
+                  totalDiscount: formatCurrency(data.loyaltyPoints.totalDiscount),
+                })}
               </p>
             ) : null}
             <BankPaysSummary pays={data.bankPays} />
@@ -193,34 +201,38 @@ export default function MerchantDashboardPage() {
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Orders</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('totalOrders')}</CardTitle>
             <ShoppingBag className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{data.totalOrders}</div>
-            <p className="text-xs text-muted-foreground">{data.todaysOrders} today</p>
+            <p className="text-xs text-muted-foreground">
+              {t('today', { todaysOrders: data.todaysOrders })}
+            </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Pending Orders</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('pendingOrders')}</CardTitle>
             <Clock className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{data.pendingOrders}</div>
-            <p className="text-xs text-muted-foreground">Awaiting confirmation</p>
+            <p className="text-xs text-muted-foreground">{t('awaitingConfirmation')}</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Active Items</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('activeItems')}</CardTitle>
             <Package className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{data.activeItems}</div>
-            <p className="text-xs text-muted-foreground">{data.totalItems} total items</p>
+            <p className="text-xs text-muted-foreground">
+              {t('totalItems', { totalItems: data.totalItems })}
+            </p>
           </CardContent>
         </Card>
       </div>
@@ -229,15 +241,16 @@ export default function MerchantDashboardPage() {
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Today&apos;s Revenue</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('todaySRevenue')}</CardTitle>
             <TrendingUp className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatCurrency(data.todaysRevenue)}</div>
             {data.loyaltyPoints && data.loyaltyPoints.todaysDiscount > 0 ? (
               <p className="text-xs text-muted-foreground">
-                + {formatCurrency(data.loyaltyPoints.todaysDiscount)} in loyalty points, from the
-                bank
+                {t('inLoyaltyPointsFrom', {
+                  todaysDiscount: formatCurrency(data.loyaltyPoints.todaysDiscount),
+                })}
               </p>
             ) : null}
           </CardContent>
@@ -245,19 +258,19 @@ export default function MerchantDashboardPage() {
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Order Status</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('orderStatus')}</CardTitle>
             <Truck className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="flex flex-wrap gap-2">
               <Badge variant="outline" className="bg-yellow-50 text-yellow-700 border-yellow-300">
-                Pending: {data.ordersByStatus.pending}
+                {t('pending', { pending: data.ordersByStatus.pending })}
               </Badge>
               <Badge variant="outline" className="bg-green-50 text-green-700 border-green-300">
-                Delivered: {data.ordersByStatus.delivered}
+                {t('delivered', { delivered: data.ordersByStatus.delivered })}
               </Badge>
               <Badge variant="outline" className="bg-red-50 text-red-700 border-red-300">
-                Cancelled: {data.ordersByStatus.cancelled}
+                {t('cancelled', { cancelled: data.ordersByStatus.cancelled })}
               </Badge>
             </div>
           </CardContent>
@@ -265,20 +278,20 @@ export default function MerchantDashboardPage() {
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Payment Types</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('paymentTypes')}</CardTitle>
             <BarChart3 className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="flex flex-wrap gap-2">
               <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-300">
-                BNPL: {data.paymentTypeBreakdown.bnpl}
+                {t('bnpl', { bnpl: data.paymentTypeBreakdown.bnpl })}
               </Badge>
               <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-300">
-                Direct: {data.paymentTypeBreakdown.direct}
+                {t('direct', { direct: data.paymentTypeBreakdown.direct })}
               </Badge>
               {data.paymentTypeBreakdown.points ? (
                 <Badge variant="outline" className="bg-violet-50 text-violet-700 border-violet-300">
-                  Points: {data.paymentTypeBreakdown.points}
+                  {t('points', { points: data.paymentTypeBreakdown.points })}
                 </Badge>
               ) : null}
             </div>
@@ -290,11 +303,11 @@ export default function MerchantDashboardPage() {
       {(data.lowStock?.length ?? 0) > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Low Stock</CardTitle>
+            <CardTitle>{t('lowStock')}</CardTitle>
             <CardDescription>
-              At or below the alert level set on each item.{' '}
+              {t('atOrBelowThe')}{' '}
               <Link href="/admin/merchants/inventory?lowOnly=1" className="underline">
-                See all stock
+                {t('seeAllStock')}
               </Link>
             </CardDescription>
           </CardHeader>
@@ -302,9 +315,9 @@ export default function MerchantDashboardPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Item</TableHead>
-                  <TableHead>Location</TableHead>
-                  <TableHead className="text-right">Available</TableHead>
+                  <TableHead>{t('item')}</TableHead>
+                  <TableHead>{t('location')}</TableHead>
+                  <TableHead className="text-right">{t('available')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -338,8 +351,8 @@ export default function MerchantDashboardPage() {
       {/* Revenue Chart (simple bar) */}
       <Card>
         <CardHeader>
-          <CardTitle>Revenue (Last 30 Days)</CardTitle>
-          <CardDescription>Daily revenue from delivered orders</CardDescription>
+          <CardTitle>{t('revenueLast30Days')}</CardTitle>
+          <CardDescription>{t('dailyRevenueFromDelivered')}</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="flex items-end gap-[2px] h-40">
@@ -352,7 +365,7 @@ export default function MerchantDashboardPage() {
                 <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 hidden group-hover:block bg-popover border rounded px-2 py-1 text-xs shadow-md whitespace-nowrap z-10">
                   <div className="font-medium">{day.date}</div>
                   <div>{formatCurrency(day.revenue)}</div>
-                  <div>{day.orders} orders</div>
+                  <div>{t('orders', { orders: day.orders })}</div>
                 </div>
               </div>
             ))}
@@ -369,16 +382,16 @@ export default function MerchantDashboardPage() {
         {/* Top Selling Items */}
         <Card>
           <CardHeader>
-            <CardTitle>Top Selling Items</CardTitle>
-            <CardDescription>By revenue from delivered orders</CardDescription>
+            <CardTitle>{t('topSellingItems')}</CardTitle>
+            <CardDescription>{t('byRevenueFromDelivered')}</CardDescription>
           </CardHeader>
           <CardContent>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Item</TableHead>
-                  <TableHead className="text-right">Qty Sold</TableHead>
-                  <TableHead className="text-right">Revenue</TableHead>
+                  <TableHead>{t('item')}</TableHead>
+                  <TableHead className="text-right">{t('qtySold')}</TableHead>
+                  <TableHead className="text-right">{t('revenue')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -392,7 +405,7 @@ export default function MerchantDashboardPage() {
                 {data.topItems.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={3} className="text-center text-muted-foreground py-4">
-                      No sales data yet.
+                      {t('noSalesDataYet')}
                     </TableCell>
                   </TableRow>
                 )}
@@ -404,17 +417,17 @@ export default function MerchantDashboardPage() {
         {/* Recent Orders */}
         <Card>
           <CardHeader>
-            <CardTitle>Recent Orders</CardTitle>
-            <CardDescription>Last 10 orders received</CardDescription>
+            <CardTitle>{t('recentOrders')}</CardTitle>
+            <CardDescription>{t('last10OrdersReceived')}</CardDescription>
           </CardHeader>
           <CardContent>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Order</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
+                  <TableHead>{t('order')}</TableHead>
+                  <TableHead>{t('status')}</TableHead>
+                  <TableHead>{t('type')}</TableHead>
+                  <TableHead className="text-right">{t('amount')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -423,7 +436,9 @@ export default function MerchantDashboardPage() {
                     <TableCell className="font-medium text-xs">{order.id.slice(0, 8)}...</TableCell>
                     <TableCell>
                       <Badge variant="outline" className={statusColors[order.status] || ''}>
-                        {statusLabels[order.status] || order.status}
+                        {NAMED_STATUSES.has(order.status)
+                          ? t(`statusName.${order.status}`)
+                          : order.status}
                       </Badge>
                     </TableCell>
                     <TableCell>
@@ -446,7 +461,7 @@ export default function MerchantDashboardPage() {
                 {data.recentOrders.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={4} className="text-center text-muted-foreground py-4">
-                      No orders yet.
+                      {t('noOrdersYet')}
                     </TableCell>
                   </TableRow>
                 )}

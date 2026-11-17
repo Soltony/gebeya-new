@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/manual-repayment/page.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/shadcn/tabs';
@@ -25,6 +26,7 @@ import { bffFetch } from '@/infrastructure/api/bff-fetch';
  * for a System Admin, the policy.
  */
 export default function ManualRepaymentPage() {
+  const t = useTranslations('repayments.manualRepaymentPage');
   useRequirePermission(['manual-repayment', 'repayment-approvals']);
 
   const { currentUser } = useAuth();
@@ -39,21 +41,21 @@ export default function ManualRepaymentPage() {
     try {
       const res = await bffFetch('/api/manual-repayments/config');
       const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || 'Failed to load the repayment policy.');
+      if (!res.ok) throw new Error(data?.error || t('failedToLoadThe'));
       setPolicy(data.policy);
       setCanEditPolicy(!!data.canEdit);
     } catch (e) {
       // The module still works on defaults if the policy row has not been created.
       setPolicy(DEFAULT_POLICY);
       toast({
-        title: 'Using default policy',
+        title: t('usingDefaultPolicy'),
         description: String((e as Error)?.message ?? e),
         variant: 'destructive',
       });
     } finally {
       setIsLoadingPolicy(false);
     }
-  }, [toast]);
+  }, [toast, t]);
 
   useEffect(() => {
     void loadPolicy();
@@ -66,18 +68,15 @@ export default function ManualRepaymentPage() {
   return (
     <div className="flex-1 space-y-4 p-8 pt-6">
       <div>
-        <h2 className="text-3xl font-bold tracking-tight">Manual Repayment</h2>
-        <p className="text-muted-foreground">
-          Record a repayment a customer settled outside the NIBtera Super App. Every entry goes to a
-          checker before it reaches the loan.
-        </p>
+        <h2 className="text-3xl font-bold tracking-tight">{t('manualRepayment')}</h2>
+        <p className="text-muted-foreground">{t('recordARepaymentA')}</p>
       </div>
 
       <Tabs defaultValue={canEnter ? 'record' : 'report'}>
         <TabsList>
-          {canEnter && <TabsTrigger value="record">Record repayment</TabsTrigger>}
-          <TabsTrigger value="report">Repayment report</TabsTrigger>
-          <TabsTrigger value="policy">Policy</TabsTrigger>
+          {canEnter && <TabsTrigger value="record">{t('recordRepayment')}</TabsTrigger>}
+          <TabsTrigger value="report">{t('repaymentReport')}</TabsTrigger>
+          <TabsTrigger value="policy">{t('policy')}</TabsTrigger>
         </TabsList>
 
         {canEnter && (
@@ -92,9 +91,9 @@ export default function ManualRepaymentPage() {
 
         <TabsContent value="report" className="mt-4 space-y-4">
           <RepaymentList
-            title="Manual repayments"
-            description="Every manual repayment by date, payment method, user and status (BRD 3.9)."
-            emptyMessage="No manual repayments match these filters."
+            title={t('manualRepayments')}
+            description={t('everyManualRepaymentBy')}
+            emptyMessage={t('noManualRepaymentsMatch')}
             currentUserId={currentUser?.id}
             canDecide={canDecide}
             canReverse={canReverse}

@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/npl-collection/page.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useState } from 'react';
 import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permission';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
@@ -229,10 +230,11 @@ function DateRangeFilter({
   onToChange: (v: string) => void;
   onClear: () => void;
 }) {
+  const t = useTranslations('cbsNpl.nplCollectionPage');
   return (
     <div className="flex flex-wrap items-end gap-2">
       <div className="flex flex-col gap-1">
-        <span className="text-xs text-muted-foreground">From</span>
+        <span className="text-xs text-muted-foreground">{t('from')}</span>
         <Input
           type="date"
           value={from}
@@ -242,7 +244,7 @@ function DateRangeFilter({
         />
       </div>
       <div className="flex flex-col gap-1">
-        <span className="text-xs text-muted-foreground">To</span>
+        <span className="text-xs text-muted-foreground">{t('to')}</span>
         <Input
           type="date"
           value={to}
@@ -252,8 +254,8 @@ function DateRangeFilter({
         />
       </div>
       {(from || to) && (
-        <Button variant="ghost" size="sm" onClick={onClear} title="Clear date filter">
-          <X className="mr-1 h-4 w-4" /> Clear
+        <Button variant="ghost" size="sm" onClick={onClear} title={t('clearDateFilter')}>
+          <X className="mr-1 h-4 w-4" /> {t('clear')}
         </Button>
       )}
     </div>
@@ -272,6 +274,7 @@ function ExportButton({
   onClick: () => void;
   disabled?: boolean;
 }) {
+  const t = useTranslations('cbsNpl.nplCollectionPage');
   return (
     <Button variant="outline" size="sm" onClick={onClick} disabled={disabled || exporting !== null}>
       {exporting === id ? (
@@ -279,7 +282,7 @@ function ExportButton({
       ) : (
         <FileSpreadsheet className="mr-2 h-4 w-4" />
       )}
-      Export Excel
+      {t('exportExcel')}
     </Button>
   );
 }
@@ -335,6 +338,7 @@ const exportFileName = (base: string, from: string, to: string) => {
 };
 
 export default function NplCollectionPage() {
+  const t = useTranslations('cbsNpl.nplCollectionPage');
   useRequirePermission(['npl-collection', 'npl']);
   const { toast } = useToast();
 
@@ -421,13 +425,13 @@ export default function NplCollectionPage() {
     setUploadsLoading(true);
     try {
       const res = await bffFetch(`/api/cbs/npl/upload?${uploadsQuery}`);
-      if (!res.ok) throw new Error('Failed to load uploads');
+      if (!res.ok) throw new Error(t('failedToLoadUploads'));
       const data = await res.json();
       setUploads(data.rows || []);
       setUploadsTotal(data.total || 0);
       setUploadsTotalPages(data.totalPages || 1);
     } catch (e: any) {
-      toast({ title: 'Error', description: e?.message ?? String(e), variant: 'destructive' });
+      toast({ title: t('error'), description: e?.message ?? String(e), variant: 'destructive' });
     } finally {
       setUploadsLoading(false);
     }
@@ -437,14 +441,14 @@ export default function NplCollectionPage() {
     setNotifsLoading(true);
     try {
       const res = await bffFetch(`/api/cbs/notifications?${notifsQuery}`);
-      if (!res.ok) throw new Error('Failed to load notifications');
+      if (!res.ok) throw new Error(t('failedToLoadNotifications'));
       const data = await res.json();
       setNotifs(data.rows || []);
       setNotifsTotal(data.total || 0);
       setNotifsTotalPages(data.totalPages || 1);
       setSummary(data.summary ?? null);
     } catch (e: any) {
-      toast({ title: 'Error', description: e?.message ?? String(e), variant: 'destructive' });
+      toast({ title: t('error'), description: e?.message ?? String(e), variant: 'destructive' });
     } finally {
       setNotifsLoading(false);
     }
@@ -455,7 +459,7 @@ export default function NplCollectionPage() {
     try {
       const params = new URLSearchParams({ page: String(stalePage), limit: String(PAGE_SIZE) });
       const res = await bffFetch(`/api/cbs/npl/stale?${params}`);
-      if (!res.ok) throw new Error('Failed to load cleanup candidates');
+      if (!res.ok) throw new Error(t('failedToLoadCleanup'));
       const data = await res.json();
       setStale(data.rows || []);
       setStaleTotal(data.total || 0);
@@ -467,7 +471,7 @@ export default function NplCollectionPage() {
         return next;
       });
     } catch (e: any) {
-      toast({ title: 'Error', description: e?.message ?? String(e), variant: 'destructive' });
+      toast({ title: t('error'), description: e?.message ?? String(e), variant: 'destructive' });
     } finally {
       setStaleLoading(false);
     }
@@ -477,13 +481,13 @@ export default function NplCollectionPage() {
     setDeletionsLoading(true);
     try {
       const res = await bffFetch(`/api/cbs/npl/delete?${deletionsQuery}`);
-      if (!res.ok) throw new Error('Failed to load deletion history');
+      if (!res.ok) throw new Error(t('failedToLoadDeletion'));
       const data = await res.json();
       setDeletions(data.rows || []);
       setDeletionsTotal(data.total || 0);
       setDeletionsTotalPages(data.totalPages || 1);
     } catch (e: any) {
-      toast({ title: 'Error', description: e?.message ?? String(e), variant: 'destructive' });
+      toast({ title: t('error'), description: e?.message ?? String(e), variant: 'destructive' });
     } finally {
       setDeletionsLoading(false);
     }
@@ -514,16 +518,21 @@ export default function NplCollectionPage() {
     try {
       const res = await bffFetch('/api/cbs/npl/upload', { method: 'POST' });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || data?.message || 'Upload failed');
+      if (!res.ok) throw new Error(data?.error || data?.message || t('uploadFailed'));
       toast({
-        title: data?.success ? 'Upload Successful' : 'Upload Completed With Issues',
-        description: `${data?.message ?? ''} (sent=${data?.accountsSentCount ?? 0}, inserted=${data?.insertedCount ?? '—'}, existing=${data?.alreadyExistsCount ?? '—'})`,
+        title: data?.success ? t('uploadSuccessful') : t('uploadCompletedWithIssues'),
+        description: t('sentInsertedExisting', {
+          message: data?.message ?? '',
+          accountsSentCount: data?.accountsSentCount ?? 0,
+          insertedCount: data?.insertedCount ?? '—',
+          alreadyExistsCount: data?.alreadyExistsCount ?? '—',
+        }),
         variant: data?.success ? 'default' : 'destructive',
       });
       await fetchUploads();
     } catch (e: any) {
       toast({
-        title: 'Upload Failed',
+        title: t('uploadFailed2'),
         description: e?.message ?? String(e),
         variant: 'destructive',
       });
@@ -537,15 +546,15 @@ export default function NplCollectionPage() {
     try {
       const res = await bffFetch(`/api/cbs/notifications/${id}/retry`, { method: 'POST' });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || 'Retry failed');
+      if (!res.ok) throw new Error(data?.error || t('retryFailed'));
       toast({
-        title: 'Retry Completed',
+        title: t('retryCompleted'),
         description: `${data?.status ?? ''}: ${data?.message ?? ''}`,
       });
       await fetchNotifications();
     } catch (e: any) {
       toast({
-        title: 'Retry Failed',
+        title: t('retryFailed2'),
         description: e?.message ?? String(e),
         variant: 'destructive',
       });
@@ -571,7 +580,7 @@ export default function NplCollectionPage() {
           body: JSON.stringify({ accountNumbers: chunk, reason }),
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data?.error || 'Delete request failed');
+        if (!res.ok) throw new Error(data?.error || t('deleteRequestFailed'));
         success += data?.success ?? 0;
         failed += data?.failed ?? 0;
         setDeleteProgress({
@@ -580,15 +589,17 @@ export default function NplCollectionPage() {
         });
       }
       toast({
-        title: failed ? 'Cleanup Completed With Errors' : 'Cleanup Completed',
-        description: `Deleted ${success} account(s) from CBS${failed ? `, ${failed} failed` : ''}.`,
+        title: failed ? t('cleanupCompletedWithErrors') : t('cleanupCompleted'),
+        description: failed
+          ? t('deletedWithFailures', { success, failed })
+          : t('deletedAccounts', { success }),
         variant: failed ? 'destructive' : 'default',
       });
       setSelected(new Set());
       await Promise.all([fetchStale(), fetchDeletions()]);
     } catch (e: any) {
       toast({
-        title: 'Cleanup Failed',
+        title: t('cleanupFailed'),
         description: e?.message ?? String(e),
         variant: 'destructive',
       });
@@ -608,17 +619,17 @@ export default function NplCollectionPage() {
   const handleDeleteAll = async () => {
     try {
       const res = await bffFetch(`/api/cbs/npl/stale?all=1`);
-      if (!res.ok) throw new Error('Failed to load cleanup candidates');
+      if (!res.ok) throw new Error(t('failedToLoadCleanup'));
       const data = await res.json();
       const accounts: string[] = data.rows || [];
       if (accounts.length === 0) {
-        toast({ title: 'Nothing to clean up', description: 'No stale accounts found.' });
+        toast({ title: t('nothingToCleanUp'), description: t('noStaleAccountsFound') });
         return;
       }
       await runDelete(accounts, 'Bulk cleanup of accounts that exited NPL.');
     } catch (e: any) {
       toast({
-        title: 'Cleanup Failed',
+        title: t('cleanupFailed'),
         description: e?.message ?? String(e),
         variant: 'destructive',
       });
@@ -642,10 +653,10 @@ export default function NplCollectionPage() {
     setExporting(key);
     try {
       await build();
-      toast({ title: 'Export Ready', description: 'The spreadsheet has been downloaded.' });
+      toast({ title: t('exportReady'), description: t('theSpreadsheetHasBeen') });
     } catch (e: any) {
       toast({
-        title: 'Export Failed',
+        title: t('exportFailed'),
         description: e?.message ?? String(e),
         variant: 'destructive',
       });
@@ -657,13 +668,12 @@ export default function NplCollectionPage() {
   /** Pulls every row matching the current filters, not just the visible page. */
   const fetchAllRows = async (path: string, query: string) => {
     const res = await bffFetch(`${path}?${query}&all=1`);
-    if (!res.ok) throw new Error('Failed to load rows for export');
+    if (!res.ok) throw new Error(t('failedToLoadRows'));
     const data = await res.json();
     if (data.truncated) {
       toast({
-        title: 'Export Truncated',
-        description:
-          'Only the first 10,000 rows were exported. Narrow the date range for a complete file.',
+        title: t('exportTruncated'),
+        description: t('onlyTheFirst10'),
       });
     }
     return (data.rows || []) as any[];
@@ -675,16 +685,16 @@ export default function NplCollectionPage() {
       await downloadWorkbook(
         'CBS Uploads',
         [
-          { header: 'Started', key: 'startedAt', width: 20, numFmt: 'yyyy-mm-dd hh:mm:ss' },
-          { header: 'Finished', key: 'finishedAt', width: 20, numFmt: 'yyyy-mm-dd hh:mm:ss' },
-          { header: 'Source', key: 'source', width: 12 },
-          { header: 'Status', key: 'status', width: 12 },
-          { header: 'Accounts Sent', key: 'accountsSentCount', width: 15, numFmt: '#,##0' },
-          { header: 'Received', key: 'totalReceived', width: 12, numFmt: '#,##0' },
-          { header: 'Inserted', key: 'insertedCount', width: 12, numFmt: '#,##0' },
-          { header: 'Already Existing', key: 'alreadyExistsCount', width: 17, numFmt: '#,##0' },
+          { header: t('started'), key: 'startedAt', width: 20, numFmt: 'yyyy-mm-dd hh:mm:ss' },
+          { header: t('finished'), key: 'finishedAt', width: 20, numFmt: 'yyyy-mm-dd hh:mm:ss' },
+          { header: t('source'), key: 'source', width: 12 },
+          { header: t('status'), key: 'status', width: 12 },
+          { header: t('accountsSent'), key: 'accountsSentCount', width: 15, numFmt: '#,##0' },
+          { header: t('received'), key: 'totalReceived', width: 12, numFmt: '#,##0' },
+          { header: t('inserted'), key: 'insertedCount', width: 12, numFmt: '#,##0' },
+          { header: t('alreadyExisting'), key: 'alreadyExistsCount', width: 17, numFmt: '#,##0' },
           { header: 'HTTP', key: 'httpStatus', width: 8 },
-          { header: 'Error', key: 'errorMessage', width: 60 },
+          { header: t('error'), key: 'errorMessage', width: 60 },
         ],
         rows.map((u) => ({
           ...u,
@@ -701,29 +711,29 @@ export default function NplCollectionPage() {
       await downloadWorkbook(
         'Credit Notifications',
         [
-          { header: 'Received', key: 'receivedAt', width: 20, numFmt: 'yyyy-mm-dd hh:mm:ss' },
-          { header: 'Status', key: 'processStatus', width: 20 },
-          { header: 'Account', key: 'accountNumber', width: 20 },
-          { header: 'Credited', key: 'creditedAmount', width: 15, numFmt: '#,##0.00' },
-          { header: 'Debited', key: 'repayDebitAmount', width: 15, numFmt: '#,##0.00' },
-          { header: 'Borrower', key: 'borrowerId', width: 22 },
-          { header: 'Loan', key: 'loanId', width: 22 },
-          { header: 'Payment', key: 'paymentId', width: 22 },
-          { header: 'CBS Txn', key: 'repayTransactionId', width: 22 },
-          { header: 'Debit Account', key: 'repayDebitAccount', width: 20 },
-          { header: 'Credit Account', key: 'repayCreditAccount', width: 20 },
-          { header: 'Correlation ID', key: 'correlationId', width: 38 },
-          { header: 'External Ref', key: 'externalReference', width: 24 },
-          { header: 'Provider', key: 'providerId', width: 12 },
-          { header: 'Repay HTTP', key: 'repayHttpStatus', width: 12 },
-          { header: 'Attempts', key: 'attempts', width: 10, numFmt: '#,##0' },
+          { header: t('received'), key: 'receivedAt', width: 20, numFmt: 'yyyy-mm-dd hh:mm:ss' },
+          { header: t('status'), key: 'processStatus', width: 20 },
+          { header: t('account'), key: 'accountNumber', width: 20 },
+          { header: t('credited'), key: 'creditedAmount', width: 15, numFmt: '#,##0.00' },
+          { header: t('debited'), key: 'repayDebitAmount', width: 15, numFmt: '#,##0.00' },
+          { header: t('borrower'), key: 'borrowerId', width: 22 },
+          { header: t('loan'), key: 'loanId', width: 22 },
+          { header: t('payment'), key: 'paymentId', width: 22 },
+          { header: t('cbsTxn'), key: 'repayTransactionId', width: 22 },
+          { header: t('debitAccount'), key: 'repayDebitAccount', width: 20 },
+          { header: t('creditAccount'), key: 'repayCreditAccount', width: 20 },
+          { header: t('correlationId'), key: 'correlationId', width: 38 },
+          { header: t('externalRef'), key: 'externalReference', width: 24 },
+          { header: t('provider'), key: 'providerId', width: 12 },
+          { header: t('repayHttp'), key: 'repayHttpStatus', width: 12 },
+          { header: t('attempts'), key: 'attempts', width: 10, numFmt: '#,##0' },
           {
-            header: 'Last Attempt',
+            header: t('lastAttempt'),
             key: 'lastAttemptAt',
             width: 20,
             numFmt: 'yyyy-mm-dd hh:mm:ss',
           },
-          { header: 'Message', key: 'resultMessage', width: 60 },
+          { header: t('message'), key: 'resultMessage', width: 60 },
         ],
         rows.map((n) => ({
           ...n,
@@ -741,15 +751,15 @@ export default function NplCollectionPage() {
       await downloadWorkbook(
         'CBS Deletions',
         [
-          { header: 'Requested', key: 'createdAt', width: 20, numFmt: 'yyyy-mm-dd hh:mm:ss' },
-          { header: 'Finished', key: 'finishedAt', width: 20, numFmt: 'yyyy-mm-dd hh:mm:ss' },
-          { header: 'Account', key: 'accountNumber', width: 20 },
-          { header: 'Source', key: 'source', width: 12 },
-          { header: 'Status', key: 'status', width: 12 },
+          { header: t('requested'), key: 'createdAt', width: 20, numFmt: 'yyyy-mm-dd hh:mm:ss' },
+          { header: t('finished'), key: 'finishedAt', width: 20, numFmt: 'yyyy-mm-dd hh:mm:ss' },
+          { header: t('account'), key: 'accountNumber', width: 20 },
+          { header: t('source'), key: 'source', width: 12 },
+          { header: t('status'), key: 'status', width: 12 },
           { header: 'HTTP', key: 'httpStatus', width: 8 },
-          { header: 'Borrower', key: 'borrowerId', width: 22 },
-          { header: 'Reason', key: 'reason', width: 45 },
-          { header: 'Error', key: 'errorMessage', width: 60 },
+          { header: t('borrower'), key: 'borrowerId', width: 22 },
+          { header: t('reason'), key: 'reason', width: 45 },
+          { header: t('error'), key: 'errorMessage', width: 60 },
         ],
         rows.map((d) => ({
           ...d,
@@ -763,12 +773,12 @@ export default function NplCollectionPage() {
   const exportStale = () =>
     runExport('stale', async () => {
       const res = await bffFetch(`/api/cbs/npl/stale?all=1`);
-      if (!res.ok) throw new Error('Failed to load cleanup candidates');
+      if (!res.ok) throw new Error(t('failedToLoadCleanup'));
       const data = await res.json();
       const accounts: string[] = data.rows || [];
       await downloadWorkbook(
         'Pending Cleanup',
-        [{ header: 'Account Number', key: 'accountNumber', width: 24 }],
+        [{ header: t('accountNumber2'), key: 'accountNumber', width: 24 }],
         accounts.map((accountNumber) => ({ accountNumber })),
         exportFileName('NPL_Pending_Cleanup', '', ''),
       );
@@ -786,37 +796,34 @@ export default function NplCollectionPage() {
     <div className="flex-1 space-y-4 p-8 pt-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-3xl font-bold tracking-tight">NPL Collection</h2>
-          <p className="text-muted-foreground">
-            Digital loan repayment workflow with the Core Banking System (CBS). Upload daily NPL
-            lists, receive credit notifications, and auto-debit borrowers when funds are available.
-          </p>
+          <h2 className="text-3xl font-bold tracking-tight">{t('nplCollection')}</h2>
+          <p className="text-muted-foreground">{t('digitalLoanRepaymentWorkflow')}</p>
         </div>
       </div>
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as 'uploads' | 'notifications' | 'cleanup')}>
         <TabsList>
-          <TabsTrigger value="uploads">CBS Uploads</TabsTrigger>
-          <TabsTrigger value="notifications">Credit Notifications</TabsTrigger>
-          <TabsTrigger value="cleanup">Account Cleanup</TabsTrigger>
+          <TabsTrigger value="uploads">{t('cbsUploads')}</TabsTrigger>
+          <TabsTrigger value="notifications">{t('creditNotifications')}</TabsTrigger>
+          <TabsTrigger value="cleanup">{t('accountCleanup')}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="uploads" className="space-y-4 pt-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <StatTile
-              label="Batches in range"
+              label={t('batchesInRange')}
               value={uploadsTotal.toLocaleString()}
               hint={
-                uploadsFrom || uploadsTo ? 'Matching the selected dates' : 'All uploads to date'
+                uploadsFrom || uploadsTo ? t('matchingTheSelectedDates') : t('allUploadsToDate')
               }
               icon={Upload}
               tone="info"
               loading={uploadsLoading}
             />
             <StatTile
-              label="Last upload"
+              label={t('lastUpload')}
               value={latestUpload ? format(new Date(latestUpload.startedAt), 'dd MMM, HH:mm') : '—'}
-              hint={latestUpload ? prettyStatus(latestUpload.status) : 'No uploads yet'}
+              hint={latestUpload ? prettyStatus(latestUpload.status) : t('noUploadsYet')}
               icon={Clock}
               tone={
                 latestUpload?.status === 'SUCCESS'
@@ -828,11 +835,14 @@ export default function NplCollectionPage() {
               loading={uploadsLoading}
             />
             <StatTile
-              label="Accounts sent (last)"
+              label={t('accountsSentLast')}
               value={latestUpload ? latestUpload.accountsSentCount.toLocaleString() : '—'}
               hint={
                 latestUpload
-                  ? `${latestUpload.insertedCount ?? '—'} new · ${latestUpload.alreadyExistsCount ?? '—'} existing`
+                  ? t('newExisting', {
+                      insertedCount: latestUpload.insertedCount ?? '—',
+                      alreadyExistsCount: latestUpload.alreadyExistsCount ?? '—',
+                    })
                   : undefined
               }
               icon={Send}
@@ -841,17 +851,14 @@ export default function NplCollectionPage() {
           </div>
 
           <div className="flex items-center justify-between">
-            <p className="text-sm text-muted-foreground">
-              Each day the system pushes the list of unpaid NPL accounts to the CBS for monitoring.
-              You can also trigger an upload manually.
-            </p>
+            <p className="text-sm text-muted-foreground">{t('eachDayTheSystem')}</p>
             <Button onClick={handleRunUpload} disabled={isUploading}>
               {isUploading ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               ) : (
                 <Send className="mr-2 h-4 w-4" />
               )}
-              {isUploading ? 'Uploading…' : 'Upload NPL List Now'}
+              {isUploading ? t('uploading') : t('uploadNplListNow')}
             </Button>
           </div>
 
@@ -859,10 +866,10 @@ export default function NplCollectionPage() {
             <CardHeader>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <CardTitle>Recent Bulk Uploads</CardTitle>
+                  <CardTitle>{t('recentBulkUploads')}</CardTitle>
                   <CardDescription>
-                    Outbound calls to <code>POST /api/v1/notification/bulk</code>. The CBS echoes
-                    back how many accounts were newly registered vs. already monitored.
+                    {t('outboundCallsTo')} <code>{t('postApiV1Notification')}</code>
+                    {t('theCbsEchoesBack')}
                   </CardDescription>
                 </div>
                 <div className="flex flex-wrap items-end gap-2">
@@ -897,15 +904,15 @@ export default function NplCollectionPage() {
                 <Table>
                   <TableHeader className="bg-muted/50">
                     <TableRow>
-                      <TableHead>Started</TableHead>
-                      <TableHead>Source</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Sent</TableHead>
-                      <TableHead className="text-right">Received</TableHead>
-                      <TableHead className="text-right">Inserted</TableHead>
-                      <TableHead className="text-right">Existing</TableHead>
-                      <TableHead>HTTP</TableHead>
-                      <TableHead>Error</TableHead>
+                      <TableHead>{t('started')}</TableHead>
+                      <TableHead>{t('source')}</TableHead>
+                      <TableHead>{t('status')}</TableHead>
+                      <TableHead className="text-right">{t('sent')}</TableHead>
+                      <TableHead className="text-right">{t('received')}</TableHead>
+                      <TableHead className="text-right">{t('inserted')}</TableHead>
+                      <TableHead className="text-right">{t('existing')}</TableHead>
+                      <TableHead>{t('http')}</TableHead>
+                      <TableHead>{t('error')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -950,9 +957,7 @@ export default function NplCollectionPage() {
                     ) : (
                       <TableRow>
                         <TableCell colSpan={9} className="h-24 text-center">
-                          {uploadsFrom || uploadsTo
-                            ? 'No uploads in the selected date range.'
-                            : `No uploads yet. Click "Upload NPL List Now" to push the current list to the CBS.`}
+                          {uploadsFrom || uploadsTo ? t('noUploadsInThe') : t('noUploadsYetClick')}
                         </TableCell>
                       </TableRow>
                     )}
@@ -961,7 +966,7 @@ export default function NplCollectionPage() {
               </div>
               <div className="flex items-center justify-between px-4 py-3 border-t">
                 <span className="text-sm text-muted-foreground">
-                  Page {uploadsPage} of {uploadsTotalPages}
+                  {t('pageOf', { uploadsPage, uploadsTotalPages })}
                 </span>
                 <div className="flex items-center gap-2">
                   <Button
@@ -970,7 +975,7 @@ export default function NplCollectionPage() {
                     onClick={() => setUploadsPage((p) => Math.max(1, p - 1))}
                     disabled={uploadsPage <= 1}
                   >
-                    <ChevronLeft className="h-4 w-4" /> Prev
+                    <ChevronLeft className="h-4 w-4" /> {t('prev')}
                   </Button>
                   <Button
                     variant="outline"
@@ -978,7 +983,7 @@ export default function NplCollectionPage() {
                     onClick={() => setUploadsPage((p) => Math.min(uploadsTotalPages, p + 1))}
                     disabled={uploadsPage >= uploadsTotalPages}
                   >
-                    Next <ChevronRight className="h-4 w-4" />
+                    {t('next')} <ChevronRight className="h-4 w-4" />
                   </Button>
                 </div>
               </div>
@@ -989,36 +994,36 @@ export default function NplCollectionPage() {
         <TabsContent value="notifications" className="space-y-4 pt-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatTile
-              label="Notifications"
+              label={t('notifications')}
               value={(summary?.total ?? notifsTotal).toLocaleString()}
               hint={
                 notifsFrom || notifsTo || debouncedSearch || statusFilter !== 'all'
-                  ? 'Matching the current filters'
-                  : 'All credits received'
+                  ? t('matchingTheCurrentFilters')
+                  : t('allCreditsReceived')
               }
               icon={Inbox}
               tone="info"
               loading={notifsLoading}
             />
             <StatTile
-              label="Credited by CBS"
+              label={t('creditedByCbs')}
               value={formatAmount(summary?.totalCredited ?? 0)}
-              hint="Total deposits detected"
+              hint={t('totalDepositsDetected')}
               icon={ArrowDownToLine}
               loading={notifsLoading}
             />
             <StatTile
-              label="Recovered"
+              label={t('recovered')}
               value={formatAmount(summary?.totalDebited ?? 0)}
-              hint={`${repaidCount.toLocaleString()} repayment(s) posted`}
+              hint={t('repaymentSPosted', { repaidCount: repaidCount.toLocaleString() })}
               icon={Banknote}
               tone="success"
               loading={notifsLoading}
             />
             <StatTile
-              label="Needs attention"
+              label={t('needsAttention')}
               value={attentionCount.toLocaleString()}
-              hint="Pending, failed or unmatched"
+              hint={t('pendingFailedOrUnmatched')}
               icon={AlertTriangle}
               tone={attentionCount > 0 ? 'danger' : 'success'}
               loading={notifsLoading}
@@ -1031,7 +1036,7 @@ export default function NplCollectionPage() {
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search by account, correlationId, loan, txn id…"
+                placeholder={t('searchByAccountCorrelationid')}
                 className="pl-9"
               />
             </div>
@@ -1043,17 +1048,17 @@ export default function NplCollectionPage() {
               }}
             >
               <SelectTrigger className="w-[210px]">
-                <SelectValue placeholder="All statuses" />
+                <SelectValue placeholder={t('allStatuses')} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All statuses</SelectItem>
-                <SelectItem value="PENDING">Pending</SelectItem>
-                <SelectItem value="REPAID">Repaid</SelectItem>
-                <SelectItem value="PARTIAL_REPAID">Partial Repaid</SelectItem>
-                <SelectItem value="NO_OUTSTANDING">No Outstanding</SelectItem>
-                <SelectItem value="UNMATCHED_ACCOUNT">Unmatched Account</SelectItem>
-                <SelectItem value="DUPLICATE">Duplicate</SelectItem>
-                <SelectItem value="FAILED">Failed</SelectItem>
+                <SelectItem value="all">{t('allStatuses')}</SelectItem>
+                <SelectItem value="PENDING">{t('pending')}</SelectItem>
+                <SelectItem value="REPAID">{t('repaid')}</SelectItem>
+                <SelectItem value="PARTIAL_REPAID">{t('partialRepaid')}</SelectItem>
+                <SelectItem value="NO_OUTSTANDING">{t('noOutstanding')}</SelectItem>
+                <SelectItem value="UNMATCHED_ACCOUNT">{t('unmatchedAccount')}</SelectItem>
+                <SelectItem value="DUPLICATE">{t('duplicate')}</SelectItem>
+                <SelectItem value="FAILED">{t('failed')}</SelectItem>
               </SelectContent>
             </Select>
             <DateRangeFilter
@@ -1089,18 +1094,16 @@ export default function NplCollectionPage() {
               ) : (
                 <RefreshCw className="mr-2 h-4 w-4" />
               )}
-              Refresh
+              {t('refresh')}
             </Button>
           </div>
 
           <Card>
             <CardHeader>
-              <CardTitle>Inbound Credit Notifications</CardTitle>
+              <CardTitle>{t('inboundCreditNotifications')}</CardTitle>
               <CardDescription>
-                Notifications received from the CBS when a credit (deposit) is detected on a
-                monitored NPL account. The system immediately calls{' '}
-                <code>POST /api/v1/notification/repay</code> for up to the outstanding balance and
-                posts the resulting payment in our ledgers.
+                {t('notificationsReceivedFromThe')} <code>{t('postApiV1Notification2')}</code>{' '}
+                {t('forUpToThe')}
               </CardDescription>
             </CardHeader>
             <CardContent className="p-0">
@@ -1108,16 +1111,16 @@ export default function NplCollectionPage() {
                 <Table>
                   <TableHeader className="bg-muted/50">
                     <TableRow>
-                      <TableHead>Received</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Account</TableHead>
-                      <TableHead className="text-right">Credited</TableHead>
-                      <TableHead className="text-right">Debited</TableHead>
-                      <TableHead>Loan</TableHead>
-                      <TableHead>CBS Txn</TableHead>
-                      <TableHead>Attempts</TableHead>
-                      <TableHead>Message</TableHead>
-                      <TableHead className="text-right">Action</TableHead>
+                      <TableHead>{t('received')}</TableHead>
+                      <TableHead>{t('status')}</TableHead>
+                      <TableHead>{t('account')}</TableHead>
+                      <TableHead className="text-right">{t('credited')}</TableHead>
+                      <TableHead className="text-right">{t('debited')}</TableHead>
+                      <TableHead>{t('loan')}</TableHead>
+                      <TableHead>{t('cbsTxn')}</TableHead>
+                      <TableHead>{t('attempts')}</TableHead>
+                      <TableHead>{t('message')}</TableHead>
+                      <TableHead className="text-right">{t('action')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -1178,7 +1181,7 @@ export default function NplCollectionPage() {
                                 {retryingId === n.id ? (
                                   <Loader2 className="h-4 w-4 animate-spin" />
                                 ) : (
-                                  'Retry'
+                                  t('retry')
                                 )}
                               </Button>
                             </TableCell>
@@ -1189,8 +1192,8 @@ export default function NplCollectionPage() {
                       <TableRow>
                         <TableCell colSpan={10} className="h-24 text-center">
                           {notifsFrom || notifsTo || debouncedSearch || statusFilter !== 'all'
-                            ? 'No credit notifications match the current filters.'
-                            : 'No credit notifications received yet.'}
+                            ? t('noCreditNotificationsMatch')
+                            : t('noCreditNotificationsReceived')}
                         </TableCell>
                       </TableRow>
                     )}
@@ -1199,7 +1202,7 @@ export default function NplCollectionPage() {
               </div>
               <div className="flex items-center justify-between px-4 py-3 border-t">
                 <span className="text-sm text-muted-foreground">
-                  Page {notifsPage} of {notifsTotalPages}
+                  {t('pageOf2', { notifsPage, notifsTotalPages })}
                 </span>
                 <div className="flex items-center gap-2">
                   <Button
@@ -1208,7 +1211,7 @@ export default function NplCollectionPage() {
                     onClick={() => setNotifsPage((p) => Math.max(1, p - 1))}
                     disabled={notifsPage <= 1}
                   >
-                    <ChevronLeft className="h-4 w-4" /> Prev
+                    <ChevronLeft className="h-4 w-4" /> {t('prev')}
                   </Button>
                   <Button
                     variant="outline"
@@ -1216,7 +1219,7 @@ export default function NplCollectionPage() {
                     onClick={() => setNotifsPage((p) => Math.min(notifsTotalPages, p + 1))}
                     disabled={notifsPage >= notifsTotalPages}
                   >
-                    Next <ChevronRight className="h-4 w-4" />
+                    {t('next')} <ChevronRight className="h-4 w-4" />
                   </Button>
                 </div>
               </div>
@@ -1227,55 +1230,48 @@ export default function NplCollectionPage() {
         <TabsContent value="cleanup" className="space-y-4 pt-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <StatTile
-              label="Pending cleanup"
+              label={t('pendingCleanup')}
               value={staleTotal.toLocaleString()}
-              hint="Still monitored by CBS after exiting NPL"
+              hint={t('stillMonitoredByCbs')}
               icon={AlertTriangle}
               tone={staleTotal > 0 ? 'warning' : 'success'}
               loading={staleLoading}
             />
             <StatTile
-              label="Deletions in range"
+              label={t('deletionsInRange')}
               value={deletionsTotal.toLocaleString()}
               hint={
-                deletionsFrom || deletionsTo
-                  ? 'Matching the selected dates'
-                  : 'All delete calls to date'
+                deletionsFrom || deletionsTo ? t('matchingTheSelectedDates') : t('allDeleteCallsTo')
               }
               icon={Trash2}
               tone="info"
               loading={deletionsLoading}
             />
             <StatTile
-              label="Selected"
+              label={t('selected')}
               value={selected.size.toLocaleString()}
-              hint="Accounts ticked on this page"
+              hint={t('accountsTickedOnThis')}
               icon={CheckCircle2}
             />
           </div>
 
           <p className="text-sm text-muted-foreground">
-            Remove accounts from CBS NPL monitoring via{' '}
-            <code>DELETE /api/v1/notification/delete/&#123;accountNumber&#125;</code>. Accounts are
-            now deleted automatically when a borrower exits NPL (loan fully repaid). Use this tab to
-            clean up accounts that left NPL before the delete integration existed, or to delete a
-            specific account manually.
+            {t('removeAccountsFromCbs')} <code>{t('deleteApiV1Notification')}</code>
+            {t('accountsAreNowDeleted')}
           </p>
 
           {/* Manual single-account delete */}
           <Card>
             <CardHeader>
-              <CardTitle>Delete a Specific Account</CardTitle>
-              <CardDescription>
-                Enter an account number to remove it from CBS monitoring immediately.
-              </CardDescription>
+              <CardTitle>{t('deleteASpecificAccount')}</CardTitle>
+              <CardDescription>{t('enterAnAccountNumber')}</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="flex flex-wrap items-center gap-2">
                 <Input
                   value={manualAccount}
                   onChange={(e) => setManualAccount(e.target.value)}
-                  placeholder="Account number"
+                  placeholder={t('accountNumber')}
                   className="max-w-xs font-mono"
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') void handleManualDelete();
@@ -1291,7 +1287,7 @@ export default function NplCollectionPage() {
                   ) : (
                     <Trash2 className="mr-2 h-4 w-4" />
                   )}
-                  Delete from CBS
+                  {t('deleteFromCbs')}
                 </Button>
               </div>
             </CardContent>
@@ -1302,11 +1298,10 @@ export default function NplCollectionPage() {
             <CardHeader>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <CardTitle>Accounts Pending Cleanup</CardTitle>
+                  <CardTitle>{t('accountsPendingCleanup')}</CardTitle>
                   <CardDescription>
-                    Previously uploaded to CBS, no longer in the active NPL set, and not yet
-                    deleted.
-                    {staleTotal > 0 ? ` ${staleTotal} account(s) found.` : ''}
+                    {t('previouslyUploadedToCbs')}
+                    {staleTotal > 0 ? t('accountSFound', { staleTotal }) : ''}
                   </CardDescription>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -1327,7 +1322,7 @@ export default function NplCollectionPage() {
                     ) : (
                       <RefreshCw className="mr-2 h-4 w-4" />
                     )}
-                    Recompute
+                    {t('recompute')}
                   </Button>
                   <Button
                     variant="destructive"
@@ -1340,7 +1335,8 @@ export default function NplCollectionPage() {
                     }
                     disabled={deleting || selected.size === 0}
                   >
-                    <Trash2 className="mr-2 h-4 w-4" /> Delete Selected ({selected.size})
+                    <Trash2 className="mr-2 h-4 w-4" />{' '}
+                    {t('deleteSelected', { size: selected.size })}
                   </Button>
                   <AlertDialog>
                     <AlertDialogTrigger asChild>
@@ -1356,7 +1352,7 @@ export default function NplCollectionPage() {
                           </>
                         ) : (
                           <>
-                            <Trash2 className="mr-2 h-4 w-4" /> Delete All ({staleTotal})
+                            <Trash2 className="mr-2 h-4 w-4" /> {t('deleteAll', { staleTotal })}
                           </>
                         )}
                       </Button>
@@ -1364,18 +1360,16 @@ export default function NplCollectionPage() {
                     <AlertDialogContent>
                       <AlertDialogHeader>
                         <AlertDialogTitle>
-                          Delete all {staleTotal} account(s) from CBS?
+                          {t('deleteAllAccountS', { staleTotal })}
                         </AlertDialogTitle>
                         <AlertDialogDescription>
-                          This removes every account pending cleanup from CBS monitoring. They will
-                          be re-added on the next upload only if they return to NPL. This action
-                          cannot be undone.
+                          {t('thisRemovesEveryAccount')}
                         </AlertDialogDescription>
                       </AlertDialogHeader>
                       <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
                         <AlertDialogAction onClick={() => void handleDeleteAll()}>
-                          Delete All
+                          {t('deleteAll2')}
                         </AlertDialogAction>
                       </AlertDialogFooter>
                     </AlertDialogContent>
@@ -1392,11 +1386,11 @@ export default function NplCollectionPage() {
                         <Checkbox
                           checked={stale.length > 0 && selected.size === stale.length}
                           onCheckedChange={toggleSelectAll}
-                          aria-label="Select all"
+                          aria-label={t('selectAll')}
                         />
                       </TableHead>
-                      <TableHead>Account Number</TableHead>
-                      <TableHead className="text-right">Action</TableHead>
+                      <TableHead>{t('accountNumber2')}</TableHead>
+                      <TableHead className="text-right">{t('action')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -1413,7 +1407,7 @@ export default function NplCollectionPage() {
                             <Checkbox
                               checked={selected.has(acc)}
                               onCheckedChange={() => toggleSelect(acc)}
-                              aria-label={`Select ${acc}`}
+                              aria-label={t('select', { acc })}
                             />
                           </TableCell>
                           <TableCell className="font-mono text-sm">{acc}</TableCell>
@@ -1437,7 +1431,7 @@ export default function NplCollectionPage() {
                     ) : (
                       <TableRow>
                         <TableCell colSpan={3} className="h-24 text-center">
-                          No accounts pending cleanup. CBS monitoring is in sync.
+                          {t('noAccountsPendingCleanup')}
                         </TableCell>
                       </TableRow>
                     )}
@@ -1446,7 +1440,7 @@ export default function NplCollectionPage() {
               </div>
               <div className="flex items-center justify-between px-4 py-3 border-t">
                 <span className="text-sm text-muted-foreground">
-                  Page {stalePage} of {staleTotalPages}
+                  {t('pageOf3', { stalePage, staleTotalPages })}
                 </span>
                 <div className="flex items-center gap-2">
                   <Button
@@ -1455,7 +1449,7 @@ export default function NplCollectionPage() {
                     onClick={() => setStalePage((p) => Math.max(1, p - 1))}
                     disabled={stalePage <= 1}
                   >
-                    <ChevronLeft className="h-4 w-4" /> Prev
+                    <ChevronLeft className="h-4 w-4" /> {t('prev')}
                   </Button>
                   <Button
                     variant="outline"
@@ -1463,7 +1457,7 @@ export default function NplCollectionPage() {
                     onClick={() => setStalePage((p) => Math.min(staleTotalPages, p + 1))}
                     disabled={stalePage >= staleTotalPages}
                   >
-                    Next <ChevronRight className="h-4 w-4" />
+                    {t('next')} <ChevronRight className="h-4 w-4" />
                   </Button>
                 </div>
               </div>
@@ -1475,10 +1469,8 @@ export default function NplCollectionPage() {
             <CardHeader>
               <div className="flex flex-wrap items-end justify-between gap-2">
                 <div>
-                  <CardTitle>Recent Deletions</CardTitle>
-                  <CardDescription>
-                    Outbound delete calls to the CBS (automatic and manual).
-                  </CardDescription>
+                  <CardTitle>{t('recentDeletions')}</CardTitle>
+                  <CardDescription>{t('outboundDeleteCallsTo')}</CardDescription>
                 </div>
                 <div className="flex flex-wrap items-end gap-2">
                   <DateRangeFilter
@@ -1515,7 +1507,7 @@ export default function NplCollectionPage() {
                     ) : (
                       <RefreshCw className="mr-2 h-4 w-4" />
                     )}
-                    Refresh
+                    {t('refresh')}
                   </Button>
                 </div>
               </div>
@@ -1525,13 +1517,13 @@ export default function NplCollectionPage() {
                 <Table>
                   <TableHeader className="bg-muted/50">
                     <TableRow>
-                      <TableHead>When</TableHead>
-                      <TableHead>Account</TableHead>
-                      <TableHead>Source</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>HTTP</TableHead>
-                      <TableHead>Reason</TableHead>
-                      <TableHead>Error</TableHead>
+                      <TableHead>{t('when')}</TableHead>
+                      <TableHead>{t('account')}</TableHead>
+                      <TableHead>{t('source')}</TableHead>
+                      <TableHead>{t('status')}</TableHead>
+                      <TableHead>{t('http')}</TableHead>
+                      <TableHead>{t('reason')}</TableHead>
+                      <TableHead>{t('error')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -1569,8 +1561,8 @@ export default function NplCollectionPage() {
                       <TableRow>
                         <TableCell colSpan={7} className="h-24 text-center">
                           {deletionsFrom || deletionsTo
-                            ? 'No deletions in the selected date range.'
-                            : 'No deletions yet.'}
+                            ? t('noDeletionsInThe')
+                            : t('noDeletionsYet')}
                         </TableCell>
                       </TableRow>
                     )}
@@ -1579,7 +1571,7 @@ export default function NplCollectionPage() {
               </div>
               <div className="flex items-center justify-between px-4 py-3 border-t">
                 <span className="text-sm text-muted-foreground">
-                  Page {deletionsPage} of {deletionsTotalPages}
+                  {t('pageOf4', { deletionsPage, deletionsTotalPages })}
                 </span>
                 <div className="flex items-center gap-2">
                   <Button
@@ -1588,7 +1580,7 @@ export default function NplCollectionPage() {
                     onClick={() => setDeletionsPage((p) => Math.max(1, p - 1))}
                     disabled={deletionsPage <= 1}
                   >
-                    <ChevronLeft className="h-4 w-4" /> Prev
+                    <ChevronLeft className="h-4 w-4" /> {t('prev')}
                   </Button>
                   <Button
                     variant="outline"
@@ -1596,7 +1588,7 @@ export default function NplCollectionPage() {
                     onClick={() => setDeletionsPage((p) => Math.min(deletionsTotalPages, p + 1))}
                     disabled={deletionsPage >= deletionsTotalPages}
                   >
-                    Next <ChevronRight className="h-4 w-4" />
+                    {t('next')} <ChevronRight className="h-4 w-4" />
                   </Button>
                 </div>
               </div>

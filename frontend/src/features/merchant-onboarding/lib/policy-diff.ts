@@ -1,6 +1,5 @@
+import type { Translate } from '@/shared/i18n/translate';
 import {
-  FAIL_OUTCOME_LABELS,
-  FIELD_TYPE_LABELS,
   describeCondition,
   type Condition,
   type FieldDef,
@@ -8,7 +7,10 @@ import {
   type Rule,
 } from './policy';
 
-/** One difference between two versions of the form and criteria, in words. */
+/**
+ * One difference between two versions of the form and criteria, in words. `area`
+ * groups the changes; its name is merchantOnboarding.policyDiff.area.<area>.
+ */
 export interface PolicyChange {
   area: 'Registration' | 'Sections' | 'Questions' | 'Criteria' | 'Decisions' | 'Approval';
   kind: 'added' | 'removed' | 'changed';
@@ -16,7 +18,8 @@ export interface PolicyChange {
   details: string[];
 }
 
-const yesNo = (value: boolean) => (value ? 'yes' : 'no');
+/** `t` is bound to merchantOnboarding: words under policyDiff, names under vocab. */
+const yesNo = (value: boolean, t: Translate) => (value ? t('policyDiff.yes') : t('policyDiff.no'));
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const words = (condition: Condition | null, policy: RegistrationPolicy, none: string) =>
   condition ? describeCondition(condition, policy) : none;
@@ -26,31 +29,27 @@ function fieldDetails(
   b: FieldDef,
   before: RegistrationPolicy,
   after: RegistrationPolicy,
+  t: Translate,
 ) {
   const details: string[] = [];
   const note = (label: string, from: string, to: string) =>
-    details.push(`${label}: ${from} → ${to}`);
+    details.push(t('policyDiff.change', { label: t(`policyDiff.label.${label}`), from, to }));
+  const always = t('policyDiff.always');
+  const never = t('policyDiff.never');
   if (!same(a.label, b.label)) note('question', `“${a.label.en}”`, `“${b.label.en}”`);
-  if (a.type !== b.type) note('type', FIELD_TYPE_LABELS[a.type], FIELD_TYPE_LABELS[b.type]);
+  if (a.type !== b.type)
+    note('type', t(`vocab.fieldType.${a.type}`), t(`vocab.fieldType.${b.type}`));
   if (a.section !== b.section) note('section', a.section, b.section);
-  if (a.enabled !== b.enabled) note('asked', yesNo(a.enabled), yesNo(b.enabled));
-  if (a.required !== b.required) note('required', yesNo(a.required), yesNo(b.required));
+  if (a.enabled !== b.enabled) note('asked', yesNo(a.enabled, t), yesNo(b.enabled, t));
+  if (a.required !== b.required) note('required', yesNo(a.required, t), yesNo(b.required, t));
   if (!same(a.visibleWhen, b.visibleWhen))
-    note(
-      'shown when',
-      words(a.visibleWhen, before, 'always'),
-      words(b.visibleWhen, after, 'always'),
-    );
+    note('shownWhen', words(a.visibleWhen, before, always), words(b.visibleWhen, after, always));
   if (!same(a.requiredWhen, b.requiredWhen))
-    note(
-      'required when',
-      words(a.requiredWhen, before, 'never'),
-      words(b.requiredWhen, after, 'never'),
-    );
-  if (!same(a.options, b.options)) details.push('choices changed');
-  if (!same(a.help, b.help)) details.push('help text changed');
+    note('requiredWhen', words(a.requiredWhen, before, never), words(b.requiredWhen, after, never));
+  if (!same(a.options, b.options)) details.push(t('policyDiff.choicesChanged'));
+  if (!same(a.help, b.help)) details.push(t('policyDiff.helpChanged'));
   if (a.showTerms !== b.showTerms)
-    note('links to the merchant terms', yesNo(a.showTerms), yesNo(b.showTerms));
+    note('linksToTerms', yesNo(a.showTerms, t), yesNo(b.showTerms, t));
   for (const key of [
     'minLength',
     'maxLength',
@@ -70,76 +69,96 @@ function fieldDetails(
   return details;
 }
 
-function ruleDetails(a: Rule, b: Rule, before: RegistrationPolicy, after: RegistrationPolicy) {
+function ruleDetails(
+  a: Rule,
+  b: Rule,
+  before: RegistrationPolicy,
+  after: RegistrationPolicy,
+  t: Translate,
+) {
   const details: string[] = [];
   const note = (label: string, from: string, to: string) =>
-    details.push(`${label}: ${from} → ${to}`);
+    details.push(t('policyDiff.change', { label: t(`policyDiff.label.${label}`), from, to }));
+  const always = t('policyDiff.always');
   if (a.name !== b.name) note('name', `“${a.name}”`, `“${b.name}”`);
-  if (a.enabled !== b.enabled) note('on', yesNo(a.enabled), yesNo(b.enabled));
+  if (a.enabled !== b.enabled) note('on', yesNo(a.enabled, t), yesNo(b.enabled, t));
   if (!same(a.requirement, b.requirement))
     note('requires', words(a.requirement, before, '—'), words(b.requirement, after, '—'));
   if (!same(a.appliesWhen, b.appliesWhen))
-    note(
-      'applies when',
-      words(a.appliesWhen, before, 'always'),
-      words(b.appliesWhen, after, 'always'),
-    );
+    note('appliesWhen', words(a.appliesWhen, before, always), words(b.appliesWhen, after, always));
   if (a.onFail !== b.onFail)
-    note('when not met', FAIL_OUTCOME_LABELS[a.onFail], FAIL_OUTCOME_LABELS[b.onFail]);
+    note('whenNotMet', t(`vocab.failOutcome.${a.onFail}`), t(`vocab.failOutcome.${b.onFail}`));
   if (a.points !== b.points) note('points', String(a.points), String(b.points));
-  if (!same(a.message, b.message)) details.push('wording changed');
+  if (!same(a.message, b.message)) details.push(t('policyDiff.wordingChanged'));
   if (a.showApplicant !== b.showApplicant)
-    note('shown to applicants', yesNo(a.showApplicant), yesNo(b.showApplicant));
+    note('shownToApplicants', yesNo(a.showApplicant, t), yesNo(b.showApplicant, t));
   return details;
 }
 
-const DECISION_LABELS: Record<string, string> = {
-  autoDecline: 'decline on its own',
-  autoApprove: 'approve on its own',
-  dualControl: 'two people approve',
-  reapplyAfterDays: 'days before applying again',
-  showDeclineReasons: 'tell applicants why',
-  'scoring.enabled': 'use a score',
-  'scoring.declineBelow': 'decline below score',
-  'scoring.approveFrom': 'approve on its own from score',
-};
+/** Decision and approval settings, named under policyDiff.label. */
+const DECISION_KEYS = [
+  'autoDecline',
+  'autoApprove',
+  'dualControl',
+  'reapplyAfterDays',
+  'showDeclineReasons',
+  'scoring.enabled',
+  'scoring.declineBelow',
+  'scoring.approveFrom',
+];
+const APPROVAL_KEYS = [
+  'merchantStatus',
+  'bnplEnabled',
+  'defaultBranchId',
+  'createUser',
+  'roleName',
+];
+const labelKey = (key: string) => key.replace('.', '_');
 
-const APPROVAL_LABELS: Record<string, string> = {
-  merchantStatus: 'merchant status',
-  bnplEnabled: 'pay later (BNPL)',
-  defaultBranchId: 'branch when none is named',
-  createUser: 'create the merchant user',
-  roleName: 'role of the merchant user',
-};
+const shown = (value: unknown, t: Translate) =>
+  typeof value === 'boolean'
+    ? yesNo(value, t)
+    : value == null
+      ? t('policyDiff.none')
+      : String(value);
 
-const shown = (value: unknown) =>
-  typeof value === 'boolean' ? yesNo(value) : value == null ? 'none' : String(value);
-
-/** What `after` changes compared with `before` (null: the built-in template). */
-export function policyDiff(before: RegistrationPolicy, after: RegistrationPolicy): PolicyChange[] {
+/**
+ * What `after` changes compared with `before` (null: the built-in template).
+ * `t` is bound to merchantOnboarding.
+ */
+export function policyDiff(
+  before: RegistrationPolicy,
+  after: RegistrationPolicy,
+  t: Translate,
+): PolicyChange[] {
   const changes: PolicyChange[] = [];
+  const openClosed = (open: boolean) => (open ? t('policyDiff.open') : t('policyDiff.closed'));
 
   const registration: string[] = [];
   if (before.open !== after.open)
     registration.push(
-      `applications: ${before.open ? 'open' : 'closed'} → ${after.open ? 'open' : 'closed'}`,
+      t('policyDiff.change', {
+        label: t('policyDiff.label.applications'),
+        from: openClosed(before.open),
+        to: openClosed(after.open),
+      }),
     );
-  if (!same(before.intro, after.intro)) registration.push('page title or introduction changed');
+  if (!same(before.intro, after.intro)) registration.push(t('policyDiff.introChanged'));
   if (!same(before.closedMessage, after.closedMessage))
-    registration.push('message while closed changed');
+    registration.push(t('policyDiff.closedMessageChanged'));
   if (!same(before.terms, after.terms))
     registration.push(
       !before.terms?.body.en
-        ? 'merchant terms written'
+        ? t('policyDiff.termsWritten')
         : !after.terms?.body.en
-          ? 'merchant terms removed'
-          : 'merchant terms changed',
+          ? t('policyDiff.termsRemoved')
+          : t('policyDiff.termsChanged'),
     );
   if (registration.length)
     changes.push({
       area: 'Registration',
       kind: 'changed',
-      name: 'The “Sell on Gebeya” page',
+      name: t('policyDiff.sellPage'),
       details: registration,
     });
 
@@ -152,7 +171,7 @@ export function policyDiff(before: RegistrationPolicy, after: RegistrationPolicy
         area: 'Sections',
         kind: 'changed',
         name: section.title.en,
-        details: ['title or description changed'],
+        details: [t('policyDiff.titleOrDescriptionChanged')],
       });
   }
   for (const section of before.sections)
@@ -165,7 +184,12 @@ export function policyDiff(before: RegistrationPolicy, after: RegistrationPolicy
       after.sections.map((s) => s.id),
     )
   )
-    changes.push({ area: 'Sections', kind: 'changed', name: 'Order of the steps', details: [] });
+    changes.push({
+      area: 'Sections',
+      kind: 'changed',
+      name: t('policyDiff.stepOrder'),
+      details: [],
+    });
 
   for (const field of after.fields) {
     const old = before.fields.find((f) => f.key === field.key);
@@ -174,10 +198,14 @@ export function policyDiff(before: RegistrationPolicy, after: RegistrationPolicy
         area: 'Questions',
         kind: 'added',
         name: field.label.en,
-        details: [`${FIELD_TYPE_LABELS[field.type]}${field.required ? ', required' : ''}`],
+        details: [
+          field.required
+            ? t('policyDiff.typeRequired', { type: t(`vocab.fieldType.${field.type}`) })
+            : t(`vocab.fieldType.${field.type}`),
+        ],
       });
     else {
-      const details = fieldDetails(old, field, before, after);
+      const details = fieldDetails(old, field, before, after, t);
       if (details.length)
         changes.push({ area: 'Questions', kind: 'changed', name: field.label.en, details });
     }
@@ -194,12 +222,17 @@ export function policyDiff(before: RegistrationPolicy, after: RegistrationPolicy
         kind: 'added',
         name: rule.name,
         details: [
-          `requires: ${describeCondition(rule.requirement, after)}`,
-          `when not met: ${FAIL_OUTCOME_LABELS[rule.onFail]}${rule.points ? `; ${rule.points} points` : ''}`,
+          t('policyDiff.requires', { condition: describeCondition(rule.requirement, after) }),
+          rule.points
+            ? t('policyDiff.whenNotMetPoints', {
+                outcome: t(`vocab.failOutcome.${rule.onFail}`),
+                points: rule.points,
+              })
+            : t('policyDiff.whenNotMet', { outcome: t(`vocab.failOutcome.${rule.onFail}`) }),
         ],
       });
     else {
-      const details = ruleDetails(old, rule, before, after);
+      const details = ruleDetails(old, rule, before, after, t);
       if (details.length)
         changes.push({ area: 'Criteria', kind: 'changed', name: rule.name, details });
     }
@@ -214,38 +247,45 @@ export function policyDiff(before: RegistrationPolicy, after: RegistrationPolicy
     'scoring.declineBelow': policy.decision.scoring.declineBelow,
     'scoring.approveFrom': policy.decision.scoring.approveFrom,
   });
-  const decisions = Object.entries(DECISION_LABELS)
-    .filter(
-      ([key]) =>
-        !same(
-          flat(before)[key as keyof ReturnType<typeof flat>],
-          flat(after)[key as keyof ReturnType<typeof flat>],
-        ),
-    )
-    .map(
-      ([key, label]) =>
-        `${label}: ${shown(flat(before)[key as keyof ReturnType<typeof flat>])} → ${shown(flat(after)[key as keyof ReturnType<typeof flat>])}`,
-    );
+  const decisions = DECISION_KEYS.filter(
+    (key) =>
+      !same(
+        flat(before)[key as keyof ReturnType<typeof flat>],
+        flat(after)[key as keyof ReturnType<typeof flat>],
+      ),
+  ).map((key) =>
+    t('policyDiff.change', {
+      label: t(`policyDiff.label.${labelKey(key)}`),
+      from: shown(flat(before)[key as keyof ReturnType<typeof flat>], t),
+      to: shown(flat(after)[key as keyof ReturnType<typeof flat>], t),
+    }),
+  );
   if (decisions.length)
-    changes.push({ area: 'Decisions', kind: 'changed', name: 'Decisions', details: decisions });
+    changes.push({
+      area: 'Decisions',
+      kind: 'changed',
+      name: t('policyDiff.area.Decisions'),
+      details: decisions,
+    });
 
-  const approval = Object.entries(APPROVAL_LABELS)
-    .filter(
-      ([key]) =>
-        !same(
-          before.approval[key as keyof RegistrationPolicy['approval']],
-          after.approval[key as keyof RegistrationPolicy['approval']],
-        ),
-    )
-    .map(
-      ([key, label]) =>
-        `${label}: ${shown(before.approval[key as keyof RegistrationPolicy['approval']])} → ${shown(after.approval[key as keyof RegistrationPolicy['approval']])}`,
-    );
+  const approval = APPROVAL_KEYS.filter(
+    (key) =>
+      !same(
+        before.approval[key as keyof RegistrationPolicy['approval']],
+        after.approval[key as keyof RegistrationPolicy['approval']],
+      ),
+  ).map((key) =>
+    t('policyDiff.change', {
+      label: t(`policyDiff.label.${key}`),
+      from: shown(before.approval[key as keyof RegistrationPolicy['approval']], t),
+      to: shown(after.approval[key as keyof RegistrationPolicy['approval']], t),
+    }),
+  );
   if (approval.length)
     changes.push({
       area: 'Approval',
       kind: 'changed',
-      name: 'What an approval creates',
+      name: t('policyDiff.approvalCreates'),
       details: approval,
     });
 

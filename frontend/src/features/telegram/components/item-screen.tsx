@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/telegram/item-screen.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -51,6 +52,9 @@ const QUOTE_DEBOUNCE_MS = 250;
 const DESCRIPTION_FOLD_CHARS = 240;
 
 export function ItemScreen({ itemId }: { itemId: string }) {
+  const t = useTranslations('telegram.itemScreen');
+  const tStock = useTranslations('marketplace.stock');
+  const tOffers = useTranslations('marketplace.offers');
   const router = useRouter();
   const { api, me, webApp, linkPhone, alert, confirm, haptic, tap } = useTelegram();
   const [item, setItem] = useState<ItemDetail | null>(null);
@@ -175,12 +179,12 @@ export function ItemScreen({ itemId }: { itemId: string }) {
     }
 
     const ok = await confirm(
-      `${quantity} × ${clip(item.name, 70)}\nTotal ${formatEtb(total)}\n\n` +
+      t('confirmSummary', { quantity, name: clip(item.name, 70), total: formatEtb(total) }) +
+        '\n\n' +
         (paidByPoints
-          ? 'Your points pay for all of it. When it arrives, confirm the delivery with the code we text you.'
-          : `Nothing is charged now. ${clip(item.merchant.name, 40)} will contact you about ` +
-            'delivery, and you pay when it arrives.'),
-      { title: 'Place this order?', okText: 'Place order' },
+          ? t('confirmPaidByPoints')
+          : t('confirmPayOnDelivery', { shop: clip(item.merchant.name, 40) })),
+      { title: t('placeThisOrder'), okText: t('placeOrder') },
     );
     if (!ok) return;
 
@@ -195,7 +199,7 @@ export function ItemScreen({ itemId }: { itemId: string }) {
     } catch (e: any) {
       haptic('error');
       setPlacing(false);
-      await alert(e?.message || 'Please try again.', "Couldn't place the order");
+      await alert(e?.message || t('pleaseTryAgain'), t('couldnTPlaceThe'));
     }
   }, [
     item,
@@ -217,13 +221,14 @@ export function ItemScreen({ itemId }: { itemId: string }) {
     haptic,
     router,
     alert,
+    t,
   ]);
 
   const mainButtonText = soldOut
-    ? 'Sold out'
+    ? t('soldOut')
     : missingGroup
-      ? `Choose ${missingGroup.name}`
-      : `Order · ${formatEtb(total)}`;
+      ? t('chooseGroup', { group: missingGroup.name })
+      : t('orderTotal', { total: formatEtb(total) });
   const canOrder = optionsComplete && Boolean(quote) && !soldOut;
   const nativeButton = useMainButton({
     text: mainButtonText,
@@ -251,7 +256,7 @@ export function ItemScreen({ itemId }: { itemId: string }) {
         <EmptyState
           tone="red"
           icon={<PackageX className="h-7 w-7" />}
-          title="This product isn't available"
+          title={t('thisProductIsnT')}
           text={loadError}
           action={
             <button
@@ -259,7 +264,7 @@ export function ItemScreen({ itemId }: { itemId: string }) {
               onClick={() => router.replace('/tg')}
               className="tg-primary-button tg-pressable h-11 w-full rounded-xl text-[15px] font-semibold"
             >
-              Back to the shop
+              {t('backToTheShop')}
             </button>
           }
         />
@@ -292,7 +297,7 @@ export function ItemScreen({ itemId }: { itemId: string }) {
   // A tiered discount's ranges: the one the basket is in is the applied one.
   const basket = basketOf(quote?.lines);
   const notice =
-    quoteError ?? (available === 0 ? 'Sold out in this choice' : stockNotice(available));
+    quoteError ?? (available === 0 ? t('soldOutInThisChoice') : stockNotice(available, tStock));
 
   return (
     <>
@@ -317,7 +322,7 @@ export function ItemScreen({ itemId }: { itemId: string }) {
                 type="button"
                 onClick={share}
                 className="tg-secondary-button tg-pressable flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-                aria-label="Share"
+                aria-label={t('share')}
               >
                 <Share2 className="h-[18px] w-[18px]" />
               </button>
@@ -330,7 +335,7 @@ export function ItemScreen({ itemId }: { itemId: string }) {
           {item.bestDiscount && (
             <p className="tg-tone tg-tone-text mt-1.5 text-[13px] font-medium" data-tone="red">
               {item.bestDiscount.type === 'PERCENTAGE'
-                ? `${item.bestDiscount.value}% off`
+                ? t('off', { value: item.bestDiscount.value })
                 : `${formatEtb(item.bestDiscount.value)} off`}{' '}
               · {item.bestDiscount.name}
             </p>
@@ -343,12 +348,14 @@ export function ItemScreen({ itemId }: { itemId: string }) {
                   <li key={offer.id} className="flex items-start gap-1.5">
                     <Tag className="tg-hint mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <span>
-                      {offerText(offer, formatEtb)}
-                      {offer.scope === 'BANK' ? <span className="tg-hint"> · from NIB</span> : null}
+                      {offerText(offer, formatEtb, tOffers)}
+                      {offer.scope === 'BANK' ? (
+                        <span className="tg-hint"> {t('fromNib')}</span>
+                      ) : null}
                       {on ? (
                         <span className="tg-tone tg-tone-text font-semibold" data-tone="green">
                           {' '}
-                          · applied
+                          {t('applied')}
                         </span>
                       ) : null}
                     </span>
@@ -376,7 +383,7 @@ export function ItemScreen({ itemId }: { itemId: string }) {
                   <span className="tg-hint font-normal">· {chosen.label}</span>
                 ) : (
                   <span className={cn('font-normal', pointed ? 'tg-destructive' : 'tg-brand-text')}>
-                    · Choose one
+                    {t('chooseOne')}
                   </span>
                 )}
               </h2>
@@ -425,7 +432,7 @@ export function ItemScreen({ itemId }: { itemId: string }) {
 
         <div className="tg-section flex items-center justify-between gap-3 p-4">
           <div className="min-w-0">
-            <p className="text-[15px] font-medium">Quantity</p>
+            <p className="text-[15px] font-medium">{t('quantity')}</p>
             {notice ? (
               <p
                 className={cn(
@@ -454,39 +461,39 @@ export function ItemScreen({ itemId }: { itemId: string }) {
           <CheckoutExtras extras={extras} paymentType="DIRECT" className="text-stone-900" />
         ) : null}
 
-        <Section title="Delivery and payment" bodyClassName="tg-divide">
+        <Section title={t('deliveryAndPayment')} bodyClassName="tg-divide">
           <InfoRow
             tone="green"
             icon={<Wallet className="h-[18px] w-[18px]" />}
-            title="Pay when it arrives"
-            text="Nothing is charged when you order. You pay once your items are delivered."
+            title={t('payWhenItArrives')}
+            text={t('nothingIsChargedWhen')}
           />
           <InfoRow
             tone="blue"
             icon={<Truck className="h-[18px] w-[18px]" />}
             title={
               item.requiresMerchantConfirmation
-                ? 'The shop confirms first'
-                : `Delivered by ${item.merchant.name}`
+                ? t('theShopConfirmsFirst')
+                : t('deliveredBy', { name: item.merchant.name })
             }
             text={
               item.requiresMerchantConfirmation
-                ? `${item.merchant.name} confirms your items are available, then contacts you about delivery.`
-                : `${item.merchant.name} contacts you to arrange delivery.`
+                ? t('confirmsYourItemsAre', { name: item.merchant.name })
+                : t('contactsYouToArrange', { name: item.merchant.name })
             }
           />
           <InfoRow
             tone="brand"
             icon={<BellRing className="h-[18px] w-[18px]" />}
-            title="Updates in this chat"
-            text="We message you here whenever your order moves along."
+            title={t('updatesInThisChat')}
+            text={t('weMessageYouHere')}
           />
         </Section>
 
         <div className="tg-section space-y-2 p-4">
           {discount > 0 && (
             <SummaryRow
-              label="Discount"
+              label={t('discount')}
               value={
                 <span className="tg-tone tg-tone-text" data-tone="green">
                   −{formatEtb(discount)}
@@ -496,7 +503,7 @@ export function ItemScreen({ itemId }: { itemId: string }) {
           )}
           {pointsDiscount > 0 && (
             <SummaryRow
-              label="Loyalty points"
+              label={t('loyaltyPoints')}
               value={
                 <span className="tg-tone tg-tone-text" data-tone="green">
                   −{formatEtb(pointsDiscount)}
@@ -504,12 +511,10 @@ export function ItemScreen({ itemId }: { itemId: string }) {
               }
             />
           )}
-          <SummaryRow strong label="Total" value={formatEtb(total)} />
+          <SummaryRow strong label={t('total')} value={formatEtb(total)} />
           <p className="tg-hint flex items-center gap-1.5 pt-0.5 text-[12px]">
             <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-            {optionsComplete
-              ? 'No payment is taken when you order.'
-              : 'Choose your options to see the final total.'}
+            {optionsComplete ? t('noPaymentIsTaken') : t('chooseYourOptionsTo')}
           </p>
         </div>
 
@@ -542,6 +547,7 @@ function Gallery({
   name: string;
   soldOut: boolean;
 }) {
+  const t = useTranslations('telegram.itemScreen');
   const [index, setIndex] = useState(0);
   const track = useRef<HTMLDivElement>(null);
   const goTo = (i: number) =>
@@ -566,7 +572,11 @@ function Gallery({
             <ItemImage
               key={image.large}
               src={image.large}
-              alt={images.length > 1 ? `${name}, photo ${i + 1} of ${images.length}` : name}
+              alt={
+                images.length > 1
+                  ? t('photoOf', { name, value: i + 1, length: images.length })
+                  : name
+              }
               eager={i === 0}
               className="aspect-square w-full shrink-0 snap-center"
             />
@@ -575,7 +585,7 @@ function Gallery({
       )}
       {soldOut && (
         <span className="absolute left-3 top-3 rounded-full bg-black/75 px-2.5 py-1 text-xs font-semibold text-white">
-          Sold out
+          {t('soldOut')}
         </span>
       )}
       {images.length > 1 && (
@@ -589,7 +599,7 @@ function Gallery({
                 key={image.thumb}
                 type="button"
                 onClick={() => goTo(i)}
-                aria-label={`Photo ${i + 1}`}
+                aria-label={t('photo', { value: i + 1 })}
                 aria-current={i === index}
                 className={cn(
                   'h-1.5 rounded-full shadow-sm transition-all',
@@ -605,10 +615,11 @@ function Gallery({
 }
 
 function Description({ text }: { text: string }) {
+  const t = useTranslations('telegram.itemScreen');
   const long = text.length > DESCRIPTION_FOLD_CHARS;
   const [open, setOpen] = useState(!long);
   return (
-    <Section title="About this item" bodyClassName="p-4">
+    <Section title={t('aboutThisItem')} bodyClassName="p-4">
       <p className={cn('whitespace-pre-line text-[15px] leading-relaxed', !open && 'line-clamp-4')}>
         {text}
       </p>
@@ -619,7 +630,7 @@ function Description({ text }: { text: string }) {
           className="tg-link mt-1.5 text-[14px] font-medium"
           aria-expanded={open}
         >
-          {open ? 'Show less' : 'Show more'}
+          {open ? t('showLess') : t('showMore')}
         </button>
       )}
     </Section>

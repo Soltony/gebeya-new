@@ -5,6 +5,8 @@
  * Settlements' own rule, so both screens agree.
  */
 
+import type { Translate } from '@/shared/i18n/translate';
+
 export type BankPaysState =
   'PENDING_DELIVERY' | 'DUE' | 'PENDING_APPROVAL' | 'APPROVED' | 'PAID' | 'CANCELLED';
 
@@ -46,23 +48,21 @@ export function bankPaysLabel(
   pays: BankPays,
   viewer: OrdersViewer,
   formatAmount: (amount: number) => string,
+  t: Translate,
 ): BankPaysLabel {
   const you = viewer === 'MERCHANT';
-  const whom = you ? 'you' : 'the merchant';
   const amount = formatAmount(pays.amount);
-  const reference = pays.settlement?.reference;
-  const explanation =
-    `The bank pays ${whom} the ${pays.points > 0 ? 'loyalty points and bank discounts' : 'bank discounts'} ` +
-    'of this order through Discount Settlements, after the order is delivered.';
+  const reference = pays.settlement?.reference ?? '';
+  const explanation = t('explanation', { viewer, points: pays.points > 0 ? 'yes' : 'no' });
   const warning = !pays.attention
     ? null
     : pays.state === 'PAID'
       ? you
-        ? 'The order is no longer delivered: the bank will take this back.'
-        : 'The order is no longer delivered: recover this in Discount Settlements.'
+        ? t('warning.paidMerchant')
+        : t('warning.paidStaff')
       : you
-        ? 'The order is no longer delivered: this won’t be paid.'
-        : 'The order is no longer delivered: void its settlement in Discount Settlements.';
+        ? t('warning.unpaidMerchant')
+        : t('warning.unpaidStaff');
 
   const label = (tone: BankPaysTone, title: string, detail: string): BankPaysLabel => ({
     tone,
@@ -74,34 +74,34 @@ export function bankPaysLabel(
 
   switch (pays.state) {
     case 'PENDING_DELIVERY':
-      return label('neutral', `Bank will pay ${whom} ${amount}`, 'After the order is delivered');
+      return label('neutral', t('title.willPay', { viewer, amount }), t('detail.afterDelivery'));
     case 'DUE':
-      return label(
-        'waiting',
-        `Bank owes ${whom} ${amount}`,
-        'Due · paid in the next discount settlement',
-      );
+      return label('waiting', t('title.owes', { viewer, amount }), t('detail.due'));
     case 'PENDING_APPROVAL':
       return label(
         'waiting',
-        `Bank owes ${whom} ${amount}`,
-        `In settlement ${reference}, awaiting approval`,
+        t('title.owes', { viewer, amount }),
+        t('detail.awaitingApproval', { reference }),
       );
     case 'APPROVED':
       return label(
         'approved',
-        `Bank owes ${whom} ${amount}`,
-        `Settlement ${reference} approved: payment on its way`,
+        t('title.owes', { viewer, amount }),
+        t('detail.approved', { reference }),
       );
     case 'PAID': {
       const parts = [
-        pays.settlement?.paidOn ? `Paid on ${pays.settlement.paidOn}` : 'Paid',
-        pays.settlement?.paymentReference ? `bank ref ${pays.settlement.paymentReference}` : null,
-        reference ?? null,
+        pays.settlement?.paidOn
+          ? t('detail.paidOn', { date: pays.settlement.paidOn })
+          : t('detail.paid'),
+        pays.settlement?.paymentReference
+          ? t('detail.bankRef', { reference: pays.settlement.paymentReference })
+          : null,
+        reference || null,
       ].filter(Boolean);
-      return label('paid', `Bank paid ${whom} ${amount}`, parts.join(' · '));
+      return label('paid', t('title.paid', { viewer, amount }), parts.join(' · '));
     }
     case 'CANCELLED':
-      return label('neutral', 'Nothing owed by the bank', 'The order was cancelled');
+      return label('neutral', t('title.nothingOwed'), t('detail.cancelled'));
   }
 }

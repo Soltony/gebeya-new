@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { translator } from '@/testing/i18n';
 import { bankPaysLabel, type BankPays } from './bank-pays';
+
+const t = translator('marketplace.bankPays');
 
 const etb = (amount: number) => `${amount.toFixed(2)} ETB`;
 
@@ -58,7 +61,7 @@ describe('what the Orders screen says the bank pays', () => {
       'The order was cancelled',
     ],
   ] as const)('%#: %s', (value, tone, title, detail) => {
-    expect(bankPaysLabel(value, 'MERCHANT', etb)).toMatchObject({
+    expect(bankPaysLabel(value, 'MERCHANT', etb, t)).toMatchObject({
       tone,
       title,
       detail,
@@ -67,25 +70,25 @@ describe('what the Orders screen says the bank pays', () => {
   });
 
   it('names the merchant to staff', () => {
-    expect(bankPaysLabel(pays(), 'STAFF', etb).title).toBe('Bank owes the merchant 1.00 ETB');
-    expect(bankPaysLabel(pays(), 'STAFF', etb).explanation).toContain('pays the merchant');
+    expect(bankPaysLabel(pays(), 'STAFF', etb, t).title).toBe('Bank owes the merchant 1.00 ETB');
+    expect(bankPaysLabel(pays(), 'STAFF', etb, t).explanation).toContain('pays the merchant');
   });
 
   it('explains what the amount is made of', () => {
-    expect(bankPaysLabel(pays(), 'MERCHANT', etb).explanation).toContain(
+    expect(bankPaysLabel(pays(), 'MERCHANT', etb, t).explanation).toContain(
       'loyalty points and bank discounts',
     );
-    expect(bankPaysLabel(pays({ points: 0 }), 'MERCHANT', etb).explanation).not.toContain(
+    expect(bankPaysLabel(pays({ points: 0 }), 'MERCHANT', etb, t).explanation).not.toContain(
       'loyalty',
     );
   });
 
   it('warns when a settled order is no longer delivered', () => {
     const paid = pays({ state: 'PAID', settlement: inSettlement('PAID', true), attention: true });
-    expect(bankPaysLabel(paid, 'MERCHANT', etb).warning).toBe(
+    expect(bankPaysLabel(paid, 'MERCHANT', etb, t).warning).toBe(
       'The order is no longer delivered: the bank will take this back.',
     );
-    expect(bankPaysLabel(paid, 'STAFF', etb).warning).toContain(
+    expect(bankPaysLabel(paid, 'STAFF', etb, t).warning).toContain(
       'recover this in Discount Settlements',
     );
     const approved = pays({
@@ -93,6 +96,6 @@ describe('what the Orders screen says the bank pays', () => {
       settlement: inSettlement('APPROVED'),
       attention: true,
     });
-    expect(bankPaysLabel(approved, 'MERCHANT', etb).warning).toContain('this won’t be paid');
+    expect(bankPaysLabel(approved, 'MERCHANT', etb, t).warning).toContain('this won’t be paid');
   });
 });

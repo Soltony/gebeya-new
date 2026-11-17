@@ -1,8 +1,12 @@
 import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import { requireUser } from '@/features/auth/api/session';
 import { InventoryPage } from '@/features/marketplace/components/inventory-page';
 
-export const metadata: Metadata = { title: 'Inventory' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('gebeya.titles');
+  return { title: t('inventory') };
+}
 
 export default async function Page({
   searchParams,

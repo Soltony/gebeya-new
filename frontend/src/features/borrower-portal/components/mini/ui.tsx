@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { Minus, Package, Plus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { cn } from '@/shared/lib/cn';
@@ -92,6 +93,7 @@ export function QuantityStepper({
   onChange,
   max,
 }: Readonly<{ value: number; onChange: (value: number) => void; max: number }>) {
+  const t = useTranslations('borrowerPortal.ui');
   const step =
     'flex h-10 w-10 items-center justify-center rounded-full text-stone-700 transition hover:bg-white disabled:opacity-35';
   return (
@@ -101,7 +103,7 @@ export function QuantityStepper({
         className={step}
         onClick={() => onChange(Math.max(1, value - 1))}
         disabled={value <= 1}
-        aria-label="Decrease quantity"
+        aria-label={t('decreaseQuantity')}
       >
         <Minus className="h-4 w-4" />
       </button>
@@ -113,7 +115,7 @@ export function QuantityStepper({
         className={step}
         onClick={() => onChange(Math.min(max, value + 1))}
         disabled={value >= max}
-        aria-label="Increase quantity"
+        aria-label={t('increaseQuantity')}
       >
         <Plus className="h-4 w-4" />
       </button>
@@ -320,8 +322,9 @@ export function SuccessMark({ className }: Readonly<{ className?: string }>) {
 
 /** Where the customer is in a short flow: "Item · Loan plan · Confirm". */
 export function Steps({ steps, current }: Readonly<{ steps: string[]; current: number }>) {
+  const t = useTranslations('borrowerPortal.ui');
   return (
-    <ol className="flex items-center gap-2" aria-label="Steps">
+    <ol className="flex items-center gap-2" aria-label={t('steps')}>
       {steps.map((label, i) => (
         <li key={label} className="flex min-w-0 flex-1 items-center gap-2">
           <span

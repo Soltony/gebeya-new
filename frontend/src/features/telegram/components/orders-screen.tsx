@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/telegram/orders-screen.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -31,6 +32,7 @@ import type { CustomerOrder } from '@/features/telegram/components/types';
 const ACTIVE_STATUSES = ['PENDING_MERCHANT_CONFIRMATION', 'ON_DELIVERY'];
 
 export function OrdersScreen() {
+  const t = useTranslations('telegram.ordersScreen');
   const { api, me, linkPhone } = useTelegram();
   const [orders, setOrders] = useState<CustomerOrder[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -46,8 +48,8 @@ export function OrdersScreen() {
         setOrders(orders);
         setError(null);
       })
-      .catch((e) => setError(e instanceof TgApiError ? e.message : 'Could not load your orders.'));
-  }, [api, me?.phoneLinked]);
+      .catch((e) => setError(e instanceof TgApiError ? e.message : t('couldNotLoadYour')));
+  }, [api, me?.phoneLinked, t]);
 
   useEffect(load, [load]);
 
@@ -66,9 +68,11 @@ export function OrdersScreen() {
   return (
     <div>
       <header className="px-4 pb-3 pt-5">
-        <h1 className="text-[26px] font-bold leading-tight">My orders</h1>
+        <h1 className="text-[26px] font-bold leading-tight">{t('myOrders')}</h1>
         {me?.phoneLinked && me.phoneMasked ? (
-          <p className="tg-hint mt-0.5 text-[13px]">Orders for {me.phoneMasked}</p>
+          <p className="tg-hint mt-0.5 text-[13px]">
+            {t('ordersFor', { phoneMasked: me.phoneMasked })}
+          </p>
         ) : null}
       </header>
 
@@ -77,8 +81,8 @@ export function OrdersScreen() {
           <div className="tg-section">
             <EmptyState
               icon={<Phone className="h-7 w-7" />}
-              title="Link your phone number"
-              text="Your orders are kept under your phone number. Share it once to place orders, see them here and get updates in this chat."
+              title={t('linkYourPhoneNumber')}
+              text={t('yourOrdersAreKept')}
               action={
                 <button
                   type="button"
@@ -86,7 +90,7 @@ export function OrdersScreen() {
                   onClick={startLink}
                   disabled={linking}
                 >
-                  {linking ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Share phone number'}
+                  {linking ? <Loader2 className="h-5 w-5 animate-spin" /> : t('sharePhoneNumber')}
                 </button>
               }
             />
@@ -95,7 +99,7 @@ export function OrdersScreen() {
           <EmptyState
             tone="red"
             icon={<RefreshCw className="h-7 w-7" />}
-            title="Couldn't load your orders"
+            title={t('couldnTLoadYour')}
             text={error}
             action={
               <button
@@ -103,7 +107,7 @@ export function OrdersScreen() {
                 onClick={load}
                 className="tg-primary-button tg-pressable h-11 w-full rounded-xl text-[15px] font-semibold"
               >
-                Try again
+                {t('tryAgain')}
               </button>
             }
           />
@@ -123,28 +127,28 @@ export function OrdersScreen() {
         ) : orders.length === 0 ? (
           <EmptyState
             icon={<Package className="h-7 w-7" />}
-            title="No orders yet"
-            text="When you order something, you can follow it here. You only pay when it arrives."
+            title={t('noOrdersYet')}
+            text={t('whenYouOrderSomething')}
             action={
               <Link
                 href="/tg"
                 className="tg-primary-button tg-pressable flex h-12 w-full items-center justify-center rounded-xl text-[15px] font-semibold"
               >
-                Start shopping
+                {t('startShopping')}
               </Link>
             }
           />
         ) : (
           <>
             {active.length > 0 && (
-              <Section title={`In progress · ${active.length}`} bodyClassName="tg-divide">
+              <Section title={t('inProgress', { length: active.length })} bodyClassName="tg-divide">
                 {active.map((order) => (
                   <OrderRow key={order.id} order={order} />
                 ))}
               </Section>
             )}
             {past.length > 0 && (
-              <Section title="Past orders" bodyClassName="tg-divide">
+              <Section title={t('pastOrders')} bodyClassName="tg-divide">
                 {past.map((order) => (
                   <OrderRow key={order.id} order={order} />
                 ))}
@@ -167,11 +171,14 @@ const STATUS_ICONS: Record<string, typeof Clock> = {
 };
 
 function OrderRow({ order }: { order: CustomerOrder }) {
+  const t = useTranslations('telegram.ordersScreen');
   const Icon = STATUS_ICONS[order.status] ?? Package;
   const [first, ...rest] = order.orderItems;
   const title = first
-    ? `${first.quantity > 1 ? `${first.quantity} × ` : ''}${first.item.name}`
-    : `Order ${orderRef(order.id)}`;
+    ? first.quantity > 1
+      ? t('quantityTimesName', { quantity: first.quantity, name: first.item.name })
+      : first.item.name
+    : t('orderRef', { ref: orderRef(order.id) });
   const { payment } = order;
   const paymentDue = order.status === 'ON_DELIVERY' && payment.state === 'UNPAID' && payment.canPay;
   const confirming = payment.state === 'AWAITING_PIN' || payment.state === 'PROCESSING';
@@ -186,7 +193,7 @@ function OrderRow({ order }: { order: CustomerOrder }) {
           <p className="min-w-0 flex-1 truncate text-[15px] font-semibold leading-tight">
             {title}
             {rest.length > 0 ? (
-              <span className="tg-hint font-normal"> +{rest.length} more</span>
+              <span className="tg-hint font-normal"> {t('more', { length: rest.length })}</span>
             ) : null}
           </p>
           <span className="shrink-0 text-[15px] font-semibold tabular-nums">
@@ -194,13 +201,13 @@ function OrderRow({ order }: { order: CustomerOrder }) {
           </span>
         </div>
         <p className="tg-hint mt-0.5 truncate text-[13px]">
-          {orderRef(order.id)} · {order.merchant?.name ?? 'Shop'} · {shortDate(order.createdAt)}
+          {orderRef(order.id)} · {order.merchant?.name ?? t('shop')} · {shortDate(order.createdAt)}
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <OrderStatusBadge status={order.status} />
-          {paymentDue ? <Pill tone="brand">Payment due</Pill> : null}
-          {confirming ? <Pill tone="amber">Confirming payment</Pill> : null}
-          {payment.state === 'PAID' ? <Pill tone="green">Paid</Pill> : null}
+          {paymentDue ? <Pill tone="brand">{t('paymentDue')}</Pill> : null}
+          {confirming ? <Pill tone="amber">{t('confirmingPayment')}</Pill> : null}
+          {payment.state === 'PAID' ? <Pill tone="green">{t('paid')}</Pill> : null}
         </div>
       </div>
     </Link>

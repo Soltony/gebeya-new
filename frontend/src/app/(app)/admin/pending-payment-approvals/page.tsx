@@ -1,10 +1,14 @@
 import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import { PendingPaymentApprovalsClient } from '@/features/change-requests/components/payment-approvals-client';
 import type { PaginatedPendingPaymentApprovals } from '@/features/change-requests/types/payment-approvals';
 import { reviveDates, staffPageData } from '@/features/gebeya-core/api/page-data';
 import type { AuthenticatedUser } from '@/shared/gebeya/hooks/use-auth';
 
-export const metadata: Metadata = { title: 'Payment Approvals' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('gebeya.titles');
+  return { title: t('paymentApprovals') };
+}
 
 /** gebeya/src/app/admin/pending-payment-approvals/page.tsx */
 export default async function PendingPaymentApprovalsPage({

@@ -1,5 +1,7 @@
 'use client';
 
+import { useOnboardingVocab } from './use-vocab';
+import { useTranslations } from 'next-intl';
 import { ArrowDown, ArrowUp, Lock, Plus, Trash2 } from 'lucide-react';
 import { Alert, AlertDescription } from '@/shared/shadcn/alert';
 import { Button } from '@/shared/shadcn/button';
@@ -26,17 +28,14 @@ import { builderChoices, questionsAbove } from '../../lib/builder-choices';
 import {
   CORE_FIELDS,
   DATE_LIMITS,
-  DATE_LIMIT_LABELS,
   FIELD_TYPES,
-  FIELD_TYPE_LABELS,
   FILE_KINDS,
-  FILE_KIND_LABELS,
   MAX_FILE_MB,
   MAX_FILES_PER_FIELD,
   OPTION_SOURCES,
-  OPTION_SOURCE_LABELS,
   VALUE_KIND_OF,
   isCoreField,
+  type CoreFieldKey,
   text,
   type FieldDef,
   type FieldType,
@@ -102,6 +101,8 @@ function QuestionSettings({
   readOnly: boolean;
   onChange: (field: FieldDef) => void;
 }>) {
+  const vocab = useOnboardingVocab();
+  const t = useTranslations('merchantOnboarding.questionSheet');
   const core = isCoreField(field.key) ? CORE_FIELDS[field.key] : null;
   const fixed = !!core?.alwaysRequired;
   const set = <K extends keyof FieldDef>(key: K, value: FieldDef[K]) =>
@@ -113,16 +114,16 @@ function QuestionSettings({
   return (
     <fieldset disabled={readOnly} className="space-y-6 pb-10">
       <SheetHeader>
-        <SheetTitle>{field.label.en || 'Question'}</SheetTitle>
+        <SheetTitle>{field.label.en || t('question')}</SheetTitle>
         <SheetDescription>
           {core
-            ? `Built-in question: it becomes ${core.becomes}. Its key and type are fixed.`
-            : 'A question of your own: its answer is kept with the application and can be used in the criteria.'}
+            ? t('builtInQuestionIt', { becomes: vocab.becomes(field.key as CoreFieldKey) })
+            : t('aQuestionOfYour')}
         </SheetDescription>
       </SheetHeader>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Setting label="Type">
+        <Setting label={t('type')}>
           <Select
             value={field.type}
             disabled={!!core}
@@ -134,19 +135,15 @@ function QuestionSettings({
             <SelectContent>
               {FIELD_TYPES.map((type) => (
                 <SelectItem key={type} value={type}>
-                  {FIELD_TYPE_LABELS[type]}
+                  {vocab.fieldType(type)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </Setting>
         <Setting
-          label="Key"
-          hint={
-            keyEditable
-              ? 'Letters and digits, starting with a small letter. Fixed once published.'
-              : 'Fixed: answers are stored under it.'
-          }
+          label={t('key')}
+          hint={keyEditable ? t('lettersAndDigitsStarting') : t('fixedAnswersAreStored')}
         >
           <div className="relative">
             <Input
@@ -160,7 +157,7 @@ function QuestionSettings({
             ) : null}
           </div>
         </Setting>
-        <Setting label="Section">
+        <Setting label={t('section')}>
           <Select value={field.section} onValueChange={(section) => set('section', section)}>
             <SelectTrigger>
               <SelectValue />
@@ -177,23 +174,23 @@ function QuestionSettings({
       </div>
 
       <LocalizedInput
-        label={field.type === 'checkbox' ? 'Statement the applicant ticks' : 'Question'}
+        label={field.type === 'checkbox' ? t('statementTheApplicantTicks') : t('question')}
         required
         value={field.label}
         onChange={(label) => set('label', label)}
         multiline={field.type === 'checkbox'}
       />
       <LocalizedInput
-        label="Help text"
+        label={t('helpText')}
         value={field.help}
         onChange={(help) => set('help', help)}
         multiline
         rows={2}
-        hint="Shown under the question."
+        hint={t('shownUnderTheQuestion')}
       />
       {TEXT_TYPES.includes(field.type) || kind === 'number' ? (
         <LocalizedInput
-          label="Placeholder"
+          label={t('placeholder')}
           value={field.placeholder}
           onChange={(placeholder) => set('placeholder', placeholder)}
         />
@@ -203,23 +200,23 @@ function QuestionSettings({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <SwitchSetting
-          label="Asked"
-          hint={fixed ? 'Always asked.' : 'Off: not asked; criteria see it as not answered.'}
+          label={t('asked')}
+          hint={fixed ? t('alwaysAsked2') : t('offNotAskedCriteria')}
           checked={field.enabled}
           disabled={fixed}
           onChange={(enabled) => set('enabled', enabled)}
         />
         <SwitchSetting
-          label={field.type === 'checkbox' ? 'Must be ticked' : 'Required'}
-          hint={fixed ? 'Always required.' : 'Applicants cannot submit without it.'}
+          label={field.type === 'checkbox' ? t('mustBeTicked') : t('required')}
+          hint={fixed ? t('alwaysRequired') : t('applicantsCannotSubmitWithout')}
           checked={field.required}
           disabled={fixed}
           onChange={(required) => set('required', required)}
         />
         {field.type === 'checkbox' ? (
           <SwitchSetting
-            label="Link to the merchant terms"
-            hint="Shows “Read the merchant terms” beside the statement. Write the terms under Decisions & approval › Merchant terms."
+            label={t('linkToTheMerchant')}
+            hint={t('showsReadTheMerchant')}
             checked={field.showTerms}
             onChange={(showTerms) => set('showTerms', showTerms)}
           />
@@ -228,26 +225,23 @@ function QuestionSettings({
 
       {!fixed ? (
         <>
-          <Setting
-            label="Show when"
-            hint="Asked only when this holds. Tests the questions above this one."
-          >
+          <Setting label={t('showWhen')} hint={t('askedOnlyWhenThis')}>
             <ConditionEditor
               value={field.visibleWhen}
               onChange={(visibleWhen) => set('visibleWhen', visibleWhen)}
               context={context}
               allowEmpty
-              emptyLabel="Always asked"
+              emptyLabel={t('alwaysAsked')}
             />
           </Setting>
           {!field.required ? (
-            <Setting label="Required when" hint="Required only when this holds.">
+            <Setting label={t('requiredWhen')} hint={t('requiredOnlyWhenThis')}>
               <ConditionEditor
                 value={field.requiredWhen}
                 onChange={(requiredWhen) => set('requiredWhen', requiredWhen)}
                 context={context}
                 allowEmpty
-                emptyLabel="Never required"
+                emptyLabel={t('neverRequired')}
               />
             </Setting>
           ) : null}
@@ -258,10 +252,7 @@ function QuestionSettings({
 
       <TypeSettings field={field} options={options} onChange={onChange} />
 
-      <Setting
-        label="Note for reviewers"
-        hint="Never shown to applicants: what to check, where to verify it."
-      >
+      <Setting label={t('noteForReviewers')} hint={t('neverShownToApplicants')}>
         <Textarea
           rows={2}
           value={field.internalNote}
@@ -324,6 +315,8 @@ function TypeSettings({
   options,
   onChange,
 }: Readonly<{ field: FieldDef; options: BuilderOptions; onChange: (field: FieldDef) => void }>) {
+  const vocab = useOnboardingVocab();
+  const t = useTranslations('merchantOnboarding.questionSheet');
   const set = <K extends keyof FieldDef>(key: K, value: FieldDef[K]) =>
     onChange({ ...field, [key]: value });
   const kind = VALUE_KIND_OF[field.type];
@@ -332,26 +325,21 @@ function TypeSettings({
     return (
       <div className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Setting label="Shortest answer (characters)">
+          <Setting label={t('shortestAnswerCharacters')}>
             <NumberField value={field.minLength} min={0} onChange={(n) => set('minLength', n)} />
           </Setting>
           <Setting
-            label="Longest answer (characters)"
-            hint={`Empty: ${field.type === 'textarea' ? 2000 : 200}.`}
+            label={t('longestAnswerCharacters')}
+            hint={t('empty', { value: field.type === 'textarea' ? 2000 : 200 })}
           >
             <NumberField value={field.maxLength} min={1} onChange={(n) => set('maxLength', n)} />
           </Setting>
         </div>
         {field.key === 'accountNumber' ? (
-          <p className="text-sm text-muted-foreground">
-            The account number must start with 7 and have 13 digits (fixed).
-          </p>
+          <p className="text-sm text-muted-foreground">{t('theAccountNumberMust')}</p>
         ) : (
           <>
-            <Setting
-              label="Pattern the answer must match"
-              hint="A regular expression, e.g. ^\d{10}$ for ten digits. Capitals do not matter."
-            >
+            <Setting label={t('patternTheAnswerMust')} hint={t('aRegularExpressionE')}>
               <Input
                 className="font-mono"
                 value={field.pattern ?? ''}
@@ -360,7 +348,7 @@ function TypeSettings({
             </Setting>
             {field.pattern ? (
               <LocalizedInput
-                label="What the pattern expects (shown when the answer does not match)"
+                label={t('whatThePatternExpects')}
                 required
                 value={field.patternMessage}
                 onChange={(patternMessage) => set('patternMessage', patternMessage)}
@@ -374,10 +362,10 @@ function TypeSettings({
   if (kind === 'number')
     return (
       <div className="grid gap-4 sm:grid-cols-3">
-        <Setting label="Smallest" hint={field.type === 'money' ? 'Empty: 0.' : undefined}>
+        <Setting label={t('smallest')} hint={field.type === 'money' ? t('empty0') : undefined}>
           <NumberField value={field.min} onChange={(n) => set('min', n)} />
         </Setting>
-        <Setting label="Largest">
+        <Setting label={t('largest')}>
           <NumberField value={field.max} onChange={(n) => set('max', n)} />
         </Setting>
         {field.type === 'number' ? (
@@ -386,7 +374,7 @@ function TypeSettings({
               checked={field.integer}
               onCheckedChange={(on) => set('integer', on === true)}
             />
-            Whole numbers only
+            {t('wholeNumbersOnly')}
           </label>
         ) : null}
       </div>
@@ -394,10 +382,7 @@ function TypeSettings({
 
   if (kind === 'date')
     return (
-      <Setting
-        label="Dates accepted"
-        hint="Finer limits (e.g. at least 6 months ago) belong in the criteria."
-      >
+      <Setting label={t('datesAccepted')} hint={t('finerLimitsEG')}>
         <Select
           value={field.dateLimit}
           onValueChange={(v) => set('dateLimit', v as FieldDef['dateLimit'])}
@@ -408,7 +393,7 @@ function TypeSettings({
           <SelectContent>
             {DATE_LIMITS.map((limit) => (
               <SelectItem key={limit} value={limit}>
-                {DATE_LIMIT_LABELS[limit]}
+                {vocab.dateLimit(limit)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -423,7 +408,7 @@ function TypeSettings({
     const logo = field.key === 'logo';
     return (
       <div className="grid gap-4 sm:grid-cols-3">
-        <Setting label="Accepts">
+        <Setting label={t('accepts')}>
           <div className="space-y-2 pt-1">
             {FILE_KINDS.map((k) => (
               <label key={k} className="flex items-center gap-2 text-sm">
@@ -434,12 +419,12 @@ function TypeSettings({
                     set('accept', on ? [...field.accept, k] : field.accept.filter((a) => a !== k))
                   }
                 />
-                {FILE_KIND_LABELS[k]}
+                {vocab.fileKind(k)}
               </label>
             ))}
           </div>
         </Setting>
-        <Setting label="Most files">
+        <Setting label={t('mostFiles')}>
           <NumberField
             value={field.maxFiles}
             min={1}
@@ -448,7 +433,7 @@ function TypeSettings({
             }
           />
         </Setting>
-        <Setting label="Largest file (MB)" hint={`At most ${MAX_FILE_MB} MB.`}>
+        <Setting label={t('largestFileMb')} hint={t('atMostMb', { MAX_FILE_MB })}>
           <NumberField
             value={field.maxSizeMb}
             min={0.1}
@@ -467,6 +452,8 @@ function ChoiceSettings({
   options,
   onChange,
 }: Readonly<{ field: FieldDef; options: BuilderOptions; onChange: (field: FieldDef) => void }>) {
+  const vocab = useOnboardingVocab();
+  const t = useTranslations('merchantOnboarding.questionSheet');
   const source: OptionSource = field.options ?? { kind: 'static', options: [] };
   const setSource = (next: OptionSource) => onChange({ ...field, options: next });
   const locked = field.key === 'branchId';
@@ -486,12 +473,8 @@ function ChoiceSettings({
   return (
     <div className="space-y-4">
       <Setting
-        label="Choices come from"
-        hint={
-          source.kind === 'static'
-            ? 'Typed here.'
-            : 'Kept up to date where they are managed: applicants always see the current list.'
-        }
+        label={t('choicesComeFrom')}
+        hint={source.kind === 'static' ? t('typedHere') : t('keptUpToDate')}
       >
         <Select
           value={source.kind}
@@ -512,7 +495,7 @@ function ChoiceSettings({
           <SelectContent>
             {OPTION_SOURCES.map((kind) => (
               <SelectItem key={kind} value={kind}>
-                {OPTION_SOURCE_LABELS[kind]}
+                {vocab.optionSource(kind)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -520,16 +503,13 @@ function ChoiceSettings({
       </Setting>
 
       {source.kind === 'referenceData' ? (
-        <Setting
-          label="Reference data list"
-          hint="Lists are managed under Reference data (Administration)."
-        >
+        <Setting label={t('referenceDataList')} hint={t('listsAreManagedUnder')}>
           <Select
             value={source.typeCode || undefined}
             onValueChange={(typeCode) => setSource({ kind: 'referenceData', typeCode })}
           >
             <SelectTrigger className="sm:w-80">
-              <SelectValue placeholder="Pick a list" />
+              <SelectValue placeholder={t('pickAList')} />
             </SelectTrigger>
             <SelectContent>
               {options.referenceLists.map((l) => (
@@ -545,9 +525,9 @@ function ChoiceSettings({
       {source.kind !== 'static' && count != null ? (
         <p className="text-sm text-muted-foreground">
           {count === 0 ? (
-            <span className="font-medium text-destructive">No active choices right now.</span>
+            <span className="font-medium text-destructive">{t('noActiveChoicesRight')}</span>
           ) : (
-            `${count} choice${count === 1 ? '' : 's'} available today.`
+            t('choiceAvailableToday', { count })
           )}
         </p>
       ) : null}
@@ -561,14 +541,14 @@ function ChoiceSettings({
 
       {field.type === 'multiselect' ? (
         <div className="grid gap-4 sm:grid-cols-2">
-          <Setting label="Fewest choices">
+          <Setting label={t('fewestChoices')}>
             <NumberField
               value={field.minSelected}
               min={0}
               onChange={(n) => onChange({ ...field, minSelected: n })}
             />
           </Setting>
-          <Setting label="Most choices">
+          <Setting label={t('mostChoices')}>
             <NumberField
               value={field.maxSelected}
               min={1}
@@ -585,6 +565,7 @@ function StaticOptions({
   options,
   onChange,
 }: Readonly<{ options: Option[]; onChange: (options: Option[]) => void }>) {
+  const t = useTranslations('merchantOnboarding.questionSheet');
   const set = (index: number, option: Option) =>
     onChange(options.map((o, i) => (i === index ? option : o)));
   const move = (index: number, by: -1 | 1) => {
@@ -597,9 +578,9 @@ function StaticOptions({
   return (
     <div className="space-y-2">
       <div className="grid grid-cols-[1fr_1.4fr_1.4fr_auto] gap-2 px-1 text-xs font-medium text-muted-foreground">
-        <span>Value (stored)</span>
-        <span>English</span>
-        <span>Amharic</span>
+        <span>{t('valueStored')}</span>
+        <span>{t('english')}</span>
+        <span>{t('amharic')}</span>
         <span className="w-[104px]" />
       </div>
       {options.map((option, index) => (
@@ -634,7 +615,7 @@ function StaticOptions({
               className="h-9 w-8"
               disabled={index === 0}
               onClick={() => move(index, -1)}
-              aria-label="Move up"
+              aria-label={t('moveUp')}
             >
               <ArrowUp className="h-4 w-4" />
             </Button>
@@ -645,7 +626,7 @@ function StaticOptions({
               className="h-9 w-8"
               disabled={index === options.length - 1}
               onClick={() => move(index, 1)}
-              aria-label="Move down"
+              aria-label={t('moveDown')}
             >
               <ArrowDown className="h-4 w-4" />
             </Button>
@@ -655,7 +636,7 @@ function StaticOptions({
               variant="ghost"
               className="h-9 w-8 hover:text-destructive"
               onClick={() => onChange(options.filter((_, i) => i !== index))}
-              aria-label="Remove choice"
+              aria-label={t('removeChoice')}
             >
               <Trash2 className="h-4 w-4" />
             </Button>
@@ -672,11 +653,11 @@ function StaticOptions({
           onChange([...options, { value: `option${n}`, label: text(`Option ${n}`) }]);
         }}
       >
-        <Plus className="mr-1 h-4 w-4" /> Add a choice
+        <Plus className="mr-1 h-4 w-4" /> {t('addAChoice')}
       </Button>
       {options.length === 0 ? (
         <Alert variant="destructive">
-          <AlertDescription>Add at least one choice.</AlertDescription>
+          <AlertDescription>{t('addAtLeastOne')}</AlertDescription>
         </Alert>
       ) : null}
     </div>

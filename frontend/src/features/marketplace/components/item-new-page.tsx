@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/merchants/items/new/page.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
@@ -25,6 +26,7 @@ import { AttributesEditor, SettingCheckbox, type AttributeDraft } from './attrib
 const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
 
 export default function NewItemPage() {
+  const t = useTranslations('marketplace.itemNewPage');
   useRequirePermission('merchants');
   const router = useRouter();
   const { toast } = useToast();
@@ -82,8 +84,8 @@ export default function NewItemPage() {
   const handleSave = async () => {
     if (!merchantId || !categoryId || !name || !price) {
       toast({
-        title: 'Error',
-        description: 'Merchant, Category, Name, and Price are required.',
+        title: t('error'),
+        description: t('merchantCategoryNameAnd'),
         variant: 'destructive',
       });
       return;
@@ -135,7 +137,7 @@ export default function NewItemPage() {
       });
 
       if (!res.ok) {
-        let msg = 'An unexpected error occurred. Please try again.';
+        let msg = t('unexpectedError');
         try {
           const ct = res.headers.get('content-type') || '';
           if (ct.includes('application/json')) {
@@ -149,12 +151,12 @@ export default function NewItemPage() {
       }
 
       toast({
-        title: 'Item submitted for approval',
-        description: 'Stock can be set from Edit Item once it is approved.',
+        title: t('itemSubmittedForApproval'),
+        description: t('stockCanBeSet'),
       });
       router.push('/admin/merchants');
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -163,25 +165,23 @@ export default function NewItemPage() {
   return (
     <div className="flex-1 space-y-4 p-8 pt-6">
       <div>
-        <h2 className="text-3xl font-bold tracking-tight">Add Item</h2>
-        <p className="text-muted-foreground">
-          The item is sent for approval. Its stock is entered from Edit Item once it is approved.
-        </p>
+        <h2 className="text-3xl font-bold tracking-tight">{t('addItem')}</h2>
+        <p className="text-muted-foreground">{t('theItemIsSent')}</p>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Details</CardTitle>
-          <CardDescription>What borrowers see in the shop.</CardDescription>
+          <CardTitle className="text-base">{t('details')}</CardTitle>
+          <CardDescription>{t('whatBorrowersSeeIn')}</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {!isMerchantUser && (
               <div>
-                <Label>Merchant</Label>
+                <Label>{t('merchant')}</Label>
                 <Select value={merchantId} onValueChange={setMerchantId}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Select merchant" />
+                    <SelectValue placeholder={t('selectMerchant')} />
                   </SelectTrigger>
                   <SelectContent>
                     {merchants.map((m) => (
@@ -194,10 +194,10 @@ export default function NewItemPage() {
               </div>
             )}
             <div>
-              <Label>Category</Label>
+              <Label>{t('category')}</Label>
               <Select value={categoryId} onValueChange={setCategoryId}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Select category" />
+                  <SelectValue placeholder={t('selectCategory')} />
                 </SelectTrigger>
                 <SelectContent>
                   {categories.map((c) => (
@@ -209,23 +209,23 @@ export default function NewItemPage() {
               </Select>
             </div>
             <div>
-              <Label>Name</Label>
+              <Label>{t('name')}</Label>
               <Input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Item name"
+                placeholder={t('itemName')}
               />
             </div>
             <div>
-              <Label>Description</Label>
+              <Label>{t('description')}</Label>
               <Input
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Description"
+                placeholder={t('description')}
               />
             </div>
             <div>
-              <Label>Price (ETB)</Label>
+              <Label>{t('priceEtb')}</Label>
               <Input
                 type="number"
                 value={price}
@@ -234,39 +234,39 @@ export default function NewItemPage() {
               />
             </div>
             <div>
-              <Label>Status</Label>
+              <Label>{t('status')}</Label>
               <Select value={status} onValueChange={setStatus}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="ACTIVE">ACTIVE</SelectItem>
-                  <SelectItem value="INACTIVE">INACTIVE</SelectItem>
+                  <SelectItem value="ACTIVE">{t('active')}</SelectItem>
+                  <SelectItem value="INACTIVE">{t('inactive')}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             {isBnplEnabled ? (
               <div>
-                <Label>Selling Option</Label>
+                <Label>{t('sellingOption')}</Label>
                 <Select value={sellingOption} onValueChange={setSellingOption}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="BNPL_ONLY">BNPL Only</SelectItem>
-                    <SelectItem value="DIRECT_ONLY">Direct Payment Only</SelectItem>
-                    <SelectItem value="BOTH">Both (BNPL + Direct)</SelectItem>
+                    <SelectItem value="BNPL_ONLY">{t('bnplOnly')}</SelectItem>
+                    <SelectItem value="DIRECT_ONLY">{t('directPaymentOnly')}</SelectItem>
+                    <SelectItem value="BOTH">{t('bothBnplDirect')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
             ) : (
               <div>
-                <Label>Selling Option</Label>
+                <Label>{t('sellingOption')}</Label>
                 <Input value="Direct Payment Only" disabled />
               </div>
             )}
             <div>
-              <Label>Images (first image is the main display image)</Label>
+              <Label>{t('imagesFirstImageIs')}</Label>
               <Input
                 type="file"
                 accept="image/jpeg,image/png,image/gif,image/webp"
@@ -279,8 +279,8 @@ export default function NewItemPage() {
                   for (const f of rawFiles) {
                     if (!ALLOWED_TYPES.includes(f.type)) {
                       toast({
-                        title: 'Invalid file type',
-                        description: `"${f.name}" is not an allowed image type. Use JPEG, PNG, GIF, or WebP.`,
+                        title: t('invalidFileType'),
+                        description: t('isNotAnAllowed', { name: f.name }),
                         variant: 'destructive',
                       });
                       continue;
@@ -288,7 +288,7 @@ export default function NewItemPage() {
                     const nameError = checkFileName(f.name, IMAGE_EXTENSIONS);
                     if (nameError) {
                       toast({
-                        title: 'Invalid file name',
+                        title: t('invalidFileName'),
                         description: nameError,
                         variant: 'destructive',
                       });
@@ -296,8 +296,8 @@ export default function NewItemPage() {
                     }
                     if (f.size > MAX_SIZE) {
                       toast({
-                        title: 'File too large',
-                        description: `"${f.name}" exceeds the 5 MB limit.`,
+                        title: t('fileTooLarge'),
+                        description: t('exceedsThe5Mb', { name: f.name }),
                         variant: 'destructive',
                       });
                       continue;
@@ -306,8 +306,8 @@ export default function NewItemPage() {
                   }
                   if (validFiles.length > 10) {
                     toast({
-                      title: 'Too many images',
-                      description: 'A maximum of 10 images is allowed.',
+                      title: t('tooManyImages'),
+                      description: t('aMaximumOf10'),
                       variant: 'destructive',
                     });
                     validFiles.length = 10;
@@ -332,12 +332,12 @@ export default function NewItemPage() {
                     <div key={i} className="relative">
                       <img
                         src={src}
-                        alt={`Preview ${i + 1}`}
+                        alt={t('preview', { value: i + 1 })}
                         className="h-20 w-20 rounded-lg border bg-white object-cover"
                       />
                       {i === 0 && imagePreviews.length > 1 && (
                         <span className="absolute -top-1 -right-1 bg-orange-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-medium">
-                          Main
+                          {t('main')}
                         </span>
                       )}
                     </div>
@@ -346,7 +346,7 @@ export default function NewItemPage() {
               )}
             </div>
             <div>
-              <Label>Product video URL (YouTube, TikTok, etc.)</Label>
+              <Label>{t('productVideoUrlYoutube')}</Label>
               <Input
                 value={videoUrl}
                 onChange={(e) => setVideoUrl(e.target.value)}
@@ -359,23 +359,23 @@ export default function NewItemPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Ordering</CardTitle>
-          <CardDescription>How orders for this item are handled.</CardDescription>
+          <CardTitle className="text-base">{t('ordering')}</CardTitle>
+          <CardDescription>{t('howOrdersForThis')}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3 md:grid-cols-2">
           <SettingCheckbox
             id="requiresConfirmation"
             checked={requiresMerchantAvailabilityConfirmation}
             onCheckedChange={setRequiresMerchantAvailabilityConfirmation}
-            title="Require merchant availability confirmation"
-            description="The merchant confirms the item is available before the order goes to delivery."
+            title={t('requireMerchantAvailabilityConfirmation')}
+            description={t('theMerchantConfirmsThe')}
           />
           <SettingCheckbox
             id="trackInventory"
             checked={trackInventory}
             onCheckedChange={setTrackInventory}
-            title="Track stock"
-            description="Orders reserve stock and are refused when it runs out. The item has none until it is entered from Edit Item, after approval."
+            title={t('trackStock')}
+            description={t('ordersReserveStockAnd')}
           />
         </CardContent>
       </Card>
@@ -384,10 +384,10 @@ export default function NewItemPage() {
 
       <div className="flex justify-end gap-3">
         <Button variant="outline" onClick={() => router.push('/admin/merchants')}>
-          Cancel
+          {t('cancel')}
         </Button>
         <Button className="bg-amber-500 hover:bg-amber-600" onClick={handleSave} disabled={loading}>
-          {loading ? 'Submitting…' : 'Submit for approval'}
+          {loading ? t('submitting') : t('submitForApproval')}
         </Button>
       </div>
     </div>

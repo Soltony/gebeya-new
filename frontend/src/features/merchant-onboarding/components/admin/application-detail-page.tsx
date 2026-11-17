@@ -1,5 +1,8 @@
 'use client';
 
+import { useOnboardingVocab } from './use-vocab';
+import { useTranslations } from 'next-intl';
+import type { Translate } from '@/shared/i18n/translate';
 import {
   ArrowLeft,
   Check,
@@ -50,12 +53,11 @@ import {
   type ApplicationAction,
 } from '../../hooks/use-onboarding-admin';
 import { isMissing, type AnswerValue } from '../../lib/engine';
-import { FACTS, isFactKey, orderedFields, type FieldDef } from '../../lib/policy';
+import { isFactKey, orderedFields, type FieldDef } from '../../lib/policy';
 import type {
   ApplicationDetail,
   ApplicationEvent,
   ApplicationFile,
-  EventType,
   ResolvedOption,
 } from '../../types';
 import { OutcomeBadge, StatusBadge, formatDateTime, Pill } from './shared';
@@ -63,33 +65,16 @@ import { OutcomeBadge, StatusBadge, formatDateTime, Pill } from './shared';
 const KEEP = '__keep';
 const NONE = '__none';
 
-const EVENT_LABELS: Record<EventType, string> = {
-  CREATED: 'Started the application',
-  SUBMITTED: 'Submitted',
-  RESUBMITTED: 'Submitted again',
-  INFO_REQUESTED: 'Asked for more information',
-  REEVALUATED: 'Evaluated again',
-  NOTE: 'Note',
-  APPROVAL_SUBMITTED: 'Approved — waiting for a second person',
-  APPROVAL_REJECTED: 'Approval rejected by the checker',
-  APPROVED: 'Approved — merchant created',
-  DECLINED: 'Declined',
-  WITHDRAWN: 'Withdrawn by the applicant',
-};
-
-/** What a rule not met means for this application. */
-const FINDING_LABELS = { DECLINE: 'Grounds to decline', REVIEW: 'Needs review' } as const;
-
-const RECOMMENDATION_TEXT = {
-  APPROVE: 'Meets every criterion: approve.',
-  REVIEW: 'Needs your judgement: see the criteria not met.',
-  DECLINE: 'Fails a requirement: decline, unless you have a reason not to.',
-} as const;
+/*
+ * Event names, findings and recommendations are under
+ * merchantOnboarding.labels (event.<TYPE>, finding.<X>, recommendation.<X>).
+ */
 
 const localPhone = (phone: string) => (phone.startsWith('251') ? `0${phone.slice(3)}` : phone);
 
 /** /admin/merchant-applications/[id] */
 export function ApplicationDetailPage({ id }: Readonly<{ id: string }>) {
+  const tr = useTranslations('merchantOnboarding.applicationDetailPage');
   const detail = useApplication(id);
   if (detail.isLoading)
     return (
@@ -101,17 +86,18 @@ export function ApplicationDetailPage({ id }: Readonly<{ id: string }>) {
     return (
       <div className="flex-1 space-y-3 p-8 pt-6">
         <BackLink />
-        <p className="text-muted-foreground">This application was not found.</p>
+        <p className="text-muted-foreground">{tr('thisApplicationWasNot')}</p>
       </div>
     );
   return <Detail data={detail.data} />;
 }
 
 function BackLink() {
+  const tr = useTranslations('merchantOnboarding.applicationDetailPage');
   return (
     <Button variant="ghost" asChild className="-ml-3 gap-2">
       <Link href="/admin/merchant-applications">
-        <ArrowLeft className="h-4 w-4" /> Merchant applications
+        <ArrowLeft className="h-4 w-4" /> {tr('merchantApplications')}
       </Link>
     </Button>
   );
@@ -123,6 +109,7 @@ function BackLink() {
  * kept, so each request sets a new temporary one.
  */
 function TestSignInPanel({ id }: Readonly<{ id: string }>) {
+  const tr = useTranslations('merchantOnboarding.applicationDetailPage');
   const { toast } = useToast();
   const signIn = useTestSignIn(id);
   const details = signIn.data;
@@ -130,8 +117,8 @@ function TestSignInPanel({ id }: Readonly<{ id: string }>) {
     signIn.mutate(undefined, {
       onError: (error) =>
         toast({
-          title: 'Not done',
-          description: error instanceof Error ? error.message : 'Please try again.',
+          title: tr('notDone'),
+          description: error instanceof Error ? error.message : tr('pleaseTryAgain'),
           variant: 'destructive',
         }),
     });
@@ -143,7 +130,7 @@ function TestSignInPanel({ id }: Readonly<{ id: string }>) {
           items={[
             {
               id: 'url',
-              label: 'Sign in at',
+              label: tr('signInAt'),
               value: (
                 <Link href="/login" className="font-medium underline-offset-4 hover:underline">
                   {`${window.location.origin}/login`}
@@ -152,14 +139,14 @@ function TestSignInPanel({ id }: Readonly<{ id: string }>) {
             },
             {
               id: 'phone',
-              label: 'Phone',
+              label: tr('phone'),
               value: details.phoneNumber,
               mono: true,
               copy: details.phoneNumber,
             },
             {
               id: 'password',
-              label: 'Temporary password',
+              label: tr('temporaryPassword'),
               value: details.password,
               mono: true,
               copy: details.password,
@@ -174,12 +161,9 @@ function TestSignInPanel({ id }: Readonly<{ id: string }>) {
           ) : (
             <KeyRound className="mr-1 h-4 w-4" />
           )}
-          {details ? 'New temporary password' : 'Show sign-in details'}
+          {details ? tr('newTemporaryPassword') : tr('showSignInDetails')}
         </Button>
-        <span className="text-xs text-muted-foreground">
-          Each request sets a new temporary password; the merchant chooses their own at first
-          sign-in.
-        </span>
+        <span className="text-xs text-muted-foreground">{tr('eachRequestSetsA')}</span>
       </div>
     </div>
   );
@@ -188,6 +172,9 @@ function TestSignInPanel({ id }: Readonly<{ id: string }>) {
 type DialogKind = 'approve' | 'request-info' | 'decline' | null;
 
 function Detail({ data }: Readonly<{ data: ApplicationDetail }>) {
+  const vocab = useOnboardingVocab();
+  const tLabels = useTranslations('merchantOnboarding.labels');
+  const tr = useTranslations('merchantOnboarding.applicationDetailPage');
   const { toast } = useToast();
   const { application: app, actions } = data;
   const action = useApplicationAction(app.id);
@@ -200,8 +187,8 @@ function Detail({ data }: Readonly<{ data: ApplicationDetail }>) {
       },
       onError: (error) =>
         toast({
-          title: 'Not done',
-          description: error instanceof Error ? error.message : 'Please try again.',
+          title: tr('notDone'),
+          description: error instanceof Error ? error.message : tr('pleaseTryAgain'),
           variant: 'destructive',
         }),
     });
@@ -234,16 +221,14 @@ function Detail({ data }: Readonly<{ data: ApplicationDetail }>) {
             <Button
               variant="outline"
               disabled={action.isPending}
-              onClick={() =>
-                run({ kind: 'reevaluate' }, 'Evaluated again with the criteria in force')
-              }
+              onClick={() => run({ kind: 'reevaluate' }, tr('doneReevaluated'))}
             >
-              <RefreshCw className="mr-1 h-4 w-4" /> Evaluate again
+              <RefreshCw className="mr-1 h-4 w-4" /> {tr('evaluateAgain')}
             </Button>
           ) : null}
           {actions.requestInfo ? (
             <Button variant="outline" onClick={() => setDialog('request-info')}>
-              <MessageSquareText className="mr-1 h-4 w-4" /> Ask for information
+              <MessageSquareText className="mr-1 h-4 w-4" /> {tr('askForInformation')}
             </Button>
           ) : null}
           {actions.decline ? (
@@ -252,7 +237,7 @@ function Detail({ data }: Readonly<{ data: ApplicationDetail }>) {
               className="text-destructive hover:text-destructive"
               onClick={() => setDialog('decline')}
             >
-              <XCircle className="mr-1 h-4 w-4" /> Block
+              <XCircle className="mr-1 h-4 w-4" /> {tr('block')}
             </Button>
           ) : null}
           {actions.approve ? (
@@ -260,7 +245,7 @@ function Detail({ data }: Readonly<{ data: ApplicationDetail }>) {
               className="bg-emerald-600 text-white hover:bg-emerald-700"
               onClick={() => setDialog('approve')}
             >
-              <Check className="mr-1 h-4 w-4" /> Approve
+              <Check className="mr-1 h-4 w-4" /> {tr('approve')}
             </Button>
           ) : null}
         </div>
@@ -269,16 +254,16 @@ function Detail({ data }: Readonly<{ data: ApplicationDetail }>) {
       {app.status === 'APPROVAL_PENDING' && app.pendingChangeId ? (
         <Alert className="border-violet-300 bg-violet-50">
           <Clock className="h-4 w-4" />
-          <AlertTitle>Waiting for a second person</AlertTitle>
+          <AlertTitle>{tr('waitingForASecond')}</AlertTitle>
           <AlertDescription>
-            The approval is in{' '}
+            {tr('theApprovalIsIn')}{' '}
             <Link
               href={`/admin/merchants-approvals/${app.pendingChangeId}`}
               className="font-medium underline-offset-4 hover:underline"
             >
-              Merchants approvals
+              {tr('merchantsApprovals')}
             </Link>
-            ; the merchant is created when it is approved there.
+            {tr('theMerchantIsCreated')}
           </AlertDescription>
         </Alert>
       ) : null}
@@ -286,13 +271,13 @@ function Detail({ data }: Readonly<{ data: ApplicationDetail }>) {
       {data.merchant ? (
         <Alert className="border-emerald-300 bg-emerald-50">
           <Store className="h-4 w-4" />
-          <AlertTitle>Merchant “{data.merchant.name}” created</AlertTitle>
+          <AlertTitle>{tr('merchantCreated', { name: data.merchant.name })}</AlertTitle>
           <AlertDescription>
-            Status {data.merchant.status}.{' '}
+            {tr('status', { status: data.merchant.status })}{' '}
             {data.testSignIn
-              ? 'Test mode (SMS bypass): no SMS went out, so the applicant has no sign-in details yet.'
+              ? tr('testModeSmsBypass')
               : app.userId
-                ? 'The applicant received the sign-in details by SMS.'
+                ? tr('theApplicantReceivedThe')
                 : ''}
             {data.testSignIn ? <TestSignInPanel id={app.id} /> : null}
           </AlertDescription>
@@ -303,7 +288,7 @@ function Detail({ data }: Readonly<{ data: ApplicationDetail }>) {
         <Alert>
           <MessageSquareText className="h-4 w-4" />
           <AlertTitle>
-            {app.status === 'DECLINED' ? 'Reason given to the applicant' : 'Asked of the applicant'}
+            {app.status === 'DECLINED' ? tr('reasonGivenToThe') : tr('askedOfTheApplicant')}
           </AlertTitle>
           <AlertDescription className="whitespace-pre-line">
             {app.applicantMessage}
@@ -319,21 +304,22 @@ function Detail({ data }: Readonly<{ data: ApplicationDetail }>) {
         <div className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Evaluation</CardTitle>
+              <CardTitle className="text-base">{tr('evaluation')}</CardTitle>
               <CardDescription>
                 {evaluation
-                  ? `Criteria version ${app.policyVersion} on ${evaluation.today}.`
-                  : 'Not evaluated yet (a draft).'}
-                {outdated
-                  ? ` Version ${data.currentVersion} is now in force: evaluate again to apply it.`
-                  : ''}
+                  ? tr('criteriaVersionOn', {
+                      policyVersion: app.policyVersion ?? '',
+                      today: evaluation.today,
+                    })
+                  : tr('notEvaluatedYetA')}
+                {outdated ? tr('versionIsNowIn', { currentVersion: data.currentVersion }) : ''}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               {data.recommendation ? (
                 <p className="rounded-md bg-muted/60 p-3 text-sm">
-                  <span className="font-medium">Advice: </span>
-                  {RECOMMENDATION_TEXT[data.recommendation]}
+                  <span className="font-medium">{tr('advice')} </span>
+                  {tLabels(`recommendation.${data.recommendation}`)}
                 </p>
               ) : null}
               {evaluation?.rules.map((rule) => (
@@ -365,12 +351,12 @@ function Detail({ data }: Readonly<{ data: ApplicationDetail }>) {
                             : 'border-amber-300 text-amber-900'
                         }
                       >
-                        {FINDING_LABELS[rule.onFail]}
+                        {tLabels(`finding.${rule.onFail}`)}
                       </Pill>
                     ) : null}
                     {rule.points ? <Pill variant="secondary">+{rule.points}</Pill> : null}
                     {rule.status === 'NOT_APPLICABLE' ? (
-                      <span className="text-xs text-muted-foreground">does not apply</span>
+                      <span className="text-xs text-muted-foreground">{tr('doesNotApply')}</span>
                     ) : null}
                   </summary>
                   <p className="mt-2 text-xs text-muted-foreground">{rule.message.en}</p>
@@ -381,7 +367,10 @@ function Detail({ data }: Readonly<{ data: ApplicationDetail }>) {
                           {t.passed ? '✓' : '✗'}
                         </span>
                         <span className="text-muted-foreground">
-                          {t.test} — <span className="text-foreground">seen: {t.actual}</span>
+                          {t.test} —{' '}
+                          <span className="text-foreground">
+                            {tr('seen', { actual: t.actual })}
+                          </span>
                         </span>
                       </li>
                     ))}
@@ -391,19 +380,19 @@ function Detail({ data }: Readonly<{ data: ApplicationDetail }>) {
               {evaluation && Object.keys(evaluation.facts).length ? (
                 <div className="rounded-md border p-3">
                   <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Facts looked up
+                    {tr('factsLookedUp')}
                   </p>
                   <ul className="space-y-1 text-sm">
                     {Object.entries(evaluation.facts).map(([key, value]) => (
                       <li key={key} className="flex justify-between gap-3">
                         <span className="text-muted-foreground">
-                          {isFactKey(key) ? FACTS[key].label : key}
+                          {isFactKey(key) ? vocab.fact(key) : key}
                         </span>
                         <span className="font-medium">
                           {typeof value === 'boolean'
                             ? value
-                              ? 'Yes'
-                              : 'No'
+                              ? tr('yes')
+                              : tr('no')
                             : String(value ?? '—')}
                         </span>
                       </li>
@@ -416,17 +405,19 @@ function Detail({ data }: Readonly<{ data: ApplicationDetail }>) {
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Applicant</CardTitle>
+              <CardTitle className="text-base">{tr('applicant')}</CardTitle>
             </CardHeader>
             <CardContent>
               <dl className="space-y-2 text-sm">
-                <Row label="Phone (verified)">{localPhone(app.phone)}</Row>
-                <Row label="Contact">{app.contactName ?? '—'}</Row>
+                <Row label={tr('phoneVerified')}>{localPhone(app.phone)}</Row>
+                <Row label={tr('contact')}>{app.contactName ?? '—'}</Row>
                 <Row label="E-mail">{app.email ?? '—'}</Row>
-                <Row label="Branch">{app.branchName ?? '—'}</Row>
-                <Row label="Started">{formatDateTime(app.createdAt)}</Row>
-                <Row label="Submitted">{formatDateTime(app.submittedAt)}</Row>
-                {app.decidedAt ? <Row label="Decided">{formatDateTime(app.decidedAt)}</Row> : null}
+                <Row label={tr('branch')}>{app.branchName ?? '—'}</Row>
+                <Row label={tr('started')}>{formatDateTime(app.createdAt)}</Row>
+                <Row label={tr('submitted')}>{formatDateTime(app.submittedAt)}</Row>
+                {app.decidedAt ? (
+                  <Row label={tr('decided')}>{formatDateTime(app.decidedAt)}</Row>
+                ) : null}
               </dl>
             </CardContent>
           </Card>
@@ -434,7 +425,7 @@ function Detail({ data }: Readonly<{ data: ApplicationDetail }>) {
           <History
             data={data}
             canNote={actions.note}
-            onNote={(message) => run({ kind: 'notes', body: { message } }, 'Note added')}
+            onNote={(message) => run({ kind: 'notes', body: { message } }, tr('doneNoteAdded'))}
             busy={action.isPending}
           />
         </div>
@@ -448,7 +439,7 @@ function Detail({ data }: Readonly<{ data: ApplicationDetail }>) {
         onApprove={(body) =>
           run(
             { kind: 'approve', body },
-            data.dualControl ? 'Sent to Merchants approvals' : 'Approved: the merchant is created',
+            data.dualControl ? tr('doneSentToApprovals') : tr('doneApproved'),
           )
         }
       />
@@ -457,15 +448,13 @@ function Detail({ data }: Readonly<{ data: ApplicationDetail }>) {
         data={data}
         busy={action.isPending}
         onClose={() => setDialog(null)}
-        onSend={(body) => run({ kind: 'request-info', body }, 'The applicant was asked by SMS')}
+        onSend={(body) => run({ kind: 'request-info', body }, tr('doneInfoRequested'))}
       />
       <DeclineDialog
         open={dialog === 'decline'}
         busy={action.isPending}
         onClose={() => setDialog(null)}
-        onDecline={(reason) =>
-          run({ kind: 'decline', body: { reason } }, 'Blocked; the applicant was told by SMS')
-        }
+        onDecline={(reason) => run({ kind: 'decline', body: { reason } }, tr('doneDeclined'))}
       />
     </div>
   );
@@ -485,20 +474,24 @@ function shownAnswer(
   field: FieldDef,
   value: AnswerValue | undefined,
   options: ResolvedOption[],
+  tr: Translate,
 ): ReactNode {
   if (value === undefined || value === null || isMissing(value))
-    return <span className="text-muted-foreground">Not answered</span>;
+    return <span className="text-muted-foreground">{tr('notAnswered')}</span>;
   const label = (v: string) => options.find((o) => o.value === v)?.label.en ?? v;
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'boolean') return value ? tr('yes') : tr('no');
   if (Array.isArray(value)) return value.map(label).join(', ');
   if (field.type === 'select') return label(String(value));
   if (typeof value === 'number')
-    return `${value.toLocaleString('en-US')}${field.type === 'money' ? ' Birr' : ''}`;
+    return field.type === 'money'
+      ? tr('birr', { amount: value.toLocaleString('en-US') })
+      : value.toLocaleString('en-US');
   return <span className="whitespace-pre-line">{String(value)}</span>;
 }
 
 function FileLinks({ appId, files }: Readonly<{ appId: string; files: ApplicationFile[] }>) {
-  if (!files.length) return <span className="text-muted-foreground">No file</span>;
+  const tr = useTranslations('merchantOnboarding.applicationDetailPage');
+  if (!files.length) return <span className="text-muted-foreground">{tr('noFile')}</span>;
   return (
     <div className="flex flex-wrap gap-2">
       {files.map((file) => (
@@ -530,6 +523,7 @@ function FileLinks({ appId, files }: Readonly<{ appId: string; files: Applicatio
 }
 
 function Answers({ data }: Readonly<{ data: ApplicationDetail }>) {
+  const tr = useTranslations('merchantOnboarding.applicationDetailPage');
   const { application: app, form, files, choices } = data;
   const fields = orderedFields(form);
   const flagged = new Set(app.requestedFields);
@@ -563,7 +557,7 @@ function Answers({ data }: Readonly<{ data: ApplicationDetail }>) {
                           variant="outline"
                           className="ml-2 border-amber-300 text-[10px] text-amber-800"
                         >
-                          asked to update
+                          {tr('askedToUpdate')}
                         </Pill>
                       ) : null}
                       {field.internalNote ? (
@@ -577,7 +571,7 @@ function Answers({ data }: Readonly<{ data: ApplicationDetail }>) {
                           files={files.filter((f) => f.fieldKey === field.key)}
                         />
                       ) : (
-                        shownAnswer(field, app.answers[field.key], choices[field.key] ?? [])
+                        shownAnswer(field, app.answers[field.key], choices[field.key] ?? [], tr)
                       )}
                     </dd>
                   </div>
@@ -591,16 +585,23 @@ function Answers({ data }: Readonly<{ data: ApplicationDetail }>) {
   );
 }
 
-function eventDetails(event: ApplicationEvent): string | null {
+function eventDetails(event: ApplicationEvent, tr: Translate): string | null {
   const d = event.details;
   if (!d) return null;
   if (event.type === 'SUBMITTED' || event.type === 'RESUBMITTED')
-    return `Criteria v${String(d.policyVersion)}: ${String(d.outcome)}${d.score != null ? `, ${String(d.score)} points` : ''}`;
+    return d.score != null
+      ? tr('eventCriteriaScore', {
+          version: String(d.policyVersion),
+          outcome: String(d.outcome),
+          score: String(d.score),
+        })
+      : tr('eventCriteria', { version: String(d.policyVersion), outcome: String(d.outcome) });
   if (event.type === 'REEVALUATED')
     return `v${String(d.fromVersion)} → v${String(d.toVersion)}: ${String(d.previousOutcome)} → ${String(d.outcome)}`;
-  if (event.type === 'APPROVED' && d.merchantName) return `Merchant “${String(d.merchantName)}”`;
+  if (event.type === 'APPROVED' && d.merchantName)
+    return tr('eventMerchant', { name: String(d.merchantName) });
   if (event.type === 'INFO_REQUESTED' && Array.isArray(d.fields) && d.fields.length)
-    return `Questions: ${(d.fields as string[]).join(', ')}`;
+    return tr('eventQuestions', { questions: (d.fields as string[]).join(', ') });
   return null;
 }
 
@@ -615,28 +616,30 @@ function History({
   onNote: (message: string) => void;
   busy: boolean;
 }>) {
+  const tLabels = useTranslations('merchantOnboarding.labels');
+  const tr = useTranslations('merchantOnboarding.applicationDetailPage');
   const [note, setNote] = useState('');
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">History</CardTitle>
+        <CardTitle className="text-base">{tr('history')}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <ol className="space-y-3">
           {[...data.events].reverse().map((event) => (
             <li key={event.id} className="border-l-2 pl-3 text-sm">
-              <p className="font-medium">{EVENT_LABELS[event.type]}</p>
+              <p className="font-medium">{tLabels(`event.${event.type}`)}</p>
               <p className="text-xs text-muted-foreground">
                 {event.actorType === 'APPLICANT'
-                  ? 'Applicant'
+                  ? tr('applicant')
                   : event.actorType === 'SYSTEM'
-                    ? 'Automatic'
-                    : (event.actorName ?? 'Staff')}{' '}
+                    ? tr('automatic')
+                    : (event.actorName ?? tr('staff'))}{' '}
                 · {formatDateTime(event.createdAt)}
               </p>
               {event.message ? <p className="mt-1 whitespace-pre-line">{event.message}</p> : null}
-              {eventDetails(event) ? (
-                <p className="mt-0.5 text-xs text-muted-foreground">{eventDetails(event)}</p>
+              {eventDetails(event, tr) ? (
+                <p className="mt-0.5 text-xs text-muted-foreground">{eventDetails(event, tr)}</p>
               ) : null}
             </li>
           ))}
@@ -645,7 +648,7 @@ function History({
           <div className="space-y-2">
             <Textarea
               rows={2}
-              placeholder="Internal note (never shown to the applicant)"
+              placeholder={tr('internalNoteNeverShown')}
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
@@ -658,7 +661,7 @@ function History({
                 setNote('');
               }}
             >
-              <MessageSquarePlus className="mr-1 h-4 w-4" /> Add note
+              <MessageSquarePlus className="mr-1 h-4 w-4" /> {tr('addNote')}
             </Button>
           </div>
         ) : null}
@@ -685,6 +688,7 @@ function ApproveDialog({
     merchantStatus?: 'ACTIVE' | 'INACTIVE';
   }) => void;
 }>) {
+  const tr = useTranslations('merchantOnboarding.applicationDetailPage');
   const [note, setNote] = useState('');
   const [branch, setBranch] = useState(KEEP);
   const [bnpl, setBnpl] = useState<boolean | null>(null);
@@ -699,42 +703,38 @@ function ApproveDialog({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            {data.dualControl
-              ? 'Approve — send for a second approval'
-              : 'Approve and create the merchant'}
+            {data.dualControl ? tr('approveSendForA') : tr('approveAndCreateThe')}
           </DialogTitle>
           <DialogDescription>
-            {data.dualControl
-              ? 'The approval goes to Merchants approvals; the merchant and its user are created when a second person approves it.'
-              : 'The merchant and its user are created now; the applicant gets the sign-in details by SMS.'}
+            {data.dualControl ? tr('theApprovalGoesTo') : tr('theMerchantAndIts')}
           </DialogDescription>
         </DialogHeader>
         {unmet.length ? (
           <Alert variant="destructive">
-            <AlertTitle>Criteria not met</AlertTitle>
+            <AlertTitle>{tr('criteriaNotMet')}</AlertTitle>
             <AlertDescription>
               <ul className="list-disc pl-5">
                 {unmet.map((r) => (
                   <li key={r.id}>{r.name}</li>
                 ))}
               </ul>
-              Say why you approve it anyway in the note.
+              {tr('sayWhyYouApprove')}
             </AlertDescription>
           </Alert>
         ) : null}
         <div className="space-y-3">
           {branches.length ? (
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">Branch</label>
+              <label className="text-sm font-medium">{tr('branch')}</label>
               <Select value={branch} onValueChange={setBranch}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="max-h-72">
                   <SelectItem value={KEEP}>
-                    As applied: {data.application.branchName ?? 'none'}
+                    {tr('asApplied', { branchName: data.application.branchName ?? tr('noneWord') })}
                   </SelectItem>
-                  <SelectItem value={NONE}>No branch</SelectItem>
+                  <SelectItem value={NONE}>{tr('noBranch')}</SelectItem>
                   {branches.map((b) => (
                     <SelectItem key={b.value} value={b.value}>
                       {b.label.en}
@@ -745,25 +745,27 @@ function ApproveDialog({
             </div>
           ) : null}
           <div className="space-y-1.5">
-            <label className="text-sm font-medium">Merchant status</label>
+            <label className="text-sm font-medium">{tr('merchantStatus')}</label>
             <Select value={status} onValueChange={setStatus}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={KEEP}>
-                  As the settings say (
-                  {data.approvalDefaults.merchantStatus === 'ACTIVE' ? 'active' : 'inactive'})
+                  {tr('asTheSettingsSay', {
+                    status:
+                      data.approvalDefaults.merchantStatus === 'ACTIVE' ? 'active' : 'inactive',
+                  })}
                 </SelectItem>
-                <SelectItem value="ACTIVE">Active</SelectItem>
-                <SelectItem value="INACTIVE">Inactive</SelectItem>
+                <SelectItem value="ACTIVE">{tr('active')}</SelectItem>
+                <SelectItem value="INACTIVE">{tr('inactive')}</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <label className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">
-            Pay later (BNPL) on
+            {tr('payLaterBnplOn')}
             <span className="flex items-center gap-2 text-xs text-muted-foreground">
-              {bnpl == null ? 'as the settings say' : null}
+              {bnpl == null ? tr('asTheSettingsSay2') : null}
               <Switch
                 checked={bnpl ?? data.approvalDefaults.bnplEnabled}
                 onCheckedChange={setBnpl}
@@ -772,14 +774,14 @@ function ApproveDialog({
           </label>
           <Textarea
             rows={3}
-            placeholder="Note (optional; shown to the checker and on the history)"
+            placeholder={tr('noteOptionalShownTo')}
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
+            {tr('cancel')}
           </Button>
           <Button
             className="bg-emerald-600 text-white hover:bg-emerald-700"
@@ -800,7 +802,7 @@ function ApproveDialog({
             ) : (
               <Check className="mr-1 h-4 w-4" />
             )}
-            {data.dualControl ? 'Send for approval' : 'Approve'}
+            {data.dualControl ? tr('sendForApproval') : tr('approve')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -821,6 +823,7 @@ function RequestInfoDialog({
   onClose: () => void;
   onSend: (body: { message: string; fields: string[] }) => void;
 }>) {
+  const tr = useTranslations('merchantOnboarding.applicationDetailPage');
   const [message, setMessage] = useState('');
   const [fields, setFields] = useState<string[]>([]);
   const questions = orderedFields(data.form).filter((f) => f.enabled);
@@ -828,20 +831,17 @@ function RequestInfoDialog({
     <Dialog open={open} onOpenChange={(o) => (o ? undefined : onClose())}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Ask for information</DialogTitle>
-          <DialogDescription>
-            The applicant gets your message by SMS and on the application page, updates the
-            application and submits it again; it is then evaluated again.
-          </DialogDescription>
+          <DialogTitle>{tr('askForInformation')}</DialogTitle>
+          <DialogDescription>{tr('theApplicantGetsYour')}</DialogDescription>
         </DialogHeader>
         <Textarea
           rows={4}
-          placeholder="What should the applicant change or add?"
+          placeholder={tr('whatShouldTheApplicant')}
           value={message}
           onChange={(e) => setMessage(e.target.value)}
         />
         <div className="space-y-1.5">
-          <p className="text-sm font-medium">Questions to update (marked for the applicant)</p>
+          <p className="text-sm font-medium">{tr('questionsToUpdateMarked')}</p>
           <div className="max-h-56 space-y-1 overflow-y-auto rounded-md border p-2">
             {questions.map((q) => (
               <label key={q.key} className="flex items-center gap-2 text-sm">
@@ -858,7 +858,7 @@ function RequestInfoDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
+            {tr('cancel')}
           </Button>
           <Button
             disabled={busy || message.trim().length < 5}
@@ -869,7 +869,7 @@ function RequestInfoDialog({
             ) : (
               <Send className="mr-1 h-4 w-4" />
             )}
-            Send
+            {tr('send')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -888,26 +888,24 @@ function DeclineDialog({
   onClose: () => void;
   onDecline: (reason: string) => void;
 }>) {
+  const tr = useTranslations('merchantOnboarding.applicationDetailPage');
   const [reason, setReason] = useState('');
   return (
     <Dialog open={open} onOpenChange={(o) => (o ? undefined : onClose())}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Block the application</DialogTitle>
-          <DialogDescription>
-            The applicant reads your reason on the application page and is told by SMS. They may
-            apply again after the waiting period of the settings.
-          </DialogDescription>
+          <DialogTitle>{tr('blockTheApplication')}</DialogTitle>
+          <DialogDescription>{tr('theApplicantReadsYour')}</DialogDescription>
         </DialogHeader>
         <Textarea
           rows={4}
-          placeholder="Reason, written for the applicant"
+          placeholder={tr('reasonWrittenForThe')}
           value={reason}
           onChange={(e) => setReason(e.target.value)}
         />
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
+            {tr('cancel')}
           </Button>
           <Button
             variant="destructive"
@@ -919,7 +917,7 @@ function DeclineDialog({
             ) : (
               <XCircle className="mr-1 h-4 w-4" />
             )}
-            Block
+            {tr('block')}
           </Button>
         </DialogFooter>
       </DialogContent>

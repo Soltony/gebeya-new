@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { Loader2, Search, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { usePermissions } from '@/features/auth/components/permissions-provider';
@@ -47,6 +48,7 @@ import {
   useWallets,
 } from '../../hooks/use-referral-admin';
 import {
+  codeLabel,
   AFFILIATE_SOURCE_LABELS,
   AFFILIATE_STATUS_LABELS,
   errorMessage,
@@ -74,6 +76,8 @@ function AddAgentDialog({
   open,
   onOpenChange,
 }: Readonly<{ open: boolean; onOpenChange: (open: boolean) => void }>) {
+  const te = useTranslations('errors');
+  const t = useTranslations('referralPoints.affiliatesTab');
   const { toast } = useToast();
   const add = useAddAffiliate();
   const [phone, setPhone] = useState('');
@@ -90,8 +94,8 @@ function AddAgentDialog({
       {
         onSuccess: (affiliate) => {
           toast({
-            title: 'Affiliate added',
-            description: `${affiliate.name} can now share the code ${affiliate.code}.`,
+            title: t('affiliateAdded'),
+            description: t('canNowShareThe', { name: affiliate.name, code: affiliate.code }),
           });
           setPhone('');
           setName('');
@@ -111,11 +115,8 @@ function AddAgentDialog({
     >
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Add an agent</DialogTitle>
-          <DialogDescription>
-            The agent needs a customer account in the app with a linked bank account: their points
-            go to that account’s wallet. They follow the same earning rules as every affiliate.
-          </DialogDescription>
+          <DialogTitle>{t('addAnAgent')}</DialogTitle>
+          <DialogDescription>{t('theAgentNeedsA')}</DialogDescription>
         </DialogHeader>
         <form
           className="space-y-3"
@@ -125,7 +126,7 @@ function AddAgentDialog({
           }}
         >
           <div className="space-y-1.5">
-            <Label htmlFor="agent-phone">Phone number of the customer account</Label>
+            <Label htmlFor="agent-phone">{t('phoneNumberOfThe')}</Label>
             <Input
               id="agent-phone"
               inputMode="tel"
@@ -136,33 +137,35 @@ function AddAgentDialog({
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="agent-name">Name (optional)</Label>
+            <Label htmlFor="agent-name">{t('nameOptional')}</Label>
             <Input
               id="agent-name"
-              placeholder="The name on the bank account is used when empty"
+              placeholder={t('theNameOnThe')}
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="agent-code">Code (optional)</Label>
+            <Label htmlFor="agent-code">{t('codeOptional')}</Label>
             <Input
               id="agent-code"
               className="font-mono uppercase"
-              placeholder="4–16 letters or digits; generated when empty"
+              placeholder={t('n416LettersOr')}
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
               maxLength={16}
             />
           </div>
-          {add.error ? <p className="text-sm text-destructive">{errorMessage(add.error)}</p> : null}
+          {add.error ? (
+            <p className="text-sm text-destructive">{errorMessage(add.error, te('generic'))}</p>
+          ) : null}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t('cancel')}
             </Button>
             <Button type="submit" disabled={add.isPending || phone.trim().length < 9}>
               {add.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
-              Add agent
+              {t('addAgent')}
             </Button>
           </DialogFooter>
         </form>
@@ -176,6 +179,8 @@ function StatusDialog({
   affiliate,
   onOpenChange,
 }: Readonly<{ affiliate: Affiliate | null; onOpenChange: (open: boolean) => void }>) {
+  const te = useTranslations('errors');
+  const t = useTranslations('referralPoints.affiliatesTab');
   const { toast } = useToast();
   const setStatus = useSetAffiliateStatus();
   const [reason, setReason] = useState('');
@@ -196,16 +201,18 @@ function StatusDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
-            {next === 'INACTIVE' ? 'Deactivate' : 'Activate'} {affiliate.name}?
+            {next === 'INACTIVE' ? t('deactivate') : t('activate')} {affiliate.name}?
           </DialogTitle>
           <DialogDescription>
             {next === 'INACTIVE'
-              ? `The code ${affiliate.code} is refused at checkout from now on, and orders already placed with it stop earning. Points already in the wallet stay there.`
-              : `The code ${affiliate.code} is accepted at checkout again.`}
+              ? t('theCodeIsRefused', { code: affiliate.code })
+              : t('theCodeIsAccepted', { code: affiliate.code })}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-1.5">
-          <Label htmlFor="status-reason">Reason{next === 'ACTIVE' ? ' (optional)' : ''}</Label>
+          <Label htmlFor="status-reason">
+            {next === 'ACTIVE' ? t('reasonOptional') : t('reasonLabel')}
+          </Label>
           <Textarea
             id="status-reason"
             value={reason}
@@ -214,11 +221,11 @@ function StatusDialog({
           />
         </div>
         {setStatus.error ? (
-          <p className="text-sm text-destructive">{errorMessage(setStatus.error)}</p>
+          <p className="text-sm text-destructive">{errorMessage(setStatus.error, te('generic'))}</p>
         ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {t('cancel')}
           </Button>
           <Button
             variant={next === 'INACTIVE' ? 'destructive' : 'default'}
@@ -229,7 +236,8 @@ function StatusDialog({
                 {
                   onSuccess: () => {
                     toast({
-                      title: next === 'INACTIVE' ? 'Affiliate deactivated' : 'Affiliate activated',
+                      title:
+                        next === 'INACTIVE' ? t('affiliateDeactivated') : t('affiliateActivated'),
                     });
                     setReason('');
                     onOpenChange(false);
@@ -239,7 +247,7 @@ function StatusDialog({
             }
           >
             {setStatus.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
-            {next === 'INACTIVE' ? 'Deactivate' : 'Activate'}
+            {next === 'INACTIVE' ? t('deactivate') : t('activate')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -261,6 +269,8 @@ function AffiliateSheet({
   onChangeStatus: (affiliate: Affiliate) => void;
   onOpenReport: (filters: ReportFilters) => void;
 }>) {
+  const tLabels = useTranslations('referralPoints.labels');
+  const t = useTranslations('referralPoints.affiliatesTab');
   const { can } = usePermissions();
   const orders = useReferredOrders(
     { affiliateId: affiliate?.id, page: 1, pageSize: 10 },
@@ -283,26 +293,33 @@ function AffiliateSheet({
                 <AffiliateStatusBadge status={affiliate.status} />
               </SheetTitle>
               <SheetDescription>
-                {AFFILIATE_SOURCE_LABELS[affiliate.source]} · joined{' '}
-                {formatDay(affiliate.createdAt)}
+                {t('joined', {
+                  source: codeLabel(tLabels, 'affiliateSource', affiliate.source),
+                  createdAt: formatDay(affiliate.createdAt),
+                })}
               </SheetDescription>
             </SheetHeader>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <Figure label="Code" value={<span className="font-mono">{affiliate.code}</span>} />
-              <Figure label="Customer account" value={affiliate.customerId} />
+              <Figure
+                label={t('code')}
+                value={<span className="font-mono">{affiliate.code}</span>}
+              />
+              <Figure label={t('customerAccount')} value={affiliate.customerId} />
               {showPoints ? (
                 <>
                   <Figure
-                    label="Points available"
+                    label={t('pointsAvailable')}
                     tone="success"
                     value={formatPoints(balance?.availablePoints ?? 0)}
                   />
                   <Figure
-                    label="Points pending"
+                    label={t('pointsPending')}
                     tone="warning"
                     value={formatPoints(balance?.pendingPoints ?? 0)}
-                    note={`${formatPoints(balance?.totalEarned ?? 0)} earned in all`}
+                    note={t('earnedInAll', {
+                      totalEarned: formatPoints(balance?.totalEarned ?? 0),
+                    })}
                   />
                 </>
               ) : null}
@@ -310,7 +327,7 @@ function AffiliateSheet({
 
             {affiliate.statusReason ? (
               <p className="text-sm text-muted-foreground">
-                {affiliate.status === 'INACTIVE' ? 'Deactivated' : 'Status changed'}
+                {affiliate.status === 'INACTIVE' ? t('deactivated') : t('statusChanged')}
                 {affiliate.statusChangedAt
                   ? ` ${formatDateTime(affiliate.statusChangedAt)}`
                   : ''}: {affiliate.statusReason}
@@ -322,13 +339,13 @@ function AffiliateSheet({
                 variant={affiliate.status === 'ACTIVE' ? 'outline' : 'default'}
                 onClick={() => onChangeStatus(affiliate)}
               >
-                {affiliate.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+                {affiliate.status === 'ACTIVE' ? t('deactivate') : t('activate')}
               </Button>
             ) : null}
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold">Latest referred orders</h3>
+                <h3 className="text-sm font-semibold">{t('latestReferredOrders')}</h3>
                 <Button
                   variant="link"
                   size="sm"
@@ -339,7 +356,7 @@ function AffiliateSheet({
                     })
                   }
                 >
-                  All in Reports
+                  {t('allInReports')}
                 </Button>
               </div>
               <Loadable query={orders}>
@@ -376,7 +393,7 @@ function AffiliateSheet({
                     </TableBody>
                   </Table>
                 ) : (
-                  <p className="text-sm text-muted-foreground">No orders with this code yet.</p>
+                  <p className="text-sm text-muted-foreground">{t('noOrdersWithThis')}</p>
                 )}
               </Loadable>
             </div>
@@ -392,6 +409,8 @@ export function AffiliatesTab({
   showPoints,
   onOpenReport,
 }: Readonly<{ showPoints: boolean; onOpenReport: (filters: ReportFilters) => void }>) {
+  const tLabels = useTranslations('referralPoints.labels');
+  const t = useTranslations('referralPoints.affiliatesTab');
   const { can } = usePermissions();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<AffiliateStatus | undefined>();
@@ -418,7 +437,7 @@ export function AffiliatesTab({
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input
             className="h-9 w-[260px] pl-8"
-            placeholder="Name, code or phone"
+            placeholder={t('nameCodeOrPhone')}
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
           />
@@ -434,10 +453,10 @@ export function AffiliatesTab({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ANY}>Any status</SelectItem>
+            <SelectItem value={ANY}>{t('anyStatus')}</SelectItem>
             {(Object.keys(AFFILIATE_STATUS_LABELS) as AffiliateStatus[]).map((s) => (
               <SelectItem key={s} value={s}>
-                {AFFILIATE_STATUS_LABELS[s]}
+                {codeLabel(tLabels, 'affiliateStatus', s)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -453,17 +472,17 @@ export function AffiliatesTab({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ANY}>Customers and agents</SelectItem>
+            <SelectItem value={ANY}>{t('customersAndAgents')}</SelectItem>
             {(Object.keys(AFFILIATE_SOURCE_LABELS) as AffiliateSource[]).map((s) => (
               <SelectItem key={s} value={s}>
-                {AFFILIATE_SOURCE_LABELS[s]}
+                {codeLabel(tLabels, 'affiliateSource', s)}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
         {can('affiliates:create') ? (
           <Button className="ml-auto" onClick={() => setAdding(true)}>
-            <UserPlus className="mr-1 h-4 w-4" /> Add agent
+            <UserPlus className="mr-1 h-4 w-4" /> {t('addAgent')}
           </Button>
         ) : null}
       </div>
@@ -474,19 +493,19 @@ export function AffiliatesTab({
             {list.data && list.data.rows.length === 0 ? (
               <p className="p-6 text-sm text-muted-foreground">
                 {search || status || source
-                  ? 'No affiliates match.'
-                  : 'No affiliates yet. Customers get a code on the Earn page once earning rules are approved; agents are added here.'}
+                  ? t('noAffiliatesMatch')
+                  : t('noAffiliatesYetCustomers')}
               </p>
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Affiliate</TableHead>
-                    <TableHead>Code</TableHead>
-                    <TableHead>Account</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Referred orders</TableHead>
-                    <TableHead>Joined</TableHead>
+                    <TableHead>{t('affiliate')}</TableHead>
+                    <TableHead>{t('code')}</TableHead>
+                    <TableHead>{t('account')}</TableHead>
+                    <TableHead>{t('status')}</TableHead>
+                    <TableHead className="text-right">{t('referredOrders')}</TableHead>
+                    <TableHead>{t('joined2')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -495,7 +514,7 @@ export function AffiliatesTab({
                       <TableCell>
                         <div className="font-medium">{a.name}</div>
                         <div className="text-xs text-muted-foreground">
-                          {AFFILIATE_SOURCE_LABELS[a.source]}
+                          {codeLabel(tLabels, 'affiliateSource', a.source)}
                         </div>
                       </TableCell>
                       <TableCell className="font-mono">{a.code}</TableCell>

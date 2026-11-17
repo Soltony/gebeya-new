@@ -1,6 +1,7 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useTranslations } from 'next-intl';
+import { useMemo, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, Loader2 } from 'lucide-react';
 import { Button } from '@/shared/shadcn/button';
 import { Skeleton } from '@/shared/shadcn/skeleton';
@@ -61,21 +62,33 @@ export interface ReportTableProps<T> {
   caption: string;
 }
 
-const PAGINATION_LABELS: PaginationLabels = {
-  showing: (from, to, total) =>
-    `Showing ${from.toLocaleString()}–${to.toLocaleString()} of ${total.toLocaleString()}`,
-  perPage: 'per page',
-  first: 'First page',
-  previous: 'Previous page',
-  next: 'Next page',
-  last: 'Last page',
-  page: (page) => `Page ${page}`,
-};
+/** The pager's labels, from the shared table messages. */
+function usePaginationLabels(): PaginationLabels {
+  const tt = useTranslations('table');
+  const t = useTranslations('reports.reportTable');
+  return useMemo(
+    () => ({
+      showing: (from, to, total) =>
+        tt('showing', {
+          from: from.toLocaleString(),
+          to: to.toLocaleString(),
+          total: total.toLocaleString(),
+        }),
+      perPage: t('perPage'),
+      first: tt('first'),
+      previous: tt('previous'),
+      next: tt('next'),
+      last: tt('last'),
+      page: (page) => tt('page', { page }),
+    }),
+    [t, tt],
+  );
+}
 
 const ALIGN = { right: 'text-right', center: 'text-center' } as const;
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error && error.message ? error.message : 'Something went wrong.';
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
 }
 
 function SortableHead<T>({
@@ -139,7 +152,7 @@ export function ReportTable<T>({
   isFetching = false,
   error,
   onRetry,
-  emptyMessage = 'No results found for the selected filters.',
+  emptyMessage,
   sort,
   onSortChange,
   paging,
@@ -147,6 +160,8 @@ export function ReportTable<T>({
   toolbar,
   caption,
 }: ReportTableProps<T>) {
+  const t = useTranslations('reports.reportTable');
+  const paginationLabels = usePaginationLabels();
   const hasRows = !!rows && rows.length > 0;
   const refreshing = isFetching && hasRows;
   const showFooter = hasRows && columns.some((c) => c.footer !== undefined);
@@ -166,10 +181,10 @@ export function ReportTable<T>({
     body = (
       <TableRow className="hover:bg-transparent">
         <TableCell colSpan={columns.length} className="h-24 text-center">
-          <p className="text-destructive">{errorMessage(error)}</p>
+          <p className="text-destructive">{errorMessage(error, t('somethingWentWrong'))}</p>
           {onRetry ? (
             <Button variant="outline" size="sm" className="mt-2" onClick={onRetry}>
-              Try again
+              {t('tryAgain')}
             </Button>
           ) : null}
         </TableCell>
@@ -179,7 +194,7 @@ export function ReportTable<T>({
     body = (
       <TableRow className="hover:bg-transparent">
         <TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">
-          {emptyMessage}
+          {emptyMessage ?? t('noResults')}
         </TableCell>
       </TableRow>
     );
@@ -203,7 +218,7 @@ export function ReportTable<T>({
           {refreshing ? (
             <span role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-              Updating…
+              {t('updating')}
             </span>
           ) : null}
         </div>
@@ -258,7 +273,7 @@ export function ReportTable<T>({
               hasNextPage: paging.page < paging.totalPages,
               hasPreviousPage: paging.page > 1,
             }}
-            labels={PAGINATION_LABELS}
+            labels={paginationLabels}
             onPageChange={paging.onPageChange}
             onPageSizeChange={paging.onPageSizeChange}
             pageSizeOptions={PAGE_SIZES}
@@ -267,10 +282,10 @@ export function ReportTable<T>({
       </div>
       {hasRows && error ? (
         <p className="text-xs text-destructive">
-          Could not refresh: {errorMessage(error)}{' '}
+          {t('couldNotRefresh', { error: errorMessage(error, t('somethingWentWrong')) })}{' '}
           {onRetry ? (
             <button type="button" className="underline" onClick={onRetry}>
-              Try again
+              {t('tryAgain')}
             </button>
           ) : null}
         </p>
@@ -279,7 +294,12 @@ export function ReportTable<T>({
   );
 }
 
+function TotalsLabel({ pages }: { pages: number }) {
+  const t = useTranslations('reports.reportTable');
+  return <>{pages > 1 ? t('pageTotal') : t('total')}</>;
+}
+
 /** "Page total" while more pages exist, "Total" when every row is on screen. */
-export function totalsLabel(paging?: { totalPages: number }): string {
-  return paging && paging.totalPages > 1 ? 'Page total' : 'Total';
+export function totalsLabel(paging?: { totalPages: number }): ReactNode {
+  return <TotalsLabel pages={paging?.totalPages ?? 1} />;
 }

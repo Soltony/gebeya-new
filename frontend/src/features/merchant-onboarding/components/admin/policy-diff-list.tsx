@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { cn } from '@/shared/gebeya/lib/utils';
 import type { PolicyChange } from '../../lib/policy-diff';
 import { Pill } from './shared';
@@ -12,14 +13,17 @@ const KIND_STYLES: Record<PolicyChange['kind'], string> = {
 
 /** The differences between two versions of the form and criteria, grouped by area. */
 export function PolicyDiffList({ changes }: Readonly<{ changes: PolicyChange[] }>) {
-  if (changes.length === 0) return <p className="text-sm text-muted-foreground">No differences.</p>;
+  const t = useTranslations('merchantOnboarding.policyDiffList');
+  const tDiff = useTranslations('merchantOnboarding.policyDiff');
+  if (changes.length === 0)
+    return <p className="text-sm text-muted-foreground">{t('noDifferences')}</p>;
   const areas = [...new Set(changes.map((c) => c.area))];
   return (
     <div className="space-y-4">
       {areas.map((area) => (
         <section key={area}>
           <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            {area}
+            {tDiff(`area.${area}`)}
           </h4>
           <ul className="space-y-2">
             {changes
@@ -28,7 +32,7 @@ export function PolicyDiffList({ changes }: Readonly<{ changes: PolicyChange[] }
                 <li key={i} className="rounded-md border p-2.5 text-sm">
                   <span className="flex flex-wrap items-center gap-2">
                     <Pill variant="outline" className={cn('capitalize', KIND_STYLES[change.kind])}>
-                      {change.kind}
+                      {tDiff(`kind.${change.kind}`)}
                     </Pill>
                     <span className="font-medium">{change.name}</span>
                   </span>

@@ -8,6 +8,7 @@ import type {
   DiscountTierBasis,
   DiscountType,
 } from '../types';
+import type { Translate } from '@/shared/i18n/translate';
 
 /**
  * Discount screen helpers. How discounts are applied is the backend's
@@ -21,18 +22,13 @@ export function formatEtb(amount: number): string {
   }).format(amount)} ETB`;
 }
 
-export const DISCOUNT_TYPE_LABELS: Record<DiscountType, string> = {
-  PERCENTAGE: 'Percentage off each item',
-  FIXED: 'Amount off each item',
-  FIXED_ORDER: 'Amount off the order',
-};
+/** The discount types the form offers; their names are `type.<TYPE>` in marketplace.discounts. */
+export const DISCOUNT_TYPES: readonly DiscountType[] = ['PERCENTAGE', 'FIXED', 'FIXED_ORDER'];
 
-export const STATE_LABELS: Record<DiscountState, string> = {
-  ACTIVE: 'Active',
-  SCHEDULED: 'Scheduled',
-  EXPIRED: 'Ended',
-  INACTIVE: 'Paused',
-};
+/** "Active", "Scheduled", "Ended", "Paused" (`state.<STATE>` in marketplace.discounts). */
+export function stateLabel(state: DiscountState, t: Translate): string {
+  return t(`state.${state}`);
+}
 
 export const STATE_STYLES: Record<DiscountState, string> = {
   ACTIVE: 'border-emerald-300 bg-emerald-50 text-emerald-700',
@@ -52,24 +48,30 @@ export function formatDiscountValue(type: string, value: number): string {
  */
 export function describeValue(
   rule: Pick<DiscountRule, 'type' | 'value' | 'maxDiscountAmount' | 'tiers'>,
+  t: Translate,
 ): string {
-  const cap = rule.maxDiscountAmount ? ` (up to ${formatEtb(rule.maxDiscountAmount)})` : '';
   const tiers = rule.tiers?.length ? rule.tiers : null;
-  const values = tiers ? tiers.map((t) => t.value) : [rule.value];
+  const values = tiers ? tiers.map((tier) => tier.value) : [rule.value];
   const low = Math.min(...values);
   const high = Math.max(...values);
-  const amount = (format: (n: number) => string) =>
-    low === high ? format(low) : `${format(low)}–${format(high)}`;
-  const count = tiers ? ` · ${tiers.length} ${tiers.length === 1 ? 'tier' : 'tiers'}` : '';
+  const amount = low === high ? formatEtb(low) : `${formatEtb(low)}–${formatEtb(high)}`;
+  const capped = (text: string) =>
+    rule.maxDiscountAmount
+      ? t('value.capped', { text, cap: formatEtb(rule.maxDiscountAmount) })
+      : text;
+  const counted = (text: string) =>
+    tiers ? t('value.tiered', { text, count: tiers.length }) : text;
   switch (rule.type) {
     case 'PERCENTAGE':
-      return low === high ? `${low}% off${cap}${count}` : `${low}–${high}% off${cap}${count}`;
+      return counted(
+        capped(low === high ? t('value.percent', { low }) : t('value.percentRange', { low, high })),
+      );
     case 'FIXED':
-      return `${amount(formatEtb)} off each item${cap}${count}`;
+      return counted(capped(t('value.offEachItem', { amount })));
     case 'FIXED_ORDER':
-      return `${amount(formatEtb)} off the order${count}`;
+      return counted(t('value.offOrder', { amount }));
     default:
-      return 'Buy X get Y (not applied)';
+      return t('value.buyXGetY');
   }
 }
 
@@ -77,42 +79,57 @@ export function describeValue(
 export function describeTierRange(
   basis: DiscountTierBasis,
   tier: Pick<DiscountTier, 'from' | 'to'>,
+  t: Translate,
 ) {
   if (basis === 'QUANTITY') {
-    if (tier.to === null) return `${tier.from} or more items`;
-    return tier.from === tier.to ? `${tier.from} items` : `${tier.from}–${tier.to} items`;
+    if (tier.to === null) return t('range.itemsOrMore', { from: tier.from });
+    return tier.from === tier.to
+      ? t('range.items', { from: tier.from })
+      : t('range.itemsBetween', { from: tier.from, to: tier.to });
   }
-  if (tier.to === null) return `${formatEtb(tier.from)} or more`;
+  if (tier.to === null) return t('range.amountOrMore', { from: formatEtb(tier.from) });
   return `${formatEtb(tier.from)}–${formatEtb(tier.to)}`;
 }
 
 /** A tiered discount's ranges with their values ("2–4 items: 5%"), or null for one value. */
 export function describeTiers(
   rule: Pick<DiscountRule, 'type' | 'tierBasis' | 'tiers'>,
+  t: Translate,
 ): string[] | null {
   if (!rule.tiers?.length || !rule.tierBasis) return null;
   const basis = rule.tierBasis;
   return rule.tiers.map(
-    (tier) => `${describeTierRange(basis, tier)}: ${formatDiscountValue(rule.type, tier.value)}`,
+    (tier) => `${describeTierRange(basis, tier, t)}: ${formatDiscountValue(rule.type, tier.value)}`,
   );
 }
 
 /** The order's condition, counted over the items the discount covers. */
 export function describeCondition(
   rule: Pick<DiscountRule, 'minQuantity' | 'minAmount' | 'tierBasis' | 'tiers'>,
+  t: Translate,
 ): string {
   if (rule.tiers?.length) {
-    return rule.tierBasis === 'AMOUNT' ? 'Tiers by amount spent' : 'Tiers by number of items';
+    return rule.tierBasis === 'AMOUNT'
+      ? t('condition.tiersByAmount')
+      : t('condition.tiersByQuantity');
   }
-  const parts: string[] = [];
-  if (rule.minQuantity > 1) parts.push(`${rule.minQuantity} or more items`);
-  if (rule.minAmount) parts.push(`${formatEtb(rule.minAmount)} or more`);
-  return parts.length ? `Order of ${parts.join(' and ')}` : 'No minimum';
+  const quantity = rule.minQuantity > 1 ? t('range.itemsOrMore', { from: rule.minQuantity }) : null;
+  const amount = rule.minAmount
+    ? t('range.amountOrMore', { from: formatEtb(rule.minAmount) })
+    : null;
+  if (quantity && amount) return t('condition.orderOfBoth', { quantity, amount });
+  const condition = quantity ?? amount;
+  if (condition) return t('condition.orderOf', { condition });
+  return t('condition.noMinimum');
 }
 
-function names(ids: readonly string[], list: ReadonlyArray<{ id: string; name: string }>): string {
+function names(
+  ids: readonly string[],
+  list: ReadonlyArray<{ id: string; name: string }>,
+  t: Translate,
+): string {
   const byId = new Map(list.map((entry) => [entry.id, entry.name]));
-  const shown = ids.slice(0, 3).map((id) => byId.get(id) ?? 'Removed');
+  const shown = ids.slice(0, 3).map((id) => byId.get(id) ?? t('removed'));
   return ids.length > 3 ? `${shown.join(', ')} +${ids.length - 3}` : shown.join(', ');
 }
 
@@ -120,11 +137,14 @@ function names(ids: readonly string[], list: ReadonlyArray<{ id: string; name: s
 export function describeProducts(
   rule: Pick<DiscountRule, 'categoryIds' | 'itemIds'>,
   options: Pick<DiscountOptions, 'categories' | 'items'>,
+  t: Translate,
 ): string {
-  if (!rule.categoryIds && !rule.itemIds) return 'All products';
+  if (!rule.categoryIds && !rule.itemIds) return t('products.all');
   const parts: string[] = [];
-  if (rule.categoryIds) parts.push(`Categories: ${names(rule.categoryIds, options.categories)}`);
-  if (rule.itemIds) parts.push(`Items: ${names(rule.itemIds, options.items)}`);
+  if (rule.categoryIds)
+    parts.push(t('products.categories', { names: names(rule.categoryIds, options.categories, t) }));
+  if (rule.itemIds)
+    parts.push(t('products.items', { names: names(rule.itemIds, options.items, t) }));
   return parts.join(' · ');
 }
 
@@ -132,17 +152,22 @@ export function describeProducts(
 export function describeMerchants(
   rule: Pick<DiscountRule, 'scope' | 'merchant' | 'merchantIds'>,
   options: Pick<DiscountOptions, 'merchants'>,
+  t: Translate,
 ): string {
-  if (rule.scope === 'MERCHANT') return rule.merchant?.name ?? 'Merchant';
-  if (!rule.merchantIds) return 'Every merchant';
-  return names(rule.merchantIds, options.merchants);
+  if (rule.scope === 'MERCHANT') return rule.merchant?.name ?? t('merchants.merchant');
+  if (!rule.merchantIds) return t('merchants.every');
+  return names(rule.merchantIds, options.merchants, t);
 }
 
-export function describeSchedule(rule: Pick<DiscountRule, 'startDate' | 'endDate'>): string {
-  if (rule.startDate && rule.endDate) return `${rule.startDate} to ${rule.endDate}`;
-  if (rule.startDate) return `From ${rule.startDate}`;
-  if (rule.endDate) return `Until ${rule.endDate}`;
-  return 'No end date';
+export function describeSchedule(
+  rule: Pick<DiscountRule, 'startDate' | 'endDate'>,
+  t: Translate,
+): string {
+  if (rule.startDate && rule.endDate)
+    return t('schedule.between', { start: rule.startDate, end: rule.endDate });
+  if (rule.startDate) return t('schedule.from', { start: rule.startDate });
+  if (rule.endDate) return t('schedule.until', { end: rule.endDate });
+  return t('schedule.noEnd');
 }
 
 /** One tier row as the form edits it (text until saved; `to` empty: no upper limit). */
@@ -300,31 +325,31 @@ const number = (text: string): number => (text.trim() === '' ? NaN : Number(text
  */
 export function discountRequestOf(
   form: DiscountForm,
+  t: Translate,
 ): { ok: true; request: DiscountRequest } | { ok: false; error: string } {
   const fail = (error: string) => ({ ok: false as const, error });
-  if (!form.name.trim()) return fail('Give the discount a name; customers see it.');
-  if (form.scope === 'MERCHANT' && !form.merchantId) return fail('Choose the merchant.');
+  if (!form.name.trim()) return fail(t('errors.nameRequired'));
+  if (form.scope === 'MERCHANT' && !form.merchantId) return fail(t('errors.merchantRequired'));
 
-  const tiered = form.pricing === 'TIERED' ? tiersOf(form) : null;
+  const tiered = form.pricing === 'TIERED' ? tiersOf(form, t) : null;
   if (tiered && 'error' in tiered) return fail(tiered.error);
   const first = tiered?.[0];
 
   const value = first ? first.value : number(form.value);
-  if (!(value > 0)) return fail('The discount must be more than 0.');
-  if (form.type === 'PERCENTAGE' && value > 100)
-    return fail('A percentage cannot be more than 100.');
+  if (!(value > 0)) return fail(t('errors.valueRequired'));
+  if (form.type === 'PERCENTAGE' && value > 100) return fail(t('errors.percentTooHigh'));
   const cap = form.type === 'FIXED_ORDER' ? NaN : number(form.maxDiscountAmount);
   if (form.maxDiscountAmount.trim() && form.type !== 'FIXED_ORDER' && !(cap > 0)) {
-    return fail('The most a discount takes off must be more than 0.');
+    return fail(t('errors.capRequired'));
   }
 
   const merchantIds =
     form.scope === 'BANK' && form.merchantMode === 'SELECTED' ? form.merchantIds : null;
-  if (merchantIds?.length === 0) return fail('Select at least one merchant.');
+  if (merchantIds?.length === 0) return fail(t('errors.selectMerchant'));
   const categoryIds = form.productMode === 'CATEGORIES' ? form.categoryIds : null;
-  if (categoryIds?.length === 0) return fail('Select at least one category.');
+  if (categoryIds?.length === 0) return fail(t('errors.selectCategory'));
   const itemIds = form.productMode === 'ITEMS' ? form.itemIds : null;
-  if (itemIds?.length === 0) return fail('Select at least one item.');
+  if (itemIds?.length === 0) return fail(t('errors.selectItem'));
 
   // With tiers, the first tier is the minimum.
   const minQuantity = first
@@ -335,7 +360,7 @@ export function discountRequestOf(
       ? number(form.minQuantity)
       : 1;
   if (!Number.isInteger(minQuantity) || minQuantity < 1) {
-    return fail('The minimum quantity must be a whole number of 1 or more.');
+    return fail(t('errors.minQuantity'));
   }
   const minAmount = first
     ? form.tierBasis === 'AMOUNT'
@@ -345,10 +370,10 @@ export function discountRequestOf(
       ? number(form.minAmount)
       : null;
   if (minAmount !== null && !(minAmount > 0)) {
-    return fail('The minimum purchase amount must be more than 0.');
+    return fail(t('errors.minAmount'));
   }
   if (form.startDate && form.endDate && form.endDate < form.startDate) {
-    return fail('The end date cannot be before the start date.');
+    return fail(t('errors.endBeforeStart'));
   }
 
   return {
@@ -380,46 +405,44 @@ export function discountRequestOf(
  * same checks as the backend: ascending ranges apart from each other, only the
  * last without an upper limit, whole item counts.
  */
-function tiersOf(form: DiscountForm): DiscountTier[] | { error: string } {
+function tiersOf(form: DiscountForm, t: Translate): DiscountTier[] | { error: string } {
   const byQuantity = form.tierBasis === 'QUANTITY';
-  const unit = byQuantity ? 'items' : 'ETB';
-  if (form.tiers.length === 0) return { error: 'Add at least one tier.' };
-  if (form.tiers.length > MAX_TIERS)
-    return { error: `A discount can have at most ${MAX_TIERS} tiers.` };
+  if (form.tiers.length === 0) return { error: t('errors.noTiers') };
+  if (form.tiers.length > MAX_TIERS) return { error: t('errors.tooManyTiers', { max: MAX_TIERS }) };
   const tiers: DiscountTier[] = [];
   for (const [index, row] of form.tiers.entries()) {
-    const label = `Tier ${index + 1}`;
+    const n = index + 1;
     const last = index === form.tiers.length - 1;
     const from = number(row.from);
     if (!(from > 0) || (byQuantity && !Number.isInteger(from))) {
       return {
-        error: byQuantity
-          ? `${label}: "From" must be a whole number of items, 1 or more.`
-          : `${label}: "From" must be an amount more than 0.`,
+        error: byQuantity ? t('errors.tierFromQuantity', { n }) : t('errors.tierFromAmount', { n }),
       };
     }
     const to = row.to.trim() === '' ? null : number(row.to);
     if (to !== null && (!Number.isFinite(to) || (byQuantity && !Number.isInteger(to)))) {
       return {
-        error: byQuantity
-          ? `${label}: "To" must be a whole number of items.`
-          : `${label}: "To" must be an amount.`,
+        error: byQuantity ? t('errors.tierToQuantity', { n }) : t('errors.tierToAmount', { n }),
       };
     }
     if (to === null && !last) {
-      return { error: `${label}: only the last tier can be without an upper limit.` };
+      return { error: t('errors.tierOpenEnded', { n }) };
     }
-    if (to !== null && to < from) return { error: `${label}: "To" cannot be less than "From".` };
+    if (to !== null && to < from) return { error: t('errors.tierToBelowFrom', { n }) };
     const previous = tiers[index - 1];
     if (previous && from <= (previous.to ?? Infinity)) {
       return {
-        error: `${label} overlaps tier ${index}: it must start above ${previous.to} ${unit}.`,
+        error: t(byQuantity ? 'errors.tierOverlapQuantity' : 'errors.tierOverlapAmount', {
+          n,
+          previous: index,
+          to: previous.to ?? '',
+        }),
       };
     }
     const value = number(row.value);
-    if (!(value > 0)) return { error: `${label}: the discount must be more than 0.` };
+    if (!(value > 0)) return { error: t('errors.tierValue', { n }) };
     if (form.type === 'PERCENTAGE' && value > 100) {
-      return { error: `${label}: a percentage cannot be more than 100.` };
+      return { error: t('errors.tierPercent', { n }) };
     }
     tiers.push({ from, to, value });
   }

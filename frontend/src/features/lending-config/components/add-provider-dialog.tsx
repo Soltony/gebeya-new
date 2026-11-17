@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/loan/add-provider-dialog.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import React, { useState, useEffect } from 'react';
 import {
   Dialog,
@@ -48,6 +49,7 @@ export function AddProviderDialog({
   provider,
   primaryColor = '#fdb913',
 }: AddProviderDialogProps) {
+  const t = useTranslations('lendingConfig.addProviderDialog');
   const [formData, setFormData] = useState({
     name: '',
     icon: icons[0]!.name,
@@ -103,7 +105,7 @@ export function AddProviderDialog({
       };
       reader.readAsDataURL(file);
     } else {
-      alert('Please select an SVG, PNG, or JPG file.');
+      alert(t('pleaseSelectAnSvg'));
     }
   };
 
@@ -140,18 +142,18 @@ export function AddProviderDialog({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{provider ? 'Edit Provider' : 'Add New Loan Provider'}</DialogTitle>
+          <DialogTitle>{provider ? t('editProvider') : t('addNewLoanProvider')}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="grid gap-6 py-4">
           <div className="grid grid-cols-4 items-center gap-4">
             <Label htmlFor="name" className="text-right">
-              Name
+              {t('name')}
             </Label>
             <Input
               id="name"
               value={formData.name}
               onChange={handleChange}
-              placeholder="e.g., Acme Financial"
+              placeholder={t('eGAcmeFinancial')}
               required
               className="col-span-3"
               style={{ '--ring': primaryColor } as React.CSSProperties}
@@ -159,40 +161,40 @@ export function AddProviderDialog({
           </div>
           <div className="grid grid-cols-4 items-center gap-4">
             <Label htmlFor="accountNumber" className="text-right">
-              Account No.
+              {t('accountNo')}
             </Label>
             <Input
               id="accountNumber"
               value={formData.accountNumber || ''}
               onChange={handleChange}
-              placeholder="e.g., 1000123456789"
+              placeholder={t('eG1000123456789')}
               className="col-span-3"
               style={{ '--ring': primaryColor } as React.CSSProperties}
             />
           </div>
           <div className="grid grid-cols-4 items-center gap-4">
             <Label htmlFor="collectionAccount" className="text-right">
-              Collection Account
+              {t('collectionAccount')}
             </Label>
             <Input
               id="collectionAccount"
               value={formData.collectionAccount || ''}
               onChange={handleChange}
-              placeholder="e.g., 2000123456789"
+              placeholder={t('eG2000123456789')}
               className="col-span-3"
               style={{ '--ring': primaryColor } as React.CSSProperties}
             />
           </div>
           <div className="grid grid-cols-4 items-center gap-4">
             <Label htmlFor="startingCapital" className="text-right">
-              Initial Capital
+              {t('initialCapital')}
             </Label>
             <Input
               id="startingCapital"
               type="number"
               value={formData.startingCapital}
               onChange={handleChange}
-              placeholder="e.g., 100000"
+              placeholder={t('eG100000')}
               className="col-span-3"
               style={{ '--ring': primaryColor } as React.CSSProperties}
               disabled={!!provider} // Disable editing for existing providers
@@ -200,7 +202,7 @@ export function AddProviderDialog({
           </div>
           <div className="grid grid-cols-4 items-center gap-4">
             <Label htmlFor="displayOrder" className="text-right">
-              Display Order
+              {t('displayOrder')}
             </Label>
             <Input
               id="displayOrder"
@@ -214,7 +216,7 @@ export function AddProviderDialog({
           </div>
           <div className="grid grid-cols-4 items-center gap-4">
             <Label htmlFor="nplThresholdDays" className="text-right">
-              NPL Threshold (Days)
+              {t('nplThresholdDays')}
             </Label>
             <Input
               id="nplThresholdDays"
@@ -227,7 +229,7 @@ export function AddProviderDialog({
             />
           </div>
           <div className="grid grid-cols-4 items-center gap-4">
-            <Label className="text-right">Icon</Label>
+            <Label className="text-right">{t('icon')}</Label>
             <div className="col-span-3 flex space-x-2">
               {icons.map(({ name, component: Icon }) => (
                 <Button
@@ -251,7 +253,7 @@ export function AddProviderDialog({
                 style={{ '--ring': primaryColor } as React.CSSProperties}
               >
                 {formData.icon.startsWith('data:image/') ? (
-                  <img src={formData.icon} alt="Custom Icon" className="h-6 w-6" />
+                  <img src={formData.icon} alt={t('customIcon')} className="h-6 w-6" />
                 ) : (
                   <Upload className="h-6 w-6" />
                 )}
@@ -266,7 +268,7 @@ export function AddProviderDialog({
             </div>
           </div>
           <div className="grid grid-cols-4 items-center gap-4">
-            <Label className="text-right">Color</Label>
+            <Label className="text-right">{t('color')}</Label>
             <div className="col-span-3 flex items-center gap-2">
               <Input
                 id="colorHex"
@@ -284,11 +286,11 @@ export function AddProviderDialog({
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="outline">
-                Cancel
+                {t('cancel')}
               </Button>
             </DialogClose>
             <Button type="submit" style={{ backgroundColor: primaryColor }} className="text-white">
-              {provider ? 'Submit for Approval' : 'Add Provider'}
+              {provider ? t('submitForApproval') : t('addProvider')}
             </Button>
           </DialogFooter>
         </form>

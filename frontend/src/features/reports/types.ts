@@ -89,11 +89,11 @@ export interface CollectionsPage extends ReportPage<CollectionRow> {
 }
 
 export const AGING_CLASSES = [
-  { key: 'Pass', label: 'Pass', days: '0-29 days' },
-  { key: 'Special Mention', label: 'Special Mention', days: '30-89 days' },
-  { key: 'Substandard', label: 'Substandard', days: '90-179 days' },
-  { key: 'Doubtful', label: 'Doubtful', days: '180-359 days' },
-  { key: 'Loss', label: 'Loss', days: '360+ days' },
+  { key: 'Pass' },
+  { key: 'Special Mention' },
+  { key: 'Substandard' },
+  { key: 'Doubtful' },
+  { key: 'Loss' },
 ] as const;
 
 export type AgingClass = (typeof AGING_CLASSES)[number]['key'];

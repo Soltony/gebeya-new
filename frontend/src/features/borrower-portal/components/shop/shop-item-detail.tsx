@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/shop/shop-item-detail.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { CreditCard, Loader2, PackageX, PlayCircle, Store, Tag, Truck } from 'lucide-react';
@@ -48,6 +49,9 @@ interface MiniQuote {
 }
 
 export function ShopItemDetail() {
+  const t = useTranslations('borrowerPortal.shopItemDetail');
+  const tStock = useTranslations('marketplace.stock');
+  const tOffers = useTranslations('marketplace.offers');
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
@@ -170,7 +174,9 @@ export function ShopItemDetail() {
     {
       itemId,
       quantity,
-      optionSelections: optionKey ? optionKey.split(',').map((optionValueId) => ({ optionValueId })) : [],
+      optionSelections: optionKey
+        ? optionKey.split(',').map((optionValueId) => ({ optionValueId }))
+        : [],
     },
   ];
   const extras = useCheckoutExtras({
@@ -205,7 +211,7 @@ export function ShopItemDetail() {
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || 'Failed to place order.');
+        throw new Error(err.error || t('failedToPlaceOrder'));
       }
       const placed = await res.json().catch(() => null);
 
@@ -213,19 +219,21 @@ export function ShopItemDetail() {
       toast(
         placed?.paymentType === 'POINTS'
           ? {
-              title: 'Order placed with your points',
-              description: `${item.merchant?.name ?? 'The shop'} will confirm it. When it arrives, confirm the delivery with the code we send you.`,
+              title: t('orderPlacedWithYour'),
+              description: t('placedPointsDescription', {
+                shop: item.merchant?.name ?? t('theShop'),
+              }),
             }
           : {
-              title: 'Order placed',
-              description: `${item.merchant?.name ?? 'The shop'} will confirm it. You pay when it arrives.`,
+              title: t('orderPlaced'),
+              description: t('placedDescription', { shop: item.merchant?.name ?? t('theShop') }),
             },
       );
       router.push(tabHref.orders(borrowerId));
     } catch (e: any) {
       toast({
-        title: "Couldn't place the order",
-        description: e.message || 'Please try again.',
+        title: t('couldnTPlaceThe'),
+        description: e.message || t('pleaseTryAgain'),
         variant: 'destructive',
       });
     } finally {
@@ -236,19 +244,19 @@ export function ShopItemDetail() {
   if (loadFailed) {
     return (
       <div className="flex min-h-dvh flex-col">
-        <MiniHeader back={shopHref} title="Product" />
+        <MiniHeader back={shopHref} title={t('product')} />
         <EmptyState
           tone="red"
           icon={<PackageX className="h-8 w-8" />}
-          title="This product isn't available"
-          text="It may have been removed or sold out."
+          title={t('thisProductIsnT')}
+          text={t('itMayHaveBeen')}
           action={
             <button
               type="button"
               className={cn(btn.primary, 'w-full')}
               onClick={() => router.push(shopHref)}
             >
-              Back to the shop
+              {t('backToTheShop')}
             </button>
           }
         />
@@ -259,7 +267,7 @@ export function ShopItemDetail() {
   if (!item) {
     return (
       <div className="flex min-h-dvh flex-col">
-        <MiniHeader back={shopHref} title="Product" />
+        <MiniHeader back={shopHref} title={t('product')} />
         <Skeleton className="aspect-square w-full rounded-none" />
         <div className="space-y-3 px-4 pt-4">
           <Skeleton className="h-4 w-1/3" />
@@ -281,8 +289,8 @@ export function ShopItemDetail() {
   const notEnoughStock = available !== null && quantity > available;
   const notice =
     notEnoughStock && available
-      ? `Only ${available} left: lower the quantity to order`
-      : stockNotice(available);
+      ? t('onlyLeftLowerQuantity', { available })
+      : stockNotice(available, tStock);
   const soldOut = item.inStock === false || available === 0;
   const sellingOption = item.sellingOption || 'BNPL_ONLY';
   const canPayLater = sellingOption !== 'DIRECT_ONLY';
@@ -340,7 +348,7 @@ export function ShopItemDetail() {
             {appliedName && savedAmount > 0 && (
               <p className="mt-2 flex items-center gap-1.5 text-[13px] font-medium text-red-700">
                 <Tag className="h-3.5 w-3.5" />
-                {appliedName} applied
+                {t('applied', { appliedName })}
               </p>
             )}
             {offers.length > 0 && (
@@ -359,12 +367,12 @@ export function ShopItemDetail() {
                         )}
                       />
                       <span>
-                        {offerText(offer, formatEtb)}
+                        {offerText(offer, formatEtb, tOffers)}
                         {offer.scope === 'BANK' ? (
-                          <span className="text-stone-500"> · from NIB</span>
+                          <span className="text-stone-500"> {t('fromNib')}</span>
                         ) : null}
                         {on ? (
-                          <span className="font-semibold text-emerald-700"> · applied</span>
+                          <span className="font-semibold text-emerald-700"> {t('applied2')}</span>
                         ) : null}
                       </span>
                     </li>
@@ -396,7 +404,7 @@ export function ShopItemDetail() {
                     <span
                       className={cn('font-normal', pointed ? 'text-red-600' : 'text-stone-500')}
                     >
-                      · Choose one
+                      {t('chooseOne')}
                     </span>
                   )}
                 </h2>
@@ -446,7 +454,7 @@ export function ShopItemDetail() {
 
           <div className={cn(card, 'flex items-center justify-between gap-3 p-4')}>
             <div className="min-w-0">
-              <p className="text-[15px] font-semibold text-stone-900">Quantity</p>
+              <p className="text-[15px] font-semibold text-stone-900">{t('quantity')}</p>
               {notice ? (
                 <p
                   className={cn(
@@ -469,7 +477,7 @@ export function ShopItemDetail() {
 
           <section aria-labelledby="ways-to-pay">
             <h2 id="ways-to-pay" className="mb-2.5 text-[15px] font-semibold text-stone-900">
-              Ways to pay
+              {t('waysToPay')}
             </h2>
             <div className={cn(card, 'divide-y divide-stone-100')}>
               {canPayLater && (
@@ -478,9 +486,11 @@ export function ShopItemDetail() {
                     <CreditCard className="h-[18px] w-[18px]" />
                   </ToneIcon>
                   <div className="min-w-0">
-                    <p className="text-[15px] font-semibold text-stone-900">Buy now, pay later</p>
+                    <p className="text-[15px] font-semibold text-stone-900">
+                      {t('buyNowPayLater')}
+                    </p>
                     <p className="mt-0.5 text-[13px] leading-snug text-stone-600">
-                      Choose a loan plan next. The loan starts only when you confirm the delivery.
+                      {t('chooseALoanPlan')}
                     </p>
                   </div>
                 </div>
@@ -491,9 +501,9 @@ export function ShopItemDetail() {
                     <Truck className="h-[18px] w-[18px]" />
                   </ToneIcon>
                   <div className="min-w-0">
-                    <p className="text-[15px] font-semibold text-stone-900">Pay on delivery</p>
+                    <p className="text-[15px] font-semibold text-stone-900">{t('payOnDelivery')}</p>
                     <p className="mt-0.5 text-[13px] leading-snug text-stone-600">
-                      Nothing is charged now. You pay in the NIB app when you confirm the delivery.
+                      {t('nothingIsChargedNow')}
                     </p>
                   </div>
                 </div>
@@ -507,12 +517,13 @@ export function ShopItemDetail() {
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs text-stone-500">
-              Total{quantity > 1 ? ` · ${quantity} items` : ''}
+              {t('total')}
+              {quantity > 1 ? t('items', { quantity }) : ''}
             </p>
             <Money amount={totalPrice} className="text-xl font-extrabold text-stone-900" />
             {savedAmount > 0 && (
               <p className="text-[11px] font-semibold text-emerald-700">
-                You save {formatEtb(savedAmount)}
+                {t('youSave', { savedAmount: formatEtb(savedAmount) })}
               </p>
             )}
           </div>
@@ -528,16 +539,16 @@ export function ShopItemDetail() {
               }}
             >
               {soldOut ? (
-                'Sold out'
+                t('soldOut')
               ) : canPayLater ? (
                 <>
                   <CreditCard className="h-4 w-4" />
-                  Pay later
+                  {t('payLater')}
                 </>
               ) : (
                 <>
                   <Truck className="h-4 w-4" />
-                  Place order
+                  {t('placeOrder')}
                 </>
               )}
             </button>
@@ -552,7 +563,7 @@ export function ShopItemDetail() {
               onClick={() => ready() && handleChooseLoanProduct()}
             >
               <CreditCard className="h-4 w-4" />
-              {soldOut ? 'Sold out' : 'Pay later'}
+              {soldOut ? t('soldOut') : t('payLater')}
             </button>
             <button
               type="button"
@@ -561,7 +572,7 @@ export function ShopItemDetail() {
               onClick={() => ready() && setConfirmOpen(true)}
             >
               <Truck className="h-4 w-4" />
-              Pay on delivery
+              {t('payOnDelivery')}
             </button>
           </div>
         )}
@@ -570,12 +581,8 @@ export function ShopItemDetail() {
       <MiniSheet
         open={confirmOpen}
         onOpenChange={(open) => !placingOrder && setConfirmOpen(open)}
-        title="Place this order?"
-        description={
-          paidByPoints
-            ? 'Your points pay for all of it. Nothing else is charged.'
-            : 'Nothing is charged now. You pay when it arrives.'
-        }
+        title={t('placeThisOrder')}
+        description={paidByPoints ? t('yourPointsPayFor') : t('nothingIsChargedNow2')}
         footer={
           <div className="grid grid-cols-2 gap-2">
             <button
@@ -584,7 +591,7 @@ export function ShopItemDetail() {
               onClick={() => setConfirmOpen(false)}
               disabled={placingOrder}
             >
-              Not now
+              {t('notNow')}
             </button>
             <button
               type="button"
@@ -592,7 +599,7 @@ export function ShopItemDetail() {
               onClick={handlePlaceDirectOrder}
               disabled={placingOrder || (pointsChosen && !extras.ready)}
             >
-              {placingOrder ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Place order'}
+              {placingOrder ? <Loader2 className="h-5 w-5 animate-spin" /> : t('placeOrder')}
             </button>
           </div>
         }
@@ -607,7 +614,7 @@ export function ShopItemDetail() {
             <p className="line-clamp-2 text-[15px] font-semibold text-stone-900">{item.name}</p>
             <p className="mt-0.5 text-[13px] text-stone-500">
               {[
-                `Qty ${quantity}`,
+                t('qty', { quantity }),
                 ...groups
                   .map((g: any) => {
                     const label = g.values?.find((v: any) => v.id === selectedOptions[g.id])?.label;
@@ -620,16 +627,16 @@ export function ShopItemDetail() {
         </div>
         <CheckoutExtras extras={extras} paymentType="DIRECT" className="mt-4" />
         <div className="mt-4 space-y-2 rounded-2xl bg-stone-50 p-4">
-          {savedAmount > 0 && <Row label="Discount" value={`−${formatEtb(savedAmount)}`} />}
+          {savedAmount > 0 && <Row label={t('discount')} value={`−${formatEtb(savedAmount)}`} />}
           {pointsDiscount > 0 && (
-            <Row label="Loyalty points" value={`−${formatEtb(pointsDiscount)}`} />
+            <Row label={t('loyaltyPoints')} value={`−${formatEtb(pointsDiscount)}`} />
           )}
-          <Row strong label={paidByPoints ? 'To pay' : 'Total'} value={formatEtb(toPay)} />
+          <Row strong label={paidByPoints ? t('toPay') : t('total')} value={formatEtb(toPay)} />
         </div>
         <p className="mt-3 text-[13px] leading-snug text-stone-600">
           {paidByPoints
-            ? `${item.merchant?.name ?? 'The shop'} confirms your order and arranges delivery. When it arrives, confirm the delivery in My orders with the code we send you.`
-            : `${item.merchant?.name ?? 'The shop'} confirms your order and arranges delivery. When it arrives, confirm the delivery in My orders and pay in the NIB app.`}
+            ? t('afterOrderPoints', { shop: item.merchant?.name ?? t('theShop') })
+            : t('afterOrder', { shop: item.merchant?.name ?? t('theShop') })}
         </p>
       </MiniSheet>
     </div>
@@ -648,6 +655,7 @@ function Gallery({
   videoUrl?: string | null;
   soldOut: boolean;
 }) {
+  const t = useTranslations('borrowerPortal.shopItemDetail');
   const [index, setIndex] = useState(0);
   const track = useRef<HTMLDivElement>(null);
   const goTo = (i: number) =>
@@ -672,7 +680,11 @@ function Gallery({
             <ItemPhoto
               key={`${i}-${src.slice(-24)}`}
               src={src}
-              alt={images.length > 1 ? `${name}, photo ${i + 1} of ${images.length}` : name}
+              alt={
+                images.length > 1
+                  ? t('photoOf', { name, value: i + 1, length: images.length })
+                  : name
+              }
               eager={i === 0}
               fit="contain"
               className="aspect-square w-full shrink-0 snap-center bg-white"
@@ -682,7 +694,7 @@ function Gallery({
       )}
       {soldOut && (
         <span className="absolute left-3 top-3 rounded-full bg-stone-900/80 px-2.5 py-1 text-xs font-semibold text-white">
-          Sold out
+          {t('soldOut')}
         </span>
       )}
       {videoUrl && (
@@ -693,7 +705,7 @@ function Gallery({
           className="absolute right-3 top-3 flex items-center gap-1.5 rounded-full bg-white/95 py-1.5 pl-2 pr-3 text-xs font-semibold text-stone-800 shadow-sm ring-1 ring-stone-200 backdrop-blur-sm"
         >
           <PlayCircle className="h-4 w-4" />
-          Watch video
+          {t('watchVideo')}
         </a>
       )}
       {images.length > 1 && (
@@ -703,7 +715,7 @@ function Gallery({
               key={`${i}-dot`}
               type="button"
               onClick={() => goTo(i)}
-              aria-label={`Photo ${i + 1}`}
+              aria-label={t('photo', { value: i + 1 })}
               aria-current={i === index}
               className={cn(
                 'h-1.5 rounded-full transition-all',
@@ -718,12 +730,13 @@ function Gallery({
 }
 
 function Description({ text }: { text: string }) {
+  const t = useTranslations('borrowerPortal.shopItemDetail');
   const long = text.length > DESCRIPTION_FOLD_CHARS;
   const [open, setOpen] = useState(!long);
   return (
     <section aria-labelledby="about-item">
       <h2 id="about-item" className="mb-2 text-[15px] font-semibold text-stone-900">
-        About this item
+        {t('aboutThisItem')}
       </h2>
       <p
         className={cn(
@@ -740,7 +753,7 @@ function Description({ text }: { text: string }) {
           className="mt-1.5 text-sm font-semibold text-shop-deeper"
           aria-expanded={open}
         >
-          {open ? 'Show less' : 'Show more'}
+          {open ? t('showLess') : t('showMore')}
         </button>
       )}
     </section>

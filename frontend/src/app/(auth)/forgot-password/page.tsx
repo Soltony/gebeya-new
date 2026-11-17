@@ -4,7 +4,10 @@ import { getTranslations } from 'next-intl/server';
 import { ForgotPasswordForm } from '@/features/auth/components/forgot-password-form';
 import { appConfig } from '@/infrastructure/config/app.config';
 
-export const metadata: Metadata = { title: 'Forgot password' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('gebeya.titles');
+  return { title: t('forgotPassword') };
+}
 
 /** Self-service password reset: SMS code (primary) or e-mailed link (secondary). */
 export default async function ForgotPasswordPage() {

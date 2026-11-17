@@ -1,10 +1,14 @@
 import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import { listQuery, pageListParams, Prefetch } from '@/features/auth/api/prefetch';
 import { requireUser } from '@/features/auth/api/session';
 import { RolesPage } from '@/features/roles/components/roles-page';
 import { rolesResource } from '@/features/roles/resource';
 
-export const metadata: Metadata = { title: 'Roles & permissions' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('gebeya.titles');
+  return { title: t('rolesAndPermissions') };
+}
 
 export default async function Page({
   searchParams,

@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { Gift } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
@@ -15,6 +16,7 @@ export function EarnLink({
   borrowerId,
   className,
 }: Readonly<{ borrowerId: string; className?: string }>) {
+  const t = useTranslations('referralPoints.earnLink');
   const referral = useMyReferral();
   const points = useMyPoints();
   const spendable = !!points.data?.redemptionEnabled && (points.data?.availablePoints ?? 0) > 0;
@@ -33,10 +35,10 @@ export function EarnLink({
       )}
     >
       <Gift className="h-4 w-4" aria-hidden />
-      Earn
+      {t('earn')}
       {spendable ? (
         <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-red-600 ring-2 ring-white">
-          <span className="sr-only">Points to spend</span>
+          <span className="sr-only">{t('pointsToSpend')}</span>
         </span>
       ) : null}
     </Link>

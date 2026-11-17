@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/loan/connect/client.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
@@ -10,6 +11,7 @@ import { btn } from '@/features/borrower-portal/components/mini/ui';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
 export function ConnectClient({ superAppToken }: { superAppToken: string }) {
+  const t = useTranslations('borrowerPortal.connectClient');
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
 
@@ -30,7 +32,7 @@ export function ConnectClient({ superAppToken }: { superAppToken: string }) {
           });
 
           const parts: string[] = [];
-          parts.push(String(errorData?.error || 'Session creation failed.'));
+          parts.push(String(errorData?.error || t('sessionCreationFailed')));
           if (errorData?.upstreamWwwAuthenticate) {
             parts.push(`WWW-Authenticate: ${String(errorData.upstreamWwwAuthenticate)}`);
           }
@@ -44,7 +46,7 @@ export function ConnectClient({ superAppToken }: { superAppToken: string }) {
         const { borrowerId } = await response.json();
 
         if (!borrowerId) {
-          throw new Error('Borrower ID not returned from session creation.');
+          throw new Error(t('borrowerIdNotReturned'));
         }
 
         // Replace, so the phone's back button does not return to this screen.
@@ -55,7 +57,7 @@ export function ConnectClient({ superAppToken }: { superAppToken: string }) {
     };
 
     createSession();
-  }, [superAppToken, router]);
+  }, [superAppToken, router, t]);
 
   if (error) {
     return (
@@ -63,21 +65,18 @@ export function ConnectClient({ superAppToken }: { superAppToken: string }) {
         <span className="flex h-16 w-16 items-center justify-center rounded-full bg-red-50 text-red-600 ring-1 ring-inset ring-red-600/15">
           <ShieldAlert className="h-7 w-7" />
         </span>
-        <h1 className="mt-5 text-xl font-bold text-stone-900">We couldn&apos;t sign you in</h1>
-        <p className="mt-2 text-sm leading-relaxed text-stone-600">
-          Please close Gebeya and open it again from the NIB app. If it keeps happening, contact NIB
-          support.
-        </p>
+        <h1 className="mt-5 text-xl font-bold text-stone-900">{t('weCouldnTSign')}</h1>
+        <p className="mt-2 text-sm leading-relaxed text-stone-600">{t('pleaseCloseGebeyaAnd')}</p>
         <button
           type="button"
           className={cn(btn.primary, 'mt-6 w-full')}
           onClick={() => window.location.reload()}
         >
           <RefreshCw className="h-4 w-4" />
-          Try again
+          {t('tryAgain')}
         </button>
         <details className="mt-6 w-full text-left text-xs text-stone-500">
-          <summary className="cursor-pointer text-center">Details for support</summary>
+          <summary className="cursor-pointer text-center">{t('detailsForSupport')}</summary>
           <p className="mt-2 break-words rounded-xl bg-stone-100 p-3 font-mono">{error}</p>
         </details>
       </div>
@@ -95,10 +94,10 @@ export function ConnectClient({ superAppToken }: { superAppToken: string }) {
         className="h-16 w-16"
       />
       <div>
-        <p className="text-lg font-extrabold tracking-tight text-stone-900">Gebeya</p>
+        <p className="text-lg font-extrabold tracking-tight text-stone-900">{t('gebeya')}</p>
         <p className="mt-1 flex items-center justify-center gap-2 text-sm text-stone-500">
           <Loader2 className="h-4 w-4 animate-spin" />
-          Opening securely…
+          {t('openingSecurely')}
         </p>
       </div>
     </div>

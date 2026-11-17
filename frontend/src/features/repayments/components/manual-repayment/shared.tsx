@@ -1,6 +1,8 @@
 'use client';
 
 /* Moved from gebeya/src/components/admin/manual-repayment/shared.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
+import type { Translate } from '@/shared/i18n/translate';
 import { Badge } from '@/shared/shadcn/badge';
 import {
   MANUAL_REPAYMENT_STATUS_LABELS,
@@ -19,7 +21,9 @@ const STATUS_CLASSES: Record<string, string> = {
 };
 
 export function StatusBadge({ status }: { status: string }) {
-  const label = MANUAL_REPAYMENT_STATUS_LABELS[status as ManualRepaymentStatus] ?? status;
+  const tg = useTranslations('gebeya.labels');
+  const label =
+    status in MANUAL_REPAYMENT_STATUS_LABELS ? tg(`manualRepaymentStatus.${status}`) : status;
   const className = STATUS_CLASSES[status];
   return className ? (
     <Badge className={className}>{label}</Badge>
@@ -28,8 +32,14 @@ export function StatusBadge({ status }: { status: string }) {
   );
 }
 
-export function sourceLabel(source: string) {
-  return PAYMENT_SOURCE_LABELS[source as PaymentSource] ?? source;
+/** A payment source's name; `tg` is bound to gebeya.labels. */
+export function sourceLabel(source: string, tg: Translate) {
+  return source in PAYMENT_SOURCE_LABELS ? tg(`paymentSource.${source as PaymentSource}`) : source;
+}
+
+/** A manual repayment status's name; `tg` is bound to gebeya.labels. */
+export function manualStatusLabel(status: string, tg: Translate) {
+  return status in MANUAL_REPAYMENT_STATUS_LABELS ? tg(`manualRepaymentStatus.${status}`) : status;
 }
 
 const birrFormat = new Intl.NumberFormat('en-US', {
@@ -62,29 +72,36 @@ export function dateOnly(value: string | null | undefined) {
  */
 export function BalanceBreakdown({
   balance,
-  title = 'Amount due now',
+  title,
 }: {
   balance: OutstandingBreakdown;
   title?: string;
 }) {
+  const t = useTranslations('repayments.shared');
   const rows: [string, number][] = [
-    ['Principal', balance.principal],
-    ['Interest', balance.interest],
-    ['Service fee', balance.serviceFee],
-    ['Penalty', balance.penalty],
-    ['Tax', balance.tax],
+    [t('component.principal'), balance.principal],
+    [t('component.interest'), balance.interest],
+    [t('component.serviceFee'), balance.serviceFee],
+    [t('component.penalty'), balance.penalty],
+    [t('component.tax'), balance.tax],
   ];
   const payable = balance.payableNow ?? balance.total;
   const showsPartOfLoan = balance.payableNow != null && balance.total > payable + 0.01;
 
   return (
     <div className="rounded-lg border bg-muted/30 p-4">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{title}</p>
-      <p className="mt-1 text-2xl font-bold tabular-nums">{money(payable)} ETB</p>
+      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+        {title ?? t('amountDueNow')}
+      </p>
+      <p className="mt-1 text-2xl font-bold tabular-nums">
+        {t('etb', { payable: money(payable) })}
+      </p>
       {showsPartOfLoan && (
         <p className="text-xs text-muted-foreground">
-          Installment {balance.installmentNumber} of a {money(balance.total)} ETB outstanding
-          balance
+          {t('installmentOfAEtb', {
+            installmentNumber: balance.installmentNumber ?? '',
+            total: money(balance.total),
+          })}
         </p>
       )}
       <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-5">

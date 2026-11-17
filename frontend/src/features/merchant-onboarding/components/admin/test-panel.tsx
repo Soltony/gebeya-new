@@ -1,5 +1,8 @@
 'use client';
 
+import { useOnboardingVocab } from './use-vocab';
+import { useLocale, useTranslations } from 'next-intl';
+import { issueText as issueWords } from '../store/question';
 import { CheckCircle2, CircleDashed, Eraser, XCircle } from 'lucide-react';
 import { useMemo } from 'react';
 import { Button } from '@/shared/shadcn/button';
@@ -18,7 +21,6 @@ import { cn } from '@/shared/gebeya/lib/utils';
 import { builderChoices } from '../../lib/builder-choices';
 import {
   evaluatePolicy,
-  issueText,
   nextStep,
   validateAnswers,
   type AnswerValue,
@@ -28,7 +30,7 @@ import { optionValuesOf } from '../../lib/form-helpers';
 import {
   FACTS,
   FACT_KEYS,
-  FAIL_OUTCOME_LABELS,
+  inLocale,
   type FactKey,
   type Facts,
   type FieldDef,
@@ -38,12 +40,6 @@ import type { BuilderOptions, ResolvedOption } from '../../types';
 import { OutcomeBadge, Setting, Pill } from './shared';
 
 const UNANSWERED = '__unanswered';
-
-const STEP_TEXT = {
-  DECLINE: 'Declined on its own',
-  APPROVE: 'Approved on its own: the merchant is created',
-  REVIEW: 'Goes to a reviewer',
-} as const;
 
 export interface TestCase {
   answers: Answers;
@@ -63,6 +59,11 @@ export function TestPanel({
   test: TestCase;
   onChange: (test: TestCase) => void;
 }>) {
+  const locale = useLocale();
+  const tm = useTranslations('merchantOnboarding');
+  const vocab = useOnboardingVocab();
+  const tLabels = useTranslations('merchantOnboarding.labels');
+  const tr = useTranslations('merchantOnboarding.testPanel');
   const choices = useMemo(() => builderChoices(policy, options), [policy, options]);
   const { state, issues } = useMemo(
     () =>
@@ -94,13 +95,11 @@ export function TestPanel({
         <Card>
           <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
             <div>
-              <CardTitle className="text-base">Answers</CardTitle>
-              <CardDescription>
-                The questions asked for these answers (follow-ups appear as you answer).
-              </CardDescription>
+              <CardTitle className="text-base">{tr('answers')}</CardTitle>
+              <CardDescription>{tr('theQuestionsAskedFor')}</CardDescription>
             </div>
             <Button size="sm" variant="outline" onClick={() => onChange({ ...test, answers: {} })}>
-              <Eraser className="mr-1 h-4 w-4" /> Clear
+              <Eraser className="mr-1 h-4 w-4" /> {tr('clear')}
             </Button>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -124,13 +123,11 @@ export function TestPanel({
       <div className="space-y-4">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Facts and date</CardTitle>
-            <CardDescription>
-              What the server would look up when the application is submitted.
-            </CardDescription>
+            <CardTitle className="text-base">{tr('factsAndDate')}</CardTitle>
+            <CardDescription>{tr('whatTheServerWould')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <Setting label="Today" hint="“Ago” and “from today” count from this day.">
+            <Setting label={tr('today')} hint={tr('agoAndFromToday')}>
               <Input
                 type="date"
                 className="w-48"
@@ -141,7 +138,7 @@ export function TestPanel({
             {FACT_KEYS.map((key) =>
               FACTS[key].kind === 'boolean' ? (
                 <label key={key} className="flex items-center justify-between gap-4 text-sm">
-                  {FACTS[key].label}
+                  {vocab.fact(key)}
                   <Switch
                     checked={test.facts[key] === true}
                     onCheckedChange={(on) => setFact(key, on)}
@@ -149,7 +146,7 @@ export function TestPanel({
                 </label>
               ) : (
                 <label key={key} className="flex items-center justify-between gap-4 text-sm">
-                  {FACTS[key].label}
+                  {vocab.fact(key)}
                   <Input
                     type="number"
                     min={0}
@@ -165,8 +162,8 @@ export function TestPanel({
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Result</CardTitle>
-            <CardDescription>{STEP_TEXT[step]}</CardDescription>
+            <CardTitle className="text-base">{tr('result')}</CardTitle>
+            <CardDescription>{tLabels(`step.${step}`)}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <OutcomeBadge
@@ -175,23 +172,20 @@ export function TestPanel({
               maxScore={evaluation.maxScore}
             />
             {evaluation.belowDeclineScore ? (
-              <p className="text-sm text-destructive">The score is below the decline mark.</p>
+              <p className="text-sm text-destructive">{tr('theScoreIsBelow')}</p>
             ) : null}
             {evaluation.belowApprovalScore ? (
-              <p className="text-sm text-amber-700">
-                The score is below the mark for approving on its own.
-              </p>
+              <p className="text-sm text-amber-700">{tr('theScoreIsBelow2')}</p>
             ) : null}
 
             {issues.length ? (
               <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">
-                <p className="font-medium text-amber-900">
-                  These answers would stop the applicant from submitting:
-                </p>
+                <p className="font-medium text-amber-900">{tr('theseAnswersWouldStop')}</p>
                 <ul className="mt-1 list-disc space-y-0.5 pl-5 text-amber-900">
                   {issues.map((issue) => (
                     <li key={issue.key}>
-                      {policy.fields.find((f) => f.key === issue.key)?.label.en}: {issueText(issue)}
+                      {inLocale(policy.fields.find((f) => f.key === issue.key)?.label, locale)}:{' '}
+                      {issueWords(issue, tm, locale)}
                     </li>
                   ))}
                 </ul>
@@ -219,10 +213,17 @@ export function TestPanel({
                       {rule.status === 'MET'
                         ? 'met'
                         : rule.status === 'NOT_MET'
-                          ? `not met · ${rule.onFail === 'NONE' ? 'no effect' : FAIL_OUTCOME_LABELS[rule.onFail].toLowerCase()}`
-                          : 'does not apply'}
+                          ? tr('notMet', {
+                              effect:
+                                rule.onFail === 'NONE'
+                                  ? tr('noEffect')
+                                  : vocab.failOutcome(rule.onFail).toLowerCase(),
+                            })
+                          : tr('doesNotApply')}
                     </span>
-                    {rule.points ? <Pill variant="secondary">+{rule.points} pts</Pill> : null}
+                    {rule.points ? (
+                      <Pill variant="secondary">{tr('pts', { points: rule.points })}</Pill>
+                    ) : null}
                   </div>
                   <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
                     {rule.tests.map((t, i) => (
@@ -231,7 +232,10 @@ export function TestPanel({
                           {t.passed ? '✓' : '✗'}
                         </span>
                         <span>
-                          {t.test} <span className="text-foreground">— seen: {t.actual}</span>
+                          {t.test}{' '}
+                          <span className="text-foreground">
+                            {tr('seen', { actual: t.actual })}
+                          </span>
                         </span>
                       </li>
                     ))}
@@ -257,6 +261,7 @@ function AnswerInput({
   options: ResolvedOption[];
   onChange: (value: AnswerValue) => void;
 }>) {
+  const tr = useTranslations('merchantOnboarding.testPanel');
   const text = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
   switch (field.type) {
     case 'date':
@@ -288,7 +293,7 @@ function AnswerInput({
             <SelectValue />
           </SelectTrigger>
           <SelectContent className="max-h-72">
-            <SelectItem value={UNANSWERED}>Not answered</SelectItem>
+            <SelectItem value={UNANSWERED}>{tr('notAnswered')}</SelectItem>
             {options.map((o) => (
               <SelectItem key={o.value} value={o.value}>
                 {o.label.en}
@@ -325,9 +330,9 @@ function AnswerInput({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={UNANSWERED}>Not answered</SelectItem>
-            <SelectItem value="yes">Yes</SelectItem>
-            <SelectItem value="no">No</SelectItem>
+            <SelectItem value={UNANSWERED}>{tr('notAnswered')}</SelectItem>
+            <SelectItem value="yes">{tr('yes')}</SelectItem>
+            <SelectItem value="no">{tr('no')}</SelectItem>
           </SelectContent>
         </Select>
       );
@@ -335,7 +340,7 @@ function AnswerInput({
       return (
         <label className="flex items-center gap-2 text-sm">
           <Checkbox checked={value === true} onCheckedChange={(on) => onChange(on === true)} />
-          Ticked
+          {tr('ticked')}
         </label>
       );
     case 'file': {
@@ -353,7 +358,7 @@ function AnswerInput({
               onChange(n ? Array.from({ length: n }, (_, i) => `test-file-${i + 1}`) : null);
             }}
           />
-          <span className="text-sm text-muted-foreground">files uploaded</span>
+          <span className="text-sm text-muted-foreground">{tr('filesUploaded')}</span>
         </div>
       );
     }

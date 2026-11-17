@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/shop/shop-browse.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -39,6 +40,7 @@ const NEW_ITEM_DAYS = 7;
 const SEARCH_DEBOUNCE_MS = 300;
 
 export function ShopBrowse({ hasActiveLoan = false }: { hasActiveLoan?: boolean } = {}) {
+  const t = useTranslations('borrowerPortal.shopBrowse');
   const router = useRouter();
   const searchParams = useSearchParams();
   const borrowerId = searchParams?.get('borrowerId') || '';
@@ -114,13 +116,13 @@ export function ShopBrowse({ hasActiveLoan = false }: { hasActiveLoan?: boolean 
     if (!merchantId) return null;
     const groups: Record<string, { name: string; items: any[] }> = {};
     for (const item of sortedItems) {
-      const catName = item.category?.name || 'Other';
+      const catName = item.category?.name || t('other');
       const catId = item.category?.id || 'uncategorized';
       if (!groups[catId]) groups[catId] = { name: catName, items: [] };
       groups[catId].items.push(item);
     }
     return Object.values(groups);
-  }, [sortedItems, merchantId]);
+  }, [sortedItems, merchantId, t]);
 
   const filteredMerchants = useMemo(() => {
     const query = merchantSearch.trim().toLowerCase();
@@ -143,10 +145,10 @@ export function ShopBrowse({ hasActiveLoan = false }: { hasActiveLoan?: boolean 
   };
 
   const heading = debouncedSearch
-    ? `Results for “${debouncedSearch}”`
+    ? t('resultsFor', { search: debouncedSearch })
     : selectedMerchant
       ? selectedMerchant.name
-      : (selectedCategory?.name ?? 'All products');
+      : (selectedCategory?.name ?? t('allProducts'));
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -159,8 +161,8 @@ export function ShopBrowse({ hasActiveLoan = false }: { hasActiveLoan?: boolean 
             onKeyDown={(e) => {
               if (e.key === 'Escape') setSearch('');
             }}
-            placeholder="Search products"
-            aria-label="Search products"
+            placeholder={t('searchProducts')}
+            aria-label={t('searchProducts')}
             inputMode="search"
             enterKeyHint="search"
             className="h-11 w-full rounded-full border border-stone-200 bg-stone-100/80 pl-11 pr-11 text-[15px] text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-shop-deep focus:bg-white focus:ring-2 focus:ring-shop/30"
@@ -169,7 +171,7 @@ export function ShopBrowse({ hasActiveLoan = false }: { hasActiveLoan?: boolean 
             <button
               type="button"
               onClick={() => setSearch('')}
-              aria-label="Clear search"
+              aria-label={t('clearSearch')}
               className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-stone-500 hover:bg-stone-200"
             >
               <X className="h-4 w-4" />
@@ -188,25 +190,24 @@ export function ShopBrowse({ hasActiveLoan = false }: { hasActiveLoan?: boolean 
               <CreditCard className="h-5 w-5" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[15px] font-semibold">You have an active loan</span>
-              <span className="block text-[13px] text-white/70">See your balance and repay</span>
+              <span className="block text-[15px] font-semibold">{t('youHaveAnActive')}</span>
+              <span className="block text-[13px] text-white/70">{t('seeYourBalanceAnd')}</span>
             </span>
             <ChevronRight className="h-5 w-5 shrink-0 text-white/70" />
           </Link>
         )}
 
-
         {!filtered && !hasActiveLoan && (
           <div className="mini-rise grid grid-cols-2 gap-3">
             <ValueCard
               icon={<CreditCard className="h-[18px] w-[18px]" />}
-              title="Pay later"
-              text="Spread the cost with a loan"
+              title={t('payLater')}
+              text={t('spreadTheCostWith')}
             />
             <ValueCard
               icon={<Truck className="h-[18px] w-[18px]" />}
-              title="Pay on delivery"
-              text="Nothing to pay upfront"
+              title={t('payOnDelivery')}
+              text={t('nothingToPayUpfront')}
             />
           </div>
         )}
@@ -215,9 +216,9 @@ export function ShopBrowse({ hasActiveLoan = false }: { hasActiveLoan?: boolean 
           <div
             className="mini-no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4"
             role="group"
-            aria-label="Categories"
+            aria-label={t('categories')}
           >
-            {[{ id: '', name: 'All' }, ...categories].map((c) => {
+            {[{ id: '', name: t('all') }, ...categories].map((c) => {
               const active = categoryId === c.id;
               return (
                 <button
@@ -240,9 +241,9 @@ export function ShopBrowse({ hasActiveLoan = false }: { hasActiveLoan?: boolean 
         )}
 
         {merchants.length > 0 && (
-          <section aria-label="Shops">
+          <section aria-label={t('shops')}>
             <SectionHeading
-              title="Shops"
+              title={t('shops')}
               action={
                 merchants.length > MAX_VISIBLE_MERCHANTS ? (
                   <button
@@ -250,7 +251,7 @@ export function ShopBrowse({ hasActiveLoan = false }: { hasActiveLoan?: boolean 
                     onClick={() => setShowAllMerchants((v) => !v)}
                     className="flex shrink-0 items-center gap-0.5 text-sm font-semibold text-shop-deeper"
                   >
-                    {showAllMerchants ? 'Show less' : 'See all'}
+                    {showAllMerchants ? t('showLess') : t('seeAll')}
                     <ChevronRight className="h-4 w-4" />
                   </button>
                 ) : null
@@ -262,8 +263,8 @@ export function ShopBrowse({ hasActiveLoan = false }: { hasActiveLoan?: boolean 
                 <input
                   value={merchantSearch}
                   onChange={(e) => setMerchantSearch(e.target.value)}
-                  placeholder="Search shops"
-                  aria-label="Search shops"
+                  placeholder={t('searchShops')}
+                  aria-label={t('searchShops')}
                   className="h-10 w-full rounded-full border border-stone-200 bg-white pl-10 pr-4 text-sm outline-none focus:border-shop-deep focus:ring-2 focus:ring-shop/30"
                 />
               </div>
@@ -321,7 +322,7 @@ export function ShopBrowse({ hasActiveLoan = false }: { hasActiveLoan?: boolean 
             </div>
             {showAllMerchants && filteredMerchants.length === 0 && (
               <p className="rounded-2xl border border-dashed border-stone-200 bg-white px-4 py-6 text-center text-sm text-stone-500">
-                No shops match your search.
+                {t('noShopsMatchYour')}
               </p>
             )}
           </section>
@@ -330,11 +331,7 @@ export function ShopBrowse({ hasActiveLoan = false }: { hasActiveLoan?: boolean 
         <section aria-live="polite">
           <SectionHeading
             title={heading}
-            subtitle={
-              loaded && !error
-                ? `${sortedItems.length} item${sortedItems.length === 1 ? '' : 's'}`
-                : undefined
-            }
+            subtitle={loaded && !error ? t('itemCount', { count: sortedItems.length }) : undefined}
             action={
               filtered ? (
                 <button
@@ -342,7 +339,7 @@ export function ShopBrowse({ hasActiveLoan = false }: { hasActiveLoan?: boolean 
                   onClick={clearFilters}
                   className="shrink-0 text-sm font-semibold text-shop-deeper"
                 >
-                  Clear
+                  {t('clear')}
                 </button>
               ) : null
             }
@@ -352,15 +349,15 @@ export function ShopBrowse({ hasActiveLoan = false }: { hasActiveLoan?: boolean 
             <EmptyState
               tone="red"
               icon={<RefreshCw className="h-8 w-8" />}
-              title="We couldn't load the shop"
-              text="Check your connection and try again."
+              title={t('weCouldnTLoad')}
+              text={t('checkYourConnectionAnd')}
               action={
                 <button
                   type="button"
                   className={cn(btn.primary, 'w-full')}
                   onClick={() => setAttempt((n) => n + 1)}
                 >
-                  Try again
+                  {t('tryAgain')}
                 </button>
               }
             />
@@ -380,12 +377,8 @@ export function ShopBrowse({ hasActiveLoan = false }: { hasActiveLoan?: boolean 
           ) : sortedItems.length === 0 ? (
             <EmptyState
               icon={filtered ? <SearchX className="h-8 w-8" /> : <Store className="h-8 w-8" />}
-              title={filtered ? 'Nothing found' : 'The shelves are empty'}
-              text={
-                filtered
-                  ? 'Try another word, or clear the filters to see everything.'
-                  : 'No products are available yet. Please check back soon.'
-              }
+              title={filtered ? t('nothingFound') : t('theShelvesAreEmpty')}
+              text={filtered ? t('tryAnotherWordOr') : t('noProductsAreAvailable')}
               action={
                 filtered ? (
                   <button
@@ -393,7 +386,7 @@ export function ShopBrowse({ hasActiveLoan = false }: { hasActiveLoan?: boolean 
                     className={cn(btn.outline, 'w-full')}
                     onClick={clearFilters}
                   >
-                    Clear filters
+                    {t('clearFilters')}
                   </button>
                 ) : null
               }
@@ -473,6 +466,7 @@ function ShopProductCard({
   eager: boolean;
   onSelect: (id: string) => void;
 }) {
+  const t = useTranslations('borrowerPortal.shopBrowse');
   const hasDiscount =
     item.bestDiscount && item.discountedPrice != null && item.discountedPrice < item.price;
   const price = hasDiscount ? item.discountedPrice : item.price;
@@ -485,7 +479,7 @@ function ShopProductCard({
         type="button"
         onClick={() => onSelect(item.id)}
         className="block w-full text-left"
-        aria-label={`${item.name}${soldOut ? ', sold out' : ''}`}
+        aria-label={soldOut ? t('soldOutLabel', { name: item.name }) : item.name}
       >
         <div className="relative">
           <ItemPhoto
@@ -497,18 +491,20 @@ function ShopProductCard({
           <div className="absolute left-2 top-2 flex flex-col items-start gap-1">
             {item.bestDiscount && (
               <span className="rounded-full bg-[#d92d20] px-2 py-0.5 text-[11px] font-bold text-white shadow-sm">
-                {item.bestDiscount.type === 'PERCENTAGE' ? `−${item.bestDiscount.value}%` : 'Sale'}
+                {item.bestDiscount.type === 'PERCENTAGE'
+                  ? `−${item.bestDiscount.value}%`
+                  : t('sale')}
               </span>
             )}
             {isNew && (
               <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white shadow-sm">
-                New
+                {t('new')}
               </span>
             )}
           </div>
           {soldOut && (
             <span className="absolute bottom-2 left-2 rounded-full bg-stone-900/80 px-2 py-0.5 text-[11px] font-semibold text-white">
-              Sold out
+              {t('soldOut')}
             </span>
           )}
         </div>
@@ -534,7 +530,7 @@ function ShopProductCard({
           {payLater && (
             <p className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-shop-soft px-2 py-0.5 text-[11px] font-semibold text-shop-deeper">
               <CreditCard className="h-3 w-3" />
-              Pay later
+              {t('payLater')}
             </p>
           )}
         </div>
@@ -544,7 +540,7 @@ function ShopProductCard({
           href={item.videoUrl}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label={`Watch a video of ${item.name}`}
+          aria-label={t('watchAVideoOf', { name: item.name })}
           className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-stone-800 shadow-sm backdrop-blur-sm"
         >
           <PlayCircle className="h-[18px] w-[18px]" />

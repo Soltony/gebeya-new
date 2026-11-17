@@ -1,10 +1,14 @@
 import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import { Loader2 } from 'lucide-react';
 import { Suspense } from 'react';
 import { EarnPage } from '@/features/referral-points/components/earn/earn-page';
 import { sessionBorrowerId, type SearchParams } from '@/features/gebeya-core/api/borrower-pages';
 
-export const metadata: Metadata = { title: 'Earn' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('gebeya.titles');
+  return { title: t('earn') };
+}
 
 /** The mini app's Earn page: points, the referral code and what it earned. */
 export default async function Page({

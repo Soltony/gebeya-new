@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/dashboard/dashboard-client.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -77,6 +78,7 @@ export function DashboardClient({
   taxConfigs,
   asOfDate,
 }: DashboardClientProps) {
+  const t = useTranslations('borrowerPortal.dashboardClient');
   const router = useRouter();
   const searchParams = useSearchParams();
   const providerIdFromUrl = searchParams.get('providerId');
@@ -121,19 +123,19 @@ export function DashboardClient({
         const response = await bffFetch(
           `/api/borrowers/agreements?providerId=${providerId}&borrowerId=${borrowerId}`,
         );
-        if (!response.ok) throw new Error('Failed to check agreement status');
+        if (!response.ok) throw new Error(t('failedToCheckAgreement'));
         const data = await response.json();
         setAgreementState(data);
       } catch (error) {
         console.error(error);
         toast({
-          title: 'Error',
-          description: 'Could not verify agreement status.',
+          title: t('error'),
+          description: t('couldNotVerifyAgreement'),
           variant: 'destructive',
         });
       }
     },
-    [borrowerId, toast],
+    [borrowerId, toast, t],
   );
 
   const handleAcceptAgreement = async () => {
@@ -144,7 +146,7 @@ export function DashboardClient({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ borrowerId, termsId: agreementState.terms.id }),
       });
-      if (!response.ok) throw new Error('Failed to accept agreement.');
+      if (!response.ok) throw new Error(t('failedToAcceptAgreement'));
 
       setAgreementState((prev) => ({ ...prev, hasAgreed: true }));
       setIsAgreementDialogOpen(false);
@@ -156,8 +158,8 @@ export function DashboardClient({
     } catch (error) {
       console.error(error);
       toast({
-        title: 'Error',
-        description: 'Could not save agreement.',
+        title: t('error'),
+        description: t('couldNotSaveAgreement'),
         variant: 'destructive',
       });
     }
@@ -197,14 +199,14 @@ export function DashboardClient({
       } catch (error) {
         if (!isLatest()) return;
         console.error('Error recalculating eligibility:', error);
-        const defaultReason = 'Could not calculate loan eligibility for this provider.';
+        const defaultReason = t('couldNotCalculateEligibility');
         const newReasons = provider.products.reduce(
           (acc, p) => ({ ...acc, [p.id]: defaultReason }),
           {},
         );
         setEligibility({ limits: {}, reasons: newReasons });
         toast({
-          title: 'Calculation Error',
+          title: t('calculationError'),
           description: defaultReason,
           variant: 'destructive',
         });
@@ -212,7 +214,7 @@ export function DashboardClient({
         if (isLatest()) setIsRecalculating(false);
       }
     },
-    [borrowerId, providers, toast],
+    [borrowerId, providers, toast, t],
   );
 
   useEffect(() => {
@@ -460,7 +462,7 @@ export function DashboardClient({
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.error || 'Failed to process payment.');
+        throw new Error(errorData.error || t('failedToProcessPayment'));
       }
 
       const updatedLoanData = await response.json();
@@ -486,8 +488,8 @@ export function DashboardClient({
       }
 
       toast({
-        title: 'Payment Successful',
-        description: `${formatCurrency(amount)} has been paid towards your loan.`,
+        title: t('paymentSuccessful'),
+        description: t('hasBeenPaidTowards', { amount: formatCurrency(amount) }),
       });
 
       try {
@@ -509,7 +511,7 @@ export function DashboardClient({
       }
     } catch (error: any) {
       toast({
-        title: 'Payment Error',
+        title: t('paymentError'),
         description: error.message,
         variant: 'destructive',
       });
@@ -580,7 +582,7 @@ export function DashboardClient({
     <>
       <div className="flex min-h-dvh flex-col">
         {checkout ? (
-          <MiniHeader back={backToItem} title="Choose a loan plan" subtitle="Step 2 of 3" />
+          <MiniHeader back={backToItem} title={t('chooseALoanPlan')} subtitle={t('step2Of3')} />
         ) : (
           <MiniHeader brand right={<EarnLink borrowerId={borrowerId ?? ''} />} />
         )}
@@ -588,7 +590,7 @@ export function DashboardClient({
         <main className="mx-auto w-full max-w-2xl flex-1 space-y-5 px-4 pb-6 pt-4">
           {checkout && (
             <div className="mini-rise space-y-4">
-              <Steps steps={['Item', 'Loan plan', 'Confirm']} current={1} />
+              <Steps steps={[t('stepItem'), t('stepLoanPlan'), t('stepConfirm')]} current={1} />
               <div className={cn(card, 'flex items-center gap-3 p-3')}>
                 <ItemPhoto
                   src={firstImage(checkoutItem?.imageUrl)}
@@ -596,7 +598,7 @@ export function DashboardClient({
                   className="h-14 w-14 shrink-0 rounded-2xl bg-white ring-1 ring-stone-200"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs text-stone-500">You're buying</p>
+                  <p className="text-xs text-stone-500">{t('youReBuying')}</p>
                   {checkoutItem ? (
                     <p className="truncate text-[15px] font-semibold text-stone-900">
                       {checkoutQty > 1 ? `${checkoutQty} × ` : ''}
@@ -618,7 +620,7 @@ export function DashboardClient({
             <div
               className="mini-no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4"
               role="tablist"
-              aria-label="Lenders"
+              aria-label={t('lenders')}
             >
               {providers.map((provider) => {
                 const active = selectedProviderId === provider.id;
@@ -691,7 +693,7 @@ export function DashboardClient({
               <div className="relative flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-xs font-medium opacity-75">
-                    {selectedProvider?.name ?? 'Your account'}
+                    {selectedProvider?.name ?? t('yourAccount')}
                   </p>
                   <p className="truncate text-[15px] font-semibold">
                     {selectedAccount.customerName}
@@ -709,7 +711,7 @@ export function DashboardClient({
                       onColor === '#ffffff' ? 'rgba(255,255,255,0.2)' : 'rgba(28,25,23,0.1)',
                   }}
                 >
-                  Change account
+                  {t('changeAccount')}
                 </button>
               </div>
               <div
@@ -720,7 +722,7 @@ export function DashboardClient({
                 }}
               >
                 <LimitFigure
-                  label="Max limit"
+                  label={t('maxLimit')}
                   value={renderAmount(overallMaxLimit, isMaxLimitVisible)}
                   visible={isMaxLimitVisible}
                   onToggle={() => setIsMaxLimitVisible((v) => !v)}
@@ -728,7 +730,7 @@ export function DashboardClient({
                   skeletonTone={onColor}
                 />
                 <LimitFigure
-                  label="Available"
+                  label={t('available')}
                   value={renderAmount(availableToBorrow, isAvailableVisible)}
                   visible={isAvailableVisible}
                   onToggle={() => setIsAvailableVisible((v) => !v)}
@@ -740,7 +742,7 @@ export function DashboardClient({
               {isUpdatingLimit && (
                 <p className="relative mt-3 flex items-center gap-2 text-xs opacity-80">
                   <Loader2 className="h-3 w-3 animate-spin" />
-                  Checking your account activity. Your limit will update shortly.
+                  {t('checkingYourAccountActivity')}
                 </p>
               )}
             </div>
@@ -757,9 +759,11 @@ export function DashboardClient({
                 <History className="h-[18px] w-[18px]" />
               </ToneIcon>
               <span className="min-w-0 flex-1">
-                <span className="block text-[15px] font-semibold text-stone-900">Loan history</span>
+                <span className="block text-[15px] font-semibold text-stone-900">
+                  {t('loanHistory')}
+                </span>
                 <span className="block text-[13px] text-stone-500">
-                  Your loans, repayments and receipts
+                  {t('yourLoansRepaymentsAnd')}
                 </span>
               </span>
               <ChevronRight className="h-5 w-5 shrink-0 text-stone-400" />
@@ -769,11 +773,9 @@ export function DashboardClient({
           {selectedProvider && (
             <section>
               <SectionHeading
-                title={checkout ? `Plans from ${selectedProvider.name}` : 'Loan plans'}
+                title={checkout ? t('plansFrom', { name: selectedProvider.name }) : t('loanPlans')}
                 subtitle={
-                  checkout
-                    ? 'You see the full cost before you confirm.'
-                    : `From ${selectedProvider.name}`
+                  checkout ? t('youSeeTheFull') : t('from', { name: selectedProvider.name })
                 }
               />
               <div className="space-y-3">
@@ -800,7 +802,7 @@ export function DashboardClient({
                       availableToBorrow={availableToBorrow}
                       asOfDate={asOfDate}
                       checking={isRecalculating}
-                      actionLabel={checkout ? 'Choose' : 'Apply'}
+                      actionLabel={checkout ? t('choose') : t('apply')}
                     />
                   );
                 })}
@@ -809,8 +811,8 @@ export function DashboardClient({
                 <EmptyState
                   tone="neutral"
                   icon={<Landmark className="h-8 w-8" />}
-                  title="No loan plans right now"
-                  text={`${selectedProvider.name} has no loan plans open at the moment. Please check back later.`}
+                  title={t('noLoanPlansRight')}
+                  text={t('hasNoLoanPlans', { name: selectedProvider.name })}
                 />
               )}
             </section>
@@ -836,8 +838,8 @@ export function DashboardClient({
       <MiniSheet
         open={isAgreementDialogOpen}
         onOpenChange={setIsAgreementDialogOpen}
-        title="Terms and conditions"
-        description={`Please read and accept ${selectedProvider?.name ?? 'the lender'}'s terms to continue.`}
+        title={t('termsAndConditions')}
+        description={t('acceptTermsOf', { lender: selectedProvider?.name ?? t('theLender') })}
         footer={
           <div className="space-y-3">
             <label htmlFor="terms" className="flex items-start gap-3 text-sm text-stone-800">
@@ -847,7 +849,7 @@ export function DashboardClient({
                 onCheckedChange={(checked) => setAgreementChecked(!!checked)}
                 className="mt-0.5"
               />
-              I have read and agree to the terms and conditions.
+              {t('iHaveReadAnd')}
             </label>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -855,7 +857,7 @@ export function DashboardClient({
                 className={btn.outline}
                 onClick={() => setIsAgreementDialogOpen(false)}
               >
-                Cancel
+                {t('cancel')}
               </button>
               <button
                 type="button"
@@ -864,7 +866,7 @@ export function DashboardClient({
                 className={btn.primary}
                 style={agreementChecked ? { backgroundColor: color, color: onColor } : undefined}
               >
-                I agree
+                {t('iAgree')}
               </button>
             </div>
           </div>
@@ -882,8 +884,8 @@ export function DashboardClient({
           setShowAccountModal(open);
         }}
         required={!selectedAccount}
-        title="Choose your account"
-        description="Your loan is paid into this account. You need one to continue."
+        title={t('chooseYourAccount')}
+        description={t('yourLoanIsPaid')}
       >
         {borrowerId && (
           <AccountSelector
@@ -906,7 +908,7 @@ export function DashboardClient({
                   const data = await res.json();
                   if (!res.ok) {
                     toast({
-                      title: 'Provisioning failed',
+                      title: t('provisioningFailed'),
                       description: data?.error || JSON.stringify(data),
                       variant: 'destructive',
                     });
@@ -914,19 +916,19 @@ export function DashboardClient({
                     toast(
                       data?.pending && !data?.saved && !data?.reused
                         ? {
-                            title: 'Fetching your details',
-                            description: 'Your limit will update in a moment.',
+                            title: t('fetchingYourDetails'),
+                            description: t('yourLimitWillUpdate'),
                           }
                         : {
-                            title: 'Account saved',
-                            description: 'Your limit is being worked out from this account.',
+                            title: t('accountSaved'),
+                            description: t('yourLimitIsBeing'),
                           },
                     );
                     followDataFetch(acc.accountNumber, data);
                   }
                 } catch (err: any) {
                   toast({
-                    title: 'Provisioning error',
+                    title: t('provisioningError'),
                     description: String(err?.message ?? err),
                     variant: 'destructive',
                   });
@@ -959,6 +961,7 @@ function LimitFigure({
   skeletonTone: string;
   alignEnd?: boolean;
 }) {
+  const t = useTranslations('borrowerPortal.dashboardClient');
   return (
     <div className={cn('min-w-0', alignEnd && 'text-right')}>
       <div className={cn('flex items-center gap-1.5', alignEnd && 'justify-end')}>
@@ -966,7 +969,11 @@ function LimitFigure({
         <button
           type="button"
           onClick={onToggle}
-          aria-label={visible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
+          aria-label={
+            visible
+              ? t('hide', { label: label.toLowerCase() })
+              : t('show', { label: label.toLowerCase() })
+          }
           className="flex h-6 w-6 items-center justify-center rounded-full opacity-75 hover:opacity-100"
         >
           {visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}

@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/merchants/orders/cancel-order-dialog.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/shared/shadcn/button';
 import {
@@ -40,6 +41,7 @@ export default function CancelOrderDialog({
   onOpenChange,
   onConfirm,
 }: CancelOrderDialogProps) {
+  const t = useTranslations('marketplace.cancelOrderDialog');
   const [reasonType, setReasonType] = useState(DEFAULT_REASON);
   const [customReason, setCustomReason] = useState('');
 
@@ -61,11 +63,8 @@ export default function CancelOrderDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Cancel Order</DialogTitle>
-          <DialogDescription>
-            Canceling order {orderId} will notify the borrower and cancel the linked loan
-            application.
-          </DialogDescription>
+          <DialogTitle>{t('cancelOrder')}</DialogTitle>
+          <DialogDescription>{t('cancelingOrderWillNotify', { orderId })}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3">
@@ -74,30 +73,28 @@ export default function CancelOrderDialog({
               role="alert"
               className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
             >
-              The customer already paid {paidAmount} online for this order. If you cancel it, the
-              customer is told the payment will be refunded, and the bank&apos;s operations team is
-              alerted to arrange the refund.
+              {t('theCustomerAlreadyPaid', { paidAmount })}
             </p>
           ) : null}
           <div className="space-y-1.5">
-            <label className="text-sm font-medium">Reason for cancellation</label>
+            <label className="text-sm font-medium">{t('reasonForCancellation')}</label>
             <Select value={reasonType} onValueChange={setReasonType}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="Item not available">Item not available</SelectItem>
-                <SelectItem value="Out of stock">Out of stock</SelectItem>
-                <SelectItem value="Item discontinued">Item discontinued</SelectItem>
-                <SelectItem value="Price changed">Price changed</SelectItem>
-                <SelectItem value="Other">Other (custom reason)</SelectItem>
+                <SelectItem value="Item not available">{t('itemNotAvailable')}</SelectItem>
+                <SelectItem value="Out of stock">{t('outOfStock')}</SelectItem>
+                <SelectItem value="Item discontinued">{t('itemDiscontinued')}</SelectItem>
+                <SelectItem value="Price changed">{t('priceChanged')}</SelectItem>
+                <SelectItem value="Other">{t('otherCustomReason')}</SelectItem>
               </SelectContent>
             </Select>
           </div>
 
           {reasonType === 'Other' ? (
             <Textarea
-              placeholder="Enter custom reason..."
+              placeholder={t('enterCustomReason')}
               value={customReason}
               onChange={(event) => setCustomReason(event.target.value)}
               rows={3}
@@ -107,14 +104,14 @@ export default function CancelOrderDialog({
 
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
-            Go Back
+            {t('goBack')}
           </Button>
           <Button
             variant="destructive"
             onClick={() => onConfirm(resolvedReason || DEFAULT_REASON)}
             disabled={isSubmitting || !resolvedReason}
           >
-            {isSubmitting ? 'Cancelling...' : 'Cancel Order'}
+            {isSubmitting ? t('cancelling') : t('cancelOrder')}
           </Button>
         </DialogFooter>
       </DialogContent>

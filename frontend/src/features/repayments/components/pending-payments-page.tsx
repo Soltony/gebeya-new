@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/pending-payments/page.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useState } from 'react';
 import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permission';
 import {
@@ -81,23 +82,11 @@ type PendingPaymentRow = {
 
 const ITEMS_PER_PAGE = 20;
 
-const STATUS_LABELS: Record<string, string> = {
-  PENDING: 'Pending',
-  EXPIRED: 'Expired',
-  FAILED: 'Failed',
-  COMPLETED: 'Completed',
-};
-
-const STATUS_HINTS: Record<string, string> = {
-  PENDING: 'Sent to the gateway, no confirmation received yet.',
-  EXPIRED:
-    'No confirmation arrived in time. Most were retried successfully — check for a Completed intent on the same loan before resolving one.',
-  FAILED:
-    'A confirmation arrived but carried more money than the loan owed, so nothing was booked.',
-  COMPLETED: 'Already booked against the loan. Shown for reference only; these cannot be resolved.',
-};
+/** Intent statuses named under status.<STATUS>, with an explanation under statusHint.<STATUS>. */
+const NAMED_STATUSES = new Set(['PENDING', 'EXPIRED', 'FAILED', 'COMPLETED']);
 
 export default function PendingPaymentsPage() {
+  const t = useTranslations('repayments.pendingPaymentsPage');
   useRequirePermission(['pending-payments', 'reversals']);
 
   const { toast } = useToast();
@@ -147,13 +136,13 @@ export default function PendingPaymentsPage() {
       setIsLoading(true);
       try {
         const res = await bffFetch(`/api/pending-payments?${query}`);
-        if (!res.ok) throw new Error('Failed to fetch pending payments');
+        if (!res.ok) throw new Error(t('failedToFetchPending'));
         const data = await res.json();
         setRows(data.rows || []);
         setTotalPages(data.totalPages || 1);
       } catch (e: any) {
         toast({
-          title: 'Error',
+          title: t('error'),
           description: String(e?.message ?? e),
           variant: 'destructive',
         });
@@ -163,7 +152,7 @@ export default function PendingPaymentsPage() {
     };
 
     void fetchRows();
-  }, [query, toast]);
+  }, [query, toast, t]);
 
   const openResolveDialog = (row: PendingPaymentRow) => {
     setResolvingRow(row);
@@ -175,8 +164,8 @@ export default function PendingPaymentsPage() {
   const submitResolve = async () => {
     if (!resolvingRow || !ftReference.trim()) {
       toast({
-        title: 'Error',
-        description: 'Please enter a valid FT reference number',
+        title: t('error'),
+        description: t('pleaseEnterAValid'),
         variant: 'destructive',
       });
       return;
@@ -194,11 +183,11 @@ export default function PendingPaymentsPage() {
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || 'Resolve request failed');
+      if (!res.ok) throw new Error(data?.error || t('resolveRequestFailed'));
 
       toast({
-        title: 'Submitted',
-        description: 'Resolve request submitted for approval.',
+        title: t('submitted'),
+        description: t('resolveRequestSubmittedFor'),
       });
       setResolveDialogOpen(false);
       setResolvingRow(null);
@@ -211,7 +200,7 @@ export default function PendingPaymentsPage() {
       setTotalPages(refreshed.totalPages || 1);
     } catch (e: any) {
       toast({
-        title: 'Error',
+        title: t('error'),
         description: String(e?.message ?? e),
         variant: 'destructive',
       });
@@ -222,10 +211,10 @@ export default function PendingPaymentsPage() {
 
   const statusBadge = (row: PendingPaymentRow) => {
     if (row.pendingApproval) {
-      return <Badge variant="outline">Pending Approval</Badge>;
+      return <Badge variant="outline">{t('pendingApproval')}</Badge>;
     }
     const normalized = (row.status || '').toUpperCase();
-    const label = STATUS_LABELS[normalized] || row.status;
+    const label = NAMED_STATUSES.has(normalized) ? t(`statusName.${normalized}`) : row.status;
     if (normalized === PENDING_PAYMENT_STATUS.Completed) {
       return <Badge className="bg-green-700 text-white">{label}</Badge>;
     }
@@ -239,18 +228,15 @@ export default function PendingPaymentsPage() {
     <div className="flex-1 space-y-4 p-8 pt-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-3xl font-bold tracking-tight">Pending Payments</h2>
-          <p className="text-muted-foreground">
-            Payments the gateway or the bank never confirmed, which can be marked as successful by
-            providing the FT reference number.
-          </p>
+          <h2 className="text-3xl font-bold tracking-tight">{t('pendingPayments')}</h2>
+          <p className="text-muted-foreground">{t('paymentsTheGatewayOr')}</p>
         </div>
       </div>
 
       <Tabs value={kind} onValueChange={(value) => setKind(value as 'loans' | 'orders')}>
         <TabsList>
-          <TabsTrigger value="loans">Loan repayments</TabsTrigger>
-          <TabsTrigger value="orders">Order payments</TabsTrigger>
+          <TabsTrigger value="loans">{t('loanRepayments')}</TabsTrigger>
+          <TabsTrigger value="orders">{t('orderPayments')}</TabsTrigger>
         </TabsList>
       </Tabs>
 
@@ -261,7 +247,7 @@ export default function PendingPaymentsPage() {
           <div className="flex items-center justify-end">
             <div className="flex items-end gap-2">
               <div className="flex flex-col gap-1">
-                <span className="text-xs text-muted-foreground">Status</span>
+                <span className="text-xs text-muted-foreground">{t('status')}</span>
                 <Select
                   value={status}
                   onValueChange={(value) => {
@@ -275,14 +261,14 @@ export default function PendingPaymentsPage() {
                   <SelectContent>
                     {LISTABLE_PENDING_PAYMENT_STATUSES.map((s) => (
                       <SelectItem key={s} value={s}>
-                        {STATUS_LABELS[s] || s}
+                        {NAMED_STATUSES.has(s) ? t(`statusName.${s}`) : s}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
               <div className="flex flex-col gap-1">
-                <span className="text-xs text-muted-foreground">From</span>
+                <span className="text-xs text-muted-foreground">{t('from')}</span>
                 <Input
                   type="date"
                   value={fromDate}
@@ -291,7 +277,7 @@ export default function PendingPaymentsPage() {
                 />
               </div>
               <div className="flex flex-col gap-1">
-                <span className="text-xs text-muted-foreground">To</span>
+                <span className="text-xs text-muted-foreground">{t('to')}</span>
                 <Input
                   type="date"
                   value={toDate}
@@ -308,7 +294,7 @@ export default function PendingPaymentsPage() {
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 type="text"
-                placeholder="Search by transaction ID, borrower ID, loan ID, or account number..."
+                placeholder={t('searchByTransactionId')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-9"
@@ -316,35 +302,38 @@ export default function PendingPaymentsPage() {
             </div>
             {searchQuery && (
               <Button variant="ghost" size="sm" onClick={() => setSearchQuery('')}>
-                Clear
+                {t('clear')}
               </Button>
             )}
           </div>
 
           <Card>
             <CardHeader>
-              <CardTitle>{STATUS_LABELS[status] || status} Payments</CardTitle>
-              <CardDescription>
-                Submit a resolve request with an FT reference number to mark a payment as
-                successful. Requires approval from another user.
-              </CardDescription>
+              <CardTitle>
+                {t('payments', {
+                  status: NAMED_STATUSES.has(status) ? t(`statusName.${status}`) : status,
+                })}
+              </CardTitle>
+              <CardDescription>{t('submitAResolveRequest')}</CardDescription>
               {status !== PENDING_PAYMENT_STATUS.Pending && (
-                <p className="text-sm text-amber-600 dark:text-amber-500">{STATUS_HINTS[status]}</p>
+                <p className="text-sm text-amber-600 dark:text-amber-500">
+                  {NAMED_STATUSES.has(status) ? t(`statusHint.${status}`) : null}
+                </p>
               )}
             </CardHeader>
             <CardContent>
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Borrower</TableHead>
-                    <TableHead>Account</TableHead>
-                    <TableHead>Loan</TableHead>
-                    <TableHead>Product</TableHead>
-                    <TableHead>Amount</TableHead>
-                    <TableHead>Txn ID</TableHead>
-                    <TableHead className="text-right">Action</TableHead>
+                    <TableHead>{t('date')}</TableHead>
+                    <TableHead>{t('status')}</TableHead>
+                    <TableHead>{t('borrower')}</TableHead>
+                    <TableHead>{t('account')}</TableHead>
+                    <TableHead>{t('loan')}</TableHead>
+                    <TableHead>{t('product')}</TableHead>
+                    <TableHead>{t('amount')}</TableHead>
+                    <TableHead>{t('txnId')}</TableHead>
+                    <TableHead className="text-right">{t('action')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -383,7 +372,7 @@ export default function PendingPaymentsPage() {
                             }
                             onClick={() => openResolveDialog(r)}
                           >
-                            {r.pendingApproval ? 'Pending Approval' : 'Mark Successful'}
+                            {r.pendingApproval ? t('pendingApproval') : t('markSuccessful')}
                           </Button>
                         </TableCell>
                       </TableRow>
@@ -391,7 +380,12 @@ export default function PendingPaymentsPage() {
                   ) : (
                     <TableRow>
                       <TableCell colSpan={9} className="h-24 text-center">
-                        No {(STATUS_LABELS[status] || status).toLowerCase()} payments found.
+                        {t('noPaymentsFound', {
+                          status: (NAMED_STATUSES.has(status)
+                            ? t(`statusName.${status}`)
+                            : status
+                          ).toLowerCase(),
+                        })}
                       </TableCell>
                     </TableRow>
                   )}
@@ -400,7 +394,7 @@ export default function PendingPaymentsPage() {
             </CardContent>
             <CardFooter className="flex items-center justify-between">
               <div className="text-sm text-muted-foreground">
-                Page {page} of {totalPages}
+                {t('pageOf', { page, totalPages })}
               </div>
               <div className="flex items-center gap-2">
                 <Button
@@ -410,7 +404,7 @@ export default function PendingPaymentsPage() {
                   disabled={page <= 1}
                 >
                   <ChevronLeft className="h-4 w-4" />
-                  Prev
+                  {t('prev')}
                 </Button>
                 <Button
                   variant="outline"
@@ -418,7 +412,7 @@ export default function PendingPaymentsPage() {
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   disabled={page >= totalPages}
                 >
-                  Next
+                  {t('next')}
                   <ChevronRight className="h-4 w-4" />
                 </Button>
               </div>
@@ -429,41 +423,38 @@ export default function PendingPaymentsPage() {
           <Dialog open={resolveDialogOpen} onOpenChange={setResolveDialogOpen}>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Mark Payment as Successful</DialogTitle>
-                <DialogDescription>
-                  Enter the FT reference number to mark this pending payment as successful. This
-                  will record the repayment against the loan.
-                </DialogDescription>
+                <DialogTitle>{t('markPaymentAsSuccessful')}</DialogTitle>
+                <DialogDescription>{t('enterTheFtReference')}</DialogDescription>
               </DialogHeader>
               {resolvingRow && (
                 <div className="space-y-4 py-4">
                   <div className="grid grid-cols-2 gap-2 text-sm">
-                    <div className="text-muted-foreground">Borrower:</div>
+                    <div className="text-muted-foreground">{t('borrower2')}</div>
                     <div className="font-mono">{resolvingRow.phoneNumber}</div>
-                    <div className="text-muted-foreground">Loan ID:</div>
+                    <div className="text-muted-foreground">{t('loanId')}</div>
                     <div className="font-mono">{resolvingRow.loanId}</div>
-                    <div className="text-muted-foreground">Amount:</div>
-                    <div>{resolvingRow.amount} ETB</div>
-                    <div className="text-muted-foreground">Product:</div>
+                    <div className="text-muted-foreground">{t('amount2')}</div>
+                    <div>{t('etb', { amount: resolvingRow.amount })}</div>
+                    <div className="text-muted-foreground">{t('product2')}</div>
                     <div>{resolvingRow.loan?.productName || '—'}</div>
-                    <div className="text-muted-foreground">Original Transaction ID:</div>
+                    <div className="text-muted-foreground">{t('originalTransactionId')}</div>
                     <div className="font-mono">{resolvingRow.transactionId}</div>
                   </div>
                   <div className="grid gap-4 py-4">
                     <div className="grid grid-cols-4 items-center gap-4">
                       <Label htmlFor="ftRef" className="text-right">
-                        FT Reference
+                        {t('ftReference')}
                       </Label>
                       <Input
                         id="ftRef"
                         value={ftReference}
                         onChange={(e) => setFtReference(e.target.value)}
                         className="col-span-3"
-                        placeholder="e.g. FT123456789"
+                        placeholder={t('eGFt123456789')}
                       />
                     </div>
                     <div className="grid grid-cols-4 items-center gap-4">
-                      <Label className="text-right">Payment Date</Label>
+                      <Label className="text-right">{t('paymentDate')}</Label>
                       <div className="col-span-3">
                         <Button
                           variant={'outline'}
@@ -474,10 +465,10 @@ export default function PendingPaymentsPage() {
                           )}
                         >
                           <CalendarIcon className="mr-2 h-4 w-4" />
-                          {paymentDate ? format(paymentDate, 'PPP') : <span>Pick a date</span>}
+                          {paymentDate ? format(paymentDate, 'PPP') : <span>{t('pickADate')}</span>}
                         </Button>
                         <p className="text-[10px] text-muted-foreground mt-1">
-                          Locked to the date the payment was recorded.
+                          {t('lockedToTheDate')}
                         </p>
                       </div>
                     </div>
@@ -490,15 +481,15 @@ export default function PendingPaymentsPage() {
                   onClick={() => setResolveDialogOpen(false)}
                   disabled={isResolving}
                 >
-                  Close
+                  {t('close')}
                 </Button>
                 <Button onClick={submitResolve} disabled={isResolving || !ftReference.trim()}>
                   {isResolving ? (
                     <span className="inline-flex items-center gap-2">
-                      <Loader2 className="h-4 w-4 animate-spin" /> Submitting...
+                      <Loader2 className="h-4 w-4 animate-spin" /> {t('submitting')}
                     </span>
                   ) : (
-                    'Submit for Approval'
+                    t('submitForApproval')
                   )}
                 </Button>
               </DialogFooter>

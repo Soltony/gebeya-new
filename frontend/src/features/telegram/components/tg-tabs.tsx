@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/telegram/tg-tabs.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Gift, Package, Store } from 'lucide-react';
@@ -19,12 +20,13 @@ const TABS = [
  * and its bottom button instead).
  */
 export function TgTabs() {
+  const t = useTranslations('telegram.tgTabs');
   const pathname = usePathname();
   const { tap } = useTelegram();
   return (
     <>
       <div className="h-16" aria-hidden />
-      <nav aria-label="Main" className="tg-tabbar fixed inset-x-0 bottom-0 z-30">
+      <nav aria-label={t('main')} className="tg-tabbar fixed inset-x-0 bottom-0 z-30">
         <ul className="mx-auto grid max-w-lg grid-cols-3">
           {TABS.map(({ href, label, icon: Icon }) => {
             const active = href === '/tg' ? pathname === '/tg' : pathname.startsWith(href);

@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/districts/page.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
 import { Button } from '@/shared/shadcn/button';
@@ -90,6 +91,7 @@ interface BranchUser {
 }
 
 export default function DistrictsPage() {
+  const t = useTranslations('organization.districtsPage');
   useRequirePermission('branch');
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState<TabKey>('districts-branches');
@@ -257,15 +259,15 @@ export default function DistrictsPage() {
 
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || 'Failed to save district');
+        throw new Error(err.error || t('failedToSaveDistrict'));
       }
 
-      toast({ title: editingDistrict ? 'District updated' : 'District created' });
+      toast({ title: editingDistrict ? t('districtUpdated') : t('districtCreated') });
       setDistrictDialogOpen(false);
       resetDistrictForm();
       await fetchDistricts();
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -274,12 +276,12 @@ export default function DistrictsPage() {
   const handleDeleteDistrict = async (id: string) => {
     try {
       const res = await bffFetch(`/api/districts?id=${id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Delete failed');
-      toast({ title: 'District deleted' });
+      if (!res.ok) throw new Error(t('deleteFailed'));
+      toast({ title: t('districtDeleted') });
       if (selectedDistrict?.id === id) setSelectedDistrict(null);
       await fetchDistricts();
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     }
   };
 
@@ -313,16 +315,16 @@ export default function DistrictsPage() {
 
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || 'Failed to save branch');
+        throw new Error(err.error || t('failedToSaveBranch'));
       }
 
-      toast({ title: editingBranch ? 'Branch updated' : 'Branch created' });
+      toast({ title: editingBranch ? t('branchUpdated') : t('branchCreated') });
       setBranchDialogOpen(false);
       resetBranchForm();
       await fetchBranches(selectedDistrict.id);
       await fetchDistricts(); // refresh branch counts
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -331,14 +333,14 @@ export default function DistrictsPage() {
   const handleDeleteBranch = async (id: string) => {
     try {
       const res = await bffFetch(`/api/districts/branches?id=${id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Delete failed');
-      toast({ title: 'Branch deleted' });
+      if (!res.ok) throw new Error(t('deleteFailed'));
+      toast({ title: t('branchDeleted') });
       if (selectedDistrict) {
         await fetchBranches(selectedDistrict.id);
         await fetchDistricts();
       }
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     }
   };
 
@@ -358,20 +360,24 @@ export default function DistrictsPage() {
       });
       const result = await res.json();
 
-      if (!res.ok) throw new Error(result.error || 'Upload failed');
+      if (!res.ok) throw new Error(result.error || t('uploadFailed'));
 
-      const skippedMsg = result.skipped?.length
-        ? ` (${result.skipped.length} skipped as duplicates: ${result.skipped.join(', ')})`
-        : '';
       toast({
-        title: `Uploaded: ${result.created} of ${result.total} branches created${skippedMsg}`,
+        title: result.skipped?.length
+          ? t('uploadedWithSkipped', {
+              created: result.created,
+              total: result.total,
+              skipped: result.skipped.length,
+              names: result.skipped.join(', '),
+            })
+          : t('uploadedOfBranchesCreated', { created: result.created, total: result.total }),
       });
       setBulkDialogOpen(false);
       setBulkFile(null);
       await fetchBranches(selectedDistrict.id);
       await fetchDistricts();
     } catch (e: any) {
-      toast({ title: 'Upload Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('uploadError'), description: e.message, variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -417,13 +423,13 @@ export default function DistrictsPage() {
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || 'Failed to create branch user');
+        throw new Error(err.error || t('failedToCreateBranch'));
       }
-      toast({ title: 'Branch user created successfully' });
+      toast({ title: t('branchUserCreatedSuccessfully') });
       resetBranchUserForm();
       await fetchBranchUsers();
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -447,14 +453,14 @@ export default function DistrictsPage() {
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || 'Failed to update branch user');
+        throw new Error(err.error || t('failedToUpdateBranch'));
       }
-      toast({ title: 'Branch user updated' });
+      toast({ title: t('branchUserUpdated') });
       setBranchUserDialogOpen(false);
       setEditingBranchUser(null);
       await fetchBranchUsers();
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     } finally {
       setLoading(false);
     }
@@ -463,11 +469,11 @@ export default function DistrictsPage() {
   const handleDeleteBranchUser = async (id: string) => {
     try {
       const res = await bffFetch(`/api/districts/branch-users?id=${id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Delete failed');
-      toast({ title: 'Branch user removed' });
+      if (!res.ok) throw new Error(t('deleteFailed'));
+      toast({ title: t('branchUserRemoved') });
       await fetchBranchUsers();
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     }
   };
 
@@ -480,11 +486,11 @@ export default function DistrictsPage() {
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || 'Failed to resend SMS');
+        throw new Error(err.error || t('failedToResendSms'));
       }
-      toast({ title: 'SMS Sent', description: `Login credentials resent to ${userName}` });
+      toast({ title: t('smsSent'), description: t('loginCredentialsResentTo', { userName }) });
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     }
   };
 
@@ -497,11 +503,11 @@ export default function DistrictsPage() {
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || 'Failed to reset password');
+        throw new Error(err.error || t('failedToResetPassword'));
       }
-      toast({ title: 'Password Reset', description: `New password sent via SMS to ${userName}` });
+      toast({ title: t('passwordReset'), description: t('newPasswordSentVia', { userName }) });
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     }
   };
 
@@ -510,17 +516,21 @@ export default function DistrictsPage() {
   const tabs: { key: TabKey; label: string; icon: React.ReactNode }[] = [
     {
       key: 'districts-branches',
-      label: 'Districts & Branches',
+      label: t('districtsBranches'),
       icon: <Building2 className="h-4 w-4" />,
     },
-    { key: 'branch-user-access', label: 'Branch User Access', icon: <Users className="h-4 w-4" /> },
+    {
+      key: 'branch-user-access',
+      label: t('branchUserAccess'),
+      icon: <Users className="h-4 w-4" />,
+    },
   ];
 
   return (
     <div className="flex-1 space-y-4 p-8 pt-6">
       <div>
-        <h2 className="text-3xl font-bold tracking-tight">Districts & Branches</h2>
-        <p className="text-muted-foreground">Manage districts, branches, and branch user access.</p>
+        <h2 className="text-3xl font-bold tracking-tight">{t('districtsBranches')}</h2>
+        <p className="text-muted-foreground">{t('manageDistrictsBranchesAnd')}</p>
       </div>
 
       {/* Tabs */}
@@ -552,9 +562,9 @@ export default function DistrictsPage() {
                   <div>
                     <CardTitle className="flex items-center gap-2">
                       <MapPin className="h-5 w-5" />
-                      Districts
+                      {t('districts')}
                     </CardTitle>
-                    <CardDescription>Select a district to manage its branches</CardDescription>
+                    <CardDescription>{t('selectADistrictTo')}</CardDescription>
                   </div>
                   <Dialog
                     open={districtDialogOpen}
@@ -566,47 +576,47 @@ export default function DistrictsPage() {
                     <DialogTrigger asChild>
                       <Button size="sm" className="bg-orange-500 hover:bg-orange-600">
                         <PlusCircle className="h-4 w-4 mr-1" />
-                        Add
+                        {t('add')}
                       </Button>
                     </DialogTrigger>
                     <DialogContent>
                       <DialogHeader>
                         <DialogTitle>
-                          {editingDistrict ? 'Edit District' : 'Add District'}
+                          {editingDistrict ? t('editDistrict') : t('addDistrict')}
                         </DialogTitle>
                       </DialogHeader>
                       <div className="space-y-4">
                         <div>
                           <Label>
-                            Name <span className="text-red-500">*</span>
+                            {t('name')} <span className="text-red-500">*</span>
                           </Label>
                           <Input
                             value={districtName}
                             onChange={(e) => setDistrictName(e.target.value)}
-                            placeholder="District name"
+                            placeholder={t('districtName')}
                           />
                         </div>
                         <div>
-                          <Label>Status</Label>
+                          <Label>{t('status')}</Label>
                           <Select value={districtStatus} onValueChange={setDistrictStatus}>
                             <SelectTrigger>
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="ACTIVE">Active</SelectItem>
-                              <SelectItem value="INACTIVE">Inactive</SelectItem>
+                              <SelectItem value="ACTIVE">{t('active')}</SelectItem>
+                              <SelectItem value="INACTIVE">{t('inactive')}</SelectItem>
                             </SelectContent>
                           </Select>
                         </div>
                         <div className="flex justify-end gap-2">
                           <Button variant="outline" onClick={() => setDistrictDialogOpen(false)}>
-                            Cancel
+                            {t('cancel')}
                           </Button>
                           <Button
                             onClick={handleSaveDistrict}
                             disabled={loading || !districtName.trim()}
                           >
-                            {loading ? 'Saving...' : 'Save'}
+                            {loading ? t('saving') : t('save')}
                           </Button>
                         </div>
                       </div>
@@ -617,7 +627,7 @@ export default function DistrictsPage() {
               <CardContent className="p-0">
                 {districts.length === 0 ? (
                   <p className="text-center text-muted-foreground py-8 text-sm">
-                    No districts found. Add your first district.
+                    {t('noDistrictsFoundAdd')}
                   </p>
                 ) : (
                   <div className="divide-y">
@@ -642,8 +652,7 @@ export default function DistrictsPage() {
                           <div className="min-w-0">
                             <p className="font-medium text-sm truncate">{district.name}</p>
                             <p className="text-xs text-muted-foreground">
-                              {district._count.branches} branch
-                              {district._count.branches !== 1 ? 'es' : ''}
+                              {t('branch', { count: district._count.branches })}
                             </p>
                           </div>
                         </div>
@@ -668,7 +677,7 @@ export default function DistrictsPage() {
                               setDistrictDialogOpen(true);
                             }}
                           >
-                            Edit
+                            {t('edit')}
                           </Button>
                           <AlertDialog>
                             <AlertDialogTrigger asChild>
@@ -677,23 +686,24 @@ export default function DistrictsPage() {
                                 variant="ghost"
                                 className="h-7 px-2 text-xs text-destructive hover:text-destructive"
                               >
-                                Delete
+                                {t('delete')}
                               </Button>
                             </AlertDialogTrigger>
                             <AlertDialogContent>
                               <AlertDialogHeader>
-                                <AlertDialogTitle>Delete {district.name}?</AlertDialogTitle>
+                                <AlertDialogTitle>
+                                  {t('delete2', { name: district.name })}
+                                </AlertDialogTitle>
                                 <AlertDialogDescription>
-                                  This will permanently delete this district and all its branches.
-                                  This action cannot be undone.
+                                  {t('thisWillPermanentlyDelete')}
                                 </AlertDialogDescription>
                               </AlertDialogHeader>
                               <AlertDialogFooter>
-                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
                                 <AlertDialogAction
                                   onClick={() => handleDeleteDistrict(district.id)}
                                 >
-                                  Delete
+                                  {t('delete')}
                                 </AlertDialogAction>
                               </AlertDialogFooter>
                             </AlertDialogContent>
@@ -706,7 +716,11 @@ export default function DistrictsPage() {
                 {districts.length > DISTRICTS_PAGE_SIZE && (
                   <div className="flex items-center justify-between px-4 py-3 border-t">
                     <span className="text-xs text-muted-foreground">
-                      Page {districtsPage} of {totalDistrictPages} ({districts.length} districts)
+                      {t('pageOfDistricts', {
+                        districtsPage,
+                        totalDistrictPages,
+                        length: districts.length,
+                      })}
                     </span>
                     <div className="flex gap-1">
                       <Button
@@ -716,7 +730,7 @@ export default function DistrictsPage() {
                         disabled={districtsPage <= 1}
                         onClick={() => setDistrictsPage((p) => p - 1)}
                       >
-                        Prev
+                        {t('prev')}
                       </Button>
                       <Button
                         size="sm"
@@ -725,7 +739,7 @@ export default function DistrictsPage() {
                         disabled={districtsPage >= totalDistrictPages}
                         onClick={() => setDistrictsPage((p) => p + 1)}
                       >
-                        Next
+                        {t('next')}
                       </Button>
                     </div>
                   </div>
@@ -742,12 +756,14 @@ export default function DistrictsPage() {
                   <div>
                     <CardTitle className="flex items-center gap-2">
                       <Building2 className="h-5 w-5" />
-                      {selectedDistrict ? `Branches — ${selectedDistrict.name}` : 'Branches'}
+                      {selectedDistrict
+                        ? t('branches', { name: selectedDistrict.name })
+                        : t('branches2')}
                     </CardTitle>
                     <CardDescription>
                       {selectedDistrict
-                        ? `Managing branches for ${selectedDistrict.name}`
-                        : 'Select a district on the left to view and manage its branches'}
+                        ? t('managingBranchesFor', { name: selectedDistrict.name })
+                        : t('selectADistrictOn')}
                     </CardDescription>
                   </div>
                   {selectedDistrict && (
@@ -763,30 +779,27 @@ export default function DistrictsPage() {
                         <DialogTrigger asChild>
                           <Button size="sm" variant="outline">
                             <FileSpreadsheet className="h-4 w-4 mr-1" />
-                            Bulk Upload
+                            {t('bulkUpload')}
                           </Button>
                         </DialogTrigger>
                         <DialogContent>
                           <DialogHeader>
-                            <DialogTitle>Bulk Upload Branches</DialogTitle>
+                            <DialogTitle>{t('bulkUploadBranches')}</DialogTitle>
                           </DialogHeader>
                           <div className="space-y-4">
                             <div className="rounded-md border p-4 bg-muted/40 text-sm space-y-1">
-                              <p className="font-medium">Excel file format:</p>
+                              <p className="font-medium">{t('excelFileFormat')}</p>
                               <ul className="list-disc list-inside text-muted-foreground space-y-0.5">
-                                <li>Row 1: Header row (ignored)</li>
-                                <li>Column A: Branch Name (required)</li>
-                                <li>
-                                  Column B: Status — ACTIVE or INACTIVE (optional, defaults to
-                                  ACTIVE)
-                                </li>
+                                <li>{t('row1HeaderRow')}</li>
+                                <li>{t('columnABranchName')}</li>
+                                <li>{t('columnBStatusActive')}</li>
                               </ul>
                             </div>
                             <div>
-                              <Label>Select Excel File (.xlsx)</Label>
+                              <Label>{t('selectExcelFileXlsx')}</Label>
                               <label className="mt-1 flex items-center gap-2 px-4 py-3 border border-dashed rounded-md cursor-pointer hover:bg-muted transition-colors text-sm text-muted-foreground">
                                 <Upload className="h-4 w-4" />
-                                {bulkFile ? bulkFile.name : 'Click to choose file'}
+                                {bulkFile ? bulkFile.name : t('clickToChooseFile')}
                                 <input
                                   ref={bulkFileInputRef}
                                   type="file"
@@ -800,7 +813,7 @@ export default function DistrictsPage() {
                                       : null;
                                     if (nameError) {
                                       toast({
-                                        title: 'Invalid file',
+                                        title: t('invalidFile'),
                                         description: nameError,
                                         variant: 'destructive',
                                       });
@@ -815,10 +828,10 @@ export default function DistrictsPage() {
                             </div>
                             <div className="flex justify-end gap-2">
                               <Button variant="outline" onClick={() => setBulkDialogOpen(false)}>
-                                Cancel
+                                {t('cancel')}
                               </Button>
                               <Button onClick={handleBulkUpload} disabled={loading || !bulkFile}>
-                                {loading ? 'Uploading...' : 'Upload'}
+                                {loading ? t('uploading') : t('upload')}
                               </Button>
                             </div>
                           </div>
@@ -836,49 +849,49 @@ export default function DistrictsPage() {
                         <DialogTrigger asChild>
                           <Button size="sm" className="bg-orange-500 hover:bg-orange-600">
                             <PlusCircle className="h-4 w-4 mr-1" />
-                            Add Branch
+                            {t('addBranch')}
                           </Button>
                         </DialogTrigger>
                         <DialogContent>
                           <DialogHeader>
                             <DialogTitle>
                               {editingBranch
-                                ? 'Edit Branch'
-                                : `Add Branch to ${selectedDistrict?.name}`}
+                                ? t('editBranch')
+                                : t('addBranchTo', { name: selectedDistrict?.name })}
                             </DialogTitle>
                           </DialogHeader>
                           <div className="space-y-4">
                             <div>
                               <Label>
-                                Name <span className="text-red-500">*</span>
+                                {t('name')} <span className="text-red-500">*</span>
                               </Label>
                               <Input
                                 value={branchName}
                                 onChange={(e) => setBranchName(e.target.value)}
-                                placeholder="Branch name"
+                                placeholder={t('branchName')}
                               />
                             </div>
                             <div>
-                              <Label>Status</Label>
+                              <Label>{t('status')}</Label>
                               <Select value={branchStatus} onValueChange={setBranchStatus}>
                                 <SelectTrigger>
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  <SelectItem value="ACTIVE">Active</SelectItem>
-                                  <SelectItem value="INACTIVE">Inactive</SelectItem>
+                                  <SelectItem value="ACTIVE">{t('active')}</SelectItem>
+                                  <SelectItem value="INACTIVE">{t('inactive')}</SelectItem>
                                 </SelectContent>
                               </Select>
                             </div>
                             <div className="flex justify-end gap-2">
                               <Button variant="outline" onClick={() => setBranchDialogOpen(false)}>
-                                Cancel
+                                {t('cancel')}
                               </Button>
                               <Button
                                 onClick={handleSaveBranch}
                                 disabled={loading || !branchName.trim()}
                               >
-                                {loading ? 'Saving...' : 'Save'}
+                                {loading ? t('saving') : t('save')}
                               </Button>
                             </div>
                           </div>
@@ -892,27 +905,22 @@ export default function DistrictsPage() {
                 {!selectedDistrict ? (
                   <div className="flex flex-col items-center justify-center py-16 text-center text-muted-foreground">
                     <MapPin className="h-12 w-12 mb-4 opacity-30" />
-                    <p className="text-sm">
-                      Select a district from the left panel to view its branches
-                    </p>
+                    <p className="text-sm">{t('selectADistrictFrom')}</p>
                   </div>
                 ) : branches.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-16 text-center text-muted-foreground">
                     <Building2 className="h-12 w-12 mb-4 opacity-30" />
-                    <p className="text-sm">No branches in this district yet.</p>
-                    <p className="text-xs mt-1">
-                      Use the &quot;Add Branch&quot; or &quot;Bulk Upload&quot; buttons to add
-                      branches.
-                    </p>
+                    <p className="text-sm">{t('noBranchesInThis')}</p>
+                    <p className="text-xs mt-1">{t('useTheAddBranch')}</p>
                   </div>
                 ) : (
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Branch Name</TableHead>
-                        <TableHead>Users</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
+                        <TableHead>{t('branchName2')}</TableHead>
+                        <TableHead>{t('users')}</TableHead>
+                        <TableHead>{t('status')}</TableHead>
+                        <TableHead className="text-right">{t('actions')}</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -941,26 +949,27 @@ export default function DistrictsPage() {
                                 setBranchDialogOpen(true);
                               }}
                             >
-                              Edit
+                              {t('edit')}
                             </Button>
                             <AlertDialog>
                               <AlertDialogTrigger asChild>
                                 <Button size="sm" variant="destructive">
-                                  Delete
+                                  {t('delete')}
                                 </Button>
                               </AlertDialogTrigger>
                               <AlertDialogContent>
                                 <AlertDialogHeader>
-                                  <AlertDialogTitle>Delete {branch.name}?</AlertDialogTitle>
+                                  <AlertDialogTitle>
+                                    {t('delete2', { name: branch.name })}
+                                  </AlertDialogTitle>
                                   <AlertDialogDescription>
-                                    This will permanently delete this branch. Users assigned to this
-                                    branch will have their branch assignment removed.
+                                    {t('thisWillPermanentlyDelete2')}
                                   </AlertDialogDescription>
                                 </AlertDialogHeader>
                                 <AlertDialogFooter>
-                                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                  <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
                                   <AlertDialogAction onClick={() => handleDeleteBranch(branch.id)}>
-                                    Delete
+                                    {t('delete')}
                                   </AlertDialogAction>
                                 </AlertDialogFooter>
                               </AlertDialogContent>
@@ -974,7 +983,11 @@ export default function DistrictsPage() {
                 {branches.length > BRANCHES_PAGE_SIZE && (
                   <div className="flex items-center justify-between px-4 py-3 border-t">
                     <span className="text-xs text-muted-foreground">
-                      Page {branchesPage} of {totalBranchPages} ({branches.length} branches)
+                      {t('pageOfBranches', {
+                        branchesPage,
+                        totalBranchPages,
+                        length: branches.length,
+                      })}
                     </span>
                     <div className="flex gap-1">
                       <Button
@@ -984,7 +997,7 @@ export default function DistrictsPage() {
                         disabled={branchesPage <= 1}
                         onClick={() => setBranchesPage((p) => p - 1)}
                       >
-                        Prev
+                        {t('prev')}
                       </Button>
                       <Button
                         size="sm"
@@ -993,7 +1006,7 @@ export default function DistrictsPage() {
                         disabled={branchesPage >= totalBranchPages}
                         onClick={() => setBranchesPage((p) => p + 1)}
                       >
-                        Next
+                        {t('next')}
                       </Button>
                     </div>
                   </div>
@@ -1010,49 +1023,49 @@ export default function DistrictsPage() {
           {/* Create Branch User form */}
           <Card>
             <CardHeader>
-              <CardTitle>Register Branch User</CardTitle>
-              <CardDescription>Create a platform user and assign them to a branch.</CardDescription>
+              <CardTitle>{t('registerBranchUser')}</CardTitle>
+              <CardDescription>{t('createAPlatformUser')}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
                 <Label>
-                  Full Name <span className="text-red-500">*</span>
+                  {t('fullName')} <span className="text-red-500">*</span>
                 </Label>
                 <Input
                   value={buFullName}
                   onChange={(e) => setBuFullName(e.target.value)}
-                  placeholder="Full name"
+                  placeholder={t('fullName2')}
                 />
               </div>
               <div>
                 <Label>
-                  Email <span className="text-red-500">*</span>
+                  {t('email')} <span className="text-red-500">*</span>
                 </Label>
                 <Input
                   type="email"
                   value={buEmail}
                   onChange={(e) => setBuEmail(e.target.value)}
-                  placeholder="Email address"
+                  placeholder={t('emailAddress')}
                 />
               </div>
               <div>
                 <Label>
-                  Phone Number <span className="text-red-500">*</span>
+                  {t('phoneNumber')} <span className="text-red-500">*</span>
                 </Label>
                 <Input
                   value={buPhone}
                   onChange={(e) => setBuPhone(e.target.value)}
-                  placeholder="Phone number"
+                  placeholder={t('phoneNumber2')}
                 />
               </div>
               <div>
-                <Label>Password (optional — auto-generated if empty)</Label>
+                <Label>{t('passwordOptionalAutoGenerated')}</Label>
                 <div className="relative">
                   <Input
                     type={showPassword ? 'text' : 'password'}
                     value={buPassword}
                     onChange={(e) => setBuPassword(e.target.value)}
-                    placeholder="Leave blank to auto-generate"
+                    placeholder={t('leaveBlankToAuto')}
                     className="pr-10"
                   />
                   <Button
@@ -1072,11 +1085,11 @@ export default function DistrictsPage() {
               </div>
               <div>
                 <Label>
-                  Role <span className="text-red-500">*</span>
+                  {t('role')} <span className="text-red-500">*</span>
                 </Label>
                 <Select value={buRole} onValueChange={setBuRole}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Select role" />
+                    <SelectValue placeholder={t('selectRole')} />
                   </SelectTrigger>
                   <SelectContent>
                     {roles.map((r) => (
@@ -1089,7 +1102,7 @@ export default function DistrictsPage() {
               </div>
               <div>
                 <Label>
-                  District <span className="text-red-500">*</span>
+                  {t('district')} <span className="text-red-500">*</span>
                 </Label>
                 <Select
                   value={buDistrictId}
@@ -1099,7 +1112,7 @@ export default function DistrictsPage() {
                   }}
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="Select district" />
+                    <SelectValue placeholder={t('selectDistrict')} />
                   </SelectTrigger>
                   <SelectContent>
                     {districts.map((d) => (
@@ -1112,12 +1125,12 @@ export default function DistrictsPage() {
               </div>
               <div>
                 <Label>
-                  Assign to Branch <span className="text-red-500">*</span>
+                  {t('assignToBranch')} <span className="text-red-500">*</span>
                 </Label>
                 <Select value={buBranchId} onValueChange={setBuBranchId} disabled={!buDistrictId}>
                   <SelectTrigger>
                     <SelectValue
-                      placeholder={buDistrictId ? 'Select branch' : 'Select a district first'}
+                      placeholder={buDistrictId ? t('selectBranch') : t('selectADistrictFirst')}
                     />
                   </SelectTrigger>
                   <SelectContent>
@@ -1129,13 +1142,10 @@ export default function DistrictsPage() {
                   </SelectContent>
                 </Select>
               </div>
-              <p className="text-sm text-muted-foreground">
-                A temporary password will be generated if none is provided. The user will be
-                required to change it on first login.
-              </p>
+              <p className="text-sm text-muted-foreground">{t('aTemporaryPasswordWill')}</p>
               <div className="flex gap-2">
                 <Button variant="outline" onClick={resetBranchUserForm} disabled={loading}>
-                  Clear
+                  {t('clear')}
                 </Button>
                 <Button
                   className="bg-amber-500 hover:bg-amber-600"
@@ -1144,7 +1154,7 @@ export default function DistrictsPage() {
                     loading || !buFullName || !buEmail || !buPhone || !buRole || !buBranchId
                   }
                 >
-                  {loading ? 'Creating...' : 'Create Branch User'}
+                  {loading ? t('creating') : t('createBranchUser')}
                 </Button>
               </div>
             </CardContent>
@@ -1153,19 +1163,19 @@ export default function DistrictsPage() {
           {/* Branch Users list */}
           <Card>
             <CardHeader>
-              <CardTitle>Existing Branch Users</CardTitle>
-              <CardDescription>Users currently assigned to a branch.</CardDescription>
+              <CardTitle>{t('existingBranchUsers')}</CardTitle>
+              <CardDescription>{t('usersCurrentlyAssignedTo')}</CardDescription>
             </CardHeader>
             <CardContent>
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Branch</TableHead>
-                    <TableHead>District</TableHead>
-                    <TableHead>Role</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
+                    <TableHead>{t('name')}</TableHead>
+                    <TableHead>{t('branch2')}</TableHead>
+                    <TableHead>{t('district')}</TableHead>
+                    <TableHead>{t('role')}</TableHead>
+                    <TableHead>{t('status')}</TableHead>
+                    <TableHead className="text-right">{t('actions')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1194,7 +1204,7 @@ export default function DistrictsPage() {
                             size="sm"
                             variant="ghost"
                             className="h-8 px-2"
-                            title="Resend SMS"
+                            title={t('resendSms')}
                             onClick={() => handleResendSms(u.id, u.fullName)}
                           >
                             <Send className="h-3.5 w-3.5" />
@@ -1205,7 +1215,7 @@ export default function DistrictsPage() {
                                 size="sm"
                                 variant="ghost"
                                 className="h-8 px-2"
-                                title="Reset Password"
+                                title={t('resetPassword')}
                               >
                                 <RotateCcw className="h-3.5 w-3.5" />
                               </Button>
@@ -1213,19 +1223,18 @@ export default function DistrictsPage() {
                             <AlertDialogContent>
                               <AlertDialogHeader>
                                 <AlertDialogTitle>
-                                  Reset password for {u.fullName}?
+                                  {t('resetPasswordFor', { fullName: u.fullName })}
                                 </AlertDialogTitle>
                                 <AlertDialogDescription>
-                                  A new password will be generated and sent via SMS to{' '}
-                                  {u.phoneNumber}.
+                                  {t('aNewPasswordWill', { phoneNumber: u.phoneNumber })}
                                 </AlertDialogDescription>
                               </AlertDialogHeader>
                               <AlertDialogFooter>
-                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
                                 <AlertDialogAction
                                   onClick={() => handleResetPassword(u.id, u.fullName)}
                                 >
-                                  Reset Password
+                                  {t('resetPassword')}
                                 </AlertDialogAction>
                               </AlertDialogFooter>
                             </AlertDialogContent>
@@ -1246,26 +1255,27 @@ export default function DistrictsPage() {
                               setBranchUserDialogOpen(true);
                             }}
                           >
-                            Edit
+                            {t('edit')}
                           </Button>
                           <AlertDialog>
                             <AlertDialogTrigger asChild>
                               <Button size="sm" variant="destructive" className="h-8">
-                                Remove
+                                {t('remove')}
                               </Button>
                             </AlertDialogTrigger>
                             <AlertDialogContent>
                               <AlertDialogHeader>
-                                <AlertDialogTitle>Remove {u.fullName}?</AlertDialogTitle>
+                                <AlertDialogTitle>
+                                  {t('remove2', { fullName: u.fullName })}
+                                </AlertDialogTitle>
                                 <AlertDialogDescription>
-                                  This will permanently delete this user account. This action cannot
-                                  be undone.
+                                  {t('thisWillPermanentlyDelete3')}
                                 </AlertDialogDescription>
                               </AlertDialogHeader>
                               <AlertDialogFooter>
-                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
                                 <AlertDialogAction onClick={() => handleDeleteBranchUser(u.id)}>
-                                  Remove
+                                  {t('remove')}
                                 </AlertDialogAction>
                               </AlertDialogFooter>
                             </AlertDialogContent>
@@ -1277,7 +1287,7 @@ export default function DistrictsPage() {
                   {branchUsers.length === 0 && (
                     <TableRow>
                       <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
-                        No branch users found.
+                        {t('noBranchUsersFound')}
                       </TableCell>
                     </TableRow>
                   )}
@@ -1298,54 +1308,56 @@ export default function DistrictsPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Edit Branch User — {editingBranchUser?.fullName}</DialogTitle>
+            <DialogTitle>
+              {t('editBranchUser', { fullName: editingBranchUser?.fullName ?? '' })}
+            </DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <div>
               <Label>
-                Full Name <span className="text-red-500">*</span>
+                {t('fullName')} <span className="text-red-500">*</span>
               </Label>
               <Input
                 value={buEditFullName}
                 onChange={(e) => setBuEditFullName(e.target.value)}
-                placeholder="Full name"
+                placeholder={t('fullName2')}
               />
             </div>
             <div>
               <Label>
-                Email <span className="text-red-500">*</span>
+                {t('email')} <span className="text-red-500">*</span>
               </Label>
               <Input
                 type="email"
                 value={buEditEmail}
                 onChange={(e) => setBuEditEmail(e.target.value)}
-                placeholder="Email address"
+                placeholder={t('emailAddress')}
               />
             </div>
             <div>
               <Label>
-                Phone Number <span className="text-red-500">*</span>
+                {t('phoneNumber')} <span className="text-red-500">*</span>
               </Label>
               <Input
                 value={buEditPhone}
                 onChange={(e) => setBuEditPhone(e.target.value)}
-                placeholder="Phone number"
+                placeholder={t('phoneNumber2')}
               />
             </div>
             <div>
-              <Label>Status</Label>
+              <Label>{t('status')}</Label>
               <Select value={buEditStatus} onValueChange={setBuEditStatus}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Active">Active</SelectItem>
-                  <SelectItem value="Inactive">Inactive</SelectItem>
+                  <SelectItem value="Active">{t('active')}</SelectItem>
+                  <SelectItem value="Inactive">{t('inactive')}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <div>
-              <Label>District</Label>
+              <Label>{t('district')}</Label>
               <Select
                 value={buEditDistrictId}
                 onValueChange={(val) => {
@@ -1354,7 +1366,7 @@ export default function DistrictsPage() {
                 }}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Select district" />
+                  <SelectValue placeholder={t('selectDistrict')} />
                 </SelectTrigger>
                 <SelectContent>
                   {districts.map((d) => (
@@ -1366,7 +1378,7 @@ export default function DistrictsPage() {
               </Select>
             </div>
             <div>
-              <Label>Assign to Branch</Label>
+              <Label>{t('assignToBranch')}</Label>
               <Select
                 value={buEditBranchId}
                 onValueChange={setBuEditBranchId}
@@ -1374,7 +1386,7 @@ export default function DistrictsPage() {
               >
                 <SelectTrigger>
                   <SelectValue
-                    placeholder={buEditDistrictId ? 'Select branch' : 'Select a district first'}
+                    placeholder={buEditDistrictId ? t('selectBranch') : t('selectADistrictFirst')}
                   />
                 </SelectTrigger>
                 <SelectContent>
@@ -1388,7 +1400,7 @@ export default function DistrictsPage() {
             </div>
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setBranchUserDialogOpen(false)}>
-                Cancel
+                {t('cancel')}
               </Button>
               <Button
                 onClick={handleUpdateBranchUser}
@@ -1396,7 +1408,7 @@ export default function DistrictsPage() {
                   loading || !buEditBranchId || !buEditFullName || !buEditEmail || !buEditPhone
                 }
               >
-                {loading ? 'Saving...' : 'Save'}
+                {loading ? t('saving') : t('save')}
               </Button>
             </div>
           </div>

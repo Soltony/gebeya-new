@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/tax/page.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import React, { useState, useEffect } from 'react';
 import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permission';
 import { useAuth } from '@/shared/gebeya/hooks/use-auth';
@@ -35,10 +36,8 @@ import { produce } from 'immer';
 import { Badge } from '@/shared/shadcn/badge';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
-const TAX_COMPONENTS = [
-  { id: 'serviceFee', label: 'Service Fee' },
-  { id: 'interest', label: 'Daily Fee (Interest)' },
-];
+/** Loan components a tax can apply to; named under taxComponent.<id>. */
+const TAX_COMPONENTS = [{ id: 'serviceFee' }, { id: 'interest' }];
 
 function TaxCard({
   tax,
@@ -55,6 +54,7 @@ function TaxCard({
   canUpdate: boolean;
   canDelete: boolean;
 }) {
+  const tr = useTranslations('lendingConfig.taxPage');
   const [config, setConfig] = useState(tax);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -83,8 +83,8 @@ function TaxCard({
       // The server enforces the same range.
       if (!Number.isFinite(numericRate) || numericRate < 0 || numericRate > 100) {
         toast({
-          title: 'Invalid Rate',
-          description: 'Tax rate must be a percentage between 0 and 100.',
+          title: tr('invalidRate'),
+          description: tr('taxRateMustBe'),
           variant: 'destructive',
         });
         return;
@@ -137,25 +137,25 @@ function TaxCard({
         <div className="flex justify-between items-center">
           <CardTitle>{config.name}</CardTitle>
           {config.status === 'PENDING_APPROVAL' && (
-            <Badge variant="outline">Pending Approval</Badge>
+            <Badge variant="outline">{tr('pendingApproval')}</Badge>
           )}
         </div>
       </CardHeader>
       <CardContent className="pt-6 space-y-6">
         <div className="space-y-2">
-          <Label htmlFor={`tax-name-${config.id}`}>Tax Name</Label>
+          <Label htmlFor={`tax-name-${config.id}`}>{tr('taxName')}</Label>
           <Input
             id={`tax-name-${config.id}`}
             type="text"
             value={config.name || ''}
             onChange={(e) => setConfig((prev) => ({ ...prev, name: e.target.value }))}
-            placeholder="e.g., VAT"
+            placeholder={tr('eGVat')}
             className="max-w-xs"
             disabled={!canEdit}
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor={`tax-rate-${config.id}`}>Tax Rate (%)</Label>
+          <Label htmlFor={`tax-rate-${config.id}`}>{tr('taxRate')}</Label>
           <Input
             id={`tax-rate-${config.id}`}
             type="number"
@@ -166,13 +166,13 @@ function TaxCard({
             onChange={(e) =>
               setConfig((prev) => ({ ...prev, rate: parseFloat(e.target.value) || 0 }))
             }
-            placeholder="e.g., 15"
+            placeholder={tr('eG15')}
             className="max-w-xs"
             disabled={!canEdit}
           />
         </div>
         <div className="space-y-4">
-          <Label>Apply Tax On</Label>
+          <Label>{tr('applyTaxOn')}</Label>
           <div
             className={`space-y-2 rounded-md border p-4 ${config.isInclusive ? 'opacity-50' : ''}`}
           >
@@ -185,7 +185,7 @@ function TaxCard({
                   disabled={!canEdit || config.isInclusive}
                 />
                 <Label htmlFor={`tax-on-${config.id}-${component.id}`} className="font-normal">
-                  {component.label}
+                  {tr(`taxComponent.${component.id}`)}
                 </Label>
               </div>
             ))}
@@ -195,11 +195,9 @@ function TaxCard({
           <div className="flex items-center justify-between rounded-md border p-4">
             <div>
               <Label htmlFor={`tax-inclusive-${config.id}`} className="font-medium">
-                Inclusive Tax (Deduct from Principal)
+                {tr('inclusiveTaxDeductFrom')}
               </Label>
-              <p className="text-xs text-muted-foreground">
-                When enabled, the tax is deducted upfront from the loan amount before disbursement.
-              </p>
+              <p className="text-xs text-muted-foreground">{tr('whenEnabledTheTax')}</p>
             </div>
             <Switch
               id={`tax-inclusive-${config.id}`}
@@ -230,7 +228,7 @@ function TaxCard({
           ) : (
             <Trash2 className="mr-2 h-4 w-4" />
           )}
-          Delete
+          {tr('delete')}
         </Button>
         <Button onClick={handleSave} disabled={isSaving || isDeleting || !canEdit}>
           {isSaving ? (
@@ -238,26 +236,26 @@ function TaxCard({
           ) : (
             <Save className="mr-2 h-4 w-4" />
           )}
-          {config.status === 'PENDING_APPROVAL' ? 'Pending Approval' : 'Submit for Approval'}
+          {config.status === 'PENDING_APPROVAL' ? tr('pendingApproval') : tr('submitForApproval')}
         </Button>
       </CardFooter>
       <AlertDialog open={isDeleting} onOpenChange={setIsDeleting}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+            <AlertDialogTitle>{tr('areYouSure')}</AlertDialogTitle>
             <AlertDialogDescription>
-              This will submit a request to delete the "{config.name}" tax configuration.
+              {tr('thisWillSubmitA', { name: config.name ?? '' })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{tr('cancel')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDelete}
               className="bg-destructive hover:bg-destructive/90"
               disabled={!canDelete || isNew}
             >
               {isDeleting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-              Submit for Deletion
+              {tr('submitForDeletion')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -267,6 +265,7 @@ function TaxCard({
 }
 
 export default function TaxSettingsPage() {
+  const tr = useTranslations('lendingConfig.taxPage');
   useRequirePermission('tax');
   const { currentUser } = useAuth();
   const [taxes, setTaxes] = useState<TaxConfig[]>([]);
@@ -294,8 +293,8 @@ export default function TaxSettingsPage() {
       }
     } catch (error) {
       toast({
-        title: 'Error',
-        description: 'Could not load tax configurations.',
+        title: tr('error'),
+        description: tr('couldNotLoadTax'),
         variant: 'destructive',
       });
     } finally {
@@ -311,7 +310,7 @@ export default function TaxSettingsPage() {
     if (!canCreate) return;
     const newTax: TaxConfig = {
       id: `new-${Date.now()}`,
-      name: 'New Tax',
+      name: tr('newTax'),
       rate: 0,
       appliedTo: '[]',
       isInclusive: false,
@@ -324,16 +323,16 @@ export default function TaxSettingsPage() {
     const isNew = taxToSave.id.startsWith('new-');
     if (isNew && !canCreate) {
       toast({
-        title: 'Not authorized',
-        description: 'Not authorized to perform this action.',
+        title: tr('notAuthorized'),
+        description: tr('notAuthorizedToPerform'),
         variant: 'destructive',
       });
       return;
     }
     if (!isNew && !canUpdate) {
       toast({
-        title: 'Not authorized',
-        description: 'Not authorized to perform this action.',
+        title: tr('notAuthorized'),
+        description: tr('notAuthorizedToPerform'),
         variant: 'destructive',
       });
       return;
@@ -358,19 +357,19 @@ export default function TaxSettingsPage() {
           changeType,
           payload: JSON.stringify(payload),
         },
-        'Failed to submit changes for approval.',
+        tr('submitChangesFailed'),
       );
 
       toast({
-        title: 'Submitted for Approval',
-        description: `Changes for "${taxToSave.name}" have been submitted for review.`,
+        title: tr('submittedForApproval'),
+        description: tr('changesForHaveBeen', { name: taxToSave.name ?? '' }),
       });
 
       if (isNew) {
         await fetchTaxConfigs();
       }
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: tr('error'), description: error.message, variant: 'destructive' });
       throw error;
     }
   };
@@ -378,8 +377,8 @@ export default function TaxSettingsPage() {
   const handleDelete = async (taxToDelete: TaxConfig) => {
     if (!canDelete) {
       toast({
-        title: 'Not authorized',
-        description: 'Not authorized to perform this action.',
+        title: tr('notAuthorized'),
+        description: tr('notAuthorizedToPerform'),
         variant: 'destructive',
       });
       return;
@@ -397,15 +396,15 @@ export default function TaxSettingsPage() {
           changeType: 'DELETE',
           payload: JSON.stringify({ original: taxToDelete }),
         },
-        'Could not submit deletion for approval.',
+        tr('submitDeletionFailed'),
       );
 
       toast({
-        title: 'Deletion Submitted',
-        description: 'Tax configuration deletion is pending approval.',
+        title: tr('deletionSubmitted'),
+        description: tr('taxConfigurationDeletionIs'),
       });
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: tr('error'), description: error.message, variant: 'destructive' });
       throw error;
     }
   };
@@ -414,15 +413,13 @@ export default function TaxSettingsPage() {
     <div className="flex-1 space-y-4 p-8 pt-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-3xl font-bold tracking-tight">Tax Configuration</h2>
-          <p className="text-muted-foreground">
-            Define universal tax rates and apply them to specific loan components.
-          </p>
+          <h2 className="text-3xl font-bold tracking-tight">{tr('taxConfiguration')}</h2>
+          <p className="text-muted-foreground">{tr('defineUniversalTaxRates')}</p>
         </div>
         {canCreate ? (
           <Button onClick={handleAddNewTax}>
             <PlusCircle className="mr-2 h-4 w-4" />
-            Add New Tax
+            {tr('addNewTax')}
           </Button>
         ) : null}
       </div>
@@ -447,7 +444,7 @@ export default function TaxSettingsPage() {
         ) : (
           <Card>
             <CardContent className="pt-6 text-center text-muted-foreground">
-              No tax configurations found.
+              {tr('noTaxConfigurationsFound')}
             </CardContent>
           </Card>
         )}

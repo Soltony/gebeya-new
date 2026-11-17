@@ -1,10 +1,14 @@
 import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import { cookies } from 'next/headers';
 import { ProfileView } from '@/features/profile/components/profile-view';
 import { parsePreferences, PREFERENCES_COOKIE } from '@/features/profile/preferences';
 import { appConfig } from '@/infrastructure/config/app.config';
 
-export const metadata: Metadata = { title: 'My profile' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('gebeya.titles');
+  return { title: t('myProfile') };
+}
 
 export default async function Page() {
   const prefs = parsePreferences((await cookies()).get(PREFERENCES_COOKIE)?.value);

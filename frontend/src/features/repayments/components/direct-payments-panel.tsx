@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/admin/direct-payments-panel.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { ChevronLeft, ChevronRight, Loader2, Search } from 'lucide-react';
@@ -75,7 +76,8 @@ const ITEMS_PER_PAGE = 20;
 const fmt = (iso: string | null) => (iso ? format(new Date(iso), 'yyyy-MM-dd HH:mm') : '—');
 
 export function StatusBadge({ status, method }: { status: string; method: string }) {
-  const { label } = directPaymentStatusCopy(status, method);
+  const tg = useTranslations('gebeya.labels');
+  const { label } = directPaymentStatusCopy(status, method, tg);
   const normalized = status.toUpperCase();
   if (normalized === 'COMPLETED') return <Badge className="bg-green-700 text-white">{label}</Badge>;
   if (normalized === 'FAILED') return <Badge variant="destructive">{label}</Badge>;
@@ -91,6 +93,8 @@ export function StatusBadge({ status, method }: { status: string; method: string
  * YagoutPay's reference from its portal); a second user approves it.
  */
 export function DirectPaymentsPanel() {
+  const t = useTranslations('repayments.directPaymentsPanel');
+  const tg = useTranslations('gebeya.labels');
   const { toast } = useToast();
   const [rows, setRows] = useState<DirectPaymentRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -129,16 +133,16 @@ export function DirectPaymentsPanel() {
     setIsLoading(true);
     try {
       const res = await bffFetch(`/api/pending-payments/direct?${query}`);
-      if (!res.ok) throw new Error('Failed to fetch order payments');
+      if (!res.ok) throw new Error(t('failedToFetchOrder'));
       const data = await res.json();
       setRows(data.rows || []);
       setTotalPages(Math.max(1, data.totalPages || 1));
     } catch (e: any) {
-      toast({ title: 'Error', description: String(e?.message ?? e), variant: 'destructive' });
+      toast({ title: t('error'), description: String(e?.message ?? e), variant: 'destructive' });
     } finally {
       setIsLoading(false);
     }
-  }, [query, toast]);
+  }, [query, toast, t]);
 
   useEffect(() => {
     void load();
@@ -157,13 +161,13 @@ export function DirectPaymentsPanel() {
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || 'Resolve request failed');
-      toast({ title: 'Submitted', description: 'Resolve request submitted for approval.' });
+      if (!res.ok) throw new Error(data?.error || t('resolveRequestFailed'));
+      toast({ title: t('submitted'), description: t('resolveRequestSubmittedFor') });
       setResolving(null);
       setFtReference('');
       await load();
     } catch (e: any) {
-      toast({ title: 'Error', description: String(e?.message ?? e), variant: 'destructive' });
+      toast({ title: t('error'), description: String(e?.message ?? e), variant: 'destructive' });
     } finally {
       setIsSubmitting(false);
     }
@@ -178,14 +182,14 @@ export function DirectPaymentsPanel() {
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             type="text"
-            placeholder="Search by reference, order (#UMU9VF), phone, merchant or FT..."
+            placeholder={t('searchByReferenceOrder')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="pl-9"
           />
         </div>
         <div className="flex flex-col gap-1">
-          <span className="text-xs text-muted-foreground">Status</span>
+          <span className="text-xs text-muted-foreground">{t('status')}</span>
           <Select
             value={filter}
             onValueChange={(value) => {
@@ -206,7 +210,7 @@ export function DirectPaymentsPanel() {
           </Select>
         </div>
         <div className="flex flex-col gap-1">
-          <span className="text-xs text-muted-foreground">From</span>
+          <span className="text-xs text-muted-foreground">{t('from')}</span>
           <Input
             type="date"
             value={fromDate}
@@ -215,7 +219,7 @@ export function DirectPaymentsPanel() {
           />
         </div>
         <div className="flex flex-col gap-1">
-          <span className="text-xs text-muted-foreground">To</span>
+          <span className="text-xs text-muted-foreground">{t('to')}</span>
           <Input
             type="date"
             value={toDate}
@@ -227,25 +231,21 @@ export function DirectPaymentsPanel() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Order Payments: {currentFilter.label}</CardTitle>
-          <CardDescription>
-            When a customer was debited but the bank never reported it, find the FT on the bank
-            statement and mark the payment as paid. Another user approves it; the order is then
-            marked delivered and the customer is notified.
-          </CardDescription>
+          <CardTitle>{t('orderPayments', { label: currentFilter.label })}</CardTitle>
+          <CardDescription>{t('whenACustomerWas')}</CardDescription>
         </CardHeader>
         <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Date</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Order</TableHead>
-                <TableHead>Customer</TableHead>
-                <TableHead>Merchant</TableHead>
-                <TableHead className="text-right">Amount</TableHead>
-                <TableHead>Reference</TableHead>
-                <TableHead className="text-right">Action</TableHead>
+                <TableHead>{t('date')}</TableHead>
+                <TableHead>{t('status')}</TableHead>
+                <TableHead>{t('order')}</TableHead>
+                <TableHead>{t('customer')}</TableHead>
+                <TableHead>{t('merchant')}</TableHead>
+                <TableHead className="text-right">{t('amount')}</TableHead>
+                <TableHead>{t('reference')}</TableHead>
+                <TableHead className="text-right">{t('action')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -262,24 +262,24 @@ export function DirectPaymentsPanel() {
                       {fmt(r.createdAt)}
                       {r.completedAt && (
                         <div className="text-xs text-muted-foreground">
-                          Paid {fmt(r.completedAt)}
+                          {t('paid', { completedAt: fmt(r.completedAt) })}
                         </div>
                       )}
                     </TableCell>
                     <TableCell className="max-w-[240px]">
                       {r.pendingApproval ? (
-                        <Badge variant="outline">Pending Approval</Badge>
+                        <Badge variant="outline">{t('pendingApproval')}</Badge>
                       ) : (
                         <StatusBadge status={r.status} method={r.method} />
                       )}
                       <div className="mt-1 text-xs text-muted-foreground">
-                        {r.statusDesc || directPaymentStatusCopy(r.status, r.method).hint}
+                        {r.statusDesc || directPaymentStatusCopy(r.status, r.method, tg).hint}
                       </div>
                     </TableCell>
                     <TableCell>
                       <div className="font-mono">{r.order.ref}</div>
                       <div className="text-xs text-muted-foreground">
-                        {orderChannelLabel(r.order.channel)} · {r.order.status}
+                        {orderChannelLabel(r.order.channel, tg)} · {r.order.status}
                       </div>
                     </TableCell>
                     <TableCell>
@@ -291,14 +291,14 @@ export function DirectPaymentsPanel() {
                     <TableCell>
                       <div>{r.merchant.name}</div>
                       <div className="font-mono text-xs text-muted-foreground">
-                        {r.merchant.accountNumber || 'no account'}
+                        {r.merchant.accountNumber || t('noAccount')}
                       </div>
                     </TableCell>
                     <TableCell className="text-right font-mono">{r.amount.toFixed(2)}</TableCell>
                     <TableCell>
                       <div className="font-mono text-xs">{r.transactionId}</div>
                       <div className="text-xs text-muted-foreground">
-                        {directPaymentMethodLabel(r.method, r.walletType)}
+                        {directPaymentMethodLabel(r.method, r.walletType, tg)}
                         {r.cbsReference ? ` · ${r.cbsReference}` : ''}
                       </div>
                     </TableCell>
@@ -312,7 +312,7 @@ export function DirectPaymentsPanel() {
                           setFtReference('');
                         }}
                       >
-                        {r.pendingApproval ? 'Pending Approval' : 'Mark Paid'}
+                        {r.pendingApproval ? t('pendingApproval') : t('markPaid')}
                       </Button>
                     </TableCell>
                   </TableRow>
@@ -320,7 +320,7 @@ export function DirectPaymentsPanel() {
               ) : (
                 <TableRow>
                   <TableCell colSpan={8} className="h-24 text-center">
-                    No order payments found.
+                    {t('noOrderPaymentsFound')}
                   </TableCell>
                 </TableRow>
               )}
@@ -328,9 +328,7 @@ export function DirectPaymentsPanel() {
           </Table>
         </CardContent>
         <CardFooter className="flex items-center justify-between">
-          <div className="text-sm text-muted-foreground">
-            Page {page} of {totalPages}
-          </div>
+          <div className="text-sm text-muted-foreground">{t('pageOf', { page, totalPages })}</div>
           <div className="flex items-center gap-2">
             <Button
               variant="outline"
@@ -339,7 +337,7 @@ export function DirectPaymentsPanel() {
               disabled={page <= 1}
             >
               <ChevronLeft className="h-4 w-4" />
-              Prev
+              {t('prev')}
             </Button>
             <Button
               variant="outline"
@@ -347,7 +345,7 @@ export function DirectPaymentsPanel() {
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               disabled={page >= totalPages}
             >
-              Next
+              {t('next')}
               <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
@@ -357,40 +355,40 @@ export function DirectPaymentsPanel() {
       <Dialog open={!!resolving} onOpenChange={(open) => !open && setResolving(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Mark Order Payment as Paid</DialogTitle>
+            <DialogTitle>{t('markOrderPaymentAs')}</DialogTitle>
             <DialogDescription>
               {resolving && isYagoutPayment(resolving.method)
-                ? 'Only for a payment YagoutPay shows as successful: enter its reference from the YagoutPay portal (pg_ref, e.g. AG_20250509_70404212C3018F132BAF). '
-                : 'Only for a payment the customer was debited for: enter the FT reference from the bank statement. '}
-              After approval the order is marked delivered and the customer is notified.
+                ? t('onlyForAPayment')
+                : t('onlyForAPayment2')}
+              {t('afterApprovalTheOrder')}
             </DialogDescription>
           </DialogHeader>
           {resolving && (
             <div className="space-y-4 py-2">
               <div className="grid grid-cols-2 gap-2 text-sm">
-                <div className="text-muted-foreground">Order:</div>
+                <div className="text-muted-foreground">{t('order2')}</div>
                 <div className="font-mono">{resolving.order.ref}</div>
-                <div className="text-muted-foreground">Customer:</div>
+                <div className="text-muted-foreground">{t('customer2')}</div>
                 <div>
                   {resolving.customer.name || '—'}{' '}
                   <span className="font-mono">{resolving.customer.phone}</span>
                 </div>
-                <div className="text-muted-foreground">Merchant:</div>
+                <div className="text-muted-foreground">{t('merchant2')}</div>
                 <div>{resolving.merchant.name}</div>
-                <div className="text-muted-foreground">Amount:</div>
-                <div>{resolving.amount.toFixed(2)} ETB</div>
-                <div className="text-muted-foreground">Requested:</div>
+                <div className="text-muted-foreground">{t('amount2')}</div>
+                <div>{t('etb', { amount: resolving.amount.toFixed(2) })}</div>
+                <div className="text-muted-foreground">{t('requested')}</div>
                 <div>{fmt(resolving.createdAt)}</div>
-                <div className="text-muted-foreground">Our reference:</div>
+                <div className="text-muted-foreground">{t('ourReference')}</div>
                 <div className="font-mono">{resolving.transactionId}</div>
-                <div className="text-muted-foreground">Paid with:</div>
-                <div>{directPaymentMethodLabel(resolving.method, resolving.walletType)}</div>
-                <div className="text-muted-foreground">Current status:</div>
-                <div>{directPaymentStatusCopy(resolving.status, resolving.method).label}</div>
+                <div className="text-muted-foreground">{t('paidWith')}</div>
+                <div>{directPaymentMethodLabel(resolving.method, resolving.walletType, tg)}</div>
+                <div className="text-muted-foreground">{t('currentStatus')}</div>
+                <div>{directPaymentStatusCopy(resolving.status, resolving.method, tg).label}</div>
               </div>
               <div className="grid grid-cols-4 items-center gap-4">
                 <Label htmlFor="directFtRef" className="text-right">
-                  {isYagoutPayment(resolving.method) ? 'YagoutPay Reference' : 'FT Reference'}
+                  {isYagoutPayment(resolving.method) ? t('yagoutpayReference') : t('ftReference')}
                 </Label>
                 <Input
                   id="directFtRef"
@@ -398,9 +396,7 @@ export function DirectPaymentsPanel() {
                   onChange={(e) => setFtReference(e.target.value)}
                   className="col-span-3 font-mono"
                   placeholder={
-                    isYagoutPayment(resolving.method)
-                      ? 'e.g. AG_20250509_70404212C3018F132BAF'
-                      : 'e.g. FT252748HG7N'
+                    isYagoutPayment(resolving.method) ? t('eGAg20250509') : t('eGFt252748hg7n')
                   }
                 />
               </div>
@@ -408,15 +404,15 @@ export function DirectPaymentsPanel() {
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setResolving(null)} disabled={isSubmitting}>
-              Close
+              {t('close')}
             </Button>
             <Button onClick={submitResolve} disabled={isSubmitting || !ftReference.trim()}>
               {isSubmitting ? (
                 <span className="inline-flex items-center gap-2">
-                  <Loader2 className="h-4 w-4 animate-spin" /> Submitting...
+                  <Loader2 className="h-4 w-4 animate-spin" /> {t('submitting')}
                 </span>
               ) : (
-                'Submit for Approval'
+                t('submitForApproval')
               )}
             </Button>
           </DialogFooter>

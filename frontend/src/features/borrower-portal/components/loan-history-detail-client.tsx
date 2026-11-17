@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/history/[loanId]/client.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import React, { useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import type { LoanDetails } from '@/shared/gebeya/lib/types';
@@ -30,6 +31,7 @@ interface LoanDetailClientProps {
 }
 
 export function LoanDetailClient({ loanDetails }: LoanDetailClientProps) {
+  const t = useTranslations('borrowerPortal.loanHistoryDetailClient');
   const searchParams = useSearchParams();
   const backHref = `/history?${new URLSearchParams(searchParams.toString()).toString()}`;
 
@@ -55,7 +57,7 @@ export function LoanDetailClient({ loanDetails }: LoanDetailClientProps) {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <MiniHeader back={backHref} title="Loan details" subtitle={loanDetails.productName} />
+      <MiniHeader back={backHref} title={t('loanDetails')} subtitle={loanDetails.productName} />
 
       <main className="mx-auto w-full max-w-2xl flex-1 space-y-4 px-4 pb-10 pt-4">
         <div className={cn(card, 'mini-rise p-5')}>
@@ -66,7 +68,7 @@ export function LoanDetailClient({ loanDetails }: LoanDetailClientProps) {
                 {loanDetails.providerName ? ` · ${loanDetails.providerName}` : ''}
               </p>
               <p className="mt-2 text-xs text-stone-500">
-                {paid ? 'Repaid in full' : 'Left to pay'}
+                {paid ? t('repaidInFull') : t('leftToPay')}
               </p>
               <Money
                 amount={paid ? total : totalOutstanding}
@@ -74,25 +76,25 @@ export function LoanDetailClient({ loanDetails }: LoanDetailClientProps) {
               />
             </div>
             {paid ? (
-              <Pill tone="green">Repaid</Pill>
+              <Pill tone="green">{t('repaid')}</Pill>
             ) : overdue ? (
-              <Pill tone="red">Overdue</Pill>
+              <Pill tone="red">{t('overdue')}</Pill>
             ) : (
-              <Pill tone="blue">Active</Pill>
+              <Pill tone="blue">{t('active')}</Pill>
             )}
           </div>
           <div className="mt-4 grid grid-cols-2 gap-3 border-t border-stone-100 pt-3 text-[13px]">
             <div>
-              <p className="text-stone-500">Borrowed</p>
+              <p className="text-stone-500">{t('borrowed')}</p>
               <p className="font-semibold tabular-nums text-stone-900">
-                {formatCurrency(loanDetails.loanAmount)} ETB
+                {t('etb', { loanAmount: formatCurrency(loanDetails.loanAmount) })}
               </p>
             </div>
             {!paid && (
               <div className="text-right">
-                <p className="text-stone-500">Repaid so far</p>
+                <p className="text-stone-500">{t('repaidSoFar')}</p>
                 <p className="font-semibold tabular-nums text-stone-900">
-                  {formatCurrency(loanDetails.repaidAmount || 0)} ETB
+                  {t('etb2', { repaidAmount: formatCurrency(loanDetails.repaidAmount || 0) })}
                 </p>
               </div>
             )}
@@ -104,7 +106,7 @@ export function LoanDetailClient({ loanDetails }: LoanDetailClientProps) {
             <CalendarClock className="h-[18px] w-[18px]" />
           </ToneIcon>
           <div>
-            <p className="text-xs text-stone-500">Due date</p>
+            <p className="text-xs text-stone-500">{t('dueDate')}</p>
             <p className="text-[15px] font-semibold text-stone-900">
               {format(loanDetails.dueDate, 'MMMM d, yyyy')}
             </p>
@@ -112,30 +114,33 @@ export function LoanDetailClient({ loanDetails }: LoanDetailClientProps) {
         </div>
 
         <section className={cn(card, 'space-y-2.5 p-5')}>
-          <h2 className="text-[15px] font-semibold text-stone-900">What makes up the total</h2>
-          <Row label="Principal" value={`${formatCurrency(principal)} ETB`} />
+          <h2 className="text-[15px] font-semibold text-stone-900">{t('whatMakesUpThe')}</h2>
+          <Row label={t('principal')} value={`${formatCurrency(principal)} ETB`} />
           <Row
-            label={`Service fee (${
-              loanDetails.product.serviceFee.type === 'percentage'
-                ? `${loanDetails.product.serviceFee.value}%`
-                : 'fixed'
-            })`}
+            label={t('serviceFee', {
+              value:
+                loanDetails.product.serviceFee.type === 'percentage'
+                  ? `${loanDetails.product.serviceFee.value}%`
+                  : 'fixed',
+            })}
             value={`${formatCurrency(serviceFee)} ETB`}
           />
-          <Row label="Daily fee" value={`${formatCurrency(interest)} ETB`} />
-          <Row label="Penalty" value={`${formatCurrency(penalty)} ETB`} />
-          {tax > 0 && <Row label="Tax" value={`${formatCurrency(tax)} ETB`} />}
+          <Row label={t('dailyFee')} value={`${formatCurrency(interest)} ETB`} />
+          <Row label={t('penalty')} value={`${formatCurrency(penalty)} ETB`} />
+          {tax > 0 && <Row label={t('tax')} value={`${formatCurrency(tax)} ETB`} />}
           <div className="border-t border-stone-100 pt-2.5">
-            <Row strong label="Total" value={`${formatCurrency(total)} ETB`} />
+            <Row strong label={t('total')} value={`${formatCurrency(total)} ETB`} />
           </div>
         </section>
 
         <section className={cn(card, 'overflow-hidden')}>
-          <h2 className="px-5 pb-1 pt-4 text-[15px] font-semibold text-stone-900">Repayments</h2>
+          <h2 className="px-5 pb-1 pt-4 text-[15px] font-semibold text-stone-900">
+            {t('repayments')}
+          </h2>
           {loanDetails.payments.length === 0 ? (
             <p className="flex items-center gap-2 px-5 pb-5 pt-2 text-sm text-stone-500">
               <ReceiptText className="h-4 w-4" />
-              No repayments yet.
+              {t('noRepaymentsYet')}
             </p>
           ) : (
             <ul className="divide-y divide-stone-100">
@@ -145,13 +150,13 @@ export function LoanDetailClient({ loanDetails }: LoanDetailClientProps) {
                     <ArrowDownLeft className="h-4 w-4" />
                   </ToneIcon>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-stone-900">Repayment</p>
+                    <p className="text-sm font-medium text-stone-900">{t('repayment')}</p>
                     <p className="text-xs text-stone-500">
                       {format(payment.date, 'MMM d, yyyy · HH:mm')}
                     </p>
                   </div>
                   <span className="shrink-0 text-sm font-semibold tabular-nums text-emerald-700">
-                    +{formatCurrency(payment.amount)} ETB
+                    {t('etb3', { amount: formatCurrency(payment.amount) })}
                   </span>
                 </li>
               ))}
@@ -160,7 +165,7 @@ export function LoanDetailClient({ loanDetails }: LoanDetailClientProps) {
         </section>
 
         <p className="text-center text-xs text-stone-500">
-          Loan reference {shortRef(loanDetails.id)}
+          {t('loanReference', { id: shortRef(loanDetails.id) })}
           <span className="mt-0.5 block select-all font-mono text-[11px] text-stone-400">
             {loanDetails.id}
           </span>

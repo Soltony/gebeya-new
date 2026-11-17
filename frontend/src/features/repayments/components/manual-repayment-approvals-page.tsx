@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/manual-repayment-approvals/page.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/shadcn/tabs';
 import { useAuth } from '@/shared/gebeya/hooks/use-auth';
@@ -17,6 +18,7 @@ import { RepaymentList } from '@/features/repayments/components/manual-repayment
  * server refuses it and the dialog hides the buttons.
  */
 export default function ManualRepaymentApprovalsPage() {
+  const t = useTranslations('repayments.manualRepaymentApprovalsPage');
   useRequirePermission(['repayment-approvals']);
 
   const { currentUser } = useAuth();
@@ -28,25 +30,22 @@ export default function ManualRepaymentApprovalsPage() {
   return (
     <div className="flex-1 space-y-4 p-8 pt-6">
       <div>
-        <h2 className="text-3xl font-bold tracking-tight">Repayment Approvals</h2>
-        <p className="text-muted-foreground">
-          Review manual repayments recorded by branch users, then approve to post them against the
-          loan or reject them with a reason.
-        </p>
+        <h2 className="text-3xl font-bold tracking-tight">{t('repaymentApprovals')}</h2>
+        <p className="text-muted-foreground">{t('reviewManualRepaymentsRecorded')}</p>
       </div>
 
       <Tabs defaultValue="queue">
         <TabsList>
-          <TabsTrigger value="queue">Awaiting decision</TabsTrigger>
-          <TabsTrigger value="decided">Decided</TabsTrigger>
+          <TabsTrigger value="queue">{t('awaitingDecision')}</TabsTrigger>
+          <TabsTrigger value="decided">{t('decided')}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="queue" className="mt-4 space-y-4">
           <RepaymentList
-            title="Pending approval"
-            description="Repayments waiting on a checker, and posted repayments waiting on a reversal decision."
+            title={t('pendingApproval')}
+            description={t('repaymentsWaitingOnA')}
             fixedStatuses={['PENDING_APPROVAL', 'PENDING_REVERSAL']}
-            emptyMessage="Nothing is waiting for a decision."
+            emptyMessage={t('nothingIsWaitingFor')}
             currentUserId={currentUser?.id}
             canDecide={canDecide}
             canReverse={canReverse}
@@ -57,10 +56,10 @@ export default function ManualRepaymentApprovalsPage() {
 
         <TabsContent value="decided" className="mt-4 space-y-4">
           <RepaymentList
-            title="Posted, rejected and reversed"
-            description="Everything already decided, for reconciliation against core banking (BRD 3.9)."
+            title={t('postedRejectedAndReversed')}
+            description={t('everythingAlreadyDecidedFor')}
             fixedStatuses={['APPROVED', 'REJECTED', 'REVERSED']}
-            emptyMessage="No decided repayments match these filters."
+            emptyMessage={t('noDecidedRepaymentsMatch')}
             currentUserId={currentUser?.id}
             canDecide={canDecide}
             canReverse={canReverse}

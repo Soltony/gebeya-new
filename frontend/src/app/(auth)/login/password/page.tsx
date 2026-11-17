@@ -5,7 +5,10 @@ import { getPendingPasswordChange } from '@/features/auth/api/password-change';
 import { PasswordChangeForm } from '@/features/auth/components/password-change-form';
 import { appConfig } from '@/infrastructure/config/app.config';
 
-export const metadata: Metadata = { title: 'Choose a new password' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('gebeya.titles');
+  return { title: t('chooseANewPassword') };
+}
 
 /** Sign-in step shown when the password expired or was set by an administrator. */
 export default async function PasswordChangePage({

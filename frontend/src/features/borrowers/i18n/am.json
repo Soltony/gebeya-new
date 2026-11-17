@@ -1,3 +1,23 @@
 {
-  "borrowers": {}
+  "borrowers": {
+    "nplPage": {
+      "npl": "የማይመለሱ ብድሮች",
+      "viewAndManageBorrowers": "የማይመለሱ ብድሮች (NPL) ያሏቸውን ተበዳሪዎች ይመልከቱ እና ያስተዳድሩ።",
+      "runNplStatusUpdate": "የNPL ሁኔታ ማዘመኛ ያስኪዱ",
+      "nplBorrowers": "የNPL ተበዳሪዎች",
+      "thisListContainsAll": "ይህ ዝርዝር በአበዳሪ ተቋማቸው የNPL ገደብ መሠረት ጊዜው ባለፈ ብድር ምክንያት ምልክት የተደረገባቸውን ተበዳሪዎች በሙሉ ይዟል።",
+      "borrowerId": "የተበዳሪ መለያ",
+      "status": "ሁኔታ",
+      "overdueLoanCount": "ጊዜው ያለፈ የብድር ብዛት",
+      "noNplBorrowersFound": "ምንም የNPL ተበዳሪ አልተገኘም።",
+      "error": "ስህተት",
+      "couldNotLoadNpl": "የNPL ተበዳሪዎችን መጫን አልተቻለም።",
+      "notAuthorized": "ፈቃድ የለዎትም",
+      "youAreNotAuthorized": "የNPL ማዘመኛ ለማስኬድ ፈቃድ የለዎትም።",
+      "nplStatusUpdated": "የNPL ሁኔታ ተዘምኗል",
+      "borrowerSHaveBeen": "{updatedCount} ተበዳሪ(ዎች) ተዘምነዋል።",
+      "errorRunningNplUpdate": "የNPL ማዘመኛውን በማስኬድ ላይ ስህተት ተፈጥሯል",
+      "failedToUpdateNpl": "የNPL ሁኔታን ማዘመን አልተሳካም።"
+    }
+  }
 }

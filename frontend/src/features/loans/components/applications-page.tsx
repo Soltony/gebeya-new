@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/applications/page.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import React, { useState, useEffect } from 'react';
 import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permission';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
@@ -67,14 +68,17 @@ const DocumentViewerDialog = ({
   isOpen: boolean;
   onClose: () => void;
 }) => {
+  const t = useTranslations('loans.applicationsPage');
   if (!application) return null;
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Documents for {application.borrowerName}</DialogTitle>
-          <DialogDescription>Application ID: {application.id}</DialogDescription>
+          <DialogTitle>
+            {t('documentsFor', { borrowerName: application.borrowerName ?? '' })}
+          </DialogTitle>
+          <DialogDescription>{t('applicationId', { id: application.id })}</DialogDescription>
         </DialogHeader>
         <div className="mt-4 max-h-[60vh] overflow-y-auto space-y-3 p-1">
           {application.uploadedDocuments.map((doc: UploadedDocument) => (
@@ -98,9 +102,7 @@ const DocumentViewerDialog = ({
             </a>
           ))}
           {application.uploadedDocuments.length === 0 && (
-            <p className="text-center text-muted-foreground py-8">
-              No documents were uploaded for this application.
-            </p>
+            <p className="text-center text-muted-foreground py-8">{t('noDocumentsWereUploaded')}</p>
           )}
         </div>
       </DialogContent>
@@ -121,6 +123,7 @@ const RejectionDialog = ({
   isUpdating: boolean;
   readOnly?: boolean;
 }) => {
+  const t = useTranslations('loans.applicationsPage');
   const [reason, setReason] = useState('');
 
   const handleConfirm = () => {
@@ -134,26 +137,24 @@ const RejectionDialog = ({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Request Revision</DialogTitle>
-          <DialogDescription>
-            Please provide a reason for requesting revisions. This will be shown to the borrower.
-          </DialogDescription>
+          <DialogTitle>{t('requestRevision')}</DialogTitle>
+          <DialogDescription>{t('pleaseProvideAReason')}</DialogDescription>
         </DialogHeader>
         <div className="py-4">
           <Label htmlFor="rejectionReason" className="sr-only">
-            Reason for Revision
+            {t('reasonForRevision')}
           </Label>
           <Textarea
             id="rejectionReason"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder="e.g., 'The uploaded ID is blurry. Please upload a clearer copy.'..."
+            placeholder={t('eGTheUploaded')}
             disabled={!!readOnly}
           />
         </div>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="outline">Cancel</Button>
+            <Button variant="outline">{t('cancel')}</Button>
           </DialogClose>
           <Button
             onClick={handleConfirm}
@@ -161,7 +162,7 @@ const RejectionDialog = ({
             variant="destructive"
           >
             {isUpdating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Request Revision
+            {t('requestRevision')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -170,6 +171,7 @@ const RejectionDialog = ({
 };
 
 export default function ApplicationsPage() {
+  const t = useTranslations('loans.applicationsPage');
   useRequirePermission('approvals');
   const [applications, setApplications] = useState<LoanApplication[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -189,13 +191,13 @@ export default function ApplicationsPage() {
     try {
       const response = await bffFetch('/api/admin/applications');
       if (!response.ok) {
-        throw new Error('Failed to fetch applications.');
+        throw new Error(t('failedToFetchApplications'));
       }
       const data = await response.json();
       setApplications(data);
     } catch (error: any) {
       toast({
-        title: 'Error',
+        title: t('error'),
         description: error.message,
         variant: 'destructive',
       });
@@ -212,8 +214,8 @@ export default function ApplicationsPage() {
     if (!actionState.application) return;
     if (!canUpdateApplications) {
       toast({
-        title: 'Not authorized',
-        description: 'You are not authorized to update applications.',
+        title: t('notAuthorized'),
+        description: t('youAreNotAuthorized'),
         variant: 'destructive',
       });
       return;
@@ -222,7 +224,10 @@ export default function ApplicationsPage() {
     setIsUpdating(true);
     const { id, borrowerName } = actionState.application;
     const newStatus = actionState.type === 'approve' ? 'APPROVED' : 'NEEDS_REVISION';
-    const successMessage = `Application for ${borrowerName} has been ${newStatus.toLowerCase() === 'approved' ? 'approved and disbursed' : 'sent back for revision'}.`;
+    const successMessage =
+      newStatus === 'APPROVED'
+        ? t('applicationApproved', { name: borrowerName ?? '' })
+        : t('applicationSentBack', { name: borrowerName ?? '' });
 
     const body = {
       applicationId: id,
@@ -239,11 +244,11 @@ export default function ApplicationsPage() {
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.error || 'Failed to update status.');
+        throw new Error(errorData.error || t('failedToUpdateStatus'));
       }
 
       toast({
-        title: 'Success',
+        title: t('success'),
         description: successMessage,
       });
 
@@ -251,7 +256,7 @@ export default function ApplicationsPage() {
       fetchApplications();
     } catch (error: any) {
       toast({
-        title: 'Error',
+        title: t('error'),
         description: error.message,
         variant: 'destructive',
       });
@@ -264,29 +269,25 @@ export default function ApplicationsPage() {
   return (
     <>
       <div className="flex-1 space-y-4 p-8 pt-6">
-        <h2 className="text-3xl font-bold tracking-tight">Loan Applications</h2>
-        <p className="text-muted-foreground">
-          Review and process SME loan applications pending approval.
-        </p>
+        <h2 className="text-3xl font-bold tracking-tight">{t('loanApplications')}</h2>
+        <p className="text-muted-foreground">{t('reviewAndProcessSme')}</p>
 
         <Card>
           <CardHeader>
-            <CardTitle>Pending Review</CardTitle>
-            <CardDescription>
-              The following applications have all documents uploaded and are ready for a decision.
-            </CardDescription>
+            <CardTitle>{t('pendingReview')}</CardTitle>
+            <CardDescription>{t('theFollowingApplicationsHave')}</CardDescription>
           </CardHeader>
           <CardContent>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Date Submitted</TableHead>
-                  <TableHead>Borrower</TableHead>
-                  <TableHead>Product</TableHead>
-                  <TableHead>Provider</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Actions</TableHead>
+                  <TableHead>{t('dateSubmitted')}</TableHead>
+                  <TableHead>{t('borrower')}</TableHead>
+                  <TableHead>{t('product')}</TableHead>
+                  <TableHead>{t('provider')}</TableHead>
+                  <TableHead className="text-right">{t('amount')}</TableHead>
+                  <TableHead>{t('status')}</TableHead>
+                  <TableHead>{t('actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -313,17 +314,17 @@ export default function ApplicationsPage() {
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button variant="ghost" className="h-8 w-8 p-0">
-                              <span className="sr-only">Open menu</span>
+                              <span className="sr-only">{t('openMenu')}</span>
                               <MoreHorizontal className="h-4 w-4" />
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                            <DropdownMenuLabel>{t('actions')}</DropdownMenuLabel>
                             <DropdownMenuItem
                               onClick={() => setActionState({ type: 'view', application: app })}
                             >
                               <FileText className="mr-2 h-4 w-4" />
-                              View Documents
+                              {t('viewDocuments')}
                             </DropdownMenuItem>
                             {canUpdateApplications && (
                               <>
@@ -333,7 +334,7 @@ export default function ApplicationsPage() {
                                   }
                                 >
                                   <CheckCircle className="mr-2 h-4 w-4 text-green-600" />
-                                  Approve
+                                  {t('approve')}
                                 </DropdownMenuItem>
                                 <DropdownMenuItem
                                   className="text-red-600"
@@ -342,7 +343,7 @@ export default function ApplicationsPage() {
                                   }
                                 >
                                   <XCircle className="mr-2 h-4 w-4" />
-                                  Request Revision
+                                  {t('requestRevision')}
                                 </DropdownMenuItem>
                               </>
                             )}
@@ -354,7 +355,7 @@ export default function ApplicationsPage() {
                 ) : (
                   <TableRow>
                     <TableCell colSpan={7} className="h-24 text-center">
-                      No applications are currently pending review.
+                      {t('noApplicationsAreCurrently')}
                     </TableCell>
                   </TableRow>
                 )}
@@ -376,21 +377,21 @@ export default function ApplicationsPage() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+            <AlertDialogTitle>{t('areYouSure')}</AlertDialogTitle>
             <AlertDialogDescription>
-              You are about to approve and automatically disburse the loan for{' '}
-              <span className="font-bold">{actionState.application?.borrowerName}</span>. This
-              action cannot be undone.
+              {t('youAreAboutTo')}{' '}
+              <span className="font-bold">{actionState.application?.borrowerName}</span>
+              {t('thisActionCannotBe')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => handleStatusUpdate()}
               disabled={isUpdating || !canUpdateApplications}
             >
               {isUpdating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Confirm Approval
+              {t('confirmApproval')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

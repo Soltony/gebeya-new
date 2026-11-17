@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { AlertTriangle, Download, Loader2, Search } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/shared/shadcn/button';
@@ -36,18 +37,19 @@ import { FilterChip, Pager, PeriodFilter, StateBadge } from './shared';
 const PAGE_SIZE = 50;
 const ANY = 'ANY';
 
-export const VIEW_LABELS: Record<LineView, string> = {
-  FUNDED: 'All funded by the bank',
-  OUTSTANDING: 'Outstanding (owed, not paid)',
-  DUE: 'Due, not in a settlement',
-  PENDING_APPROVAL: 'In settlements awaiting approval',
-  APPROVED: 'Approved, to pay',
-  PAID: 'Paid',
-  PENDING_DELIVERY: 'Not delivered yet',
-  CANCELLED: 'Order cancelled (not owed)',
-  ATTENTION: 'Needs attention',
-  ALL: 'Everything, cancelled included',
-};
+/** The line views, named under discountSettlements.linesTab.view. */
+const VIEWS: LineView[] = [
+  'FUNDED',
+  'OUTSTANDING',
+  'DUE',
+  'PENDING_APPROVAL',
+  'APPROVED',
+  'PAID',
+  'PENDING_DELIVERY',
+  'CANCELLED',
+  'ATTENTION',
+  'ALL',
+];
 
 export type LineFilters = Omit<LinesQuery, 'page' | 'pageSize'>;
 
@@ -64,6 +66,8 @@ export function LinesTab({
   overview: Overview;
   onOpenSettlement: (id: string) => void;
 }>) {
+  const t = useTranslations('discountSettlements.linesTab');
+  const tg = useTranslations('gebeya.labels');
   const { toast } = useToast();
   const [page, setPage] = useState(1);
   const [text, setText] = useState(filters.search ?? '');
@@ -85,7 +89,11 @@ export function LinesTab({
     try {
       await downloadLines(filters);
     } catch (error) {
-      toast({ title: 'No export', description: errorMessage(error), variant: 'destructive' });
+      toast({
+        title: t('noExport'),
+        description: errorMessage(error, t('pleaseTryAgain')),
+        variant: 'destructive',
+      });
     } finally {
       setExporting(false);
     }
@@ -105,7 +113,7 @@ export function LinesTab({
           ) : (
             <Download className="mr-1 h-4 w-4" />
           )}
-          Export to Excel
+          {t('exportToExcel')}
         </Button>
       </div>
 
@@ -116,13 +124,13 @@ export function LinesTab({
               value={filters.view}
               onValueChange={(view) => change({ view: view as LineView })}
             >
-              <SelectTrigger className="w-[260px]" aria-label="Show">
+              <SelectTrigger className="w-[260px]" aria-label={t('show')}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {(Object.keys(VIEW_LABELS) as LineView[]).map((view) => (
+                {VIEWS.map((view) => (
                   <SelectItem key={view} value={view}>
-                    {VIEW_LABELS[view]}
+                    {t(`view.${view}`)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -132,11 +140,11 @@ export function LinesTab({
                 value={filters.merchantId ?? ANY}
                 onValueChange={(id) => change({ merchantId: id === ANY ? undefined : id })}
               >
-                <SelectTrigger className="w-[220px]" aria-label="Merchant">
-                  <SelectValue placeholder="Every merchant" />
+                <SelectTrigger className="w-[220px]" aria-label={t('merchant')}>
+                  <SelectValue placeholder={t('everyMerchant')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={ANY}>Every merchant</SelectItem>
+                  <SelectItem value={ANY}>{t('everyMerchant')}</SelectItem>
                   {overview.merchants.map((m) => (
                     <SelectItem key={m.merchantId} value={m.merchantId}>
                       {m.merchantName}
@@ -149,11 +157,11 @@ export function LinesTab({
               value={filters.discountRuleId ?? ANY}
               onValueChange={(id) => change({ discountRuleId: id === ANY ? undefined : id })}
             >
-              <SelectTrigger className="w-[220px]" aria-label="Discount">
-                <SelectValue placeholder="Every discount" />
+              <SelectTrigger className="w-[220px]" aria-label={t('discount')}>
+                <SelectValue placeholder={t('everyDiscount')} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ANY}>Every discount</SelectItem>
+                <SelectItem value={ANY}>{t('everyDiscount')}</SelectItem>
                 {overview.discounts.map((d) => (
                   <SelectItem key={d.discountRuleId} value={d.discountRuleId}>
                     {d.name}
@@ -171,7 +179,7 @@ export function LinesTab({
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 className="pl-9"
-                placeholder="Order, phone, item or reference"
+                placeholder={t('orderPhoneItemOr')}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
               />
@@ -209,8 +217,8 @@ export function LinesTab({
             ) : null}
             {lines.data ? (
               <span>
-                <span className="font-semibold tabular-nums">{lines.data.total}</span> discount
-                {lines.data.total === 1 ? '' : 's'} ·{' '}
+                <span className="font-semibold tabular-nums">{lines.data.total}</span>{' '}
+                {t('discount2', { count: lines.data.total })}{' '}
                 <span className="font-semibold tabular-nums">{formatEtb(lines.data.amount)}</span>
               </span>
             ) : null}
@@ -220,14 +228,14 @@ export function LinesTab({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Order date</TableHead>
-                  <TableHead>Order</TableHead>
-                  <TableHead>Customer</TableHead>
-                  <TableHead>Item</TableHead>
-                  <TableHead>Discount</TableHead>
-                  <TableHead className="text-right">Bank discount</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Settlement</TableHead>
+                  <TableHead>{t('orderDate')}</TableHead>
+                  <TableHead>{t('order')}</TableHead>
+                  <TableHead>{t('customer')}</TableHead>
+                  <TableHead>{t('item')}</TableHead>
+                  <TableHead>{t('discount')}</TableHead>
+                  <TableHead className="text-right">{t('bankDiscount')}</TableHead>
+                  <TableHead>{t('status')}</TableHead>
+                  <TableHead>{t('settlement')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -240,13 +248,13 @@ export function LinesTab({
                 ) : lines.isError ? (
                   <TableRow>
                     <TableCell colSpan={8} className="py-10 text-center text-destructive">
-                      {errorMessage(lines.error)}
+                      {errorMessage(lines.error, t('pleaseTryAgain'))}
                     </TableCell>
                   </TableRow>
                 ) : !lines.data?.items.length ? (
                   <TableRow>
                     <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
-                      No bank discounts match these filters.
+                      {t('noBankDiscountsMatch')}
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -262,7 +270,8 @@ export function LinesTab({
                       <TableCell>
                         <div className="tabular-nums">{line.customer}</div>
                         <div className="text-xs text-muted-foreground">
-                          {orderChannelLabel(line.channel)} · {paymentTypeLabel(line.paymentType)}
+                          {orderChannelLabel(line.channel, tg)} ·{' '}
+                          {paymentTypeLabel(line.paymentType, t)}
                         </div>
                       </TableCell>
                       <TableCell>
@@ -282,8 +291,8 @@ export function LinesTab({
                           <div className="mt-1 flex items-center gap-1 text-xs text-red-700">
                             <AlertTriangle className="h-3 w-3" />
                             {line.state === 'PAID'
-                              ? 'Order no longer delivered: recover'
-                              : 'Order no longer delivered'}
+                              ? t('orderNoLongerDelivered')
+                              : t('orderNoLongerDelivered2')}
                           </div>
                         ) : null}
                       </TableCell>

@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/merchants-approvals/[id]/client.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import React, { useMemo, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/shared/shadcn/card';
 import {
@@ -36,50 +37,52 @@ import {
 } from '@/features/merchant-onboarding/components/admin/onboarding-change-view';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
-const FIELD_LABELS: Record<string, string> = {
-  name: 'Name',
-  accountNumber: 'Account Number',
-  contactPersonName: 'Contact Person',
-  contactPersonPhone: 'Contact Phone',
-  contactPersonEmail: 'Contact Email',
-  additionalContactInfo: 'Additional Contact Info',
-  bnplEnabled: 'BNPL Enabled',
-  status: 'Status',
-  iconUrl: 'Icon',
-  merchantId: 'Merchant',
-  categoryId: 'Category',
-  description: 'Description',
-  price: 'Price (ETB)',
-  imageUrl: 'Images',
-  videoUrl: 'Video URL',
-  requiresMerchantAvailabilityConfirmation: 'Merchant Confirmation Required',
-  trackInventory: 'Track Stock',
-  sellingOption: 'Selling Option',
-  currency: 'Currency',
-  stockQuantity: 'Stock Quantity',
-  variants: 'Variants',
-  optionGroups: 'Option Groups (Attributes)',
-  type: 'Discount Type',
-  value: 'Discount Value',
-  buyX: 'Buy X',
-  getY: 'Get Y',
-  itemId: 'Item',
-  minQuantity: 'Min Quantity',
-  startDate: 'Start Date',
-  endDate: 'End Date',
-  address: 'Address',
-  city: 'City',
-  latitude: 'Latitude',
-  longitude: 'Longitude',
-  merchantIds: 'Merchants',
-  categoryIds: 'Categories',
-  itemIds: 'Items',
-  minAmount: 'Minimum Amount',
-  maxDiscountAmount: 'Most Taken Off per Order',
-  stackable: 'Combines with Shop Discounts',
-  tierBasis: 'Tiers Count',
-  tiers: 'Tiers',
-};
+import type { Translate } from '@/shared/i18n/translate';
+/** Fields with a name under changeRequests.merchantApprovalDetailClient.field. */
+const NAMED_FIELDS = new Set([
+  'name',
+  'accountNumber',
+  'contactPersonName',
+  'contactPersonPhone',
+  'contactPersonEmail',
+  'additionalContactInfo',
+  'bnplEnabled',
+  'status',
+  'iconUrl',
+  'merchantId',
+  'categoryId',
+  'description',
+  'price',
+  'imageUrl',
+  'videoUrl',
+  'requiresMerchantAvailabilityConfirmation',
+  'trackInventory',
+  'sellingOption',
+  'currency',
+  'stockQuantity',
+  'variants',
+  'optionGroups',
+  'type',
+  'value',
+  'buyX',
+  'getY',
+  'itemId',
+  'minQuantity',
+  'startDate',
+  'endDate',
+  'address',
+  'city',
+  'latitude',
+  'longitude',
+  'merchantIds',
+  'categoryIds',
+  'itemIds',
+  'minAmount',
+  'maxDiscountAmount',
+  'stackable',
+  'tierBasis',
+  'tiers',
+]);
 
 /** Names of the ids a discount change refers to, stored with it (discount-rules.route.ts). */
 type DiscountLabels = {
@@ -89,11 +92,7 @@ type DiscountLabels = {
   items?: Record<string, string>;
 };
 
-const DISCOUNT_TYPE_NAMES: Record<string, string> = {
-  PERCENTAGE: 'Percentage off each item',
-  FIXED: 'Amount off each item',
-  FIXED_ORDER: 'Amount off the order',
-};
+const DISCOUNT_TYPES = new Set(['PERCENTAGE', 'FIXED', 'FIXED_ORDER']);
 
 /**
  * A discount field as the checker should read it, or undefined to use the
@@ -104,6 +103,7 @@ function discountFieldValue(
   value: any,
   from: Record<string, any> | undefined,
   labels: DiscountLabels | undefined,
+  t: Translate,
 ): React.ReactNode | undefined {
   const names = (ids: string[], byId: Record<string, string> | undefined) => (
     <div className="flex flex-wrap gap-1">
@@ -116,45 +116,48 @@ function discountFieldValue(
   );
   switch (field) {
     case 'merchantId':
-      return value ? (labels?.owner ?? value) : 'The bank';
+      return value ? (labels?.owner ?? value) : t('discount.theBank');
     case 'merchantIds':
       // A merchant's discount reaches its own products only.
-      if (from?.merchantId) return `${labels?.owner ?? 'The merchant'} only`;
-      return Array.isArray(value) ? names(value, labels?.merchants) : 'Every merchant';
+      if (from?.merchantId)
+        return t('discount.ownerOnly', { owner: labels?.owner ?? t('discount.theMerchant') });
+      return Array.isArray(value) ? names(value, labels?.merchants) : t('discount.everyMerchant');
     case 'stackable':
-      return from?.merchantId ? 'Not applicable (merchant discount)' : undefined;
+      return from?.merchantId ? t('discount.notApplicable') : undefined;
     case 'categoryIds':
-      return Array.isArray(value) ? names(value, labels?.categories) : 'Not limited';
+      return Array.isArray(value) ? names(value, labels?.categories) : t('discount.notLimited');
     case 'itemIds':
-      return Array.isArray(value) ? names(value, labels?.items) : 'Not limited';
+      return Array.isArray(value) ? names(value, labels?.items) : t('discount.notLimited');
     case 'type':
-      return DISCOUNT_TYPE_NAMES[String(value)] ?? String(value ?? '—');
+      return DISCOUNT_TYPES.has(String(value))
+        ? t(`discount.type.${String(value)}`)
+        : String(value ?? '—');
     case 'value':
       return from?.type === 'PERCENTAGE' ? `${value}%` : formatCurrency(value);
     case 'minQuantity':
-      return Number(value) > 1 ? `${value} items` : 'None';
+      return Number(value) > 1 ? t('discount.items', { count: value }) : t('discount.none');
     case 'minAmount':
     case 'maxDiscountAmount':
-      return value == null ? 'None' : formatCurrency(value);
+      return value == null ? t('discount.none') : formatCurrency(value);
     case 'startDate':
     case 'endDate':
-      return value || 'No limit';
+      return value || t('discount.noLimit');
     case 'tierBasis':
-      if (value === 'QUANTITY') return 'Number of items';
-      if (value === 'AMOUNT') return 'Amount spent';
-      return 'No tiers (one rate)';
+      if (value === 'QUANTITY') return t('discount.numberOfItems');
+      if (value === 'AMOUNT') return t('discount.amountSpent');
+      return t('discount.noTiers');
     case 'tiers': {
-      if (!Array.isArray(value) || value.length === 0) return 'No tiers (one rate)';
+      if (!Array.isArray(value) || value.length === 0) return t('discount.noTiers');
       const byAmount = from?.tierBasis === 'AMOUNT';
-      const end = (n: number) => (byAmount ? formatCurrency(n) : `${n} items`);
+      const end = (n: number) => (byAmount ? formatCurrency(n) : t('discount.items', { count: n }));
       const off = (n: number) => (from?.type === 'PERCENTAGE' ? `${n}%` : formatCurrency(n));
       return (
         <ul className="space-y-0.5">
           {value.map((tier: { from: number; to: number | null; value: number }, i: number) => (
             <li key={i}>
               {tier.to === null
-                ? `${end(tier.from)} or more`
-                : `${end(tier.from)} to ${end(tier.to)}`}
+                ? t('discount.orMore', { from: end(tier.from) })
+                : t('discount.fromTo', { from: end(tier.from), to: end(tier.to) })}
               : {off(tier.value)}
             </li>
           ))}
@@ -178,10 +181,10 @@ const SKIP_FIELDS = new Set([
   'combinationInventoryLevels',
 ]);
 
-function getLabel(field: string): string {
-  return (
-    FIELD_LABELS[field] || field.replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase())
-  );
+function getLabel(field: string, t: Translate): string {
+  return NAMED_FIELDS.has(field)
+    ? t(`field.${field}`)
+    : field.replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase());
 }
 
 function isImageValue(v: any): boolean {
@@ -211,17 +214,8 @@ function parseImages(v: any): string[] {
   return [];
 }
 
-function formatSellingOption(v: string): string {
-  switch (v) {
-    case 'BNPL_ONLY':
-      return 'BNPL Only';
-    case 'DIRECT_ONLY':
-      return 'Direct Payment Only';
-    case 'BOTH':
-      return 'BNPL + Direct';
-    default:
-      return v;
-  }
+function formatSellingOption(v: string, t: Translate): string {
+  return ['BNPL_ONLY', 'DIRECT_ONLY', 'BOTH'].includes(v) ? t(`sellingOption.${v}`) : v;
 }
 
 function formatCurrency(n: number | string | undefined | null): string {
@@ -234,16 +228,15 @@ function formatCurrency(n: number | string | undefined | null): string {
   );
 }
 
-function getEntityLabel(entityType: string): string {
+function getEntityLabel(entityType: string, t: Translate): string {
   switch (entityType) {
     case 'Merchant':
-      return 'Merchant';
     case 'MerchantItem':
-      return 'Item';
     case 'MerchantDiscountRule':
-      return 'Discount';
     case 'MerchantLocation':
-      return 'Location';
+    case 'MerchantApplication':
+    case 'MerchantRegistrationPolicy':
+      return t(`entity.${entityType}`);
     default:
       return ONBOARDING_ENTITY_LABELS[entityType] ?? entityType;
   }
@@ -267,6 +260,7 @@ export default function MerchantApprovalDetailClient({
 }: {
   change: MerchantPendingChangeWithDetails;
 }) {
+  const t = useTranslations('changeRequests.merchantApprovalDetailClient');
   useRequirePermission('merchants-approvals');
   const { canModule } = usePermissions();
   const canProcess = canModule('merchants-approvals', 'update') || canModule('approvals', 'update');
@@ -300,15 +294,23 @@ export default function MerchantApprovalDetailClient({
   const discountLabels: DiscountLabels | undefined = isDiscount ? parsedPayload?.labels : undefined;
 
   const requestDescription = useMemo(() => {
-    const who = change.createdBy?.fullName || change.createdBy?.email || 'Someone';
-    const entity = getEntityLabel(change.entityType);
-    const offeredBy = discountLabels?.owner ? ` offered by ${discountLabels.owner}` : '';
-    const name = change.entityName !== '—' ? `"${change.entityName}"${offeredBy}` : offeredBy;
-    if (change.changeType === 'CREATE') return `${who} requested to create a new ${entity} ${name}`;
-    if (change.changeType === 'UPDATE') return `${who} requested to update ${entity} ${name}`;
-    if (change.changeType === 'DELETE') return `${who} requested to delete ${entity} ${name}`;
+    const who = change.createdBy?.fullName || change.createdBy?.email || t('someone');
+    const entity = getEntityLabel(change.entityType, t);
+    const owner = discountLabels?.owner;
+    const named = change.entityName !== '—';
+    const name =
+      named && owner
+        ? t('nameOfferedBy', { name: change.entityName, owner })
+        : named
+          ? t('quotedName', { name: change.entityName })
+          : owner
+            ? t('offeredBy', { owner })
+            : '';
+    if (change.changeType === 'CREATE') return t('requestCreate', { who, entity, name });
+    if (change.changeType === 'UPDATE') return t('requestUpdate', { who, entity, name });
+    if (change.changeType === 'DELETE') return t('requestDelete', { who, entity, name });
     return `${who} — ${change.changeType} ${entity}`;
-  }, [change, discountLabels]);
+  }, [change, discountLabels, t]);
 
   const handleApprove = async () => {
     setProcessing(true);
@@ -320,13 +322,13 @@ export default function MerchantApprovalDetailClient({
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || 'Failed');
+        throw new Error(err.error || t('failed'));
       }
-      toast({ title: 'Approved successfully' });
+      toast({ title: t('approvedSuccessfully') });
       router.push('/admin/merchants-approvals');
       router.refresh();
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     } finally {
       setProcessing(false);
     }
@@ -335,8 +337,8 @@ export default function MerchantApprovalDetailClient({
   const handleReject = async () => {
     if (!rejectionReason.trim()) {
       toast({
-        title: 'Error',
-        description: 'Please enter a reason for rejection.',
+        title: t('error'),
+        description: t('pleaseEnterAReason'),
         variant: 'destructive',
       });
       return;
@@ -354,14 +356,14 @@ export default function MerchantApprovalDetailClient({
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || 'Failed');
+        throw new Error(err.error || t('failed'));
       }
-      toast({ title: 'Rejected' });
+      toast({ title: t('rejected') });
       setShowRejectDialog(false);
       router.push('/admin/merchants-approvals');
       router.refresh();
     } catch (e: any) {
-      toast({ title: 'Error', description: e.message, variant: 'destructive' });
+      toast({ title: t('error'), description: e.message, variant: 'destructive' });
     } finally {
       setProcessing(false);
     }
@@ -369,7 +371,7 @@ export default function MerchantApprovalDetailClient({
 
   // A discount names its owner: the bank or the merchant offering it.
   const fieldLabel = (field: string) =>
-    isDiscount && field === 'merchantId' ? 'Offered By' : getLabel(field);
+    isDiscount && field === 'merchantId' ? t('offeredByLabel') : getLabel(field, t);
 
   const renderFieldValue = (
     field: string,
@@ -377,7 +379,7 @@ export default function MerchantApprovalDetailClient({
     from?: Record<string, any>,
   ): React.ReactNode => {
     if (isDiscount) {
-      const shown = discountFieldValue(field, value, from, discountLabels);
+      const shown = discountFieldValue(field, value, from, discountLabels, t);
       if (shown !== undefined) return shown;
     }
     if (value === null || value === undefined)
@@ -393,12 +395,12 @@ export default function MerchantApprovalDetailClient({
             <div key={i} className="relative">
               <img
                 src={img}
-                alt={`Image ${i + 1}`}
+                alt={t('image', { value: i + 1 })}
                 className="h-20 w-20 rounded-lg border bg-white object-cover"
               />
               {i === 0 && images.length > 1 && (
                 <span className="absolute -top-1 -right-1 bg-orange-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-medium">
-                  Main
+                  {t('main')}
                 </span>
               )}
             </div>
@@ -408,7 +410,8 @@ export default function MerchantApprovalDetailClient({
     }
 
     // Boolean
-    if (typeof value === 'boolean') return <Badge variant="outline">{value ? 'Yes' : 'No'}</Badge>;
+    if (typeof value === 'boolean')
+      return <Badge variant="outline">{value ? t('yes') : t('no')}</Badge>;
 
     // Price
     if (field === 'price' || field === 'value' || field === 'priceDelta')
@@ -416,25 +419,25 @@ export default function MerchantApprovalDetailClient({
 
     // Selling option
     if (field === 'sellingOption')
-      return <Badge variant="outline">{formatSellingOption(String(value))}</Badge>;
+      return <Badge variant="outline">{formatSellingOption(String(value), t)}</Badge>;
 
     // Status
     if (field === 'status') return <Badge variant="outline">{String(value)}</Badge>;
 
     // Variants array
     if (field === 'variants' && Array.isArray(value)) {
-      if (value.length === 0) return <span className="text-muted-foreground">None</span>;
+      if (value.length === 0) return <span className="text-muted-foreground">{t('none')}</span>;
       return (
         <div className="border rounded-md overflow-auto">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Size</TableHead>
-                <TableHead>Color</TableHead>
-                <TableHead>Material</TableHead>
-                <TableHead>Price</TableHead>
-                <TableHead>Status</TableHead>
+                <TableHead>{t('name')}</TableHead>
+                <TableHead>{t('size')}</TableHead>
+                <TableHead>{t('color')}</TableHead>
+                <TableHead>{t('material')}</TableHead>
+                <TableHead>{t('price')}</TableHead>
+                <TableHead>{t('status')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -458,7 +461,7 @@ export default function MerchantApprovalDetailClient({
 
     // Option groups array
     if (field === 'optionGroups' && Array.isArray(value)) {
-      if (value.length === 0) return <span className="text-muted-foreground">None</span>;
+      if (value.length === 0) return <span className="text-muted-foreground">{t('none')}</span>;
       return (
         <div className="space-y-3">
           {value.map((g: any, gi: number) => (
@@ -526,20 +529,20 @@ export default function MerchantApprovalDetailClient({
         onClick={() => router.push('/admin/merchants-approvals')}
         className="gap-2 mb-2"
       >
-        <ArrowLeft className="h-4 w-4" /> Back to Approvals
+        <ArrowLeft className="h-4 w-4" /> {t('backToApprovals')}
       </Button>
 
       {/* Header */}
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-3">
           <h2 className="text-2xl font-bold tracking-tight">
-            {getEntityLabel(change.entityType)} —{' '}
+            {getEntityLabel(change.entityType, t)} —{' '}
             {change.changeType === 'CREATE'
-              ? 'New'
+              ? t('new')
               : change.changeType === 'DELETE'
-                ? 'Delete'
-                : 'Update'}{' '}
-            Request
+                ? t('delete2')
+                : t('update')}{' '}
+            {t('request')}
           </h2>
           <Badge className={getChangeTypeColor(change.changeType)}>{change.changeType}</Badge>
           <Badge
@@ -556,7 +559,7 @@ export default function MerchantApprovalDetailClient({
         </div>
         <p className="text-muted-foreground">{requestDescription}</p>
         <p className="text-sm text-muted-foreground">
-          Submitted on {format(new Date(change.createdAt), "MMMM dd, yyyy 'at' HH:mm")}
+          {t('submittedOn')} {format(new Date(change.createdAt), "MMMM dd, yyyy 'at' HH:mm")}
         </p>
       </div>
 
@@ -566,7 +569,7 @@ export default function MerchantApprovalDetailClient({
           <CardContent className="pt-4 pb-4 flex items-start gap-3">
             <AlertTriangle className="h-5 w-5 text-destructive mt-0.5 shrink-0" />
             <div>
-              <div className="font-medium text-destructive">Rejection Reason</div>
+              <div className="font-medium text-destructive">{t('rejectionReason')}</div>
               <p className="text-sm mt-1">{change.rejectionReason}</p>
             </div>
           </CardContent>
@@ -582,10 +585,13 @@ export default function MerchantApprovalDetailClient({
       {!onboarding && change.changeType === 'CREATE' && data && (
         <Card>
           <CardHeader>
-            <CardTitle>New {getEntityLabel(change.entityType)} Details</CardTitle>
+            <CardTitle>
+              {t('newDetails', { entityType: getEntityLabel(change.entityType, t) })}
+            </CardTitle>
             <CardDescription>
-              The following {getEntityLabel(change.entityType).toLowerCase()} will be created upon
-              approval.
+              {t('theFollowingWillBe', {
+                entityType: getEntityLabel(change.entityType, t).toLowerCase(),
+              })}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -609,14 +615,14 @@ export default function MerchantApprovalDetailClient({
       {!onboarding && change.changeType === 'UPDATE' && changedFields && (
         <Card>
           <CardHeader>
-            <CardTitle>Changes to {getEntityLabel(change.entityType)}</CardTitle>
-            <CardDescription>
-              Review the differences between the original and updated values.
-            </CardDescription>
+            <CardTitle>
+              {t('changesTo', { entityType: getEntityLabel(change.entityType, t) })}
+            </CardTitle>
+            <CardDescription>{t('reviewTheDifferencesBetween')}</CardDescription>
           </CardHeader>
           <CardContent>
             {changedFields.length === 0 ? (
-              <p className="text-muted-foreground text-sm">No changes detected.</p>
+              <p className="text-muted-foreground text-sm">{t('noChangesDetected')}</p>
             ) : (
               <div className="space-y-4">
                 {changedFields.map(({ field, before, after }) => (
@@ -624,13 +630,17 @@ export default function MerchantApprovalDetailClient({
                     <div className="text-sm font-semibold mb-3">{fieldLabel(field)}</div>
                     <div className="grid grid-cols-2 gap-4">
                       <div>
-                        <div className="text-xs text-muted-foreground mb-1 font-medium">Before</div>
+                        <div className="text-xs text-muted-foreground mb-1 font-medium">
+                          {t('before')}
+                        </div>
                         <div className="bg-red-50 p-2 rounded text-sm">
                           {renderFieldValue(field, before, parsedPayload?.original)}
                         </div>
                       </div>
                       <div>
-                        <div className="text-xs text-muted-foreground mb-1 font-medium">After</div>
+                        <div className="text-xs text-muted-foreground mb-1 font-medium">
+                          {t('after')}
+                        </div>
                         <div className="bg-green-50 p-2 rounded text-sm">
                           {renderFieldValue(field, after, parsedPayload?.updated)}
                         </div>
@@ -649,11 +659,12 @@ export default function MerchantApprovalDetailClient({
         <Card className="border-destructive/30">
           <CardHeader>
             <CardTitle className="text-destructive">
-              Delete {getEntityLabel(change.entityType)}
+              {t('delete', { entityType: getEntityLabel(change.entityType, t) })}
             </CardTitle>
             <CardDescription>
-              The following {getEntityLabel(change.entityType).toLowerCase()} will be permanently
-              removed upon approval.
+              {t('theFollowingWillBe2', {
+                entityType: getEntityLabel(change.entityType, t).toLowerCase(),
+              })}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -682,7 +693,7 @@ export default function MerchantApprovalDetailClient({
             disabled={processing}
             className="gap-2"
           >
-            <X className="h-4 w-4" /> Reject
+            <X className="h-4 w-4" /> {t('reject')}
           </Button>
           <Button
             onClick={handleApprove}
@@ -694,7 +705,7 @@ export default function MerchantApprovalDetailClient({
             ) : (
               <Check className="h-4 w-4" />
             )}
-            Approve
+            {t('approve')}
           </Button>
         </div>
       )}
@@ -703,15 +714,12 @@ export default function MerchantApprovalDetailClient({
       <Dialog open={showRejectDialog} onOpenChange={setShowRejectDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Reject Change</DialogTitle>
-            <DialogDescription>
-              Please provide a reason for rejecting this change. The maker will see this reason and
-              can correct and resubmit.
-            </DialogDescription>
+            <DialogTitle>{t('rejectChange')}</DialogTitle>
+            <DialogDescription>{t('pleaseProvideAReason')}</DialogDescription>
           </DialogHeader>
           <div className="py-4">
             <Textarea
-              placeholder="Enter rejection reason..."
+              placeholder={t('enterRejectionReason')}
               value={rejectionReason}
               onChange={(e) => setRejectionReason(e.target.value)}
               rows={4}
@@ -723,7 +731,7 @@ export default function MerchantApprovalDetailClient({
               onClick={() => setShowRejectDialog(false)}
               disabled={processing}
             >
-              Cancel
+              {t('cancel')}
             </Button>
             <Button
               variant="destructive"
@@ -731,7 +739,7 @@ export default function MerchantApprovalDetailClient({
               disabled={processing || !rejectionReason.trim()}
             >
               {processing ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-              Reject
+              {t('reject')}
             </Button>
           </DialogFooter>
         </DialogContent>

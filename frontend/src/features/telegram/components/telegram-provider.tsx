@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/telegram/telegram-provider.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import {
   createContext,
   useCallback,
@@ -69,8 +70,9 @@ type TelegramContextValue = {
 const TelegramContext = createContext<TelegramContextValue | null>(null);
 
 export function useTelegram() {
+  const t = useTranslations('telegram.telegramProvider');
   const ctx = useContext(TelegramContext);
-  if (!ctx) throw new Error('useTelegram must be used inside TelegramProvider');
+  if (!ctx) throw new Error(t('usetelegramMustBeUsed'));
   return ctx;
 }
 
@@ -151,6 +153,7 @@ export function TelegramProvider({
   botUsername: string | null;
   children: React.ReactNode;
 }) {
+  const t = useTranslations('telegram.telegramProvider');
   const router = useRouter();
   const pathname = usePathname();
   // True once we know which initData to send (from the launch URL, or from the SDK).
@@ -164,18 +167,26 @@ export function TelegramProvider({
   const initDataRef = useRef('');
   const settledRef = useRef(false);
 
-  const api = useCallback(async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
-    const headers = new Headers(init.headers);
-    // A dedicated header rather than Authorization, which reverse proxies
-    // (e.g. IIS with an auth module enabled) may consume or strip.
-    if (initDataRef.current) headers.set('X-Telegram-Init-Data', initDataRef.current);
-    if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
-    const res = await bffFetch(path, { ...init, headers, cache: 'no-store' });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok)
-      throw new TgApiError(res.status, body?.error || `Request failed (${res.status})`, body?.code);
-    return body as T;
-  }, []);
+  const api = useCallback(
+    async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
+      const headers = new Headers(init.headers);
+      // A dedicated header rather than Authorization, which reverse proxies
+      // (e.g. IIS with an auth module enabled) may consume or strip.
+      if (initDataRef.current) headers.set('X-Telegram-Init-Data', initDataRef.current);
+      if (init.body && !headers.has('Content-Type'))
+        headers.set('Content-Type', 'application/json');
+      const res = await bffFetch(path, { ...init, headers, cache: 'no-store' });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok)
+        throw new TgApiError(
+          res.status,
+          body?.error || t('requestFailed', { status: res.status }),
+          body?.code,
+        );
+      return body as T;
+    },
+    [t],
+  );
 
   const refreshMe = useCallback(async () => {
     const latest = await api<TelegramMe>('/api/tg/me');
@@ -272,11 +283,11 @@ export function TelegramProvider({
           );
           setStatus('outside-telegram');
         } else {
-          setError(e instanceof Error ? e.message : 'Something went wrong.');
+          setError(e instanceof Error ? e.message : t('somethingWentWrong2'));
           setStatus('error');
         }
       });
-  }, [refreshMe]);
+  }, [refreshMe, t]);
 
   // Without initData the server only accepts the request under the local dev
   // bypass, so this also runs when the SDK fails to load.
@@ -356,10 +367,7 @@ export function TelegramProvider({
 
   const linkPhone = useCallback(async () => {
     if (!webApp?.requestContact || !webApp.isVersionAtLeast('6.9')) {
-      await alert(
-        'Send /phone to the bot and tap "Share my phone number".',
-        'Link your phone number',
-      );
+      await alert(t('sendPhoneToThe'), t('linkYourPhoneNumber'));
       return false;
     }
 
@@ -374,11 +382,9 @@ export function TelegramProvider({
       const latest = await refreshMe().catch(() => null);
       if (latest?.phoneLinked) return true;
     }
-    await alert(
-      "We couldn't link that number yet. Check the bot chat for details, then try again.",
-    );
+    await alert(t('weCouldnTLink'));
     return false;
-  }, [webApp, alert, refreshMe]);
+  }, [webApp, alert, refreshMe, t]);
 
   const value = useMemo<TelegramContextValue>(
     () => ({ webApp, me, scheme, api, refreshMe, linkPhone, alert, confirm, haptic, tap }),
@@ -399,17 +405,15 @@ export function TelegramProvider({
       ) : status === 'loading' ? (
         <div className="flex min-h-[70vh] flex-col items-center justify-center gap-4">
           <BrandMark />
-          <Loader2 className="tg-hint h-5 w-5 animate-spin" aria-label="Loading" />
+          <Loader2 className="tg-hint h-5 w-5 animate-spin" aria-label={t('loading')} />
         </div>
       ) : status === 'outside-telegram' ? (
         <div className="tg-rise mx-auto flex min-h-[80vh] max-w-sm flex-col items-center justify-center px-6 text-center">
           {diagnostics?.initDataSource === 'none' ? (
             <>
               <BrandMark />
-              <h1 className="mt-5 text-xl font-bold">Open Gebeya in Telegram</h1>
-              <p className="tg-hint mt-2 text-[15px] leading-relaxed">
-                This shop runs inside the Telegram app. Open it from our bot to browse and order.
-              </p>
+              <h1 className="mt-5 text-xl font-bold">{t('openGebeyaInTelegram')}</h1>
+              <p className="tg-hint mt-2 text-[15px] leading-relaxed">{t('thisShopRunsInside')}</p>
             </>
           ) : (
             <>
@@ -420,10 +424,8 @@ export function TelegramProvider({
               >
                 <ShieldAlert className="h-7 w-7" />
               </span>
-              <h1 className="mt-5 text-xl font-bold">We couldn&apos;t verify your session</h1>
-              <p className="tg-hint mt-2 text-[15px] leading-relaxed">
-                Close this window and open the shop again from the bot.
-              </p>
+              <h1 className="mt-5 text-xl font-bold">{t('weCouldnTVerify')}</h1>
+              <p className="tg-hint mt-2 text-[15px] leading-relaxed">{t('closeThisWindowAnd')}</p>
             </>
           )}
           {botUsername && (
@@ -432,18 +434,22 @@ export function TelegramProvider({
               href={`https://t.me/${botUsername}`}
             >
               <Send className="h-4 w-4" />
-              Open @{botUsername}
+              {t('open', { botUsername })}
             </a>
           )}
           {diagnostics && (
             // Shown so support can tell a blocked SDK, a stripped header and a token mismatch apart.
             <p className="tg-hint mt-10 break-words text-[11px] opacity-80">
-              {diagnostics.rejection?.code ?? 'UNKNOWN'} · {diagnostics.rejection?.message ?? ''} ·
-              SDK {diagnostics.sdk} · launch data{' '}
-              {diagnostics.initDataSource === 'none'
-                ? 'missing'
-                : `from ${diagnostics.initDataSource}`}{' '}
-              · {diagnostics.platform}
+              {t('sdkLaunchData', {
+                code: diagnostics.rejection?.code ?? 'UNKNOWN',
+                message: diagnostics.rejection?.message ?? '',
+                sdk: diagnostics.sdk,
+                value:
+                  diagnostics.initDataSource === 'none'
+                    ? 'missing'
+                    : `from ${diagnostics.initDataSource}`,
+                platform: diagnostics.platform,
+              })}
             </p>
           )}
         </div>
@@ -456,14 +462,14 @@ export function TelegramProvider({
           >
             <RefreshCw className="h-7 w-7" />
           </span>
-          <h1 className="mt-5 text-xl font-bold">Something went wrong</h1>
+          <h1 className="mt-5 text-xl font-bold">{t('somethingWentWrong')}</h1>
           <p className="tg-hint mt-2 text-[15px] leading-relaxed">{error}</p>
           <button
             type="button"
             className="tg-primary-button tg-pressable mt-6 h-12 w-full rounded-xl text-[15px] font-semibold"
             onClick={load}
           >
-            Try again
+            {t('tryAgain')}
           </button>
         </div>
       )}
@@ -473,11 +479,12 @@ export function TelegramProvider({
 
 /** Gebeya's mark: NIB's logo with the shop's name. */
 export function BrandMark({ size = 56 }: { size?: number }) {
+  const t = useTranslations('telegram.telegramProvider');
   return (
     <span className="flex flex-col items-center gap-2">
       {}
       <img src="/brand/nib-logo.png" alt="" width={size} height={size} className="drop-shadow-sm" />
-      <span className="text-lg font-extrabold tracking-tight">Gebeya</span>
+      <span className="text-lg font-extrabold tracking-tight">{t('gebeya')}</span>
     </span>
   );
 }

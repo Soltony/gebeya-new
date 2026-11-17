@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/apply/client.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import type { LoanProvider, LoanDetails, Tax } from '@/shared/gebeya/lib/types';
@@ -35,6 +36,7 @@ export function ApplyClient({
   provider: LoanProvider;
   taxConfigs: Tax[] | null;
 }) {
+  const t = useTranslations('borrowerPortal.applyClient');
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
@@ -125,7 +127,9 @@ export function ApplyClient({
     enabled: isBnplCheckout && !!selectedProduct && step === 'calculator',
   });
   const pointsChosen = extras.usePoints && extras.points > 0;
-  const urlAmount = searchParams.get('amount') ? parseFloat(searchParams.get('amount')!) : undefined;
+  const urlAmount = searchParams.get('amount')
+    ? parseFloat(searchParams.get('amount')!)
+    : undefined;
   const financed = pointsChosen && extras.total !== null ? extras.total : urlAmount;
 
   const eligibilityResult = useMemo(() => {
@@ -136,17 +140,17 @@ export function ApplyClient({
       isEligible: true,
       suggestedLoanAmountMin: min ? parseFloat(min) : (selectedProduct?.minLoan ?? 0),
       suggestedLoanAmountMax: max ? parseFloat(max) : (selectedProduct?.maxLoan ?? 0),
-      reason: 'You are eligible for a loan.',
+      reason: t('youAreEligibleFor'),
     };
-  }, [searchParams, selectedProduct]);
+  }, [searchParams, selectedProduct, t]);
 
   const handleLoanAccept = async (
     details: Omit<LoanDetails, 'id' | 'providerName' | 'productName' | 'payments'>,
   ) => {
     if (!selectedProduct || !borrowerId) {
       toast({
-        title: 'Error',
-        description: 'Missing required information.',
+        title: t('error'),
+        description: t('missingRequiredInformation'),
         variant: 'destructive',
       });
       return;
@@ -158,8 +162,8 @@ export function ApplyClient({
     }
     if (pointsChosen && !extras.ready) {
       toast({
-        title: 'One moment',
-        description: 'We are working out the price with your points. Please try again.',
+        title: t('oneMoment'),
+        description: t('weAreWorkingOut'),
       });
       return;
     }
@@ -181,7 +185,7 @@ export function ApplyClient({
 
         // Fetch item to get merchantId
         const itemRes = await bffFetch(`/api/shop/${itemId}`);
-        if (!itemRes.ok) throw new Error('Failed to fetch item details.');
+        if (!itemRes.ok) throw new Error(t('failedToFetchItem'));
         const itemData = await itemRes.json();
 
         const orderRes = await bffFetch('/api/bnpl/orders', {
@@ -200,7 +204,7 @@ export function ApplyClient({
 
         if (!orderRes.ok) {
           const err = await orderRes.json().catch(() => ({}));
-          throw new Error(err.error || 'Failed to place order.');
+          throw new Error(err.error || t('failedToPlaceOrder'));
         }
 
         // Build display-only details (no real loan exists yet)
@@ -222,9 +226,8 @@ export function ApplyClient({
         setLoanDetails(displayLoan);
         setStep('details');
         toast({
-          title: 'Order placed!',
-          description:
-            'Your order has been placed. The loan will be disbursed once you confirm delivery.',
+          title: t('orderPlaced'),
+          description: t('yourOrderHasBeen'),
         });
       } else {
         // ── Regular Loan Flow: Create loan and disburse immediately ──
@@ -245,7 +248,7 @@ export function ApplyClient({
 
         if (!response.ok) {
           const errorData = await response.json();
-          throw new Error(errorData.error || 'Failed to save the loan.');
+          throw new Error(errorData.error || t('failedToSaveThe'));
         }
 
         const savedLoan = await response.json();
@@ -260,7 +263,7 @@ export function ApplyClient({
         };
         setLoanDetails(displayLoan);
         setStep('details');
-        toast({ title: 'Success!', description: 'Your loan has been saved.' });
+        toast({ title: t('success'), description: t('yourLoanHasBeen') });
 
         // Disburse immediately
         try {
@@ -279,27 +282,26 @@ export function ApplyClient({
             if (!disRes.ok) {
               const err = await disRes.json().catch(() => null);
               toast({
-                title: 'Disbursement failed',
-                description: err?.error || JSON.stringify(err) || 'Upstream disbursement failed',
+                title: t('disbursementFailed'),
+                description: err?.error || JSON.stringify(err) || t('upstreamDisbursementFailed'),
                 variant: 'destructive',
               });
             } else {
               toast({
-                title: 'Disbursement sent',
-                description: 'External disbursement request was sent.',
+                title: t('disbursementSent'),
+                description: t('externalDisbursementRequestWas'),
               });
             }
           } else {
             toast({
-              title: 'No account selected',
-              description:
-                'No disbursement account was selected; external transfer was not attempted.',
+              title: t('noAccountSelected'),
+              description: t('noDisbursementAccountWas'),
               variant: 'warning',
             });
           }
         } catch (err: any) {
           toast({
-            title: 'Disbursement error',
+            title: t('disbursementError'),
             description: String(err?.message ?? err),
             variant: 'destructive',
           });
@@ -307,7 +309,7 @@ export function ApplyClient({
       }
     } catch (error: any) {
       toast({
-        title: 'Error',
+        title: t('error'),
         description: error.message,
         variant: 'destructive',
       });
@@ -356,24 +358,29 @@ export function ApplyClient({
                   <CheckoutExtras extras={extras} paymentType="BNPL" />
                   {pointsChosen && extras.quote && extras.quote.pointsDiscount > 0 ? (
                     <p className="px-1 text-[13px] text-stone-600">
-                      {formatEtb(extras.quote.totalBeforePoints)} − loyalty points{' '}
-                      {formatEtb(extras.quote.pointsDiscount)}: the loan finances{' '}
-                      <strong className="text-stone-900">{formatEtb(extras.quote.totalAmount)}</strong>.
+                      {t('loyaltyPointsTheLoan', {
+                        totalBeforePoints: formatEtb(extras.quote.totalBeforePoints),
+                        pointsDiscount: formatEtb(extras.quote.pointsDiscount),
+                      })}{' '}
+                      <strong className="text-stone-900">
+                        {formatEtb(extras.quote.totalAmount)}
+                      </strong>
+                      .
                     </p>
                   ) : null}
                 </>
               ) : null}
-            <LoanOfferAndCalculator
-              product={selectedProduct}
-              taxConfigs={taxConfigs || []}
-              isLoading={false}
-              eligibilityResult={eligibilityResult}
-              onAccept={handleLoanAccept}
-              providerColor={provider.colorHex}
-              isSubmitting={isSubmitting}
-              isBnplOrder={isBnpl}
-              bnplAmount={financed}
-            />
+              <LoanOfferAndCalculator
+                product={selectedProduct}
+                taxConfigs={taxConfigs || []}
+                isLoading={false}
+                eligibilityResult={eligibilityResult}
+                onAccept={handleLoanAccept}
+                providerColor={provider.colorHex}
+                isSubmitting={isSubmitting}
+                isBnplOrder={isBnpl}
+                bnplAmount={financed}
+              />
             </>
           );
         }
@@ -382,15 +389,15 @@ export function ApplyClient({
             <EmptyState
               tone="neutral"
               icon={<SearchX className="h-8 w-8" />}
-              title="This loan plan isn't available"
-              text="It may have been changed or closed. Please choose a plan again."
+              title={t('thisLoanPlanIsn')}
+              text={t('itMayHaveBeen')}
               action={
                 <button
                   type="button"
                   onClick={() => router.push(backHref)}
                   className={cn(btn.primary, 'w-full')}
                 >
-                  See loan plans
+                  {t('seeLoanPlans')}
                 </button>
               }
             />
@@ -420,25 +427,25 @@ export function ApplyClient({
           </div>
         );
       default:
-        return <div className="text-center">Invalid step.</div>;
+        return <div className="text-center">{t('invalidStep')}</div>;
     }
   };
 
   return (
     <div className="flex min-h-dvh flex-col">
       {step === 'details' ? (
-        <MiniHeader title={isBnpl ? 'Order placed' : 'Loan approved'} />
+        <MiniHeader title={isBnpl ? t('orderPlaced2') : t('loanApproved')} />
       ) : (
         <MiniHeader
           back={backHref}
-          title={isBnpl ? 'Confirm your loan' : (selectedProduct?.name ?? 'Your loan')}
-          subtitle={isBnpl ? 'Step 3 of 3' : provider.name}
+          title={isBnpl ? t('confirmYourLoan') : (selectedProduct?.name ?? t('yourLoan'))}
+          subtitle={isBnpl ? t('step3Of3') : provider.name}
         />
       )}
 
       <main className="mx-auto w-full max-w-2xl flex-1 space-y-4 px-4 pb-6 pt-4">
         {isBnpl && step === 'calculator' && (
-          <Steps steps={['Item', 'Loan plan', 'Confirm']} current={2} />
+          <Steps steps={[t('stepItem'), t('stepLoanPlan'), t('stepConfirm')]} current={2} />
         )}
 
         {selectedAccount && step === 'calculator' ? (
@@ -447,7 +454,7 @@ export function ApplyClient({
               <Landmark className="h-[18px] w-[18px]" />
             </ToneIcon>
             <div className="min-w-0 flex-1">
-              <p className="text-xs text-stone-500">Your NIB account</p>
+              <p className="text-xs text-stone-500">{t('yourNibAccount')}</p>
               <p className="truncate text-[15px] font-semibold text-stone-900">
                 {selectedAccount.customerName}
               </p>
@@ -460,7 +467,7 @@ export function ApplyClient({
               onClick={() => setShowAccountModal(true)}
               className="shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold text-shop-deeper hover:bg-shop-soft"
             >
-              Change
+              {t('change')}
             </button>
           </div>
         ) : null}
@@ -477,8 +484,8 @@ export function ApplyClient({
           setShowAccountModal(open);
         }}
         required={!selectedAccount}
-        title="Choose your account"
-        description="The account for this loan. You need one to continue."
+        title={t('chooseYourAccount')}
+        description={t('theAccountForThis')}
       >
         {borrowerId && (
           <AccountSelector
@@ -499,7 +506,7 @@ export function ApplyClient({
                   const data = await res.json();
                   if (!res.ok) {
                     toast({
-                      title: 'Provisioning failed',
+                      title: t('provisioningFailed'),
                       description: data?.error || JSON.stringify(data),
                       variant: 'destructive',
                     });
@@ -509,18 +516,18 @@ export function ApplyClient({
                     toast(
                       data?.pending && !data?.saved && !data?.reused
                         ? {
-                            title: 'Fetching your details',
-                            description: 'They will be ready in a moment.',
+                            title: t('fetchingYourDetails'),
+                            description: t('theyWillBeReady'),
                           }
                         : {
-                            title: 'Account saved',
-                            description: 'Your details were saved.',
+                            title: t('accountSaved'),
+                            description: t('yourDetailsWereSaved'),
                           },
                     );
                   }
                 } catch (err: any) {
                   toast({
-                    title: 'Provisioning error',
+                    title: t('provisioningError'),
                     description: String(err?.message ?? err),
                     variant: 'destructive',
                   });

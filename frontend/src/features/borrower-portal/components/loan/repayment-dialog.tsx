@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/loan/repayment-dialog.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useState, useMemo, useEffect } from 'react';
 import type { LoanDetails, LoanProduct, Tax } from '@/shared/gebeya/lib/types';
 import { AlertCircle, Delete, Loader2 } from 'lucide-react';
@@ -49,6 +50,7 @@ export function RepaymentDialog({
   taxConfigs,
   asOfDate,
 }: RepaymentDialogProps) {
+  const t = useTranslations('borrowerPortal.repaymentDialog');
   const [amount, setAmount] = useState('');
   const [error, setError] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
@@ -70,12 +72,12 @@ export function RepaymentDialog({
   const validateAmount = (value: string) => {
     const numericAmount = parseFloat(value);
     if (isNaN(numericAmount) || numericAmount <= 0) {
-      setError('Please enter a valid amount.');
+      setError(t('pleaseEnterAValid'));
       return false;
     }
     if (numericAmount > totalBalanceDue + 1e-9) {
       // Use a small epsilon for float comparison
-      setError(`Amount cannot be more than the balance due of ${formatCurrency(totalBalanceDue)}.`);
+      setError(t('amountCannotBeMore', { totalBalanceDue: formatCurrency(totalBalanceDue) }));
       return false;
     }
     setError('');
@@ -114,7 +116,7 @@ export function RepaymentDialog({
 
       if (!initiateResponse.ok) {
         const errorData = await initiateResponse.json();
-        throw new Error(errorData.error || 'Failed to initiate payment.');
+        throw new Error(errorData.error || t('failedToInitiatePayment'));
       }
 
       const { paymentToken, transactionId } = await initiateResponse.json();
@@ -124,8 +126,8 @@ export function RepaymentDialog({
         window.myJsChannel.postMessage(JSON.stringify({ token: paymentToken }));
 
         toast({
-          title: 'Processing Payment',
-          description: 'Your payment request has been sent to the Super App for completion.',
+          title: t('processingPayment'),
+          description: t('yourPaymentRequestHas'),
         });
 
         // NOTE: The actual loan update will happen when the callback is received.
@@ -133,10 +135,10 @@ export function RepaymentDialog({
         onClose();
       } else {
         console.error('NIB Super App channel (window.myJsChannel) not found.');
-        throw new Error('Could not communicate with the payment app.');
+        throw new Error(t('couldNotCommunicateWith'));
       }
     } catch (err: any) {
-      setError(err.message || 'An unknown error occurred during payment.');
+      setError(err.message || t('anUnknownErrorOccurred'));
     } finally {
       setIsProcessing(false);
     }
@@ -232,10 +234,13 @@ export function RepaymentDialog({
     <MiniSheet
       open={isOpen}
       onOpenChange={(open) => !open && !isProcessing && onClose()}
-      title="Repay your loan"
+      title={t('repayYourLoan')}
       description={
         isInstallmentPayment && activeInstallment
-          ? `${loan.productName} · installment ${activeInstallment.installmentNumber}`
+          ? t('installment', {
+              productName: loan.productName,
+              installmentNumber: activeInstallment.installmentNumber,
+            })
           : loan.productName
       }
       footer={
@@ -253,16 +258,16 @@ export function RepaymentDialog({
           {isProcessing ? (
             <Loader2 className="h-5 w-5 animate-spin" />
           ) : (
-            `Pay ${formatCurrency(numeric)}`
+            t('pay', { numeric: formatCurrency(numeric) })
           )}
         </button>
       }
     >
       <div className="text-center">
-        <p className="text-xs font-medium text-stone-500">Amount to pay</p>
+        <p className="text-xs font-medium text-stone-500">{t('amountToPay')}</p>
         <p className="mt-1 break-all text-[38px] font-extrabold leading-tight tabular-nums text-stone-900">
           {amount || '0'}
-          <span className="ml-1.5 text-lg font-semibold text-stone-400">ETB</span>
+          <span className="ml-1.5 text-lg font-semibold text-stone-400">{t('etb')}</span>
         </p>
         <div className="mt-2 flex justify-center">
           <button
@@ -274,7 +279,7 @@ export function RepaymentDialog({
             }}
             className="rounded-full bg-stone-100 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-200"
           >
-            Pay the full {formatCurrency(totalBalanceDue)}
+            {t('payTheFull', { totalBalanceDue: formatCurrency(totalBalanceDue) })}
           </button>
         </div>
         {error ? (
@@ -284,33 +289,37 @@ export function RepaymentDialog({
           </p>
         ) : (
           <p className="mt-3 text-[13px] text-stone-500">
-            Left after this payment: {formatCurrency(Math.max(0, remainingAmount))}
+            {t('leftAfterThisPayment', { value: formatCurrency(Math.max(0, remainingAmount)) })}
           </p>
         )}
       </div>
 
       <details className="mt-4 rounded-2xl bg-stone-50 p-3.5 text-[13px]">
         <summary className="cursor-pointer font-semibold text-stone-700">
-          What you owe: {formatCurrency(totalBalanceDue)}
+          {t('whatYouOwe', { totalBalanceDue: formatCurrency(totalBalanceDue) })}
         </summary>
         <div className="mt-2 space-y-1.5">
           {isInstallmentPayment && activeInstallment && (
             <p className="text-xs text-stone-500">
-              Installment {activeInstallment.installmentNumber}, penalty as of today
+              {t('installmentPenaltyAsOf', {
+                installmentNumber: activeInstallment.installmentNumber,
+              })}
               {mergedNextInstallment
-                ? ` (includes installment ${mergedNextInstallment.installmentNumber})`
+                ? t('includesInstallment', {
+                    installmentNumber: mergedNextInstallment.installmentNumber,
+                  })
                 : ''}
             </p>
           )}
-          <Row label="Principal" value={formatCurrency(breakdown.principal)} />
-          <Row label="Service fee" value={formatCurrency(breakdown.serviceFee)} />
-          <Row label="Daily fee" value={formatCurrency(breakdown.interest)} />
-          <Row label="Penalty" value={formatCurrency(breakdown.penalty)} />
-          <Row label="Tax" value={formatCurrency(breakdown.tax)} />
+          <Row label={t('principal')} value={formatCurrency(breakdown.principal)} />
+          <Row label={t('serviceFee')} value={formatCurrency(breakdown.serviceFee)} />
+          <Row label={t('dailyFee')} value={formatCurrency(breakdown.interest)} />
+          <Row label={t('penalty')} value={formatCurrency(breakdown.penalty)} />
+          <Row label={t('tax')} value={formatCurrency(breakdown.tax)} />
         </div>
       </details>
 
-      <div className="mt-4 grid grid-cols-3 gap-2" aria-label="Keypad">
+      <div className="mt-4 grid grid-cols-3 gap-2" aria-label={t('keypad')}>
         {numberPadKeys.map((key) => (
           <button
             key={key}
@@ -331,7 +340,7 @@ export function RepaymentDialog({
           type="button"
           className={keyClass}
           onClick={handleBackspace}
-          aria-label="Delete the last digit"
+          aria-label={t('deleteTheLastDigit')}
         >
           <Delete className="h-6 w-6" />
         </button>

@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/shared/shadcn/button';
@@ -29,7 +30,7 @@ import { useSubmitDiscount } from '../hooks/use-discounts';
 import {
   addTier,
   defaultTiers,
-  DISCOUNT_TYPE_LABELS,
+  DISCOUNT_TYPES,
   discountFormOf,
   discountRequestOf,
   emptyDiscountForm,
@@ -112,6 +113,7 @@ function TierEditor({
   set: (patch: Partial<DiscountForm>) => void;
   valueSuffix: string;
 }) {
+  const t = useTranslations('marketplace.discountFormDialog');
   const basis = form.tierBasis;
   const unit = TIER_BASIS_UNITS[basis];
   const step = basis === 'QUANTITY' ? 1 : 0.01;
@@ -122,7 +124,7 @@ function TierEditor({
   return (
     <div className="space-y-3 rounded-md bg-muted/40 p-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-        <span className="text-xs font-medium text-muted-foreground">Count</span>
+        <span className="text-xs font-medium text-muted-foreground">{t('count')}</span>
         <RadioGroup
           value={basis}
           onValueChange={(next) => {
@@ -138,16 +140,16 @@ function TierEditor({
           }}
           className="flex flex-wrap gap-4"
         >
-          <Choice group="tier-basis" value="QUANTITY" label="Number of items" />
-          <Choice group="tier-basis" value="AMOUNT" label="Amount spent" />
+          <Choice group="tier-basis" value="QUANTITY" label={t('numberOfItems')} />
+          <Choice group="tier-basis" value="AMOUNT" label={t('amountSpent')} />
         </RadioGroup>
       </div>
 
       <div className="grid grid-cols-[1.5rem_1fr_1fr_1fr_2rem] items-center gap-2 text-xs font-medium text-muted-foreground">
         <span aria-hidden>#</span>
-        <span>From ({unit})</span>
-        <span>To ({unit})</span>
-        <span>Discount ({valueSuffix})</span>
+        <span>{t('from', { unit })}</span>
+        <span>{t('to', { unit })}</span>
+        <span>{t('discount', { valueSuffix })}</span>
         {/* Holds the remove column's cell: an sr-only label is absolutely positioned, so it takes none. */}
         <span aria-hidden />
         {form.tiers.map((row, index) => {
@@ -162,7 +164,7 @@ function TierEditor({
                 step={step}
                 value={row.from}
                 onChange={(e) => update(index, { from: e.target.value })}
-                aria-label={`Tier ${index + 1} from`}
+                aria-label={t('tierFrom', { value: index + 1 })}
                 className={numberInput}
               />
               <Input
@@ -174,8 +176,8 @@ function TierEditor({
                 onChange={(e) =>
                   set({ tiers: setTierTo(form.tiers, index, e.target.value, basis) })
                 }
-                placeholder={last ? 'No limit' : ''}
-                aria-label={`Tier ${index + 1} to`}
+                placeholder={last ? t('noLimit') : ''}
+                aria-label={t('tierTo', { value: index + 1 })}
                 className={numberInput}
               />
               <Input
@@ -184,7 +186,7 @@ function TierEditor({
                 min={0}
                 value={row.value}
                 onChange={(e) => update(index, { value: e.target.value })}
-                aria-label={`Tier ${index + 1} discount`}
+                aria-label={t('tierDiscount', { value: index + 1 })}
                 className={numberInput}
               />
               <Button
@@ -194,7 +196,7 @@ function TierEditor({
                 className="h-8 w-8 text-muted-foreground hover:text-destructive"
                 onClick={() => set({ tiers: form.tiers.filter((_, i) => i !== index) })}
                 disabled={form.tiers.length === 1}
-                aria-label={`Remove tier ${index + 1}`}
+                aria-label={t('removeTier', { value: index + 1 })}
               >
                 <Trash2 className="h-4 w-4" />
               </Button>
@@ -212,16 +214,11 @@ function TierEditor({
           disabled={form.tiers.length >= MAX_TIERS}
         >
           <Plus className="mr-1 h-4 w-4" />
-          Add tier
+          {t('addTier')}
         </Button>
-        <p className="text-xs text-muted-foreground">
-          Both ends are included. Leave the last &ldquo;To&rdquo; empty for no upper limit.
-        </p>
+        <p className="text-xs text-muted-foreground">{t('bothEndsAreIncluded')}</p>
       </div>
-      <p className="text-xs text-muted-foreground">
-        Counted over the order&apos;s items this discount covers, at their regular prices. Orders
-        outside every range get no discount from it.
-      </p>
+      <p className="text-xs text-muted-foreground">{t('countedOverTheOrder')}</p>
     </div>
   );
 }
@@ -231,6 +228,8 @@ function TierEditor({
  * checker approves the request (Merchants approvals).
  */
 export function DiscountFormDialog({ rule, data, onClose }: DiscountFormDialogProps) {
+  const t = useTranslations('marketplace.discountFormDialog');
+  const td = useTranslations('marketplace.discounts');
   const { toast } = useToast();
   const submit = useSubmitDiscount();
   const { access, options } = data;
@@ -247,10 +246,10 @@ export function DiscountFormDialog({ rule, data, onClose }: DiscountFormDialogPr
   );
   const owner = rule
     ? rule.scope === 'BANK'
-      ? 'The bank'
-      : (rule.merchant?.name ?? 'Merchant')
+      ? t('theBank')
+      : (rule.merchant?.name ?? t('merchant'))
     : access.merchantId
-      ? (merchantNames.get(access.merchantId) ?? 'Your shop')
+      ? (merchantNames.get(access.merchantId) ?? t('yourShop'))
       : null;
 
   const merchantOptions: PickerOption[] = useMemo(
@@ -287,10 +286,13 @@ export function DiscountFormDialog({ rule, data, onClose }: DiscountFormDialogPr
 
   const onSave = () => {
     const reachable = new Set(itemOptions.map((o) => o.value));
-    const result = discountRequestOf({
-      ...form,
-      itemIds: form.itemIds.filter((id) => reachable.has(id)),
-    });
+    const result = discountRequestOf(
+      {
+        ...form,
+        itemIds: form.itemIds.filter((id) => reachable.has(id)),
+      },
+      td,
+    );
     if (!result.ok) {
       setError(result.error);
       return;
@@ -299,12 +301,12 @@ export function DiscountFormDialog({ rule, data, onClose }: DiscountFormDialogPr
     submit.mutate(rule ? { ...result.request, id: rule.id } : result.request, {
       onSuccess: () => {
         toast({
-          title: rule ? 'Change submitted for approval' : 'Discount submitted for approval',
-          description: 'It takes effect once a checker approves it.',
+          title: rule ? t('changeSubmittedForApproval') : t('discountSubmittedForApproval'),
+          description: t('itTakesEffectOnce'),
         });
         onClose();
       },
-      onError: (e) => setError(e instanceof Error ? e.message : 'Please try again.'),
+      onError: (e) => setError(e instanceof Error ? e.message : t('pleaseTryAgain')),
     });
   };
 
@@ -314,17 +316,12 @@ export function DiscountFormDialog({ rule, data, onClose }: DiscountFormDialogPr
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{rule ? 'Change discount' : 'New discount'}</DialogTitle>
-          <DialogDescription>
-            Applied automatically to orders that meet its conditions, once a checker approves it.
-          </DialogDescription>
+          <DialogTitle>{rule ? t('changeDiscount') : t('newDiscount')}</DialogTitle>
+          <DialogDescription>{t('appliedAutomaticallyToOrders')}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
-          <Section
-            title="Offered by"
-            hint="Whoever offers a discount funds it; this never changes later."
-          >
+          <Section title={t('offeredBy')} hint={t('whoeverOffersADiscount')}>
             {owner ? (
               <p className="text-sm font-medium">{owner}</p>
             ) : (
@@ -337,15 +334,15 @@ export function DiscountFormDialog({ rule, data, onClose }: DiscountFormDialogPr
                   <Choice
                     group="owner"
                     value="BANK"
-                    label="The bank"
-                    hint="For every merchant, or selected ones."
+                    label={t('theBank')}
+                    hint={t('forEveryMerchantOr')}
                     disabled={!access.canCreateBank}
                   />
                   <Choice
                     group="owner"
                     value="MERCHANT"
-                    label="A merchant"
-                    hint="On that merchant's own products."
+                    label={t('aMerchant')}
+                    hint={t('onThatMerchantS')}
                     disabled={!access.canCreateMerchant}
                   />
                 </RadioGroup>
@@ -354,8 +351,8 @@ export function DiscountFormDialog({ rule, data, onClose }: DiscountFormDialogPr
                     value={form.merchantId}
                     onValueChange={(merchantId) => set({ merchantId, itemIds: [] })}
                   >
-                    <SelectTrigger className="w-full sm:w-72" aria-label="Merchant">
-                      <SelectValue placeholder="Choose the merchant" />
+                    <SelectTrigger className="w-full sm:w-72" aria-label={t('merchant')}>
+                      <SelectValue placeholder={t('chooseTheMerchant')} />
                     </SelectTrigger>
                     <SelectContent>
                       {options.merchants
@@ -373,18 +370,18 @@ export function DiscountFormDialog({ rule, data, onClose }: DiscountFormDialogPr
           </Section>
 
           <div className="space-y-1.5">
-            <Label htmlFor="discount-name">Name</Label>
+            <Label htmlFor="discount-name">{t('name')}</Label>
             <Input
               id="discount-name"
               value={form.name}
               maxLength={100}
               onChange={(e) => set({ name: e.target.value })}
-              placeholder="e.g. Holiday sale"
+              placeholder={t('eGHolidaySale')}
             />
-            <p className="text-xs text-muted-foreground">Customers see this next to the price.</p>
+            <p className="text-xs text-muted-foreground">{t('customersSeeThisNext')}</p>
           </div>
 
-          <Section title="Discount">
+          <Section title={t('discount2')}>
             <div
               className={
                 form.pricing === 'SINGLE' ? 'grid gap-3 sm:grid-cols-[1fr_10rem]' : 'grid gap-3'
@@ -394,13 +391,13 @@ export function DiscountFormDialog({ rule, data, onClose }: DiscountFormDialogPr
                 value={form.type}
                 onValueChange={(type) => set({ type: type as DiscountType })}
               >
-                <SelectTrigger aria-label="Type">
+                <SelectTrigger aria-label={t('type')}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {(Object.keys(DISCOUNT_TYPE_LABELS) as DiscountType[]).map((type) => (
+                  {DISCOUNT_TYPES.map((type) => (
                     <SelectItem key={type} value={type}>
-                      {DISCOUNT_TYPE_LABELS[type]}
+                      {td(`type.${type}`)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -413,7 +410,7 @@ export function DiscountFormDialog({ rule, data, onClose }: DiscountFormDialogPr
                     min={0}
                     value={form.value}
                     onChange={(e) => set({ value: e.target.value })}
-                    aria-label="Value"
+                    aria-label={t('value')}
                     className="pr-12"
                   />
                   <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">
@@ -430,27 +427,25 @@ export function DiscountFormDialog({ rule, data, onClose }: DiscountFormDialogPr
               <Choice
                 group="pricing"
                 value="SINGLE"
-                label="One rate"
-                hint="The same discount on every order that qualifies."
+                label={t('oneRate')}
+                hint={t('theSameDiscountOn')}
               />
               <Choice
                 group="pricing"
                 value="TIERED"
-                label="Tiers"
-                hint="A different discount for each range of items or amount spent."
+                label={t('tiers')}
+                hint={t('aDifferentDiscountFor')}
               />
             </RadioGroup>
             {form.pricing === 'TIERED' && (
               <TierEditor form={form} set={set} valueSuffix={valueSuffix} />
             )}
             {form.type === 'FIXED_ORDER' ? (
-              <p className="text-xs text-muted-foreground">
-                Taken once off the items it covers, shared between them.
-              </p>
+              <p className="text-xs text-muted-foreground">{t('takenOnceOffThe')}</p>
             ) : (
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <Label htmlFor="discount-cap" className="font-normal text-muted-foreground">
-                  At most, per order (optional)
+                  {t('atMostPerOrder')}
                 </Label>
                 <Input
                   id="discount-cap"
@@ -460,17 +455,17 @@ export function DiscountFormDialog({ rule, data, onClose }: DiscountFormDialogPr
                   value={form.maxDiscountAmount}
                   onChange={(e) => set({ maxDiscountAmount: e.target.value })}
                   className="h-8 w-32"
-                  placeholder="No limit"
+                  placeholder={t('noLimit')}
                 />
-                <span className="text-muted-foreground">ETB</span>
+                <span className="text-muted-foreground">{t('etb')}</span>
               </div>
             )}
           </Section>
 
-          <Section title="Applies to">
+          <Section title={t('appliesTo')}>
             {isBank && (
               <div className="space-y-2">
-                <p className="text-xs font-medium text-muted-foreground">Merchants</p>
+                <p className="text-xs font-medium text-muted-foreground">{t('merchants')}</p>
                 <RadioGroup
                   value={form.merchantMode}
                   onValueChange={(mode) =>
@@ -478,8 +473,8 @@ export function DiscountFormDialog({ rule, data, onClose }: DiscountFormDialogPr
                   }
                   className="flex flex-wrap gap-4"
                 >
-                  <Choice group="merchants" value="ALL" label="Every merchant" />
-                  <Choice group="merchants" value="SELECTED" label="Selected merchants" />
+                  <Choice group="merchants" value="ALL" label={t('everyMerchant')} />
+                  <Choice group="merchants" value="SELECTED" label={t('selectedMerchants')} />
                 </RadioGroup>
                 {form.merchantMode === 'SELECTED' && (
                   <RecordPicker
@@ -487,14 +482,16 @@ export function DiscountFormDialog({ rule, data, onClose }: DiscountFormDialogPr
                     source={merchantOptions}
                     value={form.merchantIds}
                     onChange={(merchantIds) => set({ merchantIds })}
-                    placeholder="Choose merchants"
-                    aria-label="Merchants"
+                    placeholder={t('chooseMerchants')}
+                    aria-label={t('merchants')}
                   />
                 )}
               </div>
             )}
             <div className="space-y-2">
-              {isBank && <p className="text-xs font-medium text-muted-foreground">Products</p>}
+              {isBank && (
+                <p className="text-xs font-medium text-muted-foreground">{t('products')}</p>
+              )}
               <RadioGroup
                 value={form.productMode}
                 onValueChange={(mode) => set({ productMode: mode as DiscountForm['productMode'] })}
@@ -503,10 +500,10 @@ export function DiscountFormDialog({ rule, data, onClose }: DiscountFormDialogPr
                 <Choice
                   group="products"
                   value="ALL"
-                  label={isBank ? 'All products' : 'All its products'}
+                  label={isBank ? t('allProducts') : t('allItsProducts')}
                 />
-                <Choice group="products" value="CATEGORIES" label="Categories" />
-                <Choice group="products" value="ITEMS" label="Specific items" />
+                <Choice group="products" value="CATEGORIES" label={t('categories')} />
+                <Choice group="products" value="ITEMS" label={t('specificItems')} />
               </RadioGroup>
               {form.productMode === 'CATEGORIES' && (
                 <RecordPicker
@@ -514,8 +511,8 @@ export function DiscountFormDialog({ rule, data, onClose }: DiscountFormDialogPr
                   source={categoryOptions}
                   value={form.categoryIds}
                   onChange={(categoryIds) => set({ categoryIds })}
-                  placeholder="Choose categories"
-                  aria-label="Categories"
+                  placeholder={t('chooseCategories')}
+                  aria-label={t('categories')}
                 />
               )}
               {form.productMode === 'ITEMS' && (
@@ -525,68 +522,65 @@ export function DiscountFormDialog({ rule, data, onClose }: DiscountFormDialogPr
                   value={form.itemIds.filter((id) => itemOptions.some((o) => o.value === id))}
                   onChange={(itemIds) => set({ itemIds })}
                   placeholder={
-                    !isBank && !form.merchantId ? 'Choose the merchant first' : 'Choose items'
+                    !isBank && !form.merchantId ? t('chooseTheMerchantFirst') : t('chooseItems')
                   }
                   disabled={!isBank && !form.merchantId}
-                  aria-label="Items"
+                  aria-label={t('items')}
                 />
               )}
             </div>
           </Section>
 
           {form.pricing === 'SINGLE' && (
-          <Section
-            title="Minimum purchase"
-            hint="Counted over the order's items this discount covers, at their regular prices."
-          >
-            <RadioGroup
-              value={form.condition}
-              onValueChange={(condition) =>
-                set({ condition: condition as DiscountForm['condition'] })
-              }
-              className="grid gap-3"
-            >
-              <Choice group="minimum" value="NONE" label="No minimum" />
-              <div className="flex flex-wrap items-center gap-3">
-                <Choice group="minimum" value="QUANTITY" label="Number of items" />
-                {form.condition === 'QUANTITY' && (
-                  <Input
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    step={1}
-                    value={form.minQuantity}
-                    onChange={(e) => set({ minQuantity: e.target.value })}
-                    aria-label="Minimum number of items"
-                    className="h-8 w-24"
-                  />
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-3">
-                <Choice group="minimum" value="AMOUNT" label="Amount spent" />
-                {form.condition === 'AMOUNT' && (
-                  <div className="flex items-center gap-2">
+            <Section title={t('minimumPurchase')} hint={t('countedOverTheOrder2')}>
+              <RadioGroup
+                value={form.condition}
+                onValueChange={(condition) =>
+                  set({ condition: condition as DiscountForm['condition'] })
+                }
+                className="grid gap-3"
+              >
+                <Choice group="minimum" value="NONE" label={t('noMinimum')} />
+                <div className="flex flex-wrap items-center gap-3">
+                  <Choice group="minimum" value="QUANTITY" label={t('numberOfItems')} />
+                  {form.condition === 'QUANTITY' && (
                     <Input
                       type="number"
-                      inputMode="decimal"
-                      min={0}
-                      value={form.minAmount}
-                      onChange={(e) => set({ minAmount: e.target.value })}
-                      aria-label="Minimum amount spent"
-                      className="h-8 w-32"
+                      inputMode="numeric"
+                      min={1}
+                      step={1}
+                      value={form.minQuantity}
+                      onChange={(e) => set({ minQuantity: e.target.value })}
+                      aria-label={t('minimumNumberOfItems')}
+                      className="h-8 w-24"
                     />
-                    <span className="text-sm text-muted-foreground">ETB</span>
-                  </div>
-                )}
-              </div>
-            </RadioGroup>
-          </Section>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Choice group="minimum" value="AMOUNT" label={t('amountSpent')} />
+                  {form.condition === 'AMOUNT' && (
+                    <div className="flex items-center gap-2">
+                      <Input
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        value={form.minAmount}
+                        onChange={(e) => set({ minAmount: e.target.value })}
+                        aria-label={t('minimumAmountSpent')}
+                        className="h-8 w-32"
+                      />
+                      <span className="text-sm text-muted-foreground">{t('etb')}</span>
+                    </div>
+                  )}
+                </div>
+              </RadioGroup>
+            </Section>
           )}
 
-          <Section title="Dates" hint="Whole days, both included. Leave empty for no limit.">
+          <Section title={t('dates')} hint={t('wholeDaysBothIncluded')}>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="discount-start">Starts</Label>
+                <Label htmlFor="discount-start">{t('starts')}</Label>
                 <Input
                   id="discount-start"
                   type="date"
@@ -595,7 +589,7 @@ export function DiscountFormDialog({ rule, data, onClose }: DiscountFormDialogPr
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="discount-end">Ends</Label>
+                <Label htmlFor="discount-end">{t('ends')}</Label>
                 <Input
                   id="discount-end"
                   type="date"
@@ -615,21 +609,16 @@ export function DiscountFormDialog({ rule, data, onClose }: DiscountFormDialogPr
                 className="mt-0.5"
               />
               <span className="text-sm">
-                <span className="font-medium">Combine with shop discounts</span>
-                <span className="block text-xs text-muted-foreground">
-                  On: also applies to items a merchant already discounts, on the price after that
-                  discount. Off: only to items without a shop discount.
-                </span>
+                <span className="font-medium">{t('combineWithShopDiscounts')}</span>
+                <span className="block text-xs text-muted-foreground">{t('onAlsoAppliesTo')}</span>
               </span>
             </label>
           )}
 
           <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border p-4">
             <span className="text-sm">
-              <span className="font-medium">Active</span>
-              <span className="block text-xs text-muted-foreground">
-                Switch off to pause the discount without removing it.
-              </span>
+              <span className="font-medium">{t('active')}</span>
+              <span className="block text-xs text-muted-foreground">{t('switchOffToPause')}</span>
             </span>
             <Switch checked={form.active} onCheckedChange={(active) => set({ active })} />
           </label>
@@ -646,11 +635,11 @@ export function DiscountFormDialog({ rule, data, onClose }: DiscountFormDialogPr
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={submit.isPending}>
-            Cancel
+            {t('cancel')}
           </Button>
           <Button onClick={onSave} disabled={submit.isPending}>
             {submit.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Submit for approval
+            {t('submitForApproval')}
           </Button>
         </DialogFooter>
       </DialogContent>

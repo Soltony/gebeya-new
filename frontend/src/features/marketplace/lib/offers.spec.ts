@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'vitest';
+import { translator } from '@/testing/i18n';
+
+const t = translator('marketplace.offers');
 import {
   basketOf,
   conditionalOffers,
@@ -35,17 +38,18 @@ const tiered: ItemOffer = {
 
 describe('offers', () => {
   test('describes what an offer takes off and when', () => {
-    expect(offerText(offer, money)).toBe('Buy 3 or more: 10% off');
+    expect(offerText(offer, money, t)).toBe('Buy 3 or more: 10% off');
     expect(
       offerText(
         { ...offer, type: 'FIXED_ORDER', value: 500, minQuantity: 1, minAmount: 5000 },
         money,
+        t,
       ),
     ).toBe('Spend 5000.00 ETB or more: 500.00 ETB off the order');
-    expect(offerText({ ...offer, type: 'FIXED', value: 50, maxDiscountAmount: 200 }, money)).toBe(
-      'Buy 3 or more: 50.00 ETB off each (up to 200.00 ETB)',
-    );
-    expect(offerText({ ...offer, minQuantity: 1 }, money)).toBe('10% off');
+    expect(
+      offerText({ ...offer, type: 'FIXED', value: 50, maxDiscountAmount: 200 }, money, t),
+    ).toBe('Buy 3 or more: 50.00 ETB off each (up to 200.00 ETB)');
+    expect(offerText({ ...offer, minQuantity: 1 }, money, t)).toBe('10% off');
   });
 
   test('lists only offers with a condition', () => {
@@ -61,7 +65,7 @@ describe('offers', () => {
       ['t#0', 't', 5],
       ['t#1', 't', 10],
     ]);
-    expect(lines.map((l) => offerText(l, money))).toEqual([
+    expect(lines.map((l) => offerText(l, money, t))).toEqual([
       'Buy 2–4: 5% off',
       'Buy 5 or more: 10% off',
     ]);
@@ -76,7 +80,7 @@ describe('offers', () => {
         ],
       },
     ]);
-    expect(byAmount.map((l) => offerText(l, money))).toEqual([
+    expect(byAmount.map((l) => offerText(l, money, t))).toEqual([
       'Spend 1000.00 ETB–4999.99 ETB: 100.00 ETB off the order',
       'Spend 5000.00 ETB or more: 400.00 ETB off the order',
     ]);

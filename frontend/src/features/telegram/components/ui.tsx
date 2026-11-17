@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { Minus, Package, Plus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { cn } from '@/shared/lib/cn';
@@ -116,8 +117,8 @@ export function Stepper({
   value,
   onChange,
   max,
-  decreaseLabel = 'Decrease quantity',
-  increaseLabel = 'Increase quantity',
+  decreaseLabel,
+  increaseLabel,
 }: Readonly<{
   value: number;
   onChange: (value: number) => void;
@@ -125,6 +126,7 @@ export function Stepper({
   decreaseLabel?: string;
   increaseLabel?: string;
 }>) {
+  const t = useTranslations('telegram.ui');
   const button =
     'tg-pressable flex h-9 w-9 items-center justify-center rounded-full disabled:opacity-35';
   return (
@@ -134,7 +136,7 @@ export function Stepper({
         className={button}
         onClick={() => onChange(Math.max(1, value - 1))}
         disabled={value <= 1}
-        aria-label={decreaseLabel}
+        aria-label={decreaseLabel ?? t('decreaseQuantity')}
       >
         <Minus className="h-4 w-4" />
       </button>
@@ -149,7 +151,7 @@ export function Stepper({
         className={button}
         onClick={() => onChange(Math.min(max, value + 1))}
         disabled={value >= max}
-        aria-label={increaseLabel}
+        aria-label={increaseLabel ?? t('increaseQuantity')}
       >
         <Plus className="h-4 w-4" />
       </button>

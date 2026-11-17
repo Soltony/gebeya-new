@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/loan/add-product-dialog.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import React, { useState } from 'react';
 import {
   Dialog,
@@ -46,6 +47,7 @@ const icons: { name: string; component: LucideIcon }[] = [
 ];
 
 export function AddProductDialog({ isOpen, onClose, onAddProduct }: AddProductDialogProps) {
+  const t = useTranslations('lendingConfig.addProductDialog');
   const [productName, setProductName] = useState('');
   const [description, setDescription] = useState('');
   const [selectedIconName, setSelectedIconName] = useState(icons[0]!.name);
@@ -72,7 +74,7 @@ export function AddProductDialog({ isOpen, onClose, onAddProduct }: AddProductDi
       };
       reader.readAsDataURL(file);
     } else {
-      alert('Please select an SVG, PNG, or JPG file.');
+      alert(t('pleaseSelectAnSvg'));
     }
   };
 
@@ -121,12 +123,12 @@ export function AddProductDialog({ isOpen, onClose, onAddProduct }: AddProductDi
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Add New Loan Product</DialogTitle>
+          <DialogTitle>{t('addNewLoanProduct')}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="grid gap-4 py-4">
           <div className="grid grid-cols-4 items-center gap-4">
             <Label htmlFor="product-name" className="text-right">
-              Name
+              {t('name')}
             </Label>
             <Input
               id="product-name"
@@ -138,7 +140,7 @@ export function AddProductDialog({ isOpen, onClose, onAddProduct }: AddProductDi
           </div>
           <div className="grid grid-cols-4 items-center gap-4">
             <Label htmlFor="description" className="text-right">
-              Description
+              {t('description')}
             </Label>
             <Textarea
               id="description"
@@ -148,7 +150,7 @@ export function AddProductDialog({ isOpen, onClose, onAddProduct }: AddProductDi
             />
           </div>
           <div className="grid grid-cols-4 items-center gap-4">
-            <Label className="text-right">Icon</Label>
+            <Label className="text-right">{t('icon')}</Label>
             <div className="col-span-3 flex space-x-2">
               {icons.map(({ name, component: Icon }) => (
                 <Button
@@ -173,7 +175,7 @@ export function AddProductDialog({ isOpen, onClose, onAddProduct }: AddProductDi
                 )}
               >
                 {selectedIconName.startsWith('data:image/') ? (
-                  <img src={selectedIconName} alt="Custom Icon" className="h-6 w-6" />
+                  <img src={selectedIconName} alt={t('customIcon')} className="h-6 w-6" />
                 ) : (
                   <Upload className="h-6 w-6" />
                 )}
@@ -189,7 +191,7 @@ export function AddProductDialog({ isOpen, onClose, onAddProduct }: AddProductDi
           </div>
           <div className="grid grid-cols-4 items-center gap-4">
             <Label htmlFor="min-loan" className="text-right">
-              Min Loan
+              {t('minLoan')}
             </Label>
             <Input
               id="min-loan"
@@ -202,7 +204,7 @@ export function AddProductDialog({ isOpen, onClose, onAddProduct }: AddProductDi
           </div>
           <div className="grid grid-cols-4 items-center gap-4">
             <Label htmlFor="max-loan" className="text-right">
-              Max Loan
+              {t('maxLoan')}
             </Label>
             <Input
               id="max-loan"
@@ -215,7 +217,7 @@ export function AddProductDialog({ isOpen, onClose, onAddProduct }: AddProductDi
           </div>
           <div className="grid grid-cols-4 items-center gap-4">
             <Label htmlFor="duration" className="text-right">
-              Duration (days)
+              {t('durationDays')}
             </Label>
             <Input
               id="duration"
@@ -228,7 +230,7 @@ export function AddProductDialog({ isOpen, onClose, onAddProduct }: AddProductDi
           </div>
           <div className="grid grid-cols-4 items-center gap-4">
             <Label htmlFor="installments" className="text-right">
-              Installments
+              {t('installments')}
             </Label>
             <Input
               id="installments"
@@ -236,24 +238,26 @@ export function AddProductDialog({ isOpen, onClose, onAddProduct }: AddProductDi
               value={installments}
               onChange={(e) => setInstallments(e.target.value)}
               className="col-span-3"
-              placeholder="e.g. 4 (leave empty for single repayment)"
+              placeholder={t('eG4Leave')}
             />
           </div>
           {installments && Number(installments) > 0 && (
             <div className="grid grid-cols-4 items-center gap-4">
-              <Label className="text-right">Repayment Interval</Label>
+              <Label className="text-right">{t('repaymentInterval')}</Label>
               <div className="col-span-3 text-sm text-muted-foreground">
-                Every {Math.floor((Number(duration) || 0) / Number(installments)) || 0} days
+                {t('everyDays', {
+                  value: Math.floor((Number(duration) || 0) / Number(installments)) || 0,
+                })}
               </div>
             </div>
           )}
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="outline">
-                Cancel
+                {t('cancel')}
               </Button>
             </DialogClose>
-            <Button type="submit">Submit for Approval</Button>
+            <Button type="submit">{t('submitForApproval')}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

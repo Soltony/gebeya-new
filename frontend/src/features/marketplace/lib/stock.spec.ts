@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'vitest';
+import { translator } from '@/testing/i18n';
+
+const t = translator('marketplace.stock');
 import {
   availableForSelection,
   combinationKeyOf,
@@ -47,7 +50,7 @@ describe('shop availability', () => {
 
   test('untracked items have no figure', () => {
     expect(availableForSelection(null, ['s36'])).toBeNull();
-    expect(stockNotice(null)).toBeNull();
+    expect(stockNotice(null, t)).toBeNull();
   });
 
   test('a combination that is absent has none', () => {
@@ -56,9 +59,9 @@ describe('shop availability', () => {
   });
 
   test('says out of stock, and few left from 5 down', () => {
-    expect(stockNotice(0)).toBe('Out of stock');
-    expect(stockNotice(3)).toBe('Only 3 left');
-    expect(stockNotice(12)).toBeNull();
+    expect(stockNotice(0, t)).toBe('Out of stock');
+    expect(stockNotice(3, t)).toBe('Only 3 left');
+    expect(stockNotice(12, t)).toBeNull();
   });
 
   test('signed changes', () => {

@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/merchants-approvals/client.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permission';
@@ -34,6 +35,7 @@ interface ChangeRow {
 }
 
 export function MerchantApprovalsClient({ changes: initial }: { changes: ChangeRow[] }) {
+  const t = useTranslations('changeRequests.merchantsApprovalsClient');
   useRequirePermission('merchants-approvals');
   const router = useRouter();
   const [changes] = useState(initial);
@@ -50,13 +52,12 @@ export function MerchantApprovalsClient({ changes: initial }: { changes: ChangeR
   const getEntityLabel = (entityType: string) => {
     switch (entityType) {
       case 'Merchant':
-        return 'Merchant';
       case 'MerchantItem':
-        return 'Item';
       case 'MerchantDiscountRule':
-        return 'Discount';
       case 'MerchantLocation':
-        return 'Location';
+      case 'MerchantApplication':
+      case 'MerchantRegistrationPolicy':
+        return t(`entityName.${entityType}`);
       default:
         return ONBOARDING_ENTITY_LABELS[entityType] ?? entityType;
     }
@@ -77,32 +78,30 @@ export function MerchantApprovalsClient({ changes: initial }: { changes: ChangeR
 
   return (
     <div className="flex-1 space-y-4 p-8 pt-6">
-      <h2 className="text-3xl font-bold tracking-tight">Merchant Pending Approvals</h2>
+      <h2 className="text-3xl font-bold tracking-tight">{t('merchantPendingApprovals')}</h2>
       <Card>
         <CardHeader>
-          <CardTitle>Change Requests</CardTitle>
-          <CardDescription>
-            Review and approve or reject merchant changes. Click on a request to view full details.
-          </CardDescription>
+          <CardTitle>{t('changeRequests')}</CardTitle>
+          <CardDescription>{t('reviewAndApproveOr')}</CardDescription>
         </CardHeader>
         <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Action</TableHead>
-                <TableHead>Entity</TableHead>
-                <TableHead>Name</TableHead>
-                <TableHead>Requested By</TableHead>
-                <TableHead>Date</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableHead>{t('action')}</TableHead>
+                <TableHead>{t('entity')}</TableHead>
+                <TableHead>{t('name')}</TableHead>
+                <TableHead>{t('requestedBy')}</TableHead>
+                <TableHead>{t('date')}</TableHead>
+                <TableHead>{t('status')}</TableHead>
+                <TableHead className="text-right">{t('actions')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {changes.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={7} className="text-center text-muted-foreground py-8">
-                    No pending approvals.
+                    {t('noPendingApprovals')}
                   </TableCell>
                 </TableRow>
               )}
@@ -130,7 +129,7 @@ export function MerchantApprovalsClient({ changes: initial }: { changes: ChangeR
                       onClick={(e) => e.stopPropagation()}
                     >
                       <Button variant="outline" size="sm" className="gap-2">
-                        <Eye className="h-4 w-4" /> Review
+                        <Eye className="h-4 w-4" /> {t('review')}
                       </Button>
                     </Link>
                   </TableCell>

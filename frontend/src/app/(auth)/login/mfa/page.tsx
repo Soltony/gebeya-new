@@ -4,7 +4,10 @@ import { getTranslations } from 'next-intl/server';
 import { getPendingMfa } from '@/features/auth/api/mfa-challenge';
 import { MfaForm } from '@/features/auth/components/mfa-form';
 
-export const metadata: Metadata = { title: 'Verify' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('gebeya.titles');
+  return { title: t('verify') };
+}
 
 export default async function MfaPage({
   searchParams,

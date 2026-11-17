@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/admin/manual-repayment/policy-card.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Info, Loader2 } from 'lucide-react';
 import {
@@ -37,6 +38,8 @@ export function PolicyCard({
   canEdit: boolean;
   onSaved: (policy: Policy) => void;
 }) {
+  const t = useTranslations('repayments.policyCard');
+  const tg = useTranslations('gebeya.labels');
   const { toast } = useToast();
   const [draft, setDraft] = useState<Policy>(policy);
   const [isSaving, setIsSaving] = useState(false);
@@ -54,12 +57,12 @@ export function PolicyCard({
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || 'The policy could not be saved.');
-      toast({ title: 'Saved', description: 'The manual repayment policy was updated.' });
+      if (!res.ok) throw new Error(data?.error || t('thePolicyCouldNot'));
+      toast({ title: t('saved'), description: t('theManualRepaymentPolicy') });
       onSaved(data.policy as Policy);
     } catch (e) {
       toast({
-        title: 'Error',
+        title: t('error'),
         description: String((e as Error)?.message ?? e),
         variant: 'destructive',
       });
@@ -71,19 +74,16 @@ export function PolicyCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Repayment policy</CardTitle>
+        <CardTitle>{t('repaymentPolicy')}</CardTitle>
         <CardDescription>
-          How manual repayments are validated.{' '}
-          {canEdit
-            ? 'Only a System Admin can change these.'
-            : 'Shown read-only — ask a System Admin to change them.'}
+          {t('howManualRepaymentsAre')} {canEdit ? t('onlyASystemAdmin') : t('shownReadOnlyAsk')}
         </CardDescription>
       </CardHeader>
 
       <CardContent className="grid gap-6 md:grid-cols-2">
         <div className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="limit">Maker approval limit (ETB)</Label>
+            <Label htmlFor="limit">{t('makerApprovalLimitEtb')}</Label>
             <Input
               id="limit"
               type="number"
@@ -91,7 +91,7 @@ export function PolicyCard({
               step="0.01"
               disabled={!canEdit}
               value={draft.makerApprovalLimit ?? ''}
-              placeholder="No limit"
+              placeholder={t('noLimit')}
               onChange={(e) =>
                 setDraft({
                   ...draft,
@@ -99,17 +99,13 @@ export function PolicyCard({
                 })
               }
             />
-            <p className="text-xs text-muted-foreground">
-              Repayments above this amount are refused at entry. Leave empty for no ceiling.
-            </p>
+            <p className="text-xs text-muted-foreground">{t('repaymentsAboveThisAmount')}</p>
           </div>
 
           <div className="flex items-center justify-between rounded-md border p-3">
             <div>
-              <Label htmlFor="attachment-required">Require a receipt</Label>
-              <p className="text-xs text-muted-foreground">
-                Every entry must carry a slip or receipt.
-              </p>
+              <Label htmlFor="attachment-required">{t('requireAReceipt')}</Label>
+              <p className="text-xs text-muted-foreground">{t('everyEntryMustCarry')}</p>
             </div>
             <Switch
               id="attachment-required"
@@ -121,10 +117,8 @@ export function PolicyCard({
 
           <div className="flex items-center justify-between rounded-md border p-3">
             <div>
-              <Label htmlFor="notify">Notify the customer</Label>
-              <p className="text-xs text-muted-foreground">
-                SMS the customer once a repayment is posted.
-              </p>
+              <Label htmlFor="notify">{t('notifyTheCustomer')}</Label>
+              <p className="text-xs text-muted-foreground">{t('smsTheCustomerOnce')}</p>
             </div>
             <Switch
               id="notify"
@@ -138,40 +132,34 @@ export function PolicyCard({
         <div className="space-y-3 rounded-lg border bg-muted/30 p-4">
           <p className="flex items-center gap-2 text-sm font-medium">
             <Info className="h-4 w-4" />
-            Fixed by the posting engine
+            {t('fixedByThePosting')}
           </p>
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Allocation order
+              {t('allocationOrder')}
             </p>
             <p className="mt-1 text-sm">
-              {ALLOCATION_BUCKETS.map((b) => BUCKET_LABELS[b]).join(' → ')}
+              {ALLOCATION_BUCKETS.map((b) => tg(`allocationBucket.${b}`)).join(' → ')}
             </p>
           </div>
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Overpayment
+              {t('overpayment')}
             </p>
-            <p className="mt-1 text-sm">
-              Refused. An amount above what is due is never partially posted, so the maker is shown
-              the payable figure before recording.
-            </p>
+            <p className="mt-1 text-sm">{t('refusedAnAmountAbove')}</p>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Manual repayments share the same pipeline as the gateway callback and the
-            pending-payment resolution, so these rules are identical across every channel.
-          </p>
+          <p className="text-xs text-muted-foreground">{t('manualRepaymentsShareThe')}</p>
         </div>
       </CardContent>
 
       {canEdit && (
         <CardFooter className="justify-end gap-2">
           <Button variant="ghost" onClick={() => setDraft(policy)} disabled={isSaving}>
-            Reset
+            {t('reset')}
           </Button>
           <Button onClick={save} disabled={isSaving}>
             {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Save policy
+            {t('savePolicy')}
           </Button>
         </CardFooter>
       )}

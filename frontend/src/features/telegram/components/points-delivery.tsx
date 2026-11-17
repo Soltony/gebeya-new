@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { Coins, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { formatEtb } from '@/shared/gebeya/lib/order-status';
@@ -14,6 +15,7 @@ export function PointsDelivery({
   order,
   onDelivered,
 }: Readonly<{ order: CustomerOrder; onDelivered: (order: CustomerOrder) => void }>) {
+  const t = useTranslations('telegram.pointsDelivery');
   const { api, alert, haptic } = useTelegram();
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState('');
@@ -31,7 +33,7 @@ export function PointsDelivery({
       // Development SMS bypass only: the code comes back, since no SMS went out.
       if (result.devCode) setCode(result.devCode);
     } catch (e) {
-      await alert(e instanceof Error ? e.message : 'Please try again.', "Couldn't send the code");
+      await alert(e instanceof Error ? e.message : t('pleaseTryAgain'), t('couldnTSendThe'));
     } finally {
       setBusy(false);
     }
@@ -48,7 +50,7 @@ export function PointsDelivery({
       onDelivered(updated);
     } catch (e) {
       haptic('error');
-      await alert(e instanceof Error ? e.message : 'Please try again.', "Couldn't confirm");
+      await alert(e instanceof Error ? e.message : t('pleaseTryAgain'), t('couldnTConfirm'));
     } finally {
       setBusy(false);
     }
@@ -65,20 +67,20 @@ export function PointsDelivery({
         </span>
         <div className="min-w-0">
           <p className="text-[15px] font-semibold">
-            {order.status === 'DELIVERED' ? 'Delivered' : 'Paid with your points'}
+            {order.status === 'DELIVERED' ? t('delivered') : t('paidWithYourPoints')}
           </p>
           {order.loyaltyPoints ? (
             <p className="tg-hint text-[13px]">
-              {order.loyaltyPoints.points.toLocaleString('en-US')} points ·{' '}
-              {formatEtb(order.loyaltyPoints.amount)}
+              {t('points', {
+                points: order.loyaltyPoints.points.toLocaleString('en-US'),
+                amount: formatEtb(order.loyaltyPoints.amount),
+              })}
             </p>
           ) : null}
         </div>
       </div>
       {order.status !== 'DELIVERED' && order.status !== 'CANCELLED' ? (
-        <p className="tg-hint text-[14px] leading-snug">
-          Nothing to pay. When it arrives, confirm the delivery with the code we text you.
-        </p>
+        <p className="tg-hint text-[14px] leading-snug">{t('nothingToPayWhen')}</p>
       ) : null}
       {onTheWay ? (
         sent ? (
@@ -90,7 +92,7 @@ export function PointsDelivery({
             }}
           >
             <input
-              aria-label="Delivery code"
+              aria-label={t('deliveryCode')}
               inputMode="numeric"
               autoComplete="one-time-code"
               maxLength={6}
@@ -103,7 +105,7 @@ export function PointsDelivery({
               disabled={busy || code.length < 6}
               className="tg-primary-button tg-pressable flex h-12 w-full items-center justify-center rounded-xl text-[15px] font-semibold disabled:opacity-50"
             >
-              {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Confirm delivery'}
+              {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : t('confirmDelivery')}
             </button>
           </form>
         ) : (
@@ -113,7 +115,7 @@ export function PointsDelivery({
             onClick={() => void sendCode()}
             className="tg-primary-button tg-pressable flex h-12 w-full items-center justify-center rounded-xl text-[15px] font-semibold disabled:opacity-50"
           >
-            {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Text me the delivery code'}
+            {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : t('textMeTheDelivery')}
           </button>
         )
       ) : null}

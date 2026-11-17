@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/npl/page.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import React, { useState, useEffect } from 'react';
 import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permission';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
@@ -39,6 +40,7 @@ async function getNplBorrowers(): Promise<NplBorrower[]> {
 }
 
 export default function NplManagementPage() {
+  const t = useTranslations('borrowers.nplPage');
   useRequirePermission('npl');
   const { canModule } = usePermissions();
   const canRunNplUpdate = canModule('npl', 'update');
@@ -54,8 +56,8 @@ export default function NplManagementPage() {
       setBorrowers(data);
     } catch (error) {
       toast({
-        title: 'Error',
-        description: 'Could not load NPL borrowers.',
+        title: t('error'),
+        description: t('couldNotLoadNpl'),
         variant: 'destructive',
       });
     } finally {
@@ -70,8 +72,8 @@ export default function NplManagementPage() {
   const handleRunNplUpdate = async () => {
     if (!canRunNplUpdate) {
       toast({
-        title: 'Not authorized',
-        description: 'You are not authorized to run NPL updates.',
+        title: t('notAuthorized'),
+        description: t('youAreNotAuthorized'),
         variant: 'destructive',
       });
       return;
@@ -81,16 +83,16 @@ export default function NplManagementPage() {
       const result = await updateNplStatus();
       if (result.success) {
         toast({
-          title: 'NPL Status Updated',
-          description: `${result.updatedCount} borrower(s) have been updated.`,
+          title: t('nplStatusUpdated'),
+          description: t('borrowerSHaveBeen', { updatedCount: result.updatedCount }),
         });
         await fetchBorrowers(); // Refresh the list
       } else {
-        throw new Error(result.message);
+        throw new Error(result.message || t('failedToUpdateNpl'));
       }
     } catch (error: any) {
       toast({
-        title: 'Error Running NPL Update',
+        title: t('errorRunningNplUpdate'),
         description: error.message,
         variant: 'destructive',
       });
@@ -106,10 +108,8 @@ export default function NplManagementPage() {
       <div className="flex-1 space-y-4 p-8 pt-6">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-3xl font-bold tracking-tight">NPL</h2>
-            <p className="text-muted-foreground">
-              View and manage borrowers with Non-Performing Loans.
-            </p>
+            <h2 className="text-3xl font-bold tracking-tight">{t('npl')}</h2>
+            <p className="text-muted-foreground">{t('viewAndManageBorrowers')}</p>
           </div>
           {canRunNplUpdate && (
             <Button onClick={handleRunNplUpdate} disabled={isUpdating}>
@@ -118,25 +118,22 @@ export default function NplManagementPage() {
               ) : (
                 <RefreshCw className="mr-2 h-4 w-4" />
               )}
-              Run NPL Status Update
+              {t('runNplStatusUpdate')}
             </Button>
           )}
         </div>
         <Card>
           <CardHeader>
-            <CardTitle>NPL Borrowers</CardTitle>
-            <CardDescription>
-              This list contains all borrowers who have been flagged due to overdue loans based on
-              their provider's NPL threshold.
-            </CardDescription>
+            <CardTitle>{t('nplBorrowers')}</CardTitle>
+            <CardDescription>{t('thisListContainsAll')}</CardDescription>
           </CardHeader>
           <CardContent>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Borrower ID</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Overdue Loan Count</TableHead>
+                  <TableHead>{t('borrowerId')}</TableHead>
+                  <TableHead>{t('status')}</TableHead>
+                  <TableHead>{t('overdueLoanCount')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -159,7 +156,7 @@ export default function NplManagementPage() {
                 ) : (
                   <TableRow>
                     <TableCell colSpan={3} className="h-24 text-center">
-                      No NPL borrowers found.
+                      {t('noNplBorrowersFound')}
                     </TableCell>
                   </TableRow>
                 )}

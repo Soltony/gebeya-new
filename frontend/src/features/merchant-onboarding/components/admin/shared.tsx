@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import type { HTMLAttributes, ReactNode } from 'react';
 import { badgeVariants } from '@/shared/shadcn/badge';
 import { Input } from '@/shared/shadcn/input';
@@ -41,9 +42,10 @@ const STATUS_STYLES: Record<ApplicationStatus, string> = {
 };
 
 export function StatusBadge({ status }: Readonly<{ status: ApplicationStatus }>) {
+  const tLabels = useTranslations('merchantOnboarding.labels');
   return (
     <Pill variant="outline" className={cn('whitespace-nowrap', STATUS_STYLES[status])}>
-      {STATUS_LABELS[status]}
+      {tLabels(`status.${status}`)}
     </Pill>
   );
 }
@@ -70,16 +72,17 @@ export function OutcomeBadge({
   score?: number | null;
   maxScore?: number | null;
 }>) {
+  const tLabels = useTranslations('merchantOnboarding.labels');
+  const t = useTranslations('merchantOnboarding.shared');
   if (!outcome) return <span className="text-muted-foreground">—</span>;
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       <Pill variant="outline" className={cn('whitespace-nowrap', OUTCOME_STYLES[outcome])}>
-        {OUTCOME_LABELS[outcome]}
+        {tLabels(`outcome.${outcome}`)}
       </Pill>
       {score != null ? (
         <span className="text-xs tabular-nums text-muted-foreground">
-          {score}
-          {maxScore != null ? ` / ${maxScore}` : ''} pts
+          {t('pts', { score, value: maxScore != null ? ` / ${maxScore}` : '' })}
         </span>
       ) : null}
     </span>
@@ -129,24 +132,27 @@ export function LocalizedInput({
   hint?: ReactNode;
   rows?: number;
 }>) {
+  const t = useTranslations('merchantOnboarding.shared');
   const Field = multiline ? Textarea : Input;
   return (
     <fieldset className="space-y-1.5">
       <legend className="text-sm font-medium">
         {label}
-        {required ? null : <span className="font-normal text-muted-foreground"> (optional)</span>}
+        {required ? null : (
+          <span className="font-normal text-muted-foreground"> {t('optional')}</span>
+        )}
       </legend>
       <div className="grid gap-2 sm:grid-cols-2">
         <Field
-          aria-label={`${label} — English`}
-          placeholder="English"
+          aria-label={t('english2', { label })}
+          placeholder={t('english')}
           value={value.en}
           rows={multiline ? rows : undefined}
           onChange={(e) => onChange({ ...value, en: e.target.value })}
         />
         <Field
-          aria-label={`${label} — Amharic`}
-          placeholder="አማርኛ (optional: English is shown when empty)"
+          aria-label={t('amharic', { label })}
+          placeholder={t('optionalEnglishIsShown')}
           value={value.am}
           rows={multiline ? rows : undefined}
           lang="am"

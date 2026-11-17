@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/reversals/page.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useState } from 'react';
 import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permission';
 import {
@@ -73,6 +74,7 @@ type FilterMode = 'failed' | 'all' | 'posted';
 const ITEMS_PER_PAGE = 20;
 
 export default function ReversalsPage() {
+  const t = useTranslations('reversals.reversalsPage');
   // Check for reversals permission
   useRequirePermission('reversals');
 
@@ -117,13 +119,13 @@ export default function ReversalsPage() {
       setIsLoading(true);
       try {
         const res = await bffFetch(`/api/reversals?${query}`);
-        if (!res.ok) throw new Error('Failed to fetch reversal rows');
+        if (!res.ok) throw new Error(t('failedToFetchReversal'));
         const data = await res.json();
         setRows(data.rows || []);
         setTotalPages(data.totalPages || 1);
       } catch (e: any) {
         toast({
-          title: 'Error',
+          title: t('error'),
           description: String(e?.message ?? e),
           variant: 'destructive',
         });
@@ -133,7 +135,7 @@ export default function ReversalsPage() {
     };
 
     void fetchRows();
-  }, [query, toast]);
+  }, [query, toast, t]);
 
   const reverseTx = async (row: ReversalRow) => {
     setReversingId(row.id);
@@ -145,11 +147,11 @@ export default function ReversalsPage() {
         body: JSON.stringify(isPosted ? { loanId: row.loanId, isPosted: true } : { id: row.id }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || 'Reversal failed');
+      if (!res.ok) throw new Error(data?.error || t('reversalFailed'));
 
       toast({
-        title: 'Submitted',
-        description: 'Reversal request submitted for approval.',
+        title: t('submitted'),
+        description: t('reversalRequestSubmittedFor'),
       });
 
       // Refresh page
@@ -159,7 +161,7 @@ export default function ReversalsPage() {
       setTotalPages(refreshed.totalPages || 1);
     } catch (e: any) {
       toast({
-        title: 'Error',
+        title: t('error'),
         description: String(e?.message ?? e),
         variant: 'destructive',
       });
@@ -177,8 +179,8 @@ export default function ReversalsPage() {
   const cancelTx = async () => {
     if (!cancellingRow || !cancelTransactionId.trim()) {
       toast({
-        title: 'Error',
-        description: 'Please enter a valid CBS transaction ID',
+        title: t('error'),
+        description: t('pleaseEnterAValid'),
         variant: 'destructive',
       });
       return;
@@ -204,11 +206,11 @@ export default function ReversalsPage() {
         ),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || 'Cancel failed');
+      if (!res.ok) throw new Error(data?.error || t('cancelFailed'));
 
       toast({
-        title: 'Submitted',
-        description: 'Cancel request submitted for approval.',
+        title: t('submitted'),
+        description: t('cancelRequestSubmittedFor'),
       });
       setCancelDialogOpen(false);
       setCancellingRow(null);
@@ -221,7 +223,7 @@ export default function ReversalsPage() {
       setTotalPages(refreshed.totalPages || 1);
     } catch (e: any) {
       toast({
-        title: 'Error',
+        title: t('error'),
         description: String(e?.message ?? e),
         variant: 'destructive',
       });
@@ -231,39 +233,40 @@ export default function ReversalsPage() {
   };
 
   const statusBadge = (row: ReversalRow) => {
-    if (row.reversed) return <Badge className="bg-green-600 text-white">Reversed</Badge>;
-    if (row.cancelled) return <Badge className="bg-blue-600 text-white">Cancelled</Badge>;
+    if (row.reversed) return <Badge className="bg-green-600 text-white">{t('reversed')}</Badge>;
+    if (row.cancelled) return <Badge className="bg-blue-600 text-white">{t('cancelled')}</Badge>;
     if (row.pendingApproval) {
-      const type = row.pendingApproval.type === 'DisbursementCancel' ? 'Cancel' : 'Reversal';
-      return <Badge variant="outline">Pending {type}</Badge>;
+      const cancel = row.pendingApproval.type === 'DisbursementCancel';
+      return <Badge variant="outline">{cancel ? t('pendingCancel') : t('pendingReversal')}</Badge>;
     }
     // Show "Posted" for loans without disbursement transaction
     if (row.isPosted || row.disbursementStatus === 'POSTED')
-      return <Badge className="bg-yellow-600 text-white">Posted</Badge>;
+      return <Badge className="bg-yellow-600 text-white">{t('posted')}</Badge>;
     if (row.disbursementStatus === 'SUCCESS')
-      return <Badge className="bg-green-600 text-white">Success</Badge>;
-    if (row.statusCode == null) return <Badge className="bg-red-600 text-white">Failed</Badge>;
+      return <Badge className="bg-green-600 text-white">{t('success')}</Badge>;
+    if (row.statusCode == null)
+      return <Badge className="bg-red-600 text-white">{t('failed')}</Badge>;
     if (row.statusCode >= 200 && row.statusCode < 300)
-      return <Badge className="bg-green-600 text-white">OK</Badge>;
-    return <Badge className="bg-red-600 text-white">Failed</Badge>;
+      return <Badge className="bg-green-600 text-white">{t('ok')}</Badge>;
+    return <Badge className="bg-red-600 text-white">{t('failed')}</Badge>;
   };
 
   return (
     <div className="flex-1 space-y-4 p-8 pt-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-3xl font-bold tracking-tight">Reversals</h2>
+          <h2 className="text-3xl font-bold tracking-tight">{t('reversals')}</h2>
           <p className="text-muted-foreground">
             {filterMode === 'posted'
-              ? 'Loans posted internally without external disbursement.'
+              ? t('loansPostedInternallyWithout')
               : filterMode === 'all'
-                ? 'All disbursement transactions.'
-                : 'Failed external disbursements that can be reversed internally.'}
+                ? t('allDisbursementTransactions')
+                : t('failedExternalDisbursementsThat')}
           </p>
         </div>
         <div className="flex items-end gap-2">
           <div className="flex flex-col gap-1">
-            <span className="text-xs text-muted-foreground">Filter</span>
+            <span className="text-xs text-muted-foreground">{t('filter')}</span>
             <Select
               value={filterMode}
               onValueChange={(v) => {
@@ -272,17 +275,17 @@ export default function ReversalsPage() {
               }}
             >
               <SelectTrigger className="w-[160px]">
-                <SelectValue placeholder="Filter" />
+                <SelectValue placeholder={t('filter')} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="failed">Failed Only</SelectItem>
-                <SelectItem value="posted">Posted Only</SelectItem>
-                <SelectItem value="all">All Transactions</SelectItem>
+                <SelectItem value="failed">{t('failedOnly')}</SelectItem>
+                <SelectItem value="posted">{t('postedOnly')}</SelectItem>
+                <SelectItem value="all">{t('allTransactions')}</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div className="flex flex-col gap-1">
-            <span className="text-xs text-muted-foreground">From</span>
+            <span className="text-xs text-muted-foreground">{t('from')}</span>
             <Input
               type="date"
               value={fromDate}
@@ -291,7 +294,7 @@ export default function ReversalsPage() {
             />
           </div>
           <div className="flex flex-col gap-1">
-            <span className="text-xs text-muted-foreground">To</span>
+            <span className="text-xs text-muted-foreground">{t('to')}</span>
             <Input
               type="date"
               value={toDate}
@@ -308,7 +311,7 @@ export default function ReversalsPage() {
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             type="text"
-            placeholder="Search by account number or phone number..."
+            placeholder={t('searchByAccountNumber')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="pl-9"
@@ -316,7 +319,7 @@ export default function ReversalsPage() {
         </div>
         {searchQuery && (
           <Button variant="ghost" size="sm" onClick={() => setSearchQuery('')}>
-            Clear
+            {t('clear')}
           </Button>
         )}
       </div>
@@ -325,32 +328,32 @@ export default function ReversalsPage() {
         <CardHeader>
           <CardTitle>
             {filterMode === 'posted'
-              ? 'Posted Loans (No Disbursement Record)'
+              ? t('postedLoansNoDisbursement')
               : filterMode === 'all'
-                ? 'All Disbursements'
-                : 'Failed Disbursements'}
+                ? t('allDisbursements')
+                : t('failedDisbursements')}
           </CardTitle>
           <CardDescription>
             {filterMode === 'posted'
-              ? 'These loans were posted internally but have no external disbursement transaction record.'
+              ? t('theseLoansWerePosted')
               : filterMode === 'all'
-                ? 'View all disbursement transactions regardless of status.'
-                : 'Submit a reversal request for approval to undo internal postings for failed upstream transfers.'}
+                ? t('viewAllDisbursementTransactions')
+                : t('submitAReversalRequest')}
           </CardDescription>
         </CardHeader>
         <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Date</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Provider</TableHead>
-                <TableHead>Credit Account</TableHead>
-                <TableHead>Customer Account</TableHead>
-                <TableHead>Amount</TableHead>
-                <TableHead>Txn ID</TableHead>
-                <TableHead>Loan</TableHead>
-                <TableHead className="text-right">Action</TableHead>
+                <TableHead>{t('date')}</TableHead>
+                <TableHead>{t('status')}</TableHead>
+                <TableHead>{t('provider')}</TableHead>
+                <TableHead>{t('creditAccount')}</TableHead>
+                <TableHead>{t('customerAccount')}</TableHead>
+                <TableHead>{t('amount')}</TableHead>
+                <TableHead>{t('txnId')}</TableHead>
+                <TableHead>{t('loan')}</TableHead>
+                <TableHead className="text-right">{t('action')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -392,10 +395,10 @@ export default function ReversalsPage() {
                           >
                             {reversingId === r.id ? (
                               <span className="inline-flex items-center gap-2">
-                                <Loader2 className="h-4 w-4 animate-spin" /> Submitting
+                                <Loader2 className="h-4 w-4 animate-spin" /> {t('submitting')}
                               </span>
                             ) : (
-                              'Reverse'
+                              t('reverse')
                             )}
                           </Button>
                           <Button
@@ -403,7 +406,7 @@ export default function ReversalsPage() {
                             disabled={!canReverse}
                             onClick={() => openCancelDialog(r)}
                           >
-                            Cancel
+                            {t('cancel')}
                           </Button>
                         </div>
                       </TableCell>
@@ -414,10 +417,10 @@ export default function ReversalsPage() {
                 <TableRow>
                   <TableCell colSpan={9} className="h-24 text-center">
                     {filterMode === 'posted'
-                      ? 'No posted loans without disbursement records found.'
+                      ? t('noPostedLoansWithout')
                       : filterMode === 'all'
-                        ? 'No disbursement transactions found.'
-                        : 'No failed disbursements found.'}
+                        ? t('noDisbursementTransactionsFound')
+                        : t('noFailedDisbursementsFound')}
                   </TableCell>
                 </TableRow>
               )}
@@ -425,9 +428,7 @@ export default function ReversalsPage() {
           </Table>
         </CardContent>
         <CardFooter className="flex items-center justify-between">
-          <div className="text-sm text-muted-foreground">
-            Page {page} of {totalPages}
-          </div>
+          <div className="text-sm text-muted-foreground">{t('pageOf', { page, totalPages })}</div>
           <div className="flex items-center gap-2">
             <Button
               variant="outline"
@@ -436,7 +437,7 @@ export default function ReversalsPage() {
               disabled={page <= 1}
             >
               <ChevronLeft className="h-4 w-4" />
-              Prev
+              {t('prev')}
             </Button>
             <Button
               variant="outline"
@@ -444,7 +445,7 @@ export default function ReversalsPage() {
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               disabled={page >= totalPages}
             >
-              Next
+              {t('next')}
               <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
@@ -455,29 +456,26 @@ export default function ReversalsPage() {
       <Dialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Cancel Failed Disbursement</DialogTitle>
-            <DialogDescription>
-              Enter the CBS transaction ID to mark this disbursement as successful. Use this when
-              the external disbursement actually succeeded but was recorded as failed.
-            </DialogDescription>
+            <DialogTitle>{t('cancelFailedDisbursement')}</DialogTitle>
+            <DialogDescription>{t('enterTheCbsTransaction')}</DialogDescription>
           </DialogHeader>
           {cancellingRow && (
             <div className="space-y-4 py-4">
               <div className="grid grid-cols-2 gap-2 text-sm">
-                <div className="text-muted-foreground">Credit Account:</div>
+                <div className="text-muted-foreground">{t('creditAccount2')}</div>
                 <div className="font-mono">{cancellingRow.creditAccount}</div>
-                <div className="text-muted-foreground">Customer Account:</div>
+                <div className="text-muted-foreground">{t('customerAccount2')}</div>
                 <div className="font-mono">{cancellingRow.customerAccount || '—'}</div>
-                <div className="text-muted-foreground">Amount:</div>
+                <div className="text-muted-foreground">{t('amount2')}</div>
                 <div>{cancellingRow.amount ?? '—'}</div>
-                <div className="text-muted-foreground">Loan ID:</div>
+                <div className="text-muted-foreground">{t('loanId')}</div>
                 <div className="font-mono">{cancellingRow.loanId ?? '—'}</div>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="transactionId">CBS Transaction ID</Label>
+                <Label htmlFor="transactionId">{t('cbsTransactionId')}</Label>
                 <Input
                   id="transactionId"
-                  placeholder="Enter the transaction ID from CBS"
+                  placeholder={t('enterTheTransactionId')}
                   value={cancelTransactionId}
                   onChange={(e) => setCancelTransactionId(e.target.value)}
                 />
@@ -490,15 +488,15 @@ export default function ReversalsPage() {
               onClick={() => setCancelDialogOpen(false)}
               disabled={isCancelling}
             >
-              Close
+              {t('close')}
             </Button>
             <Button onClick={cancelTx} disabled={isCancelling || !cancelTransactionId.trim()}>
               {isCancelling ? (
                 <span className="inline-flex items-center gap-2">
-                  <Loader2 className="h-4 w-4 animate-spin" /> Saving...
+                  <Loader2 className="h-4 w-4 animate-spin" /> {t('saving')}
                 </span>
               ) : (
-                'Mark as Successful'
+                t('markAsSuccessful')
               )}
             </Button>
           </DialogFooter>

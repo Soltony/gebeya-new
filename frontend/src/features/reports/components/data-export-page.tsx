@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/data-export/page.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import React, { useState } from 'react';
 import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permission';
 import {
@@ -18,6 +19,7 @@ import { saveAs } from 'file-saver';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
 export default function DataExportPage() {
+  const t = useTranslations('reports.dataExportPage');
   useRequirePermission('reports');
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
@@ -27,19 +29,19 @@ export default function DataExportPage() {
     try {
       const response = await bffFetch('/api/borrowers/export');
       if (!response.ok) {
-        throw new Error('Failed to download file.');
+        throw new Error(t('failedToDownloadFile'));
       }
       const blob = await response.blob();
       saveAs(blob, 'borrower_data.xlsx');
 
       toast({
-        title: 'Download Started',
-        description: 'Your file is being downloaded.',
+        title: t('downloadStarted'),
+        description: t('yourFileIsBeing'),
       });
     } catch (error) {
       toast({
-        title: 'Error',
-        description: 'Could not download the file.',
+        title: t('error'),
+        description: t('couldNotDownloadThe'),
         variant: 'destructive',
       });
     } finally {
@@ -49,19 +51,14 @@ export default function DataExportPage() {
 
   return (
     <div className="flex-1 space-y-4 p-8 pt-6">
-      <h2 className="text-3xl font-bold tracking-tight">Data Export</h2>
+      <h2 className="text-3xl font-bold tracking-tight">{t('dataExport')}</h2>
       <Card>
         <CardHeader>
-          <CardTitle>Export Borrower Data</CardTitle>
-          <CardDescription>
-            Click the button below to download the sample borrower data as an Excel file.
-          </CardDescription>
+          <CardTitle>{t('exportBorrowerData')}</CardTitle>
+          <CardDescription>{t('clickTheButtonBelow')}</CardDescription>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-muted-foreground">
-            This will generate an Excel (`.xlsx`) file containing the predefined list of borrower
-            profiles.
-          </p>
+          <p className="text-sm text-muted-foreground">{t('thisWillGenerateAn')}</p>
         </CardContent>
         <CardFooter>
           <Button onClick={handleDownload} disabled={isLoading}>
@@ -70,7 +67,7 @@ export default function DataExportPage() {
             ) : (
               <Download className="mr-2 h-4 w-4" />
             )}
-            Download Excel File
+            {t('downloadExcelFile')}
           </Button>
         </CardFooter>
       </Card>

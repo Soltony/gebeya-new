@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/disbursement-control/client.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import * as React from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
 import { Switch } from '@/shared/shadcn/switch';
@@ -9,6 +10,7 @@ import { useToast } from '@/shared/gebeya/hooks/use-toast';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
 export function DisbursementControlClient({ initialEnabled }: { initialEnabled: boolean }) {
+  const t = useTranslations('lendingConfig.disbursementControlClient');
   const { toast } = useToast();
   const [enabled, setEnabled] = React.useState(initialEnabled);
   const [saving, setSaving] = React.useState(false);
@@ -28,23 +30,21 @@ export function DisbursementControlClient({ initialEnabled }: { initialEnabled: 
       if (!res.ok) {
         setEnabled(!next);
         toast({
-          title: 'Update failed',
-          description: data?.error ? String(data.error) : 'Failed to update disbursement control.',
+          title: t('updateFailed'),
+          description: data?.error ? String(data.error) : t('failedToUpdateDisbursement'),
           variant: 'destructive',
         });
         return;
       }
 
       toast({
-        title: next ? 'Disbursements enabled' : 'Disbursements disabled',
-        description: next
-          ? 'All disbursement endpoints are now active.'
-          : 'All disbursement endpoints are now blocked.',
+        title: next ? t('disbursementsEnabled2') : t('disbursementsDisabled'),
+        description: next ? t('allDisbursementEndpointsAre') : t('allDisbursementEndpointsAre2'),
       });
     } catch (e: any) {
       setEnabled(!next);
       toast({
-        title: 'Network error',
+        title: t('networkError'),
         description: String(e?.message ?? e),
         variant: 'destructive',
       });
@@ -57,17 +57,15 @@ export function DisbursementControlClient({ initialEnabled }: { initialEnabled: 
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Disbursement Control</CardTitle>
-          <CardDescription>
-            Toggle to stop all disbursements (external + internal) immediately.
-          </CardDescription>
+          <CardTitle>{t('disbursementControl')}</CardTitle>
+          <CardDescription>{t('toggleToStopAll')}</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="flex items-center justify-between gap-6">
             <div className="space-y-1">
-              <Label htmlFor="disbursements-enabled">Disbursements Enabled</Label>
+              <Label htmlFor="disbursements-enabled">{t('disbursementsEnabled')}</Label>
               <div className="text-sm text-muted-foreground">
-                {enabled ? 'Enabled' : 'Disabled'}
+                {enabled ? t('enabled') : t('disabled')}
                 {saving ? ' (saving...)' : ''}
               </div>
             </div>

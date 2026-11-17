@@ -1,4 +1,5 @@
 /* Moved from gebeya/src/lib/marketplace/order-status.ts; imports adapted to AppCore. */
+import type { Translate } from '@/shared/i18n/translate';
 /**
  * Customer-facing wording for order statuses. Safe to import from client
  * components (no server dependencies).
@@ -32,8 +33,16 @@ const STATUS_COPY: Record<OrderStatus, StatusCopy> = {
   },
 };
 
-export function orderStatusCopy(status: string): StatusCopy {
-  return STATUS_COPY[status as OrderStatus] ?? { label: status, description: '', emoji: 'ℹ️' };
+/** With `t` (bound to gebeya.labels), the label and description in the viewer's language. */
+export function orderStatusCopy(status: string, t?: Translate): StatusCopy {
+  const copy = STATUS_COPY[status as OrderStatus];
+  if (!copy) return { label: status, description: '', emoji: 'ℹ️' };
+  if (!t) return copy;
+  return {
+    ...copy,
+    label: t(`orderStatus.${status}.label`),
+    description: t(`orderStatus.${status}.description`),
+  };
 }
 
 /** Statuses in which the customer may still cancel. */
@@ -52,8 +61,8 @@ export function formatEtb(amount: number): string {
 }
 
 /** Where a customer placed the order (Order.channel), as staff screens name it. */
-export function orderChannelLabel(channel: string | null | undefined): string {
-  if (channel === 'TELEGRAM') return 'Telegram';
-  if (channel === 'WEB') return 'Website';
-  return 'Super app';
+export function orderChannelLabel(channel: string | null | undefined, t?: Translate): string {
+  const key = channel === 'TELEGRAM' ? 'TELEGRAM' : channel === 'WEB' ? 'WEB' : 'SUPER_APP';
+  if (t) return t(`orderChannel.${key}`);
+  return { TELEGRAM: 'Telegram', WEB: 'Website', SUPER_APP: 'Super app' }[key];
 }

@@ -1,5 +1,7 @@
 'use client';
 
+import { useOnboardingVocab } from './use-vocab';
+import { useTranslations } from 'next-intl';
 import { ArrowDown, ArrowUp, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/shared/shadcn/button';
@@ -25,7 +27,6 @@ import { builderChoices, uniqueKey } from '../../lib/builder-choices';
 import { maxScoreOf } from '../../lib/engine';
 import {
   FAIL_OUTCOMES,
-  FAIL_OUTCOME_LABELS,
   blankRule,
   describeCondition,
   type FailOutcome,
@@ -43,13 +44,6 @@ const FAIL_STYLES: Record<FailOutcome, string> = {
   NONE: 'border-stone-300 bg-stone-50 text-stone-600',
 };
 
-const FAIL_HINTS: Record<FailOutcome, string> = {
-  DECLINE:
-    'The application is declined (on its own, or a reviewer is advised to decline, as the decision settings say).',
-  REVIEW: 'A reviewer must look at it: it is never approved on its own.',
-  NONE: 'Nothing happens; meeting it only adds points.',
-};
-
 /** The criteria: requirements over the answers and the facts the system looks up. */
 export function RulesEditor({
   policy,
@@ -62,6 +56,8 @@ export function RulesEditor({
   readOnly: boolean;
   onChange: (policy: RegistrationPolicy) => void;
 }>) {
+  const vocab = useOnboardingVocab();
+  const t = useTranslations('merchantOnboarding.rulesEditor');
   const [editingId, setEditingId] = useState<string | null>(null);
   const editing = editingId ? (policy.rules.find((r) => r.id === editingId) ?? null) : null;
   const choices = builderChoices(policy, options);
@@ -83,28 +79,24 @@ export function RulesEditor({
       <Card>
         <CardContent className="grid gap-3 p-4 text-sm text-muted-foreground md:grid-cols-3">
           <p>
-            <span className="font-medium text-foreground">Each rule is a requirement</span> on the
-            answers and on facts the system looks up (an account already registered, an existing
-            Gebeya account, a non-performing loan…). Tests combine with “all of” / “any of” groups.
+            <span className="font-medium text-foreground">{t('eachRuleIsA')}</span>{' '}
+            {t('onTheAnswersAnd')}
           </p>
           <p>
-            <span className="font-medium text-foreground">When it is not met</span> the application
-            is declined, goes to a reviewer, or nothing happens. A rule can apply only to some
-            applications (“applies when”).
+            <span className="font-medium text-foreground">{t('whenItIsNot')}</span>{' '}
+            {t('theApplicationIsDeclined')}
           </p>
           <p>
-            <span className="font-medium text-foreground">Points</span> add up to a score when
-            scoring is on
-            {scoring ? ` (best possible now: ${maxScoreOf(policy.rules)})` : ''}. Requirements
-            marked for applicants are listed on the “Sell on Gebeya” page and given as decline
-            reasons.
+            <span className="font-medium text-foreground">{t('points')}</span> {t('addUpToA')}
+            {scoring ? t('bestPossibleNow', { rules: maxScoreOf(policy.rules) }) : ''}
+            {t('requirementsMarkedForApplicants')}
           </p>
         </CardContent>
       </Card>
 
       {policy.rules.length === 0 ? (
         <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
-          No criteria: every complete application is accepted for review.
+          {t('noCriteriaEveryComplete')}
         </p>
       ) : null}
 
@@ -117,7 +109,7 @@ export function RulesEditor({
               onCheckedChange={(enabled) =>
                 setRules(policy.rules.map((r) => (r === rule ? { ...r, enabled } : r)))
               }
-              aria-label={rule.enabled ? 'Turn the rule off' : 'Turn the rule on'}
+              aria-label={rule.enabled ? t('turnTheRuleOff') : t('turnTheRuleOn')}
               className="mt-1"
             />
             <button
@@ -128,26 +120,26 @@ export function RulesEditor({
               <span className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{rule.name}</span>
                 <Pill variant="outline" className={FAIL_STYLES[rule.onFail]}>
-                  {rule.onFail === 'NONE' ? 'Points only' : FAIL_OUTCOME_LABELS[rule.onFail]}
+                  {rule.onFail === 'NONE' ? t('pointsOnly') : vocab.failOutcome(rule.onFail)}
                 </Pill>
                 {scoring && rule.points ? (
                   <Pill variant="secondary">
-                    {rule.points > 0 ? `+${rule.points}` : rule.points} pts
+                    {t('pts', { value: rule.points > 0 ? `+${rule.points}` : rule.points })}
                   </Pill>
                 ) : null}
                 {rule.showApplicant && rule.onFail !== 'NONE' ? (
                   <Pill variant="outline" className="text-[10px]">
-                    Shown to applicants
+                    {t('shownToApplicants')}
                   </Pill>
                 ) : null}
               </span>
               <span className="block text-sm text-muted-foreground">
-                <span className="font-medium text-foreground">Requires: </span>
+                <span className="font-medium text-foreground">{t('requires')} </span>
                 {describeCondition(rule.requirement, policy, labelOf)}
               </span>
               {rule.appliesWhen ? (
                 <span className="block text-xs text-muted-foreground">
-                  <span className="font-medium">Only when: </span>
+                  <span className="font-medium">{t('onlyWhen')} </span>
                   {describeCondition(rule.appliesWhen, policy, labelOf)}
                 </span>
               ) : null}
@@ -157,7 +149,7 @@ export function RulesEditor({
                 size="icon"
                 variant="ghost"
                 onClick={() => setEditingId(rule.id)}
-                aria-label="Edit rule"
+                aria-label={t('editRule')}
               >
                 <Pencil className="h-4 w-4" />
               </Button>
@@ -168,7 +160,7 @@ export function RulesEditor({
                     variant="ghost"
                     disabled={index === 0}
                     onClick={() => move(index, -1)}
-                    aria-label="Move up"
+                    aria-label={t('moveUp')}
                   >
                     <ArrowUp className="h-4 w-4" />
                   </Button>
@@ -177,14 +169,14 @@ export function RulesEditor({
                     variant="ghost"
                     disabled={index === policy.rules.length - 1}
                     onClick={() => move(index, 1)}
-                    aria-label="Move down"
+                    aria-label={t('moveDown')}
                   >
                     <ArrowDown className="h-4 w-4" />
                   </Button>
                   <Button
                     size="icon"
                     variant="ghost"
-                    aria-label="Duplicate rule"
+                    aria-label={t('duplicateRule')}
                     onClick={() => {
                       const id = uniqueKey(`${rule.id}-copy`, ids());
                       const rules = [...policy.rules];
@@ -199,7 +191,7 @@ export function RulesEditor({
                     size="icon"
                     variant="ghost"
                     className="hover:text-destructive"
-                    aria-label="Remove rule"
+                    aria-label={t('removeRule')}
                     onClick={() => setRules(policy.rules.filter((r) => r !== rule))}
                   >
                     <Trash2 className="h-4 w-4" />
@@ -220,7 +212,7 @@ export function RulesEditor({
             setEditingId(rule.id);
           }}
         >
-          <Plus className="mr-1 h-4 w-4" /> Add a rule
+          <Plus className="mr-1 h-4 w-4" /> {t('addARule')}
         </Button>
       )}
 
@@ -256,29 +248,29 @@ function RuleSettings({
   readOnly: boolean;
   onChange: (rule: Rule) => void;
 }>) {
+  const vocab = useOnboardingVocab();
+  const tLabels = useTranslations('merchantOnboarding.labels');
+  const t = useTranslations('merchantOnboarding.rulesEditor');
   const set = <K extends keyof Rule>(key: K, value: Rule[K]) => onChange({ ...rule, [key]: value });
   const context = { fields: policy.fields, allowFacts: true, choices };
   return (
     <fieldset disabled={readOnly} className="space-y-6 pb-10">
       <SheetHeader>
-        <SheetTitle>{rule.name || 'Rule'}</SheetTitle>
-        <SheetDescription>
-          A requirement every application is checked against when it is submitted (and when a
-          reviewer evaluates it again).
-        </SheetDescription>
+        <SheetTitle>{rule.name || t('rule')}</SheetTitle>
+        <SheetDescription>{t('aRequirementEveryApplication')}</SheetDescription>
       </SheetHeader>
 
       <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
-        <Setting label="Name" hint="For staff: shown on the application and the approval.">
+        <Setting label={t('name')} hint={t('forStaffShownOn')}>
           <Input value={rule.name} onChange={(e) => set('name', e.target.value)} />
         </Setting>
         <label className="flex items-center gap-2 pt-7 text-sm">
           <Switch checked={rule.enabled} onCheckedChange={(enabled) => set('enabled', enabled)} />
-          On
+          {t('on')}
         </label>
       </div>
 
-      <Setting label="Requirement" hint="What a qualifying application meets.">
+      <Setting label={t('requirement')} hint={t('whatAQualifyingApplication')}>
         <ConditionEditor
           value={rule.requirement}
           onChange={(c) => c && set('requirement', c)}
@@ -286,18 +278,18 @@ function RuleSettings({
         />
       </Setting>
 
-      <Setting label="Applies when" hint="Optional: the rule is skipped for other applications.">
+      <Setting label={t('appliesWhen')} hint={t('optionalTheRuleIs')}>
         <ConditionEditor
           value={rule.appliesWhen}
           onChange={(appliesWhen) => set('appliesWhen', appliesWhen)}
           context={context}
           allowEmpty
-          emptyLabel="Applies to every application"
+          emptyLabel={t('appliesToEveryApplication')}
         />
       </Setting>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Setting label="When it is not met" hint={FAIL_HINTS[rule.onFail]}>
+        <Setting label={t('whenItIsNot')} hint={tLabels(`failHint.${rule.onFail}`)}>
           <Select value={rule.onFail} onValueChange={(v) => set('onFail', v as FailOutcome)}>
             <SelectTrigger>
               <SelectValue />
@@ -305,19 +297,15 @@ function RuleSettings({
             <SelectContent>
               {FAIL_OUTCOMES.map((outcome) => (
                 <SelectItem key={outcome} value={outcome}>
-                  {FAIL_OUTCOME_LABELS[outcome]}
+                  {vocab.failOutcome(outcome)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </Setting>
         <Setting
-          label="Points when met"
-          hint={
-            policy.decision.scoring.enabled
-              ? 'Added to the score (negative points take some off).'
-              : 'Scoring is off (Decisions tab): points are not counted.'
-          }
+          label={t('pointsWhenMet')}
+          hint={policy.decision.scoring.enabled ? t('addedToTheScore') : t('scoringIsOffDecisions')}
         >
           <NumberField
             value={rule.points}
@@ -328,22 +316,20 @@ function RuleSettings({
       </div>
 
       <LocalizedInput
-        label="The requirement in words"
+        label={t('theRequirementInWords')}
         required
         multiline
         rows={2}
         value={rule.message}
         onChange={(message) => set('message', message)}
-        hint="Write it as a requirement, e.g. “The business must have been operating for at least 6 months.”"
+        hint={t('writeItAsA')}
       />
 
       <label className="flex items-start justify-between gap-4 rounded-md border p-3">
         <span>
-          <span className="block text-sm font-medium">Show to applicants</span>
+          <span className="block text-sm font-medium">{t('showToApplicants')}</span>
           <span className="block text-xs text-muted-foreground">
-            Listed among the requirements on the “Sell on Gebeya” page, and given as a reason when
-            an application is declined for it. Turn off for checks applicants should not see (for
-            example a non-performing loan).
+            {t('listedAmongTheRequirements')}
           </span>
         </span>
         <Switch

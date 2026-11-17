@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { History, Loader2, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/shared/shadcn/button';
@@ -36,6 +37,8 @@ export function HistoryPanel({
   readOnly: boolean;
   onRestore: (policy: RegistrationPolicy, version: number) => void;
 }>) {
+  const tm = useTranslations('merchantOnboarding');
+  const t = useTranslations('merchantOnboarding.historyPanel');
   const versions = usePolicyVersions();
   const [opened, setOpened] = useState<number | null>(null);
   const version = usePolicyVersion(opened);
@@ -43,28 +46,25 @@ export function HistoryPanel({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Versions</CardTitle>
-        <CardDescription>
-          Every approved change is a new version; each application keeps the version it was
-          evaluated with.
-        </CardDescription>
+        <CardTitle className="text-base">{t('versions')}</CardTitle>
+        <CardDescription>{t('everyApprovedChangeIs')}</CardDescription>
       </CardHeader>
       <CardContent>
         {versions.isLoading ? (
           <Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />
         ) : !versions.data?.length ? (
           <p className="py-6 text-center text-sm text-muted-foreground">
-            Nothing published yet: the built-in template is in force, with applications closed.
+            {t('nothingPublishedYetThe')}
           </p>
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Version</TableHead>
-                <TableHead>Published</TableHead>
-                <TableHead>Made by</TableHead>
-                <TableHead>Approved by</TableHead>
-                <TableHead>What changed</TableHead>
+                <TableHead>{t('version')}</TableHead>
+                <TableHead>{t('published')}</TableHead>
+                <TableHead>{t('madeBy')}</TableHead>
+                <TableHead>{t('approvedBy')}</TableHead>
+                <TableHead>{t('whatChanged')}</TableHead>
                 <TableHead />
               </TableRow>
             </TableHeader>
@@ -74,7 +74,7 @@ export function HistoryPanel({
                   <TableCell className="font-medium">
                     {v.version}
                     {index === 0 ? (
-                      <span className="ml-2 text-xs text-emerald-700">in force</span>
+                      <span className="ml-2 text-xs text-emerald-700">{t('inForce')}</span>
                     ) : null}
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
@@ -87,7 +87,7 @@ export function HistoryPanel({
                   </TableCell>
                   <TableCell className="text-right">
                     <Button size="sm" variant="outline" onClick={() => setOpened(v.version)}>
-                      <History className="mr-1 h-4 w-4" /> Compare
+                      <History className="mr-1 h-4 w-4" /> {t('compare')}
                     </Button>
                   </TableCell>
                 </TableRow>
@@ -100,15 +100,13 @@ export function HistoryPanel({
       <Dialog open={opened != null} onOpenChange={(open) => (open ? undefined : setOpened(null))}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Version {opened}</DialogTitle>
-            <DialogDescription>
-              What the version in force changes compared with this one.
-            </DialogDescription>
+            <DialogTitle>{t('version2', { opened: opened ?? '' })}</DialogTitle>
+            <DialogDescription>{t('whatTheVersionIn')}</DialogDescription>
           </DialogHeader>
           {version.isLoading || !version.data ? (
             <Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />
           ) : (
-            <PolicyDiffList changes={policyDiff(version.data.config, current)} />
+            <PolicyDiffList changes={policyDiff(version.data.config, current, tm)} />
           )}
           <DialogFooter>
             {!readOnly && version.data ? (
@@ -119,10 +117,10 @@ export function HistoryPanel({
                   setOpened(null);
                 }}
               >
-                <RotateCcw className="mr-1 h-4 w-4" /> Start a change from this version
+                <RotateCcw className="mr-1 h-4 w-4" /> {t('startAChangeFrom')}
               </Button>
             ) : null}
-            <Button onClick={() => setOpened(null)}>Close</Button>
+            <Button onClick={() => setOpened(null)}>{t('close')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

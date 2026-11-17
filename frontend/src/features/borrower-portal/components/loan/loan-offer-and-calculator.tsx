@@ -1,6 +1,8 @@
 'use client';
 
 /* Moved from gebeya/src/components/loan/loan-offer-and-calculator.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
+import type { Translate } from '@/shared/i18n/translate';
 import { useState, useEffect } from 'react';
 import type {
   LoanProduct,
@@ -64,7 +66,7 @@ const formatFee = (feeRule: FeeRule | undefined, suffix?: string): string => {
   return formatCurrency(numericValue);
 };
 
-const formatPenaltyRule = (rule: PenaltyRule): string => {
+const formatPenaltyRule = (rule: PenaltyRule, t: Translate): string => {
   const value = rule.value === '' ? 0 : Number(rule.value);
   let valueString = '';
   let conditionString = '';
@@ -72,21 +74,21 @@ const formatPenaltyRule = (rule: PenaltyRule): string => {
   if (rule.type === 'fixed') {
     valueString = formatCurrency(value);
   } else if (rule.type === 'percentageOfPrincipal') {
-    valueString = `${value}% of principal`;
+    valueString = t('penalty.percentOfPrincipal', { value });
   } else if (rule.type === 'percentageOfCompound') {
-    valueString = `${value}% of outstanding balance`;
+    valueString = t('penalty.percentOfOutstanding', { value });
   }
 
   const fromDay = rule.fromDay === '' ? 1 : Number(rule.fromDay);
   const toDay = rule.toDay === '' || rule.toDay === null ? Infinity : Number(rule.toDay);
 
   if (toDay === Infinity) {
-    conditionString = `from day ${fromDay} onwards after due date`;
+    conditionString = t('penalty.fromDayOnwards', { fromDay });
   } else {
-    conditionString = `from day ${fromDay} to day ${toDay} after due date`;
+    conditionString = t('penalty.fromDayToDay', { fromDay, toDay });
   }
 
-  return `${valueString} ${conditionString}`;
+  return t('penalty.rule', { value: valueString, condition: conditionString });
 };
 
 export function LoanOfferAndCalculator({
@@ -100,6 +102,7 @@ export function LoanOfferAndCalculator({
   isBnplOrder = false,
   bnplAmount,
 }: LoanOfferAndCalculatorProps) {
+  const tr = useTranslations('borrowerPortal.loanOfferAndCalculator');
   const [loanAmount, setLoanAmount] = useState<number | string>('');
   const [amountError, setAmountError] = useState('');
   const [isPenaltyDetailsOpen, setIsPenaltyDetailsOpen] = useState(false);
@@ -167,7 +170,7 @@ export function LoanOfferAndCalculator({
       const inclusiveTaxItems = taxConfigs
         .filter((t) => t.isInclusive && t.rate > 0 && (!t.status || t.status === 'ACTIVE'))
         .map((t) => ({
-          name: t.name || 'Inclusive Tax',
+          name: t.name || tr('inclusiveTax'),
           amount: Math.round(numericLoanAmount * (t.rate / 100) * 100) / 100,
         }));
 
@@ -183,13 +186,13 @@ export function LoanOfferAndCalculator({
     };
 
     calculate();
-  }, [loanAmount, eligibilityResult, product, taxConfigs]);
+  }, [loanAmount, eligibilityResult, product, taxConfigs, tr]);
 
   const validateAmount = (amount: number | string) => {
     const numericAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
     if (isNaN(numericAmount) || numericAmount > maxLoan || numericAmount < minLoan) {
       setAmountError(
-        `Please enter an amount between ${formatCurrency(minLoan)} and ${formatCurrency(maxLoan)}.`,
+        tr('amountBetween', { min: formatCurrency(minLoan), max: formatCurrency(maxLoan) }),
       );
       return false;
     }
@@ -202,7 +205,7 @@ export function LoanOfferAndCalculator({
     if (value === '') {
       setLoanAmount('');
       setAmountError(
-        `Please enter an amount between ${formatCurrency(minLoan)} and ${formatCurrency(maxLoan)}.`,
+        tr('amountBetween', { min: formatCurrency(minLoan), max: formatCurrency(maxLoan) }),
       );
     } else {
       setLoanAmount(value);
@@ -247,11 +250,8 @@ export function LoanOfferAndCalculator({
       <div className="flex items-start gap-3 rounded-3xl bg-red-50 p-5 text-red-900">
         <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
         <div>
-          <p className="font-semibold">Not eligible for this loan</p>
-          <p className="mt-1 text-sm">
-            {eligibilityResult.reason ||
-              "We're sorry, but you are not eligible for this loan product at this time."}
-          </p>
+          <p className="font-semibold">{tr('notEligibleForThis')}</p>
+          <p className="mt-1 text-sm">{eligibilityResult.reason || tr('weReSorryBut')}</p>
         </div>
       </div>
     );
@@ -267,19 +267,17 @@ export function LoanOfferAndCalculator({
         </p>
         {fixedAmount ? (
           <>
-            <p className="mt-3 text-xs font-medium text-stone-500">Order amount</p>
+            <p className="mt-3 text-xs font-medium text-stone-500">{tr('orderAmount')}</p>
             <Money
               amount={Number(loanAmount)}
               className="mt-0.5 block text-[32px] font-extrabold leading-tight text-stone-900"
             />
-            <p className="mt-1 text-[13px] leading-snug text-stone-500">
-              Your loan pays the shop for this order once you confirm the delivery.
-            </p>
+            <p className="mt-1 text-[13px] leading-snug text-stone-500">{tr('yourLoanPaysThe')}</p>
           </>
         ) : (
           <>
             <label htmlFor="loanAmount" className="mt-3 block text-xs font-medium text-stone-500">
-              How much do you need?
+              {tr('howMuchDoYou')}
             </label>
             <div
               className="mt-1 flex items-baseline gap-2 border-b-2 pb-1 transition-colors"
@@ -297,7 +295,7 @@ export function LoanOfferAndCalculator({
                 aria-describedby="loanAmount-hint"
                 className="w-full min-w-0 bg-transparent text-[34px] font-extrabold tabular-nums text-stone-900 outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
               />
-              <span className="text-lg font-semibold text-stone-400">ETB</span>
+              <span className="text-lg font-semibold text-stone-400">{tr('etb')}</span>
             </div>
             {amountError ? (
               <p id="loanAmount-hint" className="mt-2 text-sm text-red-600">
@@ -306,7 +304,10 @@ export function LoanOfferAndCalculator({
             ) : (
               <div id="loanAmount-hint" className="mt-2 flex flex-wrap items-center gap-2">
                 <p className="text-[13px] text-stone-500">
-                  You can borrow {formatCurrency(minLoan ?? 0)} – {formatCurrency(maxLoan ?? 0)}
+                  {tr('youCanBorrow', {
+                    minLoan: formatCurrency(minLoan ?? 0),
+                    maxLoan: formatCurrency(maxLoan ?? 0),
+                  })}
                 </p>
                 {Number.isFinite(maxLoan) && maxLoan > 0 && Number(loanAmount) !== maxLoan ? (
                   <button
@@ -317,7 +318,7 @@ export function LoanOfferAndCalculator({
                     }}
                     className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-stone-200"
                   >
-                    Use the maximum
+                    {tr('useTheMaximum')}
                   </button>
                 ) : null}
               </div>
@@ -329,37 +330,37 @@ export function LoanOfferAndCalculator({
       {calculationResult && (
         <>
           <div className={cn(card, 'space-y-2.5 p-5')}>
-            <p className="text-[15px] font-semibold text-stone-900">Cost of this loan</p>
+            <p className="text-[15px] font-semibold text-stone-900">{tr('costOfThisLoan')}</p>
             <Row
-              label={isBnplOrder ? 'Loan amount' : 'You borrow'}
+              label={isBnplOrder ? tr('loanAmount') : tr('youBorrow')}
               value={formatCurrency(Number(loanAmount))}
             />
             {Number(product.serviceFee?.value) > 0 && (
               <Row
-                label={`Service fee (${formatFee(product.serviceFee)})`}
+                label={tr('serviceFee', { serviceFee: formatFee(product.serviceFee) })}
                 value={formatCurrency(calculationResult.serviceFee)}
               />
             )}
             {Number(product.dailyFee?.value) > 0 && (
               <Row
-                label={`Daily fee (${formatFee(product.dailyFee)})`}
+                label={tr('dailyFee', { dailyFee: formatFee(product.dailyFee) })}
                 value={formatCurrency(calculationResult.interest)}
               />
             )}
             {calculationResult.tax > 0 && (
-              <Row label="Tax" value={formatCurrency(calculationResult.tax)} />
+              <Row label={tr('tax')} value={formatCurrency(calculationResult.tax)} />
             )}
 
             {calculationResult.inclusiveTax > 0 && (
               <div className="space-y-1.5 rounded-2xl bg-amber-50 p-3">
                 {(calculationResult.inclusiveTaxItems?.length > 0
                   ? calculationResult.inclusiveTaxItems
-                  : [{ name: 'Inclusive tax', amount: calculationResult.inclusiveTax }]
+                  : [{ name: tr('inclusiveTax'), amount: calculationResult.inclusiveTax }]
                 ).map((item: { name: string; amount: number }, idx: number) => (
                   <div key={idx} className="flex justify-between gap-3 text-[13px] text-amber-900">
                     <span>
                       {item.name}{' '}
-                      <span className="text-amber-800/70">(taken from the amount you receive)</span>
+                      <span className="text-amber-800/70">{tr('takenFromTheAmount')}</span>
                     </span>
                     <span className="shrink-0 font-semibold tabular-nums">
                       −{formatCurrency(item.amount)}
@@ -367,7 +368,7 @@ export function LoanOfferAndCalculator({
                   </div>
                 ))}
                 <div className="flex justify-between gap-3 border-t border-amber-200 pt-1.5 text-[13px] font-semibold text-amber-950">
-                  <span>You receive</span>
+                  <span>{tr('youReceive')}</span>
                   <span className="tabular-nums">
                     {formatCurrency(calculationResult.netDisbursedAmount)}
                   </span>
@@ -384,7 +385,7 @@ export function LoanOfferAndCalculator({
                   >
                     <span className="flex items-center gap-1.5">
                       <Info className="h-3.5 w-3.5" />
-                      If you pay late
+                      {tr('ifYouPayLate')}
                     </span>
                     <ChevronDown
                       className={cn(
@@ -397,7 +398,7 @@ export function LoanOfferAndCalculator({
                 <CollapsibleContent>
                   <ul className="mt-2 space-y-1 rounded-2xl bg-stone-50 p-3 text-[13px] text-stone-600">
                     {(product.penaltyRules || []).map((rule) => (
-                      <li key={rule.id}>• {formatPenaltyRule(rule)}</li>
+                      <li key={rule.id}>• {formatPenaltyRule(rule, tr)}</li>
                     ))}
                   </ul>
                 </CollapsibleContent>
@@ -406,13 +407,13 @@ export function LoanOfferAndCalculator({
           </div>
 
           <div className="rounded-3xl p-5" style={{ backgroundColor: `${color}26` }}>
-            <p className="text-[13px] font-medium text-stone-700">You&apos;ll repay</p>
+            <p className="text-[13px] font-medium text-stone-700">{tr('youLlRepay')}</p>
             <Money
               amount={calculationResult.total}
               className="block text-[30px] font-extrabold leading-tight text-stone-900"
             />
             <p className="text-[13px] text-stone-700">
-              by {format(calculationResult.dueDate, 'MMMM d, yyyy')}
+              {tr('by')} {format(calculationResult.dueDate, 'MMMM d, yyyy')}
             </p>
           </div>
         </>
@@ -433,17 +434,15 @@ export function LoanOfferAndCalculator({
           {isSubmitting ? (
             <>
               <Loader2 className="h-5 w-5 animate-spin" />
-              Processing…
+              {tr('processing')}
             </>
           ) : isBnplOrder ? (
-            'Accept and place order'
+            tr('acceptAndPlaceOrder')
           ) : (
-            'Accept and get the loan'
+            tr('acceptAndGetThe')
           )}
         </button>
-        <p className="mt-2 text-center text-[11px] text-stone-500">
-          By accepting you agree to repay the amount above by the due date.
-        </p>
+        <p className="mt-2 text-center text-[11px] text-stone-500">{tr('byAcceptingYouAgree')}</p>
       </ActionBar>
     </div>
   );

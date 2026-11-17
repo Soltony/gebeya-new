@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2, Search, X } from 'lucide-react';
@@ -19,6 +20,7 @@ import {
   type ReportFilters,
   type ReportTab,
 } from '../lib/report-filters';
+import type { Translate } from '@/shared/i18n/translate';
 import { ReportSummary } from './report-summary';
 import { ReportToolbar } from './report-toolbar';
 import { AgingTab } from './tabs/aging-tab';
@@ -44,6 +46,7 @@ function ReportSearch({
   placeholder: string;
   disabled: boolean;
 }) {
+  const tr = useTranslations('reports.reportsClient');
   const [text, setText] = useState(value);
   // The last value handed to the filters: a different `value` comes from elsewhere (a link).
   const sent = useRef(value);
@@ -68,7 +71,7 @@ function ReportSearch({
       <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         type="text"
-        aria-label="Search reports"
+        aria-label={tr('searchReports')}
         placeholder={placeholder}
         value={disabled ? '' : text}
         disabled={disabled}
@@ -78,7 +81,7 @@ function ReportSearch({
       {text && !disabled ? (
         <button
           type="button"
-          aria-label="Clear search"
+          aria-label={tr('clearSearch')}
           className="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm p-1 text-muted-foreground hover:text-foreground"
           onClick={() => {
             setText('');
@@ -93,14 +96,18 @@ function ReportSearch({
   );
 }
 
-function periodLabel(filters: ReportFilters): string {
+function periodLabel(filters: ReportFilters, tf: Translate): string {
   if (filters.timeframe === 'custom' && filters.from) return rangeLabel(filters.from, filters.to);
-  if (filters.timeframe === 'overall') return 'All time';
-  return TIMEFRAMES.find((t) => t.value === filters.timeframe)?.label ?? '';
+  if (filters.timeframe === 'overall') return tf('allTime');
+  return TIMEFRAMES.some((t) => t.value === filters.timeframe)
+    ? tf(`timeframe.${filters.timeframe}`)
+    : '';
 }
 
 /** gebeya/src/components/admin/reports-client.tsx, rebuilt: each tab loads its own page of data. */
 export function ReportsClient({ providers }: { providers: LoanProvider[] }) {
+  const tr = useTranslations('reports.reportsClient');
+  const tf = useTranslations('reports.filters');
   const { currentUser, isLoading: isAuthLoading } = useAuth();
   const queryClient = useQueryClient();
 
@@ -148,7 +155,7 @@ export function ReportsClient({ providers }: { providers: LoanProvider[] }) {
   if (isAuthLoading) {
     return (
       <div className="flex-1 space-y-4 p-8 pt-6">
-        <h2 className="text-3xl font-bold tracking-tight">Reports</h2>
+        <h2 className="text-3xl font-bold tracking-tight">{tr('reports')}</h2>
         <div className="flex h-64 items-center justify-center">
           <Loader2 className="h-8 w-8 animate-spin" />
         </div>
@@ -159,16 +166,13 @@ export function ReportsClient({ providers }: { providers: LoanProvider[] }) {
   if (defaultProvider === 'none') {
     return (
       <div className="flex-1 space-y-4 p-8 pt-6">
-        <h2 className="text-3xl font-bold tracking-tight">Reports</h2>
+        <h2 className="text-3xl font-bold tracking-tight">{tr('reports')}</h2>
         <Card className="mt-4">
           <CardHeader>
-            <CardTitle>Access Restricted</CardTitle>
+            <CardTitle>{tr('accessRestricted')}</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-muted-foreground">
-              You are not currently associated with a loan provider. Please contact an administrator
-              to get access to reports.
-            </p>
+            <p className="text-muted-foreground">{tr('youAreNotCurrently')}</p>
           </CardContent>
         </Card>
       </div>
@@ -176,12 +180,13 @@ export function ReportsClient({ providers }: { providers: LoanProvider[] }) {
   }
 
   const tabProps = { filters, update };
-  const searchPlaceholder = SEARCH_PLACEHOLDERS[filters.tab];
+  const searchKey = SEARCH_PLACEHOLDERS[filters.tab];
+  const searchPlaceholder = searchKey ? tf(`search.${searchKey}`) : undefined;
 
   return (
     <div className="flex-1 space-y-4 p-8 pt-6">
       <div className="flex flex-col items-start justify-between gap-2 xl:flex-row xl:items-center">
-        <h2 className="text-3xl font-bold tracking-tight">Reports</h2>
+        <h2 className="text-3xl font-bold tracking-tight">{tr('reports')}</h2>
         <ReportToolbar
           filters={filters}
           update={update}
@@ -194,13 +199,13 @@ export function ReportsClient({ providers }: { providers: LoanProvider[] }) {
         summaries={summaries.summaries}
         isLoading={summaries.isLoading}
         error={summaries.error}
-        periodLabel={periodLabel(filters)}
+        periodLabel={periodLabel(filters, tf)}
       />
 
       <ReportSearch
         value={filters.search}
         onChange={onSearch}
-        placeholder={searchPlaceholder ?? 'Search is not available for this report'}
+        placeholder={searchPlaceholder ?? tr('searchIsNotAvailable')}
         disabled={!searchPlaceholder}
       />
 
@@ -215,7 +220,7 @@ export function ReportsClient({ providers }: { providers: LoanProvider[] }) {
         <TabsList className="h-auto w-full justify-start overflow-x-auto">
           {REPORT_TABS.map((tab) => (
             <TabsTrigger key={tab.id} value={tab.id}>
-              {tab.label}
+              {tf(`tab.${tab.id}`)}
             </TabsTrigger>
           ))}
         </TabsList>

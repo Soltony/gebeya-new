@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { useAgingBorrowers } from '../../hooks/use-reports';
 import { formatCount, sumOf } from '../../lib/format';
 import {
@@ -41,6 +42,8 @@ function ProviderAging({
   error,
   onRetry,
 }: SummaryTabProps) {
+  const t = useTranslations('reports.agingTab');
+  const tf = useTranslations('reports.filters');
   const rows = providers.flatMap((p): ProviderAgingRow[] => {
     const summary = summaries.find((s) => s.providerId === p.id);
     return summary ? [{ providerId: p.id, name: p.name, aging: summary.agingReport }] : [];
@@ -49,13 +52,13 @@ function ProviderAging({
   const sum = (pick: (row: ProviderAgingRow) => number) => sumOf(rows, pick);
 
   const columns: ReportColumn<ProviderAgingRow>[] = [
-    { id: 'provider', header: 'Provider', cell: (r) => r.name },
+    { id: 'provider', header: t('provider'), cell: (r) => r.name },
     ...AGING_CLASSES.map((c): ReportColumn<ProviderAgingRow> => ({
       id: c.key,
       header: (
         <span className="inline-flex flex-col items-end leading-tight">
-          {c.label}
-          <span className="text-[11px] font-normal">{c.days}</span>
+          {tf(`aging.${c.key}`)}
+          <span className="text-[11px] font-normal">{tf(`agingDays.${c.key}`)}</span>
         </span>
       ),
       align: 'right',
@@ -71,7 +74,7 @@ function ProviderAging({
     })),
     {
       id: 'total',
-      header: 'Total Overdue',
+      header: t('totalOverdue'),
       align: 'right',
       cell: (r) => (
         <AmountOfLoans amount={r.aging.totalOverdueAmount} loans={r.aging.totalOverdue} bold />
@@ -88,7 +91,7 @@ function ProviderAging({
 
   return (
     <ReportTable
-      caption="Aging by provider"
+      caption={t('agingByProvider')}
       columns={columns}
       rows={rows}
       rowKey={(r) => r.providerId}
@@ -96,13 +99,15 @@ function ProviderAging({
       isFetching={isFetching}
       error={error}
       onRetry={onRetry}
-      footerLabel="All providers"
-      emptyMessage="No overdue loans."
+      footerLabel={t('allProviders')}
+      emptyMessage={t('noOverdueLoans')}
     />
   );
 }
 
 function BorrowerAging(props: ReportTabProps) {
+  const t = useTranslations('reports.agingTab');
+  const tf = useTranslations('reports.filters');
   const { filters } = props;
   // Aging is a snapshot as of today: the period does not apply.
   const result = useAgingBorrowers({
@@ -122,7 +127,7 @@ function BorrowerAging(props: ReportTabProps) {
       ? [
           {
             id: 'provider',
-            header: 'Provider',
+            header: t('provider'),
             sortKey: 'provider',
             cell: (r: BorrowerAgingRow) => r.provider,
           },
@@ -130,32 +135,32 @@ function BorrowerAging(props: ReportTabProps) {
       : []),
     {
       id: 'borrower',
-      header: 'Borrower',
+      header: t('borrower'),
       cell: (r) => (
         <BorrowerCell name={r.borrowerName} phone={r.borrowerPhone} account={r.borrowerAccount} />
       ),
     },
     {
       id: 'loans',
-      header: 'Loans',
+      header: t('loans'),
       align: 'right',
       cell: (r) => <span className="tabular-nums">{r.loanCount}</span>,
     },
     {
       id: 'daysOverdue',
-      header: 'Days Overdue',
+      header: t('daysOverdue'),
       align: 'right',
       sortKey: 'daysOverdue',
       cell: (r) => <span className="tabular-nums">{r.daysOverdue}</span>,
     },
     {
       id: 'category',
-      header: 'Category',
+      header: t('category'),
       cell: (r) => <AgingBadge classification={r.classification} />,
     },
     {
       id: 'principal',
-      header: 'Principal Outstanding',
+      header: t('principalOutstanding'),
       align: 'right',
       sortKey: 'principalOutstanding',
       cell: (r) => <Money value={r.principalOutstanding} />,
@@ -163,28 +168,28 @@ function BorrowerAging(props: ReportTabProps) {
     },
     {
       id: 'interest',
-      header: 'Interest Outstanding',
+      header: t('interestOutstanding'),
       align: 'right',
       cell: (r) => <Money value={r.interestOutstanding} />,
       footer: total((r) => r.interestOutstanding),
     },
     {
       id: 'serviceFee',
-      header: 'Service Fee Outstanding',
+      header: t('serviceFeeOutstanding'),
       align: 'right',
       cell: (r) => <Money value={r.serviceFeeOutstanding} />,
       footer: total((r) => r.serviceFeeOutstanding),
     },
     {
       id: 'penalty',
-      header: 'Penalty Outstanding',
+      header: t('penaltyOutstanding'),
       align: 'right',
       cell: (r) => <Money value={r.penaltyOutstanding} />,
       footer: total((r) => r.penaltyOutstanding),
     },
     {
       id: 'total',
-      header: 'Total Outstanding',
+      header: t('totalOutstanding'),
       align: 'right',
       sortKey: 'totalOutstanding',
       cell: (r) => <Money value={r.totalOutstanding} bold />,
@@ -194,7 +199,7 @@ function BorrowerAging(props: ReportTabProps) {
 
   return (
     <ReportTable
-      caption="Borrower-level aging"
+      caption={t('borrowerLevelAging')}
       columns={columns}
       rows={rows}
       rowKey={(r) => `${r.providerId}:${r.borrowerId}`}
@@ -205,7 +210,7 @@ function BorrowerAging(props: ReportTabProps) {
       {...tabSort(props, BORROWERS_ORDER)}
       paging={tabPaging(result.data, props)}
       footerLabel={totalsLabel(result.data)}
-      emptyMessage="No overdue borrowers."
+      emptyMessage={t('noOverdueBorrowers')}
     />
   );
 }
@@ -216,11 +221,13 @@ function BorrowerAging(props: ReportTabProps) {
  * oldest overdue loan).
  */
 export function AgingTab({ summary, ...props }: ReportTabProps & { summary: SummaryTabProps }) {
+  const t = useTranslations('reports.agingTab');
+  const tf = useTranslations('reports.filters');
   return (
     <div className="space-y-6">
       <ProviderAging {...summary} />
       <section className="space-y-2">
-        <h3 className="text-lg font-medium">Borrower-level Aging</h3>
+        <h3 className="text-lg font-medium">{t('borrowerLevelAging2')}</h3>
         <BorrowerAging {...props} />
       </section>
     </div>

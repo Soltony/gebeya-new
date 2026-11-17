@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { Fragment, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ChevronDown, ChevronRight } from 'lucide-react';
@@ -32,7 +33,7 @@ import {
   useStockLocations,
   useStockMovements,
 } from '../hooks/use-stock';
-import { MOVEMENT_LABELS, signed } from '../lib/stock';
+import { movementLabel, signed, stockReasonLabel } from '../lib/stock';
 import type { StockFilters, StockLevel, StockMovementType } from '../types';
 
 const ALL = 'ALL';
@@ -103,6 +104,8 @@ const EVENT_STYLES: Record<StockMovementType, string> = {
  * combinations by location, and the history of every change.
  */
 export function InventoryPage({ itemId, tab = 'stock', lowOnly = false }: InventoryPageProps) {
+  const tr = useTranslations('marketplace.inventoryPage');
+  const tStock = useTranslations('marketplace.stock');
   const { currentUser } = useAuth();
   const isMerchantUser = !!currentUser?.merchantId;
 
@@ -164,25 +167,27 @@ export function InventoryPage({ itemId, tab = 'stock', lowOnly = false }: Invent
   return (
     <div className="flex-1 space-y-4 p-8 pt-6">
       <div>
-        <h2 className="text-3xl font-bold tracking-tight">Inventory</h2>
-        <p className="text-muted-foreground">
-          Stock per item, attribute and location. Counts are entered on each item&apos;s page.
-        </p>
+        <h2 className="text-3xl font-bold tracking-tight">{tr('inventory')}</h2>
+        <p className="text-muted-foreground">{tr('stockPerItemAttribute')}</p>
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat label="Items with stock" value={items.length} note={`${totals.tracked} tracking`} />
-        <Stat label="Units on hand" value={totals.onHand} />
         <Stat
-          label="Reserved for orders"
+          label={tr('itemsWithStock')}
+          value={items.length}
+          note={`${totals.tracked} tracking`}
+        />
+        <Stat label={tr('unitsOnHand')} value={totals.onHand} />
+        <Stat
+          label={tr('reservedForOrders')}
           value={totals.reserved}
           note={`${totals.available} available`}
         />
         <Stat
-          label="Low or out"
+          label={tr('lowOrOut')}
           value={totals.alerts}
           tone={totals.alerts > 0 ? 'warn' : undefined}
-          note="Tracked items at their alert"
+          note={tr('trackedItemsAtTheir')}
         />
       </div>
 
@@ -190,7 +195,7 @@ export function InventoryPage({ itemId, tab = 'stock', lowOnly = false }: Invent
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search item or merchant"
+          placeholder={tr('searchItemOrMerchant')}
           className="h-9 w-64"
         />
         {!isMerchantUser && (
@@ -204,7 +209,7 @@ export function InventoryPage({ itemId, tab = 'stock', lowOnly = false }: Invent
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>All merchants</SelectItem>
+              <SelectItem value={ALL}>{tr('allMerchants')}</SelectItem>
               {(merchants.data ?? []).map((m) => (
                 <SelectItem key={m.id} value={m.id}>
                   {m.name}
@@ -223,7 +228,7 @@ export function InventoryPage({ itemId, tab = 'stock', lowOnly = false }: Invent
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>All locations</SelectItem>
+            <SelectItem value={ALL}>{tr('allLocations')}</SelectItem>
             {(locations.data ?? []).map((loc) => (
               <SelectItem key={loc.id} value={loc.id}>
                 {loc.name}
@@ -236,7 +241,7 @@ export function InventoryPage({ itemId, tab = 'stock', lowOnly = false }: Invent
             checked={!!filters.lowOnly}
             onCheckedChange={(checked) => setFilters((f) => ({ ...f, lowOnly: !!checked }))}
           />
-          Low stock only
+          {tr('lowStockOnly')}
         </label>
         {filters.itemId && (
           <Button
@@ -244,15 +249,15 @@ export function InventoryPage({ itemId, tab = 'stock', lowOnly = false }: Invent
             size="sm"
             onClick={() => setFilters((f) => ({ ...f, itemId: undefined }))}
           >
-            Item: {filteredItemName || 'selected'} ×
+            {tr('item', { filteredItemName: filteredItemName || tr('selectedWord') })}
           </Button>
         )}
       </div>
 
       <Tabs defaultValue={tab}>
         <TabsList>
-          <TabsTrigger value="stock">Stock</TabsTrigger>
-          <TabsTrigger value="history">History</TabsTrigger>
+          <TabsTrigger value="stock">{tr('stock')}</TabsTrigger>
+          <TabsTrigger value="history">{tr('history')}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="stock">
@@ -261,13 +266,13 @@ export function InventoryPage({ itemId, tab = 'stock', lowOnly = false }: Invent
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-10" />
-                  <TableHead>Item</TableHead>
-                  <TableHead>Tracking</TableHead>
-                  <TableHead className="text-right">Combinations</TableHead>
-                  <TableHead className="text-right">On hand</TableHead>
-                  <TableHead className="text-right">Reserved</TableHead>
-                  <TableHead className="text-right">Available</TableHead>
-                  <TableHead>Alerts</TableHead>
+                  <TableHead>{tr('item2')}</TableHead>
+                  <TableHead>{tr('tracking')}</TableHead>
+                  <TableHead className="text-right">{tr('combinations')}</TableHead>
+                  <TableHead className="text-right">{tr('onHand')}</TableHead>
+                  <TableHead className="text-right">{tr('reserved')}</TableHead>
+                  <TableHead className="text-right">{tr('available')}</TableHead>
+                  <TableHead>{tr('alerts')}</TableHead>
                   <TableHead />
                 </TableRow>
               </TableHeader>
@@ -278,7 +283,9 @@ export function InventoryPage({ itemId, tab = 'stock', lowOnly = false }: Invent
                     <Fragment key={g.itemId}>
                       <TableRow className="cursor-pointer" onClick={() => toggle(g.itemId)}>
                         <TableCell className="py-2 pr-0">
-                          <span className="sr-only">{open ? 'Hide' : 'Show'} rows</span>
+                          <span className="sr-only">
+                            {open ? tr('hide') : tr('show')} {tr('rows')}
+                          </span>
                           {open ? (
                             <ChevronDown className="h-4 w-4 text-muted-foreground" />
                           ) : (
@@ -300,7 +307,7 @@ export function InventoryPage({ itemId, tab = 'stock', lowOnly = false }: Invent
                                 : 'text-muted-foreground'
                             }
                           >
-                            {g.trackInventory ? 'On' : 'Off'}
+                            {g.trackInventory ? tr('on') : tr('off')}
                           </Badge>
                         </TableCell>
                         <TableCell className="py-2 text-right tabular-nums">
@@ -319,7 +326,7 @@ export function InventoryPage({ itemId, tab = 'stock', lowOnly = false }: Invent
                               variant="outline"
                               className="border-red-300 bg-red-50 text-red-700"
                             >
-                              {g.out} out
+                              {tr('out', { out: g.out })}
                             </Badge>
                           )}
                           {g.low > 0 && (
@@ -327,7 +334,7 @@ export function InventoryPage({ itemId, tab = 'stock', lowOnly = false }: Invent
                               variant="outline"
                               className="border-amber-300 bg-amber-50 text-amber-700"
                             >
-                              {g.low} low
+                              {tr('low', { low: g.low })}
                             </Badge>
                           )}
                         </TableCell>
@@ -337,7 +344,7 @@ export function InventoryPage({ itemId, tab = 'stock', lowOnly = false }: Invent
                             className="text-sm text-muted-foreground hover:text-foreground hover:underline"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            Edit stock
+                            {tr('editStock')}
                           </Link>
                         </TableCell>
                       </TableRow>
@@ -354,9 +361,7 @@ export function InventoryPage({ itemId, tab = 'stock', lowOnly = false }: Invent
                 {!levels.isLoading && items.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={9} className="py-10 text-center text-muted-foreground">
-                      {filters.lowOnly
-                        ? 'Nothing is at or below its low-stock alert.'
-                        : 'No stock recorded yet. Enter counts on an item’s page.'}
+                      {filters.lowOnly ? tr('nothingIsAtOr') : tr('noStockRecordedYet')}
                     </TableCell>
                   </TableRow>
                 )}
@@ -370,14 +375,14 @@ export function InventoryPage({ itemId, tab = 'stock', lowOnly = false }: Invent
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>When</TableHead>
-                  <TableHead>Item</TableHead>
-                  <TableHead>Location</TableHead>
-                  <TableHead>Event</TableHead>
-                  <TableHead className="text-right">On hand</TableHead>
-                  <TableHead className="text-right">Reserved</TableHead>
-                  <TableHead>Reason</TableHead>
-                  <TableHead>By</TableHead>
+                  <TableHead>{tr('when')}</TableHead>
+                  <TableHead>{tr('item2')}</TableHead>
+                  <TableHead>{tr('location')}</TableHead>
+                  <TableHead>{tr('event')}</TableHead>
+                  <TableHead className="text-right">{tr('onHand')}</TableHead>
+                  <TableHead className="text-right">{tr('reserved')}</TableHead>
+                  <TableHead>{tr('reason')}</TableHead>
+                  <TableHead>{tr('by')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -395,7 +400,7 @@ export function InventoryPage({ itemId, tab = 'stock', lowOnly = false }: Invent
                     <TableCell className="py-2">{m.locationName}</TableCell>
                     <TableCell className="py-2">
                       <Badge variant="outline" className={EVENT_STYLES[m.type]}>
-                        {MOVEMENT_LABELS[m.type] ?? m.type}
+                        {movementLabel(m.type, tStock)}
                       </Badge>
                     </TableCell>
                     <TableCell className="py-2 text-right tabular-nums">
@@ -405,20 +410,22 @@ export function InventoryPage({ itemId, tab = 'stock', lowOnly = false }: Invent
                       <Change delta={m.reservedChange} after={m.reservedAfter} />
                     </TableCell>
                     <TableCell className="py-2 text-xs">
-                      {m.reason}
+                      {m.reason && stockReasonLabel(m.reason, tStock)}
                       {m.orderId && (
-                        <div className="text-muted-foreground">Order {m.orderId.slice(0, 8)}…</div>
+                        <div className="text-muted-foreground">
+                          {tr('order', { value: m.orderId.slice(0, 8) })}
+                        </div>
                       )}
                     </TableCell>
                     <TableCell className="py-2 text-xs">
-                      {m.actorName ?? (m.orderId ? 'Customer order' : '—')}
+                      {m.actorName ?? (m.orderId ? tr('customerOrder') : '—')}
                     </TableCell>
                   </TableRow>
                 ))}
                 {!movements.isLoading && history.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
-                      No stock changes yet.
+                      {tr('noStockChangesYet')}
                     </TableCell>
                   </TableRow>
                 )}
@@ -426,7 +433,7 @@ export function InventoryPage({ itemId, tab = 'stock', lowOnly = false }: Invent
             </Table>
             {history.length > 0 && (
               <p className="border-t px-4 py-2 text-xs text-muted-foreground">
-                The latest 200 changes, newest first.
+                {tr('theLatest200Changes')}
               </p>
             )}
           </Card>
@@ -487,6 +494,8 @@ function Change({ delta, after }: { delta: number; after: number }) {
  * Cells show what is available; on hand follows when some of it is reserved.
  */
 function ItemBreakdown({ levels }: { levels: readonly StockLevel[] }) {
+  const tr = useTranslations('marketplace.inventoryPage');
+  const tStock = useTranslations('marketplace.stock');
   const locations = [
     ...new Map(
       levels.map((l) => [l.locationId, { id: l.locationId, name: l.locationName }]),
@@ -516,7 +525,7 @@ function ItemBreakdown({ levels }: { levels: readonly StockLevel[] }) {
                 </th>
               ))
             ) : (
-              <th className="px-3 py-1.5 text-left font-medium">Item</th>
+              <th className="px-3 py-1.5 text-left font-medium">{tr('item2')}</th>
             )}
             {locations.map((loc) => (
               <th
@@ -526,7 +535,9 @@ function ItemBreakdown({ levels }: { levels: readonly StockLevel[] }) {
                 {loc.name}
               </th>
             ))}
-            {locations.length > 1 && <th className="px-3 py-1.5 text-right font-medium">Total</th>}
+            {locations.length > 1 && (
+              <th className="px-3 py-1.5 text-right font-medium">{tr('total')}</th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -539,9 +550,9 @@ function ItemBreakdown({ levels }: { levels: readonly StockLevel[] }) {
                     colSpan={Math.max(attributeNames.length, 1)}
                     className="px-3 py-1.5 text-muted-foreground"
                   >
-                    {level.label || 'Without attributes'}{' '}
+                    {level.label || tr('withoutAttributes')}{' '}
                     <Badge variant="outline" className="ml-1 text-[10px]">
-                      Removed values
+                      {tr('removedValues')}
                     </Badge>
                   </td>
                 ) : attributeNames.length > 0 ? (
@@ -551,7 +562,7 @@ function ItemBreakdown({ levels }: { levels: readonly StockLevel[] }) {
                     </td>
                   ))
                 ) : (
-                  <td className="px-3 py-1.5">All units</td>
+                  <td className="px-3 py-1.5">{tr('allUnits')}</td>
                 )}
                 {locations.map((loc) => {
                   const cell = byLocation.get(loc.id);
@@ -570,7 +581,7 @@ function ItemBreakdown({ levels }: { levels: readonly StockLevel[] }) {
                           {cell.available}
                           {cell.reservedQuantity > 0 && (
                             <span className="ml-1 text-xs font-normal text-muted-foreground">
-                              of {cell.quantityOnHand}
+                              {tr('of', { quantityOnHand: cell.quantityOnHand })}
                             </span>
                           )}
                         </span>

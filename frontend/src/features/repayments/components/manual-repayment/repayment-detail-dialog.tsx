@@ -1,6 +1,8 @@
 'use client';
 
 /* Moved from gebeya/src/components/admin/manual-repayment/repayment-detail-dialog.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
+import type { Translate } from '@/shared/i18n/translate';
 import { useCallback, useEffect, useState } from 'react';
 import { Download, Loader2, ShieldCheck, Undo2 } from 'lucide-react';
 import {
@@ -59,6 +61,8 @@ export function RepaymentDetailDialog({
   canDecide: boolean;
   canReverse: boolean;
 }) {
+  const t = useTranslations('repayments.repaymentDetailDialog');
+  const tg = useTranslations('gebeya.labels');
   const { toast } = useToast();
   const [repayment, setRepayment] = useState<ManualRepaymentRow | null>(null);
   const [trail, setTrail] = useState<AuditTrailEntry[]>([]);
@@ -73,19 +77,19 @@ export function RepaymentDetailDialog({
     try {
       const res = await bffFetch(`/api/manual-repayments/${repaymentId}`);
       const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || 'Failed to load the repayment.');
+      if (!res.ok) throw new Error(data?.error || t('failedToLoadThe'));
       setRepayment(data.repayment);
       setTrail(data.auditTrail ?? []);
     } catch (e) {
       toast({
-        title: 'Error',
+        title: t('error'),
         description: String((e as Error)?.message ?? e),
         variant: 'destructive',
       });
     } finally {
       setIsLoading(false);
     }
-  }, [repaymentId, toast]);
+  }, [repaymentId, toast, t]);
 
   useEffect(() => {
     if (open && repaymentId) {
@@ -99,8 +103,8 @@ export function RepaymentDetailDialog({
     if (!repayment || !action) return;
     if (NEEDS_REASON.includes(action) && reason.trim().length < 5) {
       toast({
-        title: 'A reason is required',
-        description: 'Enter at least 5 characters explaining the decision.',
+        title: t('aReasonIsRequired'),
+        description: t('enterAtLeast5'),
         variant: 'destructive',
       });
       return;
@@ -133,16 +137,16 @@ export function RepaymentDetailDialog({
         body: JSON.stringify(body),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || 'The request could not be completed.');
+      if (!res.ok) throw new Error(data?.error || t('theRequestCouldNot'));
 
-      toast({ title: 'Done', description: successMessage(action, data) });
+      toast({ title: t('done'), description: successMessage(action, data, t) });
       setAction(null);
       setReason('');
       onChanged();
       await load();
     } catch (e) {
       toast({
-        title: 'Error',
+        title: t('error'),
         description: String((e as Error)?.message ?? e),
         variant: 'destructive',
       });
@@ -156,14 +160,14 @@ export function RepaymentDetailDialog({
     try {
       const res = await bffFetch(`/api/manual-repayments/${repayment.id}?attachment=1`);
       const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || 'Attachment not available.');
+      if (!res.ok) throw new Error(data?.error || t('attachmentNotAvailable'));
       const link = document.createElement('a');
       link.href = `data:${data.type};base64,${data.data}`;
       link.download = data.name || 'receipt';
       link.click();
     } catch (e) {
       toast({
-        title: 'Error',
+        title: t('error'),
         description: String((e as Error)?.message ?? e),
         variant: 'destructive',
       });
@@ -182,13 +186,17 @@ export function RepaymentDetailDialog({
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-3">
-            Manual repayment
+            {t('manualRepayment')}
             {repayment && <StatusBadge status={repayment.status} />}
           </DialogTitle>
           <DialogDescription>
             {repayment
-              ? `${money(repayment.amount)} ETB · ${sourceLabel(repayment.paymentSource)} · Ref ${repayment.referenceNumber}`
-              : 'Loading…'}
+              ? t('etbRef', {
+                  amount: money(repayment.amount),
+                  paymentSource: sourceLabel(repayment.paymentSource, tg),
+                  referenceNumber: repayment.referenceNumber,
+                })
+              : t('loading')}
           </DialogDescription>
         </DialogHeader>
 
@@ -199,18 +207,18 @@ export function RepaymentDetailDialog({
         ) : repayment ? (
           <div className="space-y-5">
             <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
-              <Field label="Loan ID" value={repayment.loanId} mono />
-              <Field label="Customer telephone" value={repayment.borrowerId} />
-              <Field label="Product" value={repayment.loan?.productName ?? '—'} />
-              <Field label="Payment date" value={dateOnly(repayment.paymentDate)} />
-              <Field label="Payment source" value={sourceLabel(repayment.paymentSource)} />
-              <Field label="Reference" value={repayment.referenceNumber} mono />
+              <Field label={t('loanId')} value={repayment.loanId} mono />
+              <Field label={t('customerTelephone')} value={repayment.borrowerId} />
+              <Field label={t('product')} value={repayment.loan?.productName ?? '—'} />
+              <Field label={t('paymentDate')} value={dateOnly(repayment.paymentDate)} />
+              <Field label={t('paymentSource')} value={sourceLabel(repayment.paymentSource, tg)} />
+              <Field label={t('reference')} value={repayment.referenceNumber} mono />
             </dl>
 
             {repayment.remarks && (
               <div className="rounded-md border bg-muted/30 p-3 text-sm">
                 <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  Remarks
+                  {t('remarks')}
                 </p>
                 <p className="mt-1 whitespace-pre-wrap">{repayment.remarks}</p>
               </div>
@@ -223,39 +231,41 @@ export function RepaymentDetailDialog({
               </Button>
             )}
 
-            <BalanceBreakdown balance={repayment.balanceBefore} title="Balance before posting" />
+            <BalanceBreakdown balance={repayment.balanceBefore} title={t('balanceBeforePosting')} />
 
             {repayment.allocation && (
               <div className="rounded-lg border p-4">
                 <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  How the repayment was applied
+                  {t('howTheRepaymentWas')}
                 </p>
                 <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-5">
                   {(Object.keys(BUCKET_LABELS) as AllocationBucket[]).map((bucket) => (
                     <div key={bucket} className="flex flex-col">
-                      <dt className="text-xs text-muted-foreground">{BUCKET_LABELS[bucket]}</dt>
+                      <dt className="text-xs text-muted-foreground">
+                        {tg(`allocationBucket.${bucket}`)}
+                      </dt>
                       <dd className="tabular-nums">{money(repayment.allocation?.[bucket])}</dd>
                     </div>
                   ))}
                 </dl>
                 <p className="mt-3 text-sm">
-                  Balance after posting:{' '}
+                  {t('balanceAfterPosting')}{' '}
                   <span className="font-semibold tabular-nums">
-                    {money(repayment.balanceAfter)} ETB
+                    {t('etb', { balanceAfter: money(repayment.balanceAfter) })}
                   </span>
                 </p>
               </div>
             )}
 
             {repayment.rejectionReason && (
-              <Callout tone="danger" title="Rejected">
+              <Callout tone="danger" title={t('rejected')}>
                 {repayment.rejectionReason}
               </Callout>
             )}
             {repayment.reversalReason && (
               <Callout
                 tone="warning"
-                title={repayment.reversedAt ? 'Reversed' : 'Reversal requested'}
+                title={repayment.reversedAt ? t('reversed') : t('reversalRequested')}
               >
                 {repayment.reversalReason}
               </Callout>
@@ -265,22 +275,22 @@ export function RepaymentDetailDialog({
 
             <div>
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Audit trail
+                {t('auditTrail')}
               </p>
               <ol className="mt-2 space-y-2 text-sm">
                 {trail.length === 0 && (
-                  <li className="text-muted-foreground">No entries recorded.</li>
+                  <li className="text-muted-foreground">{t('noEntriesRecorded')}</li>
                 )}
                 {trail.map((entry) => (
                   <li key={entry.id} className="rounded-md border p-2">
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <span className="font-medium">{humanize(entry.action)}</span>
+                      <span className="font-medium">{actionName(entry.action, t)}</span>
                       <span className="text-xs text-muted-foreground">
                         {dateTime(entry.createdAt)}
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      {entry.actorName} · IP {entry.ipAddress || 'N/A'}
+                      {t('ip', { actorName: entry.actorName, ipAddress: entry.ipAddress || 'N/A' })}
                     </p>
                   </li>
                 ))}
@@ -291,27 +301,28 @@ export function RepaymentDetailDialog({
               <div className="space-y-2 rounded-lg border border-dashed p-4">
                 <Label htmlFor="decision-reason">
                   {action === 'reject'
-                    ? 'Reason for rejection (required)'
+                    ? t('reasonForRejectionRequired')
                     : action === 'request-reversal'
-                      ? 'Reason for reversal (required)'
+                      ? t('reasonForReversalRequired')
                       : action === 'approve-reversal'
-                        ? 'Confirm the reversal (required)'
+                        ? t('confirmTheReversalRequired')
                         : action === 'decline-reversal'
-                          ? 'Why the reversal is declined (required)'
-                          : 'Note'}
+                          ? t('whyTheReversalIs')
+                          : t('note')}
                 </Label>
                 {action === 'approve' ? (
                   <p className="text-sm text-muted-foreground">
-                    Approving posts {money(repayment.amount)} ETB against loan {repayment.loanId}{' '}
-                    and updates its balance and status. This cannot be edited afterwards — only
-                    reversed.
+                    {t('approvingPostsEtbAgainst', {
+                      amount: money(repayment.amount),
+                      loanId: repayment.loanId,
+                    })}
                   </p>
                 ) : (
                   <Textarea
                     id="decision-reason"
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
-                    placeholder="Explain the decision for the audit trail…"
+                    placeholder={t('explainTheDecisionFor')}
                     rows={3}
                   />
                 )}
@@ -326,32 +337,30 @@ export function RepaymentDetailDialog({
               <>
                 <Button onClick={() => setAction('approve')}>
                   <ShieldCheck className="mr-2 h-4 w-4" />
-                  Approve &amp; post
+                  {t('approvePost')}
                 </Button>
                 <Button variant="destructive" onClick={() => setAction('reject')}>
-                  Reject
+                  {t('reject')}
                 </Button>
               </>
             )}
             {canDecide && repayment?.status === 'PENDING_APPROVAL' && isOwnEntry && (
-              <p className="text-sm text-muted-foreground">
-                You recorded this repayment, so another checker has to approve it.
-              </p>
+              <p className="text-sm text-muted-foreground">{t('youRecordedThisRepayment')}</p>
             )}
             {canRequestReversalOnThis && !action && (
               <Button variant="outline" onClick={() => setAction('request-reversal')}>
                 <Undo2 className="mr-2 h-4 w-4" />
-                Request reversal
+                {t('requestReversal')}
               </Button>
             )}
             {canDecideReversal && !action && (
               <>
                 <Button variant="destructive" onClick={() => setAction('approve-reversal')}>
                   <Undo2 className="mr-2 h-4 w-4" />
-                  Approve reversal
+                  {t('approveReversal')}
                 </Button>
                 <Button variant="outline" onClick={() => setAction('decline-reversal')}>
-                  Decline reversal
+                  {t('declineReversal')}
                 </Button>
               </>
             )}
@@ -361,17 +370,17 @@ export function RepaymentDetailDialog({
             {action && (
               <>
                 <Button variant="ghost" onClick={() => setAction(null)} disabled={isSubmitting}>
-                  Cancel
+                  {t('cancel')}
                 </Button>
                 <Button onClick={submit} disabled={isSubmitting}>
                   {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  Confirm
+                  {t('confirm')}
                 </Button>
               </>
             )}
             {!action && (
               <Button variant="outline" onClick={() => onOpenChange(false)}>
-                Close
+                {t('close')}
               </Button>
             )}
           </div>
@@ -411,6 +420,21 @@ function Callout({
   );
 }
 
+/** An audit action's name: a known one translated, any other made readable. */
+function actionName(action: string, t: Translate) {
+  return KNOWN_ACTIONS.has(action) ? t(`action.${action}`) : humanize(action);
+}
+
+const KNOWN_ACTIONS = new Set([
+  'MANUAL_REPAYMENT_SUBMITTED',
+  'MANUAL_REPAYMENT_POSTED',
+  'MANUAL_REPAYMENT_REJECTED',
+  'MANUAL_REPAYMENT_REVERSAL_REQUESTED',
+  'MANUAL_REPAYMENT_REVERSED',
+  'MANUAL_REPAYMENT_REVERSAL_DECLINED',
+  'MANUAL_REPAYMENT_POLICY_UPDATED',
+]);
+
 function humanize(action: string) {
   return action
     .replace(/^MANUAL_REPAYMENT_/, '')
@@ -419,17 +443,17 @@ function humanize(action: string) {
     .replace(/^./, (c) => c.toUpperCase());
 }
 
-function successMessage(action: PendingAction, data: { balanceAfter?: number }) {
+function successMessage(action: PendingAction, data: { balanceAfter?: number }, t: Translate) {
   switch (action) {
     case 'approve':
-      return `Posted. Outstanding balance is now ${money(data?.balanceAfter)} ETB.`;
+      return t('success.posted', { balance: money(data?.balanceAfter) });
     case 'reject':
-      return 'The repayment was rejected and the maker notified in the audit trail.';
+      return t('success.rejected');
     case 'request-reversal':
-      return 'The reversal was sent for approval.';
+      return t('success.reversalRequested');
     case 'approve-reversal':
-      return `Reversed. Outstanding balance is now ${money(data?.balanceAfter)} ETB.`;
+      return t('success.reversed', { balance: money(data?.balanceAfter) });
     default:
-      return 'The reversal request was declined; the posting stands.';
+      return t('success.reversalDeclined');
   }
 }

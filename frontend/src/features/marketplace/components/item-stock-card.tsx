@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { type ReactNode, type Ref, useImperativeHandle, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Badge } from '@/shared/shadcn/badge';
@@ -17,7 +18,7 @@ import {
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import { cn } from '@/shared/gebeya/lib/utils';
 import { useSaveStock, useStockLevels, useStockLocations } from '../hooks/use-stock';
-import { listCombinations, STOCK_REASONS } from '../lib/stock';
+import { listCombinations, STOCK_REASONS, stockReasonLabel } from '../lib/stock';
 import type { StockAttribute, StockLevel } from '../types';
 
 export interface ItemStockCardHandle {
@@ -63,6 +64,8 @@ export function ItemStockCard({
   hasUnapprovedValues,
   ref,
 }: ItemStockCardProps) {
+  const t = useTranslations('marketplace.itemStockCard');
+  const tStock = useTranslations('marketplace.stock');
   const { toast } = useToast();
   const levelsQuery = useStockLevels({ itemId });
   const locationsQuery = useStockLocations();
@@ -121,21 +124,20 @@ export function ItemStockCard({
   function describe(slot: string) {
     const [locationId, key] = splitSlot(slot);
     const label = combinations?.find((c) => c.key === key)?.label;
-    const location = locations.find((l) => l.id === locationId)?.name ?? 'a location';
-    return label ? `${label} at ${location}` : location;
+    const location = locations.find((l) => l.id === locationId)?.name ?? t('aLocation');
+    return label ? t('labelAtLocation', { label, location }) : location;
   }
 
   function problem(): string | null {
     for (const [slot, value] of changed) {
-      if (!isCount(value))
-        return `${describe(slot)}: quantity must be a whole number of 0 or more.`;
+      if (!isCount(value)) return t('quantityWholeNumber', { slot: describe(slot) });
       const reserved = current.get(slot)?.reservedQuantity ?? 0;
       if (countOf(value) < reserved) {
-        return `${describe(slot)}: ${reserved} are reserved for open orders, so on hand cannot be less.`;
+        return t('reservedValidation', { slot: describe(slot), reserved });
       }
     }
     if (thresholdChanged && !isCount(threshold)) {
-      return 'The low-stock alert must be a whole number of 0 or more, or empty for none.';
+      return t('lowStockAlertWholeNumber');
     }
     return null;
   }
@@ -171,11 +173,11 @@ export function ItemStockCard({
 
   async function handleSaveClick() {
     try {
-      if (await save()) toast({ title: 'Stock saved' });
+      if (await save()) toast({ title: t('stockSaved') });
     } catch (e) {
       toast({
-        title: 'Stock not saved',
-        description: e instanceof Error ? e.message : 'Please try again.',
+        title: t('stockNotSaved'),
+        description: e instanceof Error ? e.message : t('pleaseTryAgain'),
         variant: 'destructive',
       });
     }
@@ -206,11 +208,8 @@ export function ItemStockCard({
     <Card id="stock" className="scroll-mt-20">
       <CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
         <div className="space-y-1.5">
-          <CardTitle className="text-base">Stock</CardTitle>
-          <CardDescription>
-            Units on hand at each location. Saved when you press Save stock; not part of the
-            item&apos;s approval.
-          </CardDescription>
+          <CardTitle className="text-base">{t('stock')}</CardTitle>
+          <CardDescription>{t('unitsOnHandAt')}</CardDescription>
         </div>
         <Badge
           variant="outline"
@@ -221,41 +220,31 @@ export function ItemStockCard({
               : 'text-muted-foreground',
           )}
         >
-          {trackInventory ? 'Tracking on' : 'Tracking off'}
+          {trackInventory ? t('trackingOn') : t('trackingOff')}
         </Badge>
       </CardHeader>
 
       <CardContent className="space-y-4">
-        {!trackInventory && (
-          <Notice>
-            Orders do not use these counts yet. Once they are right, turn on Track stock under
-            Ordering (needs approval).
-          </Notice>
-        )}
-        {hasUnapprovedValues && (
-          <Notice>
-            New or renamed attribute values get a row here once this change is approved.
-          </Notice>
-        )}
+        {!trackInventory && <Notice>{t('ordersDoNotUse')}</Notice>}
+        {hasUnapprovedValues && <Notice>{t('newOrRenamedAttribute')}</Notice>}
 
         {loading ? (
-          <p className="text-sm text-muted-foreground">Loading stock…</p>
+          <p className="text-sm text-muted-foreground">{t('loadingStock')}</p>
         ) : locations.length === 0 ? (
-          <Notice>
-            This merchant has no stock locations yet. Add one under Merchants › Location.
-          </Notice>
+          <Notice>{t('thisMerchantHasNo')}</Notice>
         ) : combinations === null ? (
-          <Notice>This item has too many attribute combinations to show as a grid.</Notice>
+          <Notice>{t('thisItemHasToo')}</Notice>
         ) : (
           <>
             <p className="text-sm text-muted-foreground">
               {combinations.length} {combinations.length === 1 ? 'row' : 'rows'} ·{' '}
-              <span className="font-medium text-foreground">{totals.onHand}</span> on hand
+              <span className="font-medium text-foreground">{totals.onHand}</span> {t('onHand')}
               {anyReserved && (
                 <>
                   {' '}
-                  · {totals.reserved} reserved for open orders ·{' '}
-                  <span className="font-medium text-foreground">{totals.available}</span> available
+                  {t('reservedForOpenOrders', { reserved: totals.reserved })}{' '}
+                  <span className="font-medium text-foreground">{totals.available}</span>{' '}
+                  {t('available')}
                 </>
               )}
             </p>
@@ -270,7 +259,7 @@ export function ItemStockCard({
                         </th>
                       ))
                     ) : (
-                      <th className="min-w-[9rem] px-3 py-2 text-left font-medium">Item</th>
+                      <th className="min-w-[9rem] px-3 py-2 text-left font-medium">{t('item')}</th>
                     )}
                     {locations.map((loc) => (
                       <th
@@ -279,17 +268,20 @@ export function ItemStockCard({
                       >
                         {loc.name}
                         {loc.status !== 'ACTIVE' && (
-                          <span className="font-normal text-muted-foreground"> (inactive)</span>
+                          <span className="font-normal text-muted-foreground">
+                            {' '}
+                            {t('inactive')}
+                          </span>
                         )}
                       </th>
                     ))}
                     {multiLocation && (
-                      <th className="w-24 px-3 py-2 text-right font-medium">Total</th>
+                      <th className="w-24 px-3 py-2 text-right font-medium">{t('total')}</th>
                     )}
                     {anyReserved && (
                       <>
-                        <th className="w-24 px-3 py-2 text-right font-medium">Reserved</th>
-                        <th className="w-24 px-3 py-2 text-right font-medium">Available</th>
+                        <th className="w-24 px-3 py-2 text-right font-medium">{t('reserved')}</th>
+                        <th className="w-24 px-3 py-2 text-right font-medium">{t('available2')}</th>
                       </>
                     )}
                     {alertAt !== null && <th className="w-20 px-3 py-2" />}
@@ -318,7 +310,7 @@ export function ItemStockCard({
                             </td>
                           ))
                         ) : (
-                          <td className="px-3 py-1.5">All units</td>
+                          <td className="px-3 py-1.5">{t('allUnits')}</td>
                         )}
                         {locations.map((loc) => {
                           const slot = slotOf(loc.id, combo.key);
@@ -329,7 +321,10 @@ export function ItemStockCard({
                                 type="number"
                                 min="0"
                                 inputMode="numeric"
-                                aria-label={`${combo.label || 'Stock'} at ${loc.name}`}
+                                aria-label={t('labelAtLocation', {
+                                  label: combo.label || t('stock'),
+                                  location: loc.name,
+                                })}
                                 placeholder="0"
                                 className={cn(
                                   'ml-auto h-8 w-24 text-right tabular-nums',
@@ -367,7 +362,7 @@ export function ItemStockCard({
                                     : 'border-amber-300 bg-amber-50 text-amber-700'
                                 }
                               >
-                                {available === 0 ? 'Out' : 'Low'}
+                                {available === 0 ? t('out') : t('low')}
                               </Badge>
                             )}
                           </td>
@@ -383,20 +378,22 @@ export function ItemStockCard({
 
         {outdated.length > 0 && (
           <div className="rounded-md border border-dashed p-3">
-            <p className="text-sm font-medium">Stock for attribute values that no longer exist</p>
-            <p className="mb-2 text-xs text-muted-foreground">
-              Move the count to the right row above, then remove these. A row still reserved for
-              open orders can be removed once those orders are delivered or cancelled.
-            </p>
+            <p className="text-sm font-medium">{t('stockForAttributeValues')}</p>
+            <p className="mb-2 text-xs text-muted-foreground">{t('moveTheCountTo')}</p>
             <ul className="divide-y">
               {outdated.map((level) => {
                 const marked = removals.has(level.id);
                 return (
                   <li key={level.id} className="flex items-center gap-3 py-1.5 text-sm">
                     <span className={cn('flex-1', marked && 'text-muted-foreground line-through')}>
-                      {level.label || 'Without attributes'} · {level.locationName}:{' '}
-                      {level.quantityOnHand} on hand
-                      {level.reservedQuantity > 0 ? `, ${level.reservedQuantity} reserved` : ''}
+                      {level.label || t('withoutAttributes')}{' '}
+                      {t('onHand2', {
+                        locationName: level.locationName,
+                        quantityOnHand: level.quantityOnHand,
+                      })}
+                      {level.reservedQuantity > 0
+                        ? t('reserved2', { reservedQuantity: level.reservedQuantity })
+                        : ''}
                     </span>
                     <Button
                       variant="ghost"
@@ -411,7 +408,7 @@ export function ItemStockCard({
                         })
                       }
                     >
-                      {marked ? 'Undo' : 'Remove'}
+                      {marked ? t('undo') : t('remove')}
                     </Button>
                   </li>
                 );
@@ -422,7 +419,7 @@ export function ItemStockCard({
 
         <div className="flex flex-wrap items-end gap-3 border-t pt-4">
           <div className="w-52 space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Reason for this change</Label>
+            <Label className="text-xs text-muted-foreground">{t('reasonForThisChange')}</Label>
             <Select value={reason} onValueChange={setReason}>
               <SelectTrigger className="h-9">
                 <SelectValue />
@@ -430,7 +427,7 @@ export function ItemStockCard({
               <SelectContent>
                 {STOCK_REASONS.map((r) => (
                   <SelectItem key={r} value={r}>
-                    {r}
+                    {stockReasonLabel(r, tStock)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -438,7 +435,7 @@ export function ItemStockCard({
           </div>
           <div className="w-44 space-y-1.5">
             <Label htmlFor="low-stock-alert" className="text-xs text-muted-foreground">
-              Low-stock alert at
+              {t('lowStockAlertAt')}
             </Label>
             <Input
               id="low-stock-alert"
@@ -447,7 +444,7 @@ export function ItemStockCard({
               inputMode="numeric"
               className="h-9"
               value={threshold}
-              placeholder="Off"
+              placeholder={t('off')}
               onChange={(e) => setThreshold(e.target.value)}
             />
           </div>
@@ -456,15 +453,13 @@ export function ItemStockCard({
               href={`/admin/merchants/inventory?itemId=${encodeURIComponent(itemId)}&tab=history`}
               className="text-sm text-muted-foreground hover:text-foreground hover:underline"
             >
-              Stock history
+              {t('stockHistory')}
             </Link>
             {unsaved > 0 && (
-              <span className="text-sm text-amber-700">
-                {unsaved} unsaved {unsaved === 1 ? 'change' : 'changes'}
-              </span>
+              <span className="text-sm text-amber-700">{t('unsaved', { count: unsaved })}</span>
             )}
             <Button onClick={handleSaveClick} disabled={!dirty || saveStock.isPending}>
-              {saveStock.isPending ? 'Saving…' : 'Save stock'}
+              {saveStock.isPending ? t('saving') : t('saveStock')}
             </Button>
           </div>
         </div>

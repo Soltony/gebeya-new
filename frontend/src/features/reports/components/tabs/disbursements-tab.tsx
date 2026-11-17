@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { useTransactionsReport } from '../../hooks/use-reports';
 import { formatDay, sumOf } from '../../lib/format';
 import { reportQuery } from '../../lib/report-filters';
@@ -14,6 +15,7 @@ export const TRANSACTIONS_ORDER: TableSort = { by: 'transactionDate', dir: 'desc
 const cbsCredit = (r: TransactionReportRow) => r.cbsCreditAmount ?? 0;
 
 export function DisbursementsTab(props: ReportTabProps) {
+  const t = useTranslations('reports.disbursementsTab');
   const result = useTransactionsReport(reportQuery(props.filters, { type: 'disbursement' }));
   const rows = result.data?.data;
   const total = (pick: (row: TransactionReportRow) => number, bold?: boolean) => (
@@ -23,34 +25,34 @@ export function DisbursementsTab(props: ReportTabProps) {
   const columns: ReportColumn<TransactionReportRow>[] = [
     {
       id: 'date',
-      header: 'Date',
+      header: t('date'),
       sortKey: 'transactionDate',
       cell: (r) => formatDay(r.transactionDate),
       className: 'whitespace-nowrap',
     },
-    { id: 'loanId', header: 'Loan ID', sortKey: 'loanId', cell: (r) => <IdCell id={r.loanId} /> },
+    { id: 'loanId', header: t('loanId'), sortKey: 'loanId', cell: (r) => <IdCell id={r.loanId} /> },
     {
       id: 'customer',
-      header: 'Customer',
+      header: t('customer'),
       cell: (r) => (
         <BorrowerCell name={r.customerName} phone={r.borrowerId} account={r.borrowerAccount} />
       ),
     },
     {
       id: 'debitAccount',
-      header: 'Debit Account',
+      header: t('debitAccount'),
       cell: (r) => r.debitAccount,
       className: 'font-mono text-xs',
     },
     {
       id: 'creditAccount',
-      header: 'Credit Account',
+      header: t('creditAccount'),
       cell: (r) => r.disbursementCreditAccount || r.creditAccount,
       className: 'font-mono text-xs',
     },
     {
       id: 'status',
-      header: 'Txn Status',
+      header: t('txnStatus'),
       cell: (r) => (
         <TxnStatusBadge
           status={r.disbursementOutcome || r.disbursementStatusText || r.transactionStatus}
@@ -59,13 +61,13 @@ export function DisbursementsTab(props: ReportTabProps) {
     },
     {
       id: 'reference',
-      header: 'CBS Reference',
+      header: t('cbsReference'),
       cell: (r) => r.cbsReference || r.reference,
       className: 'font-mono text-xs',
     },
     {
       id: 'loanAmount',
-      header: 'Loan Amount (MLS)',
+      header: t('loanAmountMls'),
       align: 'right',
       sortKey: 'principalDisbursed',
       cell: (r) => <Money value={r.principalDisbursed} />,
@@ -73,41 +75,41 @@ export function DisbursementsTab(props: ReportTabProps) {
     },
     {
       id: 'interestFee',
-      header: 'Interest Fee (MLS)',
+      header: t('interestFeeMls'),
       align: 'right',
       cell: (r) => <Money value={r.interestOutstanding} />,
       footer: total((r) => r.interestOutstanding),
     },
     {
       id: 'serviceFee',
-      header: 'Service Fee (MLS)',
+      header: t('serviceFeeMls'),
       align: 'right',
       cell: (r) => <Money value={r.serviceFeeOutstanding} />,
       footer: total((r) => r.serviceFeeOutstanding),
     },
     {
       id: 'netDisbursed',
-      header: 'Net Disbursed (MLS)',
+      header: t('netDisbursedMls'),
       align: 'right',
       cell: (r) => <Money value={r.netDisbursed} bold />,
       footer: total((r) => r.netDisbursed, true),
     },
     {
       id: 'cbsCredit',
-      header: 'CBS Credit Amount',
+      header: t('cbsCreditAmount'),
       align: 'right',
       cell: (r) => <Money value={cbsCredit(r)} />,
       footer: total(cbsCredit),
     },
     {
       id: 'due',
-      header: 'Due Date',
+      header: t('dueDate'),
       cell: (r) => formatDay(r.dueDate),
       className: 'whitespace-nowrap',
     },
     {
       id: 'difference',
-      header: 'Difference',
+      header: t('difference'),
       align: 'right',
       cell: (r) => <Money value={r.netDisbursed - cbsCredit(r)} />,
       footer: total((r) => r.netDisbursed - cbsCredit(r)),
@@ -116,7 +118,7 @@ export function DisbursementsTab(props: ReportTabProps) {
 
   return (
     <ReportTable
-      caption="Disbursements"
+      caption={t('disbursements')}
       columns={columns}
       rows={rows}
       rowKey={(r, i) => `${r.reference}:${i}`}

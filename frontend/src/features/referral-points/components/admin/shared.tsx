@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { Loader2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '@/shared/shadcn/button';
@@ -7,10 +8,8 @@ import { Card, CardContent } from '@/shared/shadcn/card';
 import { cn } from '@/shared/gebeya/lib/utils';
 import { Pill } from '@/features/discount-settlements/components/shared';
 import {
-  AFFILIATE_STATUS_LABELS,
-  COMMISSION_STATUS_LABELS,
+  codeLabel,
   COMMISSION_STATUS_STYLES,
-  REFERRAL_STATUS_LABELS,
   REFERRAL_STATUS_STYLES,
   errorMessage,
 } from '../../lib/format';
@@ -56,6 +55,7 @@ export function Figure({
 }
 
 export function AffiliateStatusBadge({ status }: Readonly<{ status: AffiliateStatus }>) {
+  const tLabels = useTranslations('referralPoints.labels');
   return (
     <Pill
       className={
@@ -64,25 +64,36 @@ export function AffiliateStatusBadge({ status }: Readonly<{ status: AffiliateSta
           : 'border-stone-300 bg-white text-stone-500'
       }
     >
-      {AFFILIATE_STATUS_LABELS[status]}
+      {codeLabel(tLabels, 'affiliateStatus', status)}
     </Pill>
   );
 }
 
 export function ReferralStatusBadge({ status }: Readonly<{ status: ReferralStatus }>) {
-  return <Pill className={REFERRAL_STATUS_STYLES[status]}>{REFERRAL_STATUS_LABELS[status]}</Pill>;
+  const tLabels = useTranslations('referralPoints.labels');
+  return (
+    <Pill className={REFERRAL_STATUS_STYLES[status]}>
+      {codeLabel(tLabels, 'referralStatus', status)}
+    </Pill>
+  );
 }
 
 export function CommissionStatusBadge({ status }: Readonly<{ status: CommissionStatus }>) {
+  const tLabels = useTranslations('referralPoints.labels');
   return (
-    <Pill className={COMMISSION_STATUS_STYLES[status]}>{COMMISSION_STATUS_LABELS[status]}</Pill>
+    <Pill className={COMMISSION_STATUS_STYLES[status]}>
+      {codeLabel(tLabels, 'commissionStatus', status)}
+    </Pill>
   );
 }
 
 /** A change waits for a second person in Approvals. */
 export function PendingApproval({ what }: Readonly<{ what: string }>) {
+  const t = useTranslations('referralPoints.shared');
   return (
-    <Pill className="border-violet-300 bg-violet-50 text-violet-800">{what} awaiting approval</Pill>
+    <Pill className="border-violet-300 bg-violet-50 text-violet-800">
+      {t('awaitingApproval', { what })}
+    </Pill>
   );
 }
 
@@ -94,6 +105,8 @@ export function Loadable({
   query: { isLoading: boolean; error: unknown; refetch: () => unknown; data?: unknown };
   children: ReactNode;
 }>) {
+  const te = useTranslations('errors');
+  const t = useTranslations('referralPoints.shared');
   if (query.isLoading) {
     return (
       <div className="flex items-center justify-center p-12">
@@ -104,9 +117,9 @@ export function Loadable({
   if (query.error && !query.data) {
     return (
       <div className="space-y-3 p-6">
-        <p className="text-sm text-destructive">{errorMessage(query.error)}</p>
+        <p className="text-sm text-destructive">{errorMessage(query.error, te('generic'))}</p>
         <Button variant="outline" size="sm" onClick={() => query.refetch()}>
-          Try again
+          {t('tryAgain')}
         </Button>
       </div>
     );
@@ -126,6 +139,9 @@ export function Bullets({ lines }: Readonly<{ lines: string[] }>) {
   );
 }
 
-/** "Not set" for an empty optional limit. */
-export const orNone = (value: number | null | undefined, format: (n: number) => string) =>
-  value == null ? 'No limit' : format(value);
+/** "No limit" for an empty optional limit (`noLimit` is that text in the viewer's language). */
+export const orNone = (
+  value: number | null | undefined,
+  format: (n: number) => string,
+  noLimit: string,
+) => (value == null ? noLimit : format(value));

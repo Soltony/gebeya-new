@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/approvals/client.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import React, { useState } from 'react';
 import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permission';
 import { useRouter } from 'next/navigation';
@@ -42,6 +43,7 @@ export function ApprovalsClient({
   pendingChanges: PendingChangeWithDetails[];
   currentUser: User;
 }) {
+  const t = useTranslations('changeRequests.approvalsClient');
   useRequirePermission('approvals');
   const [changes, setChanges] = useState(initialChanges);
   const [isLoading, setIsLoading] = useState(false);
@@ -56,8 +58,8 @@ export function ApprovalsClient({
   const handleProcessChange = async (changeId: string, approved: boolean, reason?: string) => {
     if (!canProcessApprovals) {
       toast({
-        title: 'Not authorized',
-        description: 'You are not authorized to approve or reject changes.',
+        title: t('notAuthorized'),
+        description: t('youAreNotAuthorized'),
         variant: 'destructive',
       });
       return;
@@ -72,20 +74,24 @@ export function ApprovalsClient({
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.error || `Failed to ${approved ? 'approve' : 'reject'} change.`);
+        throw new Error(
+          errorData.error || t('failedToChange', { action: approved ? 'approve' : 'reject' }),
+        );
       }
 
       setChanges((prev) => prev.filter((c) => c.id !== changeId));
       toast({
-        title: 'Success',
-        description: `Change has been successfully ${approved ? 'approved' : 'rejected'}.`,
+        title: t('success'),
+        description: t('changeHasBeenSuccessfully', {
+          outcome: approved ? 'approved' : 'rejected',
+        }),
       });
 
       if (approved) {
         router.refresh();
       }
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({ title: t('error'), description: error.message, variant: 'destructive' });
     } finally {
       setProcessingId(null);
       setChangeToReject(null);
@@ -96,23 +102,21 @@ export function ApprovalsClient({
   return (
     <>
       <div className="flex-1 space-y-4 p-8 pt-6">
-        <h2 className="text-3xl font-bold tracking-tight">Pending Approvals</h2>
+        <h2 className="text-3xl font-bold tracking-tight">{t('pendingApprovals')}</h2>
         <Card>
           <CardHeader>
-            <CardTitle>Change Requests</CardTitle>
-            <CardDescription>
-              Review and approve or reject pending changes made by other users.
-            </CardDescription>
+            <CardTitle>{t('changeRequests')}</CardTitle>
+            <CardDescription>{t('reviewAndApproveOr')}</CardDescription>
           </CardHeader>
           <CardContent>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Entity</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Requested By</TableHead>
-                  <TableHead>Requested At</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead>{t('entity')}</TableHead>
+                  <TableHead>{t('type')}</TableHead>
+                  <TableHead>{t('requestedBy')}</TableHead>
+                  <TableHead>{t('requestedAt')}</TableHead>
+                  <TableHead className="text-right">{t('actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -141,7 +145,7 @@ export function ApprovalsClient({
                           {change.changeType}
                         </Badge>
                       </TableCell>
-                      <TableCell>{change.createdBy?.fullName || 'Unknown User'}</TableCell>
+                      <TableCell>{change.createdBy?.fullName || t('unknownUser')}</TableCell>
                       <TableCell>
                         {formatDistanceToNow(new Date(change.createdAt), { addSuffix: true })}
                       </TableCell>
@@ -190,7 +194,7 @@ export function ApprovalsClient({
                 ) : (
                   <TableRow>
                     <TableCell colSpan={5} className="h-24 text-center">
-                      No pending approvals for you to review.
+                      {t('noPendingApprovalsFor')}
                     </TableCell>
                   </TableRow>
                 )}
@@ -202,29 +206,27 @@ export function ApprovalsClient({
       <Dialog open={!!changeToReject} onOpenChange={() => setChangeToReject(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Reject Change</DialogTitle>
-            <DialogDescription>
-              Please provide a reason for rejecting this change.
-            </DialogDescription>
+            <DialogTitle>{t('rejectChange')}</DialogTitle>
+            <DialogDescription>{t('pleaseProvideAReason')}</DialogDescription>
           </DialogHeader>
           <div className="py-4">
             <Textarea
               value={rejectionReason}
               onChange={(e) => setRejectionReason(e.target.value)}
-              placeholder="e.g., Incorrect configuration..."
+              placeholder={t('eGIncorrectConfiguration')}
               disabled={!canProcessApprovals}
             />
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setChangeToReject(null)}>
-              Cancel
+              {t('cancel')}
             </Button>
             <Button
               variant="destructive"
               onClick={() => handleProcessChange(changeToReject!.id, false, rejectionReason)}
               disabled={!canProcessApprovals || !rejectionReason.trim()}
             >
-              Confirm Rejection
+              {t('confirmRejection')}
             </Button>
           </DialogFooter>
         </DialogContent>

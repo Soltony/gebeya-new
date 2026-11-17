@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { AlertTriangle, Loader2, Send } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/shared/shadcn/button';
@@ -24,7 +25,7 @@ import {
 } from '@/shared/shadcn/table';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import { usePrepare, useDue } from '../hooks/use-settlements';
-import { addisDay, errorMessage, formatDay, formatEtb, formatRange, plural } from '../lib/format';
+import { addisDay, errorMessage, formatDay, formatEtb, formatRange } from '../lib/format';
 
 /**
  * Prepares settlements: one per merchant chosen, with every discount due to it
@@ -41,6 +42,7 @@ export function PrepareDialog({
   /** Opened from one merchant's row: only that merchant is chosen. */
   merchantId?: string;
 }>) {
+  const t = useTranslations('discountSettlements.prepareDialog');
   const { toast } = useToast();
   const today = addisDay();
   const [cutoffDate, setCutoffDate] = useState(today);
@@ -81,13 +83,16 @@ export function PrepareDialog({
             const total =
               result.created.reduce((sum, s) => sum + Math.round(s.amount * 100), 0) / 100;
             toast({
-              title: `Prepared ${result.created.length} settlement${result.created.length === 1 ? '' : 's'} (${formatEtb(total)})`,
-              description: 'They wait for a second person’s approval under Settlements.',
+              title: t('preparedSettlement', {
+                length: result.created.length,
+                total: formatEtb(total),
+              }),
+              description: t('theyWaitForA'),
             });
           }
           if (result.skipped.length)
             toast({
-              title: `${result.skipped.length} not prepared`,
+              title: t('notPrepared', { length: result.skipped.length }),
               description: result.skipped
                 .map((s) => `${s.merchantName ?? s.merchantId}: ${s.reason}`)
                 .join(' '),
@@ -97,8 +102,8 @@ export function PrepareDialog({
         },
         onError: (error) =>
           toast({
-            title: 'Not prepared',
-            description: errorMessage(error),
+            title: t('notPrepared2'),
+            description: errorMessage(error, t('pleaseTryAgain')),
             variant: 'destructive',
           }),
       },
@@ -108,17 +113,13 @@ export function PrepareDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>Prepare settlements</DialogTitle>
-          <DialogDescription>
-            One settlement per merchant, with every bank discount due to it: orders delivered and
-            placed up to the cut-off day, not in another settlement. A second person approves each
-            one before it is paid.
-          </DialogDescription>
+          <DialogTitle>{t('prepareSettlements')}</DialogTitle>
+          <DialogDescription>{t('oneSettlementPerMerchant')}</DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="cutoff">Orders placed up to and including</Label>
+            <Label htmlFor="cutoff">{t('ordersPlacedUpTo')}</Label>
             <Input
               id="cutoff"
               type="date"
@@ -126,17 +127,14 @@ export function PrepareDialog({
               value={cutoffDate}
               onChange={(e) => setCutoffDate(e.target.value)}
             />
-            <p className="text-xs text-muted-foreground">
-              Daily, weekly or monthly: choose the last day of the period. Orders delivered later go
-              into the next settlement.
-            </p>
+            <p className="text-xs text-muted-foreground">{t('dailyWeeklyOrMonthly')}</p>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="note">Note (optional)</Label>
+            <Label htmlFor="note">{t('noteOptional')}</Label>
             <Input
               id="note"
               maxLength={1000}
-              placeholder="e.g. Week 45 settlement"
+              placeholder={t('eGWeek45')}
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
@@ -149,7 +147,7 @@ export function PrepareDialog({
               <TableRow>
                 <TableHead className="w-10">
                   <Checkbox
-                    aria-label="Choose all"
+                    aria-label={t('chooseAll')}
                     checked={merchants.length > 0 && picked.length === merchants.length}
                     onCheckedChange={(on) =>
                       setChosen(
@@ -158,10 +156,10 @@ export function PrepareDialog({
                     }
                   />
                 </TableHead>
-                <TableHead>Merchant</TableHead>
-                <TableHead>Orders placed</TableHead>
-                <TableHead className="text-right">Orders</TableHead>
-                <TableHead className="text-right">Due</TableHead>
+                <TableHead>{t('merchant')}</TableHead>
+                <TableHead>{t('ordersPlaced')}</TableHead>
+                <TableHead className="text-right">{t('orders')}</TableHead>
+                <TableHead className="text-right">{t('due')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -174,13 +172,13 @@ export function PrepareDialog({
               ) : due.isError ? (
                 <TableRow>
                   <TableCell colSpan={5} className="py-8 text-center text-destructive">
-                    {errorMessage(due.error)}
+                    {errorMessage(due.error, t('pleaseTryAgain'))}
                   </TableCell>
                 </TableRow>
               ) : merchants.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
-                    Nothing is due for orders placed up to {formatDay(cutoffDate)}.
+                    {t('nothingIsDueFor', { cutoffDate: formatDay(cutoffDate) })}
                   </TableCell>
                 </TableRow>
               ) : (
@@ -188,7 +186,7 @@ export function PrepareDialog({
                   <TableRow key={m.merchantId}>
                     <TableCell>
                       <Checkbox
-                        aria-label={`Choose ${m.merchantName}`}
+                        aria-label={t('choose', { merchantName: m.merchantName })}
                         checked={chosen.has(m.merchantId)}
                         onCheckedChange={(on) =>
                           setChosen((current) => {
@@ -203,7 +201,7 @@ export function PrepareDialog({
                     <TableCell>
                       <div className="font-medium">{m.merchantName}</div>
                       <div className="text-xs text-muted-foreground">
-                        {m.accountNumber ?? 'No account number'}
+                        {m.accountNumber ?? t('noAccountNumber')}
                       </div>
                       {m.warnings.map((warning) => (
                         <div
@@ -220,7 +218,7 @@ export function PrepareDialog({
                     <TableCell className="whitespace-nowrap text-right tabular-nums">
                       {m.orderCount}
                       <div className="text-xs text-muted-foreground">
-                        {plural(m.lineCount, 'discount')}
+                        {t('nDiscounts', { count: m.lineCount })}
                       </div>
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-right font-semibold tabular-nums">
@@ -235,12 +233,15 @@ export function PrepareDialog({
 
         <DialogFooter className="items-center gap-2 sm:justify-between">
           <span className="text-sm text-muted-foreground">
-            {picked.length} of {merchants.length} merchant{merchants.length === 1 ? '' : 's'} ·{' '}
+            {t('ofMerchant', {
+              length: picked.length,
+              length2: merchants.length,
+            })}{' '}
             <span className="font-semibold text-foreground">{formatEtb(amount)}</span>
           </span>
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t('cancel')}
             </Button>
             <Button disabled={!picked.length || prepare.isPending || !cutoffDate} onClick={submit}>
               {prepare.isPending ? (
@@ -248,7 +249,9 @@ export function PrepareDialog({
               ) : (
                 <Send className="mr-1 h-4 w-4" />
               )}
-              Prepare {picked.length || ''} settlement{picked.length === 1 ? '' : 's'}
+              {t('prepareSettlement', {
+                length: picked.length,
+              })}
             </Button>
           </div>
         </DialogFooter>

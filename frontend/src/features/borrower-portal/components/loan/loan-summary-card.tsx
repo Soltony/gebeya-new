@@ -1,6 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/loan/loan-summary-card.tsx; imports adapted to AppCore. */
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { Skeleton } from '@/shared/shadcn/skeleton';
@@ -22,6 +23,7 @@ export function LoanSummaryCard({
   color = '#fdb913',
   isLoading = false,
 }: LoanSummaryCardProps) {
+  const t = useTranslations('borrowerPortal.loanSummaryCard');
   const [isMaxLimitVisible, setIsMaxLimitVisible] = useState(true);
   const [isAvailableVisible, setIsAvailableVisible] = useState(true);
 
@@ -71,7 +73,7 @@ export function LoanSummaryCard({
         {/* Left Side: Max Limit */}
         <div className="text-left">
           <div className="flex items-center gap-2">
-            <p className="text-sm opacity-80 mb-1">Max Limit</p>
+            <p className="text-sm opacity-80 mb-1">{t('maxLimit')}</p>
             <button
               onClick={(e) => {
                 e.stopPropagation();
@@ -98,7 +100,7 @@ export function LoanSummaryCard({
         {/* Right Side: Available */}
         <div className="text-right">
           <div className="flex items-center gap-2 justify-end">
-            <p className="text-sm opacity-80 mb-1">Available</p>
+            <p className="text-sm opacity-80 mb-1">{t('available')}</p>
             <button
               onClick={(e) => {
                 e.stopPropagation();

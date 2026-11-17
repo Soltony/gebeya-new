@@ -73,6 +73,161 @@
         "disbursementControl": "Switch all disbursements on or off",
         "auditLogs": "Who changed what in the lending platform"
       }
+    },
+    "labels": {
+      "orderStatus": {
+        "PENDING_MERCHANT_CONFIRMATION": {
+          "label": "Waiting for merchant",
+          "description": "The merchant is confirming your items are available."
+        },
+        "ON_DELIVERY": {
+          "label": "On the way",
+          "description": "The merchant has confirmed your order and is arranging delivery."
+        },
+        "DELIVERED": {
+          "label": "Delivered",
+          "description": "Your order has been delivered."
+        },
+        "CANCELLED": {
+          "label": "Cancelled",
+          "description": "This order was cancelled."
+        }
+      },
+      "orderChannel": {
+        "TELEGRAM": "Telegram",
+        "WEB": "Website",
+        "SUPER_APP": "Super app"
+      },
+      "directPayment": {
+        "PENDING": {
+          "label": "Not confirmed",
+          "hint": "The bank has not confirmed it received the request."
+        },
+        "AWAITING_PIN": {
+          "label": "Awaiting PIN",
+          "hint": "Prompt sent to the customer; no result from the bank yet."
+        },
+        "PROCESSING": {
+          "label": "Needs review",
+          "hint": "The bank reported a failure that may still have moved money."
+        },
+        "FAILED": {
+          "label": "Failed",
+          "hint": "Declined by the customer or rejected by the bank."
+        },
+        "COMPLETED": {
+          "label": "Paid",
+          "hint": "Payment confirmed."
+        },
+        "GATEWAY_PENDING": {
+          "label": "Pending",
+          "hint": "Sent to the super-app gateway; no confirmation yet."
+        }
+      },
+      "directPaymentYagout": {
+        "PENDING": {
+          "label": "Not confirmed",
+          "hint": "No result came back from YagoutPay (the customer may have left its page). Check the YagoutPay portal before marking it paid."
+        },
+        "AWAITING_PIN": {
+          "label": "At YagoutPay",
+          "hint": "The customer was sent to YagoutPay's page; no result yet."
+        },
+        "PROCESSING": {
+          "label": "Needs review",
+          "hint": "YagoutPay reported a result that needs checking."
+        },
+        "FAILED": {
+          "label": "Failed",
+          "hint": "Declined by the customer or rejected by YagoutPay."
+        }
+      },
+      "paymentMethod": {
+        "USSD_PUSH": "USSD push",
+        "SUPER_APP": "Super app"
+      },
+      "directPaymentFilter": {
+        "OPEN": "Awaiting confirmation",
+        "PROCESSING": "Needs review",
+        "FAILED": "Failed",
+        "COMPLETED": "Paid"
+      },
+      "paymentSource": {
+        "CASH": "Cash",
+        "BANK_TRANSFER": "Bank Transfer",
+        "CHEQUE": "Cheque",
+        "OTHER_CHANNEL": "Other Channel"
+      },
+      "manualRepaymentStatus": {
+        "PENDING_APPROVAL": "Pending Approval",
+        "APPROVED": "Posted",
+        "REJECTED": "Rejected",
+        "PENDING_REVERSAL": "Reversal Pending",
+        "REVERSED": "Reversed"
+      },
+      "allocationBucket": {
+        "PENALTY": "Penalty",
+        "SERVICE_FEE": "Service Fee",
+        "INTEREST": "Interest",
+        "TAX": "Tax",
+        "PRINCIPAL": "Principal"
+      }
+    },
+    "titles": {
+      "referralsAndPoints": "Referrals & points",
+      "loanApplications": "Loan Applications",
+      "approvals": "Approvals",
+      "approval": "Approval",
+      "branchLocations": "Branch Locations",
+      "branch": "Branch",
+      "scoringEngine": "Scoring Engine",
+      "dashboard": "Dashboard",
+      "dataExport": "Data Export",
+      "disbursementControl": "Disbursement Control",
+      "discountSettlements": "Discount Settlements",
+      "discounts": "Discounts",
+      "districts": "Districts",
+      "manualRepayment": "Manual Repayment",
+      "repaymentApprovals": "Repayment Approvals",
+      "merchantApplications": "Merchant Applications",
+      "merchantApplication": "Merchant Application",
+      "merchantDashboard": "Merchant Dashboard",
+      "registrationCriteria": "Registration Criteria",
+      "inventory": "Inventory",
+      "newItem": "New Item",
+      "editItem": "Edit Item",
+      "locations": "Locations",
+      "orders": "Orders",
+      "items": "Items",
+      "merchantsApprovals": "Merchants Approvals",
+      "merchantApproval": "Merchant Approval",
+      "npl": "NPL",
+      "nplCollection": "NPL Collection",
+      "paymentApprovals": "Payment Approvals",
+      "pendingPayments": "Pending Payments",
+      "reports": "Reports",
+      "reversalApproval": "Reversal Approval",
+      "reversals": "Reversals",
+      "settings": "Settings",
+      "smsCampaign": "SMS Campaign",
+      "smsManagement": "SMS Management",
+      "tax": "Tax",
+      "auditLog": "Audit log",
+      "securityAndCompliance": "Security & compliance",
+      "components": "Components",
+      "dashboards": "Dashboards",
+      "notifications": "Notifications",
+      "myProfile": "My profile",
+      "referenceData": "Reference data",
+      "rolesAndPermissions": "Roles & permissions",
+      "users": "Users",
+      "forgotPassword": "Forgot password",
+      "verify": "Verify",
+      "signIn": "Sign in",
+      "chooseANewPassword": "Choose a new password",
+      "myOrders": "My Orders",
+      "earn": "Earn",
+      "accessDenied": "Access denied"
     }
   }
 }
