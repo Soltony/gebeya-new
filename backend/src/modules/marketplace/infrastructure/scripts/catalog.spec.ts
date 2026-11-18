@@ -32,7 +32,17 @@ describe('buildCatalogWhere', () => {
       merchantId: 'm1',
       sellingOption: { in: ['BOTH'] },
     });
-    expect(where.OR).toHaveLength(3);
+    expect(where.OR).toHaveLength(5);
+  });
+
+  test('search also matches the Amharic name and description', () => {
+    const where = buildCatalogWhere({ search: 'ቡና' });
+    expect(where.OR).toEqual(
+      expect.arrayContaining([
+        { nameAm: { contains: 'ቡና' } },
+        { descriptionAm: { contains: 'ቡና' } },
+      ]),
+    );
   });
 });
 

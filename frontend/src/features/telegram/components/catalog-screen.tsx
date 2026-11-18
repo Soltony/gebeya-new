@@ -1,10 +1,11 @@
 'use client';
 
 /* Moved from gebeya/src/components/telegram/catalog-screen.tsx; imports adapted to AppCore. */
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { RefreshCw, Search, SearchX, Store, Truck, X } from 'lucide-react';
+import { itemName } from '@/shared/i18n/bilingual';
 import { cn } from '@/shared/lib/cn';
 import { formatEtb } from '@/shared/gebeya/lib/order-status';
 import { useTelegram } from '@/features/telegram/components/telegram-provider';
@@ -307,6 +308,8 @@ function initials(name: string): string {
 
 function ItemCard({ item, eager }: { item: CatalogItem; eager: boolean }) {
   const t = useTranslations('telegram.catalogScreen');
+  // The merchant's Amharic name in Amharic, when they entered one.
+  const name = itemName(item, useLocale());
   const hasDiscount = item.discountedPrice != null && item.discountedPrice < item.price;
   const price = hasDiscount ? item.discountedPrice! : item.price;
   return (
@@ -315,8 +318,8 @@ function ItemCard({ item, eager }: { item: CatalogItem; eager: boolean }) {
       className="tg-section tg-pressable block overflow-hidden"
       aria-label={
         item.inStock
-          ? t('itemLabel', { name: item.name, price: formatEtb(price) })
-          : t('itemLabelSoldOut', { name: item.name, price: formatEtb(price) })
+          ? t('itemLabel', { name, price: formatEtb(price) })
+          : t('itemLabelSoldOut', { name, price: formatEtb(price) })
       }
     >
       <div className="relative">
@@ -340,7 +343,7 @@ function ItemCard({ item, eager }: { item: CatalogItem; eager: boolean }) {
       <div className="p-3">
         <p className="tg-hint truncate text-[12px]">{item.merchant.name}</p>
         <p className="mt-0.5 line-clamp-2 min-h-[2.5em] text-[14px] font-medium leading-[1.25]">
-          {item.name}
+          {name}
         </p>
         <p className="mt-2 flex flex-wrap items-baseline gap-x-1.5">
           <Price amount={price} className="text-[15px] font-bold" />

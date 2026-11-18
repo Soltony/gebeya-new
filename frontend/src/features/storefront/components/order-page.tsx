@@ -2,9 +2,10 @@
 
 import { ArrowLeft, Phone, SearchX, ShoppingBag, Store } from 'lucide-react';
 import Link from 'next/link';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { isApiClientError } from '@/shared/errors/api-client-error';
+import { itemName } from '@/shared/i18n/bilingual';
 import { CUSTOMER_CANCELLABLE_STATUSES } from '@/shared/gebeya/lib/order-status';
 import { cn } from '@/shared/lib/cn';
 import { toast } from '@/shared/ui/toaster';
@@ -93,6 +94,7 @@ export function OrderPage({ orderId }: Readonly<{ orderId: string }>) {
 
 function OrderView({ order, placedBy }: Readonly<{ order: StoreOrder; placedBy: string | null }>) {
   const t = useTranslations('storefront');
+  const locale = useLocale();
   const format = useFormatter();
   const money = useMoney();
   const pay = usePay(order.id);
@@ -209,7 +211,7 @@ function OrderView({ order, placedBy }: Readonly<{ order: StoreOrder; placedBy: 
                         href={`/store/items/${encodeURIComponent(line.item.id)}`}
                         className="text-sm font-medium text-stone-900 hover:underline"
                       >
-                        {line.quantity} × {line.item.name}
+                        {line.quantity} × {itemName(line.item, locale)}
                       </Link>
                       {options.length ? (
                         <p className="mt-0.5 text-xs text-stone-500">{options.join(' · ')}</p>

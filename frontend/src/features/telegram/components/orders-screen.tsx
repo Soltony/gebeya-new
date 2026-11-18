@@ -1,9 +1,10 @@
 'use client';
 
 /* Moved from gebeya/src/components/telegram/orders-screen.tsx; imports adapted to AppCore. */
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { itemName } from '@/shared/i18n/bilingual';
 import {
   CircleX,
   Clock,
@@ -172,12 +173,14 @@ const STATUS_ICONS: Record<string, typeof Clock> = {
 
 function OrderRow({ order }: { order: CustomerOrder }) {
   const t = useTranslations('telegram.ordersScreen');
+  const locale = useLocale();
   const Icon = STATUS_ICONS[order.status] ?? Package;
   const [first, ...rest] = order.orderItems;
+  const firstName = first ? itemName(first.item, locale) : '';
   const title = first
     ? first.quantity > 1
-      ? t('quantityTimesName', { quantity: first.quantity, name: first.item.name })
-      : first.item.name
+      ? t('quantityTimesName', { quantity: first.quantity, name: firstName })
+      : firstName
     : t('orderRef', { ref: orderRef(order.id) });
   const { payment } = order;
   const paymentDue = order.status === 'ON_DELIVERY' && payment.state === 'UNPAID' && payment.canPay;

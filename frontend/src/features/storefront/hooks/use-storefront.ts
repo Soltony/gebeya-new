@@ -8,9 +8,11 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import { useLocale } from 'next-intl';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { apiFetch } from '@/infrastructure/api/api-fetch';
+import { localizeItem } from '@/shared/i18n/bilingual';
 import { hasNews, useSeenOrders } from '../lib/seen-orders';
 import { isSignedOut } from '../lib/store-errors';
 import type {
@@ -38,7 +40,20 @@ export const storeKeys = {
 const BASE = '/api/store';
 const quiet = { backgroundErrorToast: false } as const;
 
+/**
+ * Items carry the merchant's Amharic name and description too: in Amharic the
+ * catalog and item hooks put them in `name` and `description` (English when
+ * none was entered), so every card, search result and cart line shows them.
+ */
 export function useCatalog(filters: CatalogFilters = {}) {
+  const locale = useLocale();
+  const select = useCallback(
+    (catalog: Catalog): Catalog => ({
+      ...catalog,
+      items: catalog.items.map((item) => localizeItem(item, locale)),
+    }),
+    [locale],
+  );
   return useQuery({
     queryKey: storeKeys.catalog(filters),
     queryFn: async ({ signal }) =>
@@ -52,16 +67,20 @@ export function useCatalog(filters: CatalogFilters = {}) {
           signal,
         })
       ).data,
+    select,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
   });
 }
 
 export function useItem(id: string) {
+  const locale = useLocale();
+  const select = useCallback((item: ItemDetail) => localizeItem(item, locale), [locale]);
   return useQuery({
     queryKey: storeKeys.item(id),
     queryFn: async ({ signal }) =>
       (await apiFetch<ItemDetail>(`${BASE}/catalog/${encodeURIComponent(id)}`, { signal })).data,
+    select,
     staleTime: 60_000,
   });
 }

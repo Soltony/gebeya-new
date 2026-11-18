@@ -52,6 +52,8 @@ const NAMED_FIELDS = new Set([
   'merchantId',
   'categoryId',
   'description',
+  'nameAm',
+  'descriptionAm',
   'price',
   'imageUrl',
   'videoUrl',

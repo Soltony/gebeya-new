@@ -1,7 +1,8 @@
 'use client';
 
 /* Moved from gebeya/src/components/telegram/order-screen.tsx; imports adapted to AppCore. */
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { itemName } from '@/shared/i18n/bilingual';
 import type { Translate } from '@/shared/i18n/translate';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
@@ -134,6 +135,7 @@ const STATUS_ICONS: Record<string, typeof Clock> = {
 export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlaced: boolean }) {
   const t = useTranslations('telegram.orderScreen');
   const tg = useTranslations('gebeya.labels');
+  const locale = useLocale();
   const router = useRouter();
   const { api, alert, confirm, haptic, webApp } = useTelegram();
   const [order, setOrder] = useState<CustomerOrder | null>(null);
@@ -439,7 +441,9 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
                   {line.quantity}×
                 </span>
                 <div className="min-w-0 flex-1 pt-1">
-                  <p className="text-[15px] font-medium leading-tight">{line.item.name}</p>
+                  <p className="text-[15px] font-medium leading-tight">
+                    {itemName(line.item, locale)}
+                  </p>
                   {options.length > 0 && (
                     <p className="tg-hint mt-0.5 text-[13px]">{options.join(' · ')}</p>
                   )}

@@ -37,6 +37,9 @@ export function tgCatalogItemRoute(deps: ScriptDeps) {
         id: item.id,
         name: item.name,
         description: item.description,
+        // Shown instead of the English ones in Amharic when the merchant entered them.
+        nameAm: item.nameAm,
+        descriptionAm: item.descriptionAm,
         price: item.price,
         currency: item.currency,
         // URLs, not the stored base64 data, so photos are resized and cached.

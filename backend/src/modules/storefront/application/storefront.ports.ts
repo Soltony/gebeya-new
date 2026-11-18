@@ -61,6 +61,8 @@ export interface DiscountOffer {
 export interface StorefrontItemSummary {
   id: string;
   name: string;
+  /** The Amharic name, shown instead in Amharic; null when the merchant entered none. */
+  nameAm: string | null;
   price: number;
   currency: string;
   discountedPrice: number | null;
@@ -87,6 +89,9 @@ export interface StorefrontItemDetail {
   id: string;
   name: string;
   description: string | null;
+  /** The Amharic name and description, shown instead in Amharic; null when not entered. */
+  nameAm: string | null;
+  descriptionAm: string | null;
   price: number;
   currency: string;
   images: Array<{ large: string; thumb: string }>;
@@ -203,7 +208,7 @@ export interface StorefrontOrder {
     quantity: number;
     unitPrice: number;
     lineTotal: number;
-    item: { id: string; name: string };
+    item: { id: string; name: string; nameAm: string | null };
     variant: { name: string } | null;
     optionSelections: Array<{ optionValue: { label: string; group: { name: string } } }>;
     discounts: Array<{ name: string; scope: string; type: string; value: number; amount: number }>;

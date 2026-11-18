@@ -1,9 +1,10 @@
 'use client';
 
 /* Moved from gebeya/src/components/telegram/item-screen.tsx; imports adapted to AppCore. */
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
+import { localizeItem } from '@/shared/i18n/bilingual';
 import {
   BellRing,
   Loader2,
@@ -74,11 +75,14 @@ export function ItemScreen({ itemId }: { itemId: string }) {
   }, [router]);
   const nativeBack = useBackButton(goBack);
 
+  // The name and description in the customer's language (the merchant's
+  // Amharic ones in Amharic, when entered).
+  const locale = useLocale();
   useEffect(() => {
     api<ItemDetail>(`/api/tg/catalog/${encodeURIComponent(itemId)}`)
-      .then(setItem)
+      .then((result) => setItem(localizeItem(result, locale)))
       .catch((e) => setLoadError(e.message));
-  }, [api, itemId]);
+  }, [api, itemId, locale]);
 
   const missingGroup = item?.optionGroups.find((g) => !selected[g.id]) ?? null;
   const optionsComplete = !!item && !missingGroup;

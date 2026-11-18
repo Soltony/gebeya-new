@@ -147,26 +147,26 @@ model PasswordHistory {
 /// audit_logs_truncate_guard blocks TRUNCATE. `seq` comes from the SEQUENCE
 /// audit_logs_seq so the chain position is known before the row is hashed.
 model AuditLog {
-  id            String    @id @default(uuid(7)) @db.NVarChar(36)
+  id            String   @id @default(uuid(7)) @db.NVarChar(36)
   /// Chain position (order of sealing).
-  seq           BigInt    @unique @default(dbgenerated("NEXT VALUE FOR [dbo].[audit_logs_seq]"))
-  prevHash      String?   @map("prev_hash") @db.Char(64)
-  hash          String?   @db.Char(64)
-  occurredAt    DateTime  @default(now()) @map("occurred_at")
-  actorId       String?   @map("actor_id") @db.NVarChar(64)
-  actorUsername String?   @map("actor_username") @db.NVarChar(64)
-  action        String    @db.NVarChar(96)
-  category      String    @db.NVarChar(32)
-  resourceType  String?   @map("resource_type") @db.NVarChar(64)
-  resourceId    String?   @map("resource_id") @db.NVarChar(128)
+  seq           BigInt   @unique @default(dbgenerated("NEXT VALUE FOR [dbo].[audit_logs_seq]"))
+  prevHash      String?  @map("prev_hash") @db.Char(64)
+  hash          String?  @db.Char(64)
+  occurredAt    DateTime @default(now()) @map("occurred_at")
+  actorId       String?  @map("actor_id") @db.NVarChar(64)
+  actorUsername String?  @map("actor_username") @db.NVarChar(64)
+  action        String   @db.NVarChar(96)
+  category      String   @db.NVarChar(32)
+  resourceType  String?  @map("resource_type") @db.NVarChar(64)
+  resourceId    String?  @map("resource_id") @db.NVarChar(128)
   /// SUCCESS | FAILURE | DENIED
-  outcome       String    @db.NVarChar(16)
-  errorCode     String?   @map("error_code") @db.NVarChar(64)
-  ipAddress     String?   @map("ip_address") @db.NVarChar(64)
-  userAgent     String?   @map("user_agent") @db.NVarChar(512)
-  correlationId String?   @map("correlation_id") @db.NVarChar(64)
+  outcome       String   @db.NVarChar(16)
+  errorCode     String?  @map("error_code") @db.NVarChar(64)
+  ipAddress     String?  @map("ip_address") @db.NVarChar(64)
+  userAgent     String?  @map("user_agent") @db.NVarChar(512)
+  correlationId String?  @map("correlation_id") @db.NVarChar(64)
   /// JSON object
-  metadata      String?   @db.NVarChar(Max)
+  metadata      String?  @db.NVarChar(Max)
 
   truncateGuard AuditTruncateGuard[]
 
@@ -439,28 +439,28 @@ model DisbursementControl {
 // --------------------------------------
 
 model LoanProvider {
-  id                      String                        @id @default(cuid())
-  name                    String                        @unique
-  icon                    String                        @db.Text
-  colorHex                String
-  displayOrder            Int
-  accountNumber           String?
-  collectionAccount       String? // additional field for collection account
-  startingCapital         Float
-  initialBalance          Float
-  allowCrossProviderLoans Boolean                       @default(false)
-  nplThresholdDays        Int                           @default(60)
-  status                  String                        @default("ACTIVE") // ACTIVE, PENDING_APPROVAL
-  products                LoanProduct[]
-  scoringParameters       ScoringParameter[]
-  scoringHistory          ScoringConfigurationHistory[]
-  dataProvisioningConfigs DataProvisioningConfig[]
-  users                   User[]
-  ledgerAccounts          LedgerAccount[]
-  journalEntries          JournalEntry[]
-  termsAndConditions      TermsAndConditions[]
+  id                         String                        @id @default(cuid())
+  name                       String                        @unique
+  icon                       String                        @db.Text
+  colorHex                   String
+  displayOrder               Int
+  accountNumber              String?
+  collectionAccount          String? // additional field for collection account
+  startingCapital            Float
+  initialBalance             Float
+  allowCrossProviderLoans    Boolean                       @default(false)
+  nplThresholdDays           Int                           @default(60)
+  status                     String                        @default("ACTIVE") // ACTIVE, PENDING_APPROVAL
+  products                   LoanProduct[]
+  scoringParameters          ScoringParameter[]
+  scoringHistory             ScoringConfigurationHistory[]
+  dataProvisioningConfigs    DataProvisioningConfig[]
+  users                      User[]
+  ledgerAccounts             LedgerAccount[]
+  journalEntries             JournalEntry[]
+  termsAndConditions         TermsAndConditions[]
   deliveryAgreementTemplates DeliveryAgreementTemplate[]
-  distributions           ProviderDistribution[]
+  distributions              ProviderDistribution[]
 }
 
 model ProviderDistribution {
@@ -569,7 +569,7 @@ model Loan {
   penaltyAccruedAmount       Float                     @default(0)
   penaltyAccruedThroughDate  DateTime?
   taxDeducted                Float                     @default(0) // Inclusive tax amount deducted upfront
-  netDisbursedAmount         Float?                    // Actual amount disbursed after inclusive tax deduction
+  netDisbursedAmount         Float? // Actual amount disbursed after inclusive tax deduction
   payments                   Payment[]
   installments               LoanInstallment[]
   journalEntries             JournalEntry[]
@@ -1113,41 +1113,41 @@ model StatementParameter {
 
 // SMS Templates for customizable message content
 model SmsTemplate {
-  id          String    @id @default(cuid())
-  name        String    @unique
-  content     String    @db.NVarChar(Max)
+  id           String        @id @default(cuid())
+  name         String        @unique
+  content      String        @db.NVarChar(Max)
   // Description of available placeholders: {{borrowerName}}, {{loanAmount}}, {{dueDate}}, {{productName}}, {{outstandingAmount}}, {{daysOverdue}}
-  description String?   @db.NVarChar(Max)
-  isActive    Boolean   @default(true)
-  createdById String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  smsLogs     SmsLog[]
+  description  String?       @db.NVarChar(Max)
+  isActive     Boolean       @default(true)
+  createdById  String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  smsLogs      SmsLog[]
   smsCampaigns SmsCampaign[]
 }
 
 // Individual SMS log records
 model SmsLog {
-  id              String       @id @default(cuid())
-  templateId      String?
-  template        SmsTemplate? @relation(fields: [templateId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  campaignId      String?
-  campaign        SmsCampaign? @relation(fields: [campaignId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  recipientPhone  String
-  recipientName   String?
-  loanId          String?
-  productId       String?
-  productName     String?
-  messageContent  String       @db.NVarChar(Max)
-  status          String       @default("PENDING") // PENDING, SENT, DELIVERED, FAILED
-  errorMessage    String?      @db.NVarChar(Max)
-  sentAt          DateTime?
-  deliveredAt     DateTime?
-  retryCount      Int          @default(0)
-  lastRetryAt     DateTime?
-  parentSmsId     String?      // For tracking resends
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
+  id             String       @id @default(cuid())
+  templateId     String?
+  template       SmsTemplate? @relation(fields: [templateId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  campaignId     String?
+  campaign       SmsCampaign? @relation(fields: [campaignId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  recipientPhone String
+  recipientName  String?
+  loanId         String?
+  productId      String?
+  productName    String?
+  messageContent String       @db.NVarChar(Max)
+  status         String       @default("PENDING") // PENDING, SENT, DELIVERED, FAILED
+  errorMessage   String?      @db.NVarChar(Max)
+  sentAt         DateTime?
+  deliveredAt    DateTime?
+  retryCount     Int          @default(0)
+  lastRetryAt    DateTime?
+  parentSmsId    String? // For tracking resends
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 
   @@index([status])
   @@index([recipientPhone])
@@ -1159,26 +1159,26 @@ model SmsLog {
 
 // SMS Campaigns for bulk/scheduled sending
 model SmsCampaign {
-  id                String       @id @default(cuid())
-  name              String
-  templateId        String?
-  template          SmsTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  id              String       @id @default(cuid())
+  name            String
+  templateId      String?
+  template        SmsTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   // Targeting criteria stored as JSON
-  targetCriteria    String       @db.NVarChar(Max) // JSON: { productIds: [], loanAgeFrom: number, loanAgeTo: number, overdueFrom: number, overdueTo: number, customDateField: string, customDateFrom: date, customDateTo: date }
-  customMessage     String?      @db.NVarChar(Max) // Optional override message
-  status            String       @default("DRAFT") // DRAFT, SCHEDULED, PROCESSING, COMPLETED, CANCELLED
-  scheduleType      String       @default("IMMEDIATE") // IMMEDIATE, SCHEDULED
-  scheduledAt       DateTime?
-  startedAt         DateTime?
-  completedAt       DateTime?
-  totalRecipients   Int          @default(0)
-  sentCount         Int          @default(0)
-  deliveredCount    Int          @default(0)
-  failedCount       Int          @default(0)
-  createdById       String?
-  createdAt         DateTime     @default(now())
-  updatedAt         DateTime     @updatedAt
-  smsLogs           SmsLog[]
+  targetCriteria  String       @db.NVarChar(Max) // JSON: { productIds: [], loanAgeFrom: number, loanAgeTo: number, overdueFrom: number, overdueTo: number, customDateField: string, customDateFrom: date, customDateTo: date }
+  customMessage   String?      @db.NVarChar(Max) // Optional override message
+  status          String       @default("DRAFT") // DRAFT, SCHEDULED, PROCESSING, COMPLETED, CANCELLED
+  scheduleType    String       @default("IMMEDIATE") // IMMEDIATE, SCHEDULED
+  scheduledAt     DateTime?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  totalRecipients Int          @default(0)
+  sentCount       Int          @default(0)
+  deliveredCount  Int          @default(0)
+  failedCount     Int          @default(0)
+  createdById     String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  smsLogs         SmsLog[]
 
   @@index([status])
   @@index([scheduledAt])
@@ -1214,18 +1214,18 @@ model Branch {
 }
 
 model Merchant {
-  id                    String   @id @default(cuid())
-  name                  String   @unique
-  accountNumber         String?  @unique
+  id                    String                 @id @default(cuid())
+  name                  String                 @unique
+  accountNumber         String?                @unique
   branchId              String?
-  branch                Branch?  @relation(fields: [branchId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  iconUrl               String?  @db.Text
+  branch                Branch?                @relation(fields: [branchId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  iconUrl               String?                @db.Text
   contactPersonName     String?
   contactPersonPhone    String?
   contactPersonEmail    String?
-  additionalContactInfo String?  @db.Text
-  bnplEnabled           Boolean  @default(true)
-  status                String   @default("PENDING_APPROVAL")
+  additionalContactInfo String?                @db.Text
+  bnplEnabled           Boolean                @default(true)
+  status                String                 @default("PENDING_APPROVAL")
   items                 Item[]
   orders                Order[]
   directPendingPayments DirectPendingPayment[]
@@ -1234,8 +1234,8 @@ model Merchant {
   stockLocations        StockLocation[]
   applications          MerchantApplication[]
   discountSettlements   DiscountSettlement[]
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
 }
 
 model ProductCategory {
@@ -1249,36 +1249,40 @@ model ProductCategory {
 }
 
 model Item {
-  id              String           @id @default(cuid())
-  merchantId      String
-  merchant        Merchant         @relation(fields: [merchantId], references: [id], onDelete: Cascade)
-  categoryId      String
-  category        ProductCategory  @relation(fields: [categoryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  name            String
-  description     String?          @db.Text
-  price           Float
-  imageUrl        String?          @db.Text
-  videoUrl        String?          @db.Text
-  currency        String           @default("ETB")
-  sellingOption   String           @default("BNPL_ONLY")
-  status          String           @default("ACTIVE")
-  requiresMerchantAvailabilityConfirmation Boolean @default(true)
+  id                                       String                      @id @default(cuid())
+  merchantId                               String
+  merchant                                 Merchant                    @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  categoryId                               String
+  category                                 ProductCategory             @relation(fields: [categoryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  name                                     String
+  description                              String?                     @db.Text
+  /// Amharic name and description, shown to shoppers using Amharic; empty
+  /// means the English ones are shown. NVARCHAR, so Ethiopic text is kept.
+  nameAm                                   String?
+  descriptionAm                            String?                     @db.NVarChar(Max)
+  price                                    Float
+  imageUrl                                 String?                     @db.Text
+  videoUrl                                 String?                     @db.Text
+  currency                                 String                      @default("ETB")
+  sellingOption                            String                      @default("BNPL_ONLY")
+  status                                   String                      @default("ACTIVE")
+  requiresMerchantAvailabilityConfirmation Boolean                     @default(true)
   /// On: orders reserve stock per attribute combination and are refused once
   /// it runs out. Off: stock is not checked (the merchant confirms by hand).
   /// Changed through the item's approval, like the other item fields.
-  trackInventory  Boolean          @default(false)
+  trackInventory                           Boolean                     @default(false)
   /// The merchant is alerted when a combination's available stock at a
   /// location falls to this or below. Null: no alerts. Set from the stock
   /// screen, outside the approval.
-  lowStockThreshold Int?
-  variants        ItemVariant[]
-  optionGroups    ItemOptionGroup[]
-  discountRules   DiscountRule[]
-  orderItems                 OrderItem[]
-  combinationInventoryLevels CombinationInventoryLevel[]
-  stockMovements             StockMovement[]
-  createdAt                  DateTime         @default(now())
-  updatedAt                  DateTime         @updatedAt
+  lowStockThreshold                        Int?
+  variants                                 ItemVariant[]
+  optionGroups                             ItemOptionGroup[]
+  discountRules                            DiscountRule[]
+  orderItems                               OrderItem[]
+  combinationInventoryLevels               CombinationInventoryLevel[]
+  stockMovements                           StockMovement[]
+  createdAt                                DateTime                    @default(now())
+  updatedAt                                DateTime                    @updatedAt
 }
 
 model ItemVariant {
@@ -1315,16 +1319,16 @@ model ItemOptionGroup {
 }
 
 model ItemOptionValue {
-  id         String                      @id @default(cuid())
+  id         String                     @id @default(cuid())
   groupId    String
-  group      ItemOptionGroup             @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  group      ItemOptionGroup            @relation(fields: [groupId], references: [id], onDelete: Cascade)
   label      String
-  priceDelta Float                       @default(0)
+  priceDelta Float                      @default(0)
   // ACTIVE or ARCHIVED, see ItemOptionGroup.status.
-  status     String                      @default("ACTIVE")
+  status     String                     @default("ACTIVE")
   selections OrderItemOptionSelection[]
-  createdAt  DateTime                    @default(now())
-  updatedAt  DateTime                    @updatedAt
+  createdAt  DateTime                   @default(now())
+  updatedAt  DateTime                   @updatedAt
 
   @@index([groupId])
 }
@@ -1332,49 +1336,49 @@ model ItemOptionValue {
 /// A discount applied automatically to orders that meet its conditions (see
 /// marketplace/domain/discount-engine.ts for how overlapping discounts combine).
 model DiscountRule {
-  id         String           @id @default(cuid())
+  id                String           @id @default(cuid())
   /// Shown to customers.
-  name       String
+  name              String
   /// PERCENTAGE (PERCENT in older rows), FIXED (taken off each unit) or
   /// FIXED_ORDER (taken once off the order's qualifying items). BUY_X_GET_Y
   /// rows from the original application are never applied.
-  type       String
-  value      Float            @default(0)
-  buyX       Int?
-  getY       Int?
+  type              String
+  value             Float            @default(0)
+  buyX              Int?
+  getY              Int?
   /// The owner, who funds the discount: a merchant (its own products only),
   /// or null for the bank.
-  merchantId String?
-  merchant   Merchant?        @relation(fields: [merchantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  merchantId        String?
+  merchant          Merchant?        @relation(fields: [merchantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   /// Older rows only: one item or one category. New rules use itemIds and categoryIds.
-  itemId     String?
-  item       Item?            @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  categoryId String?
-  category   ProductCategory? @relation(fields: [categoryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  itemId            String?
+  item              Item?            @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  categoryId        String?
+  category          ProductCategory? @relation(fields: [categoryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   /// JSON arrays of ids; null leaves that dimension open. Ids are not linked,
   /// so a removed merchant, category or item only stops matching (the rule
   /// never widens). merchantIds is for bank rules (null: every merchant).
-  merchantIds String?         @db.NVarChar(Max)
-  categoryIds String?         @db.NVarChar(Max)
-  itemIds     String?         @db.NVarChar(Max)
+  merchantIds       String?          @db.NVarChar(Max)
+  categoryIds       String?          @db.NVarChar(Max)
+  itemIds           String?          @db.NVarChar(Max)
   /// Conditions, counted over the order's qualifying items at regular prices.
-  minQuantity Int             @default(1)
-  minAmount   Float?
+  minQuantity       Int              @default(1)
+  minAmount         Float?
   /// PERCENTAGE and FIXED: the most the discount takes off one order.
   maxDiscountAmount Float?
   /// Bank rules: also applies to items that have a merchant discount (to the
   /// price after it). Off: only to items without one.
-  stackable  Boolean          @default(true)
+  stackable         Boolean          @default(true)
   /// Tiered rules: JSON { basis: QUANTITY | AMOUNT, tiers: [{ from, to, value }] },
   /// ranges counted like the minimums above, each with its own value (value,
   /// minQuantity and minAmount then hold the first tier's). Null: one value.
-  tiers      String?          @db.NVarChar(Max)
-  startDate  DateTime?
-  endDate    DateTime?
+  tiers             String?          @db.NVarChar(Max)
+  startDate         DateTime?
+  endDate           DateTime?
   /// ACTIVE or INACTIVE (paused).
-  status     String           @default("ACTIVE")
-  createdAt  DateTime         @default(now())
-  updatedAt  DateTime         @updatedAt
+  status            String           @default("ACTIVE")
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
 
   @@index([merchantId])
   @@index([itemId])
@@ -1383,33 +1387,33 @@ model DiscountRule {
 }
 
 model Order {
-  id                String           @id @default(cuid())
-  borrowerId        String
-  borrower          Borrower         @relation(fields: [borrowerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  merchantId        String
-  merchant          Merchant         @relation(fields: [merchantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  loanApplicationId String?
-  loanApplication   LoanApplication? @relation(fields: [loanApplicationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  loanId            String?
-  paymentType       String           @default("BNPL")
+  id                    String                 @id @default(cuid())
+  borrowerId            String
+  borrower              Borrower               @relation(fields: [borrowerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  merchantId            String
+  merchant              Merchant               @relation(fields: [merchantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  loanApplicationId     String?
+  loanApplication       LoanApplication?       @relation(fields: [loanApplicationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  loanId                String?
+  paymentType           String                 @default("BNPL")
   // Where the customer placed the order: SUPER_APP or TELEGRAM.
-  channel           String           @default("SUPER_APP")
-  status            String           @default("PENDING_MERCHANT_CONFIRMATION")
-  cancelReason      String?
-  cancelledBy       String?
-  totalAmount       Float            @default(0)
-  currency          String           @default("ETB")
+  channel               String                 @default("SUPER_APP")
+  status                String                 @default("PENDING_MERCHANT_CONFIRMATION")
+  cancelReason          String?
+  cancelledBy           String?
+  totalAmount           Float                  @default(0)
+  currency              String                 @default("ETB")
   /// Paid when ordered ("Buy now" in the web shop), not on delivery: its
   /// completed payment leaves it ON_DELIVERY, and the merchant marks it
   /// DELIVERED when it is handed over. False: a payment means it was delivered.
-  prepaid           Boolean          @default(false)
+  prepaid               Boolean                @default(false)
   orderItems            OrderItem[]
   deliveryOtps          DeliveryOtp[]
   directPendingPayments DirectPendingPayment[]
   /// The referral code used on this order (modules/referrals); the column is on OrderReferral.
   referral              OrderReferral?
-  createdAt             DateTime         @default(now())
-  updatedAt             DateTime         @updatedAt
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
 
   @@index([borrowerId])
   @@index([merchantId])
@@ -1417,14 +1421,14 @@ model Order {
 }
 
 model OrderItem {
-  id               String                      @id @default(cuid())
+  id               String                     @id @default(cuid())
   orderId          String
-  order            Order                       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order            Order                      @relation(fields: [orderId], references: [id], onDelete: Cascade)
   itemId           String
-  item             Item                        @relation(fields: [itemId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  item             Item                       @relation(fields: [itemId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   variantId        String?
-  variant          ItemVariant?                @relation(fields: [variantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  quantity         Int                         @default(1)
+  variant          ItemVariant?               @relation(fields: [variantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  quantity         Int                        @default(1)
   /// Before discounts (variant and option prices included).
   unitPrice        Float
   /// After discounts: unitPrice × quantity less the line's discounts.
@@ -1432,10 +1436,10 @@ model OrderItem {
   optionSelections OrderItemOptionSelection[]
   /// The item tracked stock when this line was ordered, so the line's stock
   /// follows the order. Lines ordered before tracking was on never touch stock.
-  stockTracked     Boolean                     @default(false)
+  stockTracked     Boolean                    @default(false)
   stockAllocations OrderItemStockAllocation[]
   discounts        OrderItemDiscount[]
-  createdAt        DateTime                    @default(now())
+  createdAt        DateTime                   @default(now())
 
   @@index([orderId])
   @@index([itemId])
@@ -1473,18 +1477,18 @@ model OrderItemOptionSelection {
 }
 
 model StockLocation {
-  id                        String                     @id @default(cuid())
-  name                      String
-  address                   String?
-  contactInfo               String?
-  branchId                  String?
-  branch                    Branch?                    @relation(fields: [branchId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  merchantId                String?
-  merchant                  Merchant?                  @relation(fields: [merchantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  status                    String                     @default("ACTIVE")
+  id                         String                      @id @default(cuid())
+  name                       String
+  address                    String?
+  contactInfo                String?
+  branchId                   String?
+  branch                     Branch?                     @relation(fields: [branchId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  merchantId                 String?
+  merchant                   Merchant?                   @relation(fields: [merchantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  status                     String                      @default("ACTIVE")
   combinationInventoryLevels CombinationInventoryLevel[]
-  createdAt                 DateTime                   @default(now())
-  updatedAt                 DateTime                   @updatedAt
+  createdAt                  DateTime                    @default(now())
+  updatedAt                  DateTime                    @updatedAt
 
   @@index([merchantId])
 }
@@ -1492,21 +1496,21 @@ model StockLocation {
 /// An item's stock of one attribute combination at one location: the only
 /// stock table. Every change to it is recorded in StockMovement.
 model CombinationInventoryLevel {
-  id                String        @id @default(cuid())
-  itemId            String
-  item              Item          @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  locationId        String
-  location          StockLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  id               String        @id @default(cuid())
+  itemId           String
+  item             Item          @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  locationId       String
+  location         StockLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
   /// The option value ids, sorted and joined with '|'. Empty for an item
   /// without attributes.
-  combinationKey    String
-  optionValueIds    String        @db.NVarChar(Max)
+  combinationKey   String
+  optionValueIds   String        @db.NVarChar(Max)
   /// Units held. Available to sell: quantityOnHand - reservedQuantity.
-  quantityOnHand    Int           @default(0)
+  quantityOnHand   Int           @default(0)
   /// Units held for open orders (see OrderItemStockAllocation).
-  reservedQuantity  Int           @default(0)
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
+  reservedQuantity Int           @default(0)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
 
   @@unique([itemId, locationId, combinationKey])
   @@index([itemId])
@@ -1572,40 +1576,40 @@ model StockMovement {
 // Tracks pending direct payments for orders (not loan repayments). One row per
 // payment attempt: a resent USSD push is a new row with a new transactionId.
 model DirectPendingPayment {
-  id              String           @id @default(cuid())
-  transactionId   String           @unique
-  orderId         String
-  order           Order            @relation(fields: [orderId], references: [id], onUpdate: NoAction, onDelete: NoAction)
-  borrowerId      String
-  borrower        Borrower         @relation(fields: [borrowerId], references: [id], onUpdate: NoAction, onDelete: NoAction)
-  merchantId      String
-  merchant        Merchant         @relation(fields: [merchantId], references: [id], onUpdate: NoAction, onDelete: NoAction)
-  amount          Float
+  id               String           @id @default(cuid())
+  transactionId    String           @unique
+  orderId          String
+  order            Order            @relation(fields: [orderId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  borrowerId       String
+  borrower         Borrower         @relation(fields: [borrowerId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  merchantId       String
+  merchant         Merchant         @relation(fields: [merchantId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  amount           Float
   // PENDING, COMPLETED, FAILED; USSD_PUSH and YAGOUT_CHECKOUT also use AWAITING_PIN
   // (prompt sent, or customer at YagoutPay) and PROCESSING (a reported result that
   // needs an operator).
-  status          String           @default("PENDING")
+  status           String           @default("PENDING")
   // GATEWAY (super-app payment token), USSD_PUSH (NIB push to the customer's
   // phone) or YAGOUT_CHECKOUT (the customer pays on YagoutPay's own page).
-  method          String           @default("GATEWAY")
+  method           String           @default("GATEWAY")
   // YAGOUT_CHECKOUT, only on attempts from when the wallet was chosen on our page.
-  walletType      String?          @db.NVarChar(50)
+  walletType       String?          @db.NVarChar(50)
   // USSD_PUSH and YAGOUT_CHECKOUT. Phone that received the prompt / went to YagoutPay.
-  customerPhone   String?
+  customerPhone    String?
   // USSD_PUSH only. The attempt's one-time ECDH private key and the secret it
   // agreed with the bank (both base64); they decrypt the bank's replies for
   // this attempt. Never log them or return them from an API.
   sharedSecret     String?
   clientPrivateKey String?
   // Bank's latest reason text, e.g. "Insufficient balance" or "server busy".
-  statusDesc      String?          @db.NVarChar(500)
-  payerAccount    String?
+  statusDesc       String?          @db.NVarChar(500)
+  payerAccount     String?
   // Last time the bank's status endpoint was asked about this attempt.
-  statusCheckedAt DateTime?
-  completedAt     DateTime?
-  ft              DirectPaymentFt?
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  statusCheckedAt  DateTime?
+  completedAt      DateTime?
+  ft               DirectPaymentFt?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
   @@index([orderId])
   @@index([borrowerId])
@@ -1641,25 +1645,25 @@ model DirectPaymentTransaction {
 // --------------------------------------
 
 model DeliveryAgreementTemplate {
-  id         String   @id @default(cuid())
-  providerId String
-  provider   LoanProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
-  content    String   @db.Text
-  version    Int
-  isActive   Boolean  @default(false)
+  id          String       @id @default(cuid())
+  providerId  String
+  provider    LoanProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  content     String       @db.Text
+  version     Int
+  isActive    Boolean      @default(false)
   publishedAt DateTime
 
   @@unique([providerId, version])
 }
 
 model DeliveryOtp {
-  id         String   @id @default(cuid())
-  orderId    String
-  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  code       String
-  expiresAt  DateTime
-  verified   Boolean  @default(false)
-  createdAt  DateTime @default(now())
+  id        String   @id @default(cuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  code      String
+  expiresAt DateTime
+  verified  Boolean  @default(false)
+  createdAt DateTime @default(now())
 
   @@index([orderId])
 }
@@ -1794,13 +1798,13 @@ model ManualRepayment {
   status String @default("PENDING_APPROVAL")
 
   // Balance the Maker saw at entry; re-read and re-checked at approval time.
-  balanceBefore    Float
-  principalBefore  Float
-  interestBefore   Float
-  serviceFeeBefore Float
-  penaltyBefore    Float
-  taxBefore        Float
-  loanStatusBefore String
+  balanceBefore     Float
+  principalBefore   Float
+  interestBefore    Float
+  serviceFeeBefore  Float
+  penaltyBefore     Float
+  taxBefore         Float
+  loanStatusBefore  String
   /// Installment the quote belonged to, or null for a loan with no schedule.
   installmentNumber Int?
 
@@ -2445,25 +2449,25 @@ model DiscountSettlementLine {
 /// An affiliate: a customer who registered on the Earn page, or an agent staff
 /// added. Either way a customer account, whose points wallet gets its earnings.
 model ReferralAffiliate {
-  id                String          @id @default(cuid())
+  id                String               @id @default(cuid())
   /// Borrower.id (the phone number) of the customer account: also the wallet owner.
-  customerId        String          @unique @db.NVarChar(50)
+  customerId        String               @unique @db.NVarChar(50)
   /// What buyers enter at checkout: 4–16 letters or digits, upper case.
-  code              String          @unique @db.NVarChar(16)
-  name              String          @db.NVarChar(200)
+  code              String               @unique @db.NVarChar(16)
+  name              String               @db.NVarChar(200)
   /// SELF (registered on the Earn page) or ADMIN (added by staff).
-  source            String          @db.NVarChar(10)
+  source            String               @db.NVarChar(10)
   /// ACTIVE or INACTIVE (codes of an inactive affiliate are refused and earn nothing).
-  status            String          @default("ACTIVE") @db.NVarChar(10)
-  statusReason      String?         @db.NVarChar(500)
+  status            String               @default("ACTIVE") @db.NVarChar(10)
+  statusReason      String?              @db.NVarChar(500)
   /// Staff who added it (ADMIN), and who last changed its status.
   createdById       String?
   statusChangedById String?
   statusChangedAt   DateTime?
   referrals         OrderReferral[]
   commissions       ReferralCommission[]
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
 
   @@index([status])
 }
@@ -2471,24 +2475,24 @@ model ReferralAffiliate {
 /// The referral code used on one order. Written with the order, in the same
 /// database transaction; only its status changes afterwards.
 model OrderReferral {
-  id           String            @id @default(cuid())
-  orderId      String            @unique
-  order        Order             @relation(fields: [orderId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  id           String              @id @default(cuid())
+  orderId      String              @unique
+  order        Order               @relation(fields: [orderId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   affiliateId  String
-  affiliate    ReferralAffiliate @relation(fields: [affiliateId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  affiliate    ReferralAffiliate   @relation(fields: [affiliateId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   /// The buyer (Order.borrowerId).
-  customerId   String            @db.NVarChar(50)
-  codeUsed     String            @db.NVarChar(16)
+  customerId   String              @db.NVarChar(50)
+  codeUsed     String              @db.NVarChar(16)
   /// ReferralRuleSetVersion.version in force when the order was placed.
   ruleVersion  Int
   /// DIRECT or BNPL when the order was placed.
-  paymentType  String            @db.NVarChar(10)
+  paymentType  String              @db.NVarChar(10)
   /// ATTRIBUTED (waiting for the order to qualify), EARNED, NOT_ELIGIBLE or CANCELLED.
-  status       String            @default("ATTRIBUTED") @db.NVarChar(20)
-  statusReason String?           @db.NVarChar(500)
+  status       String              @default("ATTRIBUTED") @db.NVarChar(20)
+  statusReason String?             @db.NVarChar(500)
   commission   ReferralCommission?
-  createdAt    DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
 
   @@index([affiliateId, createdAt])
   @@index([customerId])

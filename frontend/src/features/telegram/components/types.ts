@@ -8,6 +8,8 @@ export type { TelegramOrderPayment };
 export type CatalogItem = {
   id: string;
   name: string;
+  /** Amharic name, null when not entered (shown instead of `name` in Amharic). */
+  nameAm?: string | null;
   price: number;
   currency: string;
   discountedPrice: number | null;
@@ -30,6 +32,9 @@ export type ItemDetail = {
   id: string;
   name: string;
   description: string | null;
+  /** Amharic text, null when not entered (shown instead of the English in Amharic). */
+  nameAm?: string | null;
+  descriptionAm?: string | null;
   price: number;
   currency: string;
   images: Array<{ large: string; thumb: string }>;
@@ -88,7 +93,7 @@ export type CustomerOrder = {
     quantity: number;
     unitPrice: number;
     lineTotal: number;
-    item: { id: string; name: string };
+    item: { id: string; name: string; nameAm?: string | null };
     variant: { name: string } | null;
     optionSelections: Array<{ optionValue: { label: string; group: { name: string } } }>;
   }>;

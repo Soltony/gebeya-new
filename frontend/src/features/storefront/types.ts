@@ -7,6 +7,8 @@ export type Discount = { type: string; value: number; name: string };
 export type CatalogItem = {
   id: string;
   name: string;
+  /** Amharic name, null when not entered (useCatalog puts it in `name` in Amharic). */
+  nameAm?: string | null;
   price: number;
   currency: string;
   discountedPrice: number | null;
@@ -40,6 +42,9 @@ export type ItemDetail = {
   id: string;
   name: string;
   description: string | null;
+  /** Amharic text, null when not entered (useItem puts it in `name` / `description` in Amharic). */
+  nameAm?: string | null;
+  descriptionAm?: string | null;
   price: number;
   currency: string;
   images: Array<{ large: string; thumb: string }>;
@@ -123,7 +128,7 @@ export type StoreOrder = {
     quantity: number;
     unitPrice: number;
     lineTotal: number;
-    item: { id: string; name: string };
+    item: { id: string; name: string; nameAm?: string | null };
     variant: { name: string } | null;
     optionSelections: Array<{ optionValue: { label: string; group: { name: string } } }>;
   }>;

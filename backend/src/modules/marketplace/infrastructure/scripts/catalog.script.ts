@@ -34,6 +34,8 @@ export function catalogScript(deps: ScriptDeps) {
       where.OR = [
         { name: { contains: search } },
         { description: { contains: search } },
+        { nameAm: { contains: search } },
+        { descriptionAm: { contains: search } },
         { merchant: { name: { contains: search } } },
       ];
     }
@@ -67,6 +69,7 @@ export function catalogScript(deps: ScriptDeps) {
       select: {
         id: true,
         name: true,
+        nameAm: true,
         price: true,
         currency: true,
         sellingOption: true,

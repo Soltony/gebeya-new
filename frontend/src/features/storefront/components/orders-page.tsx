@@ -2,8 +2,9 @@
 
 import { ChevronRight, Package, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { itemName } from '@/shared/i18n/bilingual';
 import { cn } from '@/shared/lib/cn';
 import { useOrderNews, useOrders, useShopper } from '../hooks/use-storefront';
 import { initials, orderRef, tintFor } from '../lib/format';
@@ -160,6 +161,7 @@ export function OrdersPage() {
 
 function OrderCard({ order, isNew }: Readonly<{ order: StoreOrder; isNew: boolean }>) {
   const t = useTranslations('storefront');
+  const locale = useLocale();
   const format = useFormatter();
   const shop = order.merchant?.name ?? '';
   const [first, ...rest] = order.orderItems;
@@ -194,7 +196,7 @@ function OrderCard({ order, isNew }: Readonly<{ order: StoreOrder; isNew: boolea
           ) : null}
         </div>
         <p className="truncate text-sm text-stone-700">
-          {first ? `${first.quantity} × ${first.item.name}` : ''}
+          {first ? `${first.quantity} × ${itemName(first.item, locale)}` : ''}
           {rest.length ? (
             <span className="text-stone-500"> {t('orders.moreItems', { count: rest.length })}</span>
           ) : null}

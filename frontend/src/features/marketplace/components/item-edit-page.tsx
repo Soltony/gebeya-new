@@ -44,6 +44,9 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
   const [categoryId, setCategoryId] = useState('');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  // Optional: shown to customers using Amharic (the English when empty).
+  const [nameAm, setNameAm] = useState('');
+  const [descriptionAm, setDescriptionAm] = useState('');
   const [price, setPrice] = useState('');
   const [status, setStatus] = useState('ACTIVE');
   const [sellingOption, setSellingOption] = useState('BNPL_ONLY');
@@ -85,6 +88,8 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
         setCategoryId(item.categoryId || '');
         setName(item.name || '');
         setDescription(item.description || '');
+        setNameAm(item.nameAm || '');
+        setDescriptionAm(item.descriptionAm || '');
         setPrice(item.price != null ? String(item.price) : '');
         setStatus(item.status || 'ACTIVE');
         setSellingOption(item.sellingOption || 'BNPL_ONLY');
@@ -208,6 +213,9 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
           categoryId,
           name,
           description: description || null,
+          // Sent even when empty, so clearing them shows the English again.
+          nameAm: nameAm.trim(),
+          descriptionAm: descriptionAm.trim(),
           price,
           imageUrl: newImageUrl || null,
           videoUrl: videoUrl || null,
@@ -281,13 +289,43 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
                 </SelectContent>
               </Select>
             </div>
-            <div>
-              <Label>{t('name')}</Label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} />
-            </div>
-            <div>
-              <Label>{t('description')}</Label>
-              <Input value={description} onChange={(e) => setDescription(e.target.value)} />
+            {/* English on the left, Amharic (optional) beside it. */}
+            <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div>
+                <Label htmlFor="item-name">{t('name')}</Label>
+                <Input id="item-name" value={name} onChange={(e) => setName(e.target.value)} />
+              </div>
+              <div>
+                <Label htmlFor="item-name-am">{t('nameAmharic')}</Label>
+                <Input
+                  id="item-name-am"
+                  lang="am"
+                  value={nameAm}
+                  onChange={(e) => setNameAm(e.target.value)}
+                  placeholder={t('optional')}
+                />
+              </div>
+              <div>
+                <Label htmlFor="item-description">{t('description')}</Label>
+                <Input
+                  id="item-description"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label htmlFor="item-description-am">{t('descriptionAmharic')}</Label>
+                <Input
+                  id="item-description-am"
+                  lang="am"
+                  value={descriptionAm}
+                  onChange={(e) => setDescriptionAm(e.target.value)}
+                  placeholder={t('optional')}
+                />
+              </div>
+              <p className="md:col-span-2 -mt-3 text-xs text-muted-foreground">
+                {t('amharicHint')}
+              </p>
             </div>
             <div>
               <Label>{t('priceEtb')}</Label>

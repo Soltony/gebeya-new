@@ -221,6 +221,8 @@
         "merchantId": "ነጋዴ",
         "categoryId": "ምድብ",
         "description": "መግለጫ",
+        "nameAm": "ስም በአማርኛ",
+        "descriptionAm": "መግለጫ በአማርኛ",
         "price": "ዋጋ (ብር)",
         "imageUrl": "ምስሎች",
         "videoUrl": "የቪዲዮ አድራሻ",

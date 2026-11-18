@@ -3,6 +3,8 @@ import { headers } from 'next/headers';
 import { ItemPage } from '@/features/storefront/components/item-page';
 import type { ItemDetail } from '@/features/storefront/types';
 import { backend } from '@/infrastructure/api/backend';
+import { resolveLocale } from '@/infrastructure/i18n/request';
+import { localizeItem } from '@/shared/i18n/bilingual';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -10,10 +12,12 @@ type Params = { params: Promise<{ id: string }> };
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { id } = await params;
   try {
-    const { data: item } = await backend().get<ItemDetail>(
+    const { data } = await backend().get<ItemDetail>(
       `/storefront/catalog/${encodeURIComponent(id)}`,
       { timeoutMs: 4_000, retries: 0 },
     );
+    // The name and description in the reader's language (Amharic when entered).
+    const item = localizeItem(data, await resolveLocale());
     const h = await headers();
     const host = h.get('x-forwarded-host') ?? h.get('host');
     const origin = host ? `${h.get('x-forwarded-proto') ?? 'https'}://${host}` : null;

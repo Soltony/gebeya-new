@@ -112,7 +112,7 @@ const customerOrderSelect = {
       unitPrice: true,
       lineTotal: true,
       // No imageUrl: it holds base64 photos, and order screens and bot replies show none.
-      item: { select: { id: true, name: true } },
+      item: { select: { id: true, name: true, nameAm: true } },
       variant: { select: { name: true } },
       optionSelections: {
         select: { optionValue: { select: { label: true, group: { select: { name: true } } } } },

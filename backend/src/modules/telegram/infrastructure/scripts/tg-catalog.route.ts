@@ -38,6 +38,8 @@ export function tgCatalogRoute(deps: ScriptDeps) {
         items: items.map((item) => ({
           id: item.id,
           name: item.name,
+          // Shown instead of the name in Amharic when the merchant entered one.
+          nameAm: item.nameAm,
           price: item.price,
           currency: item.currency,
           discountedPrice: item.discountedPrice,

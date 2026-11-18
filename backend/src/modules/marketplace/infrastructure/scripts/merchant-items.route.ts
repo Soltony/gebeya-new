@@ -37,6 +37,17 @@ export function merchantItemsRoute(deps: ScriptDeps) {
   }
 
   /**
+   * An optional text field from a JSON body: trimmed, with empty values as
+   * null (the Amharic name and description are optional; null falls back to
+   * the English ones).
+   */
+  function optionalText(value: any): string | null {
+    if (value === null || value === undefined) return null;
+    const text = String(value).trim();
+    return text || null;
+  }
+
+  /**
    * Whether the staff member acts for the merchant: a merchant's own users for
    * their merchant only, branch staff for their branch's merchants, head office
    * for any (as the merchant list, the variants and the stock screens scope them).
@@ -106,6 +117,8 @@ export function merchantItemsRoute(deps: ScriptDeps) {
         categoryId,
         name,
         description,
+        nameAm,
+        descriptionAm,
         price,
         imageUrl,
         videoUrl,
@@ -146,6 +159,8 @@ export function merchantItemsRoute(deps: ScriptDeps) {
               categoryId,
               name,
               description: description || null,
+              nameAm: optionalText(nameAm),
+              descriptionAm: optionalText(descriptionAm),
               price: parsedPrice,
               imageUrl: imageUrl || null,
               videoUrl: videoUrl || null,
@@ -193,6 +208,8 @@ export function merchantItemsRoute(deps: ScriptDeps) {
         categoryId,
         name,
         description,
+        nameAm,
+        descriptionAm,
         price,
         imageUrl,
         videoUrl,
@@ -257,6 +274,11 @@ export function merchantItemsRoute(deps: ScriptDeps) {
               categoryId: categoryId || existing.categoryId,
               name: name || existing.name,
               description: description ?? existing.description,
+              // Sent empty to clear it (the English text is shown again);
+              // left out, it stays as it is.
+              nameAm: nameAm !== undefined ? optionalText(nameAm) : existing.nameAm,
+              descriptionAm:
+                descriptionAm !== undefined ? optionalText(descriptionAm) : existing.descriptionAm,
               price: parsedPrice ?? existing.price,
               imageUrl: imageUrl ?? existing.imageUrl,
               videoUrl: videoUrl ?? existing.videoUrl,

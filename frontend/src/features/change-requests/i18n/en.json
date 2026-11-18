@@ -221,6 +221,8 @@
         "merchantId": "Merchant",
         "categoryId": "Category",
         "description": "Description",
+        "nameAm": "Name in Amharic",
+        "descriptionAm": "Description in Amharic",
         "price": "Price (ETB)",
         "imageUrl": "Images",
         "videoUrl": "Video URL",

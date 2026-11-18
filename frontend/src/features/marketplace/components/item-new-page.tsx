@@ -40,6 +40,9 @@ export default function NewItemPage() {
   const [categoryId, setCategoryId] = useState('');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  // Optional: shown to customers using Amharic (the English when empty).
+  const [nameAm, setNameAm] = useState('');
+  const [descriptionAm, setDescriptionAm] = useState('');
   const [price, setPrice] = useState('');
   const [status, setStatus] = useState('ACTIVE');
   const [sellingOption, setSellingOption] = useState('BNPL_ONLY');
@@ -125,6 +128,8 @@ export default function NewItemPage() {
           categoryId,
           name,
           description: description || null,
+          nameAm: nameAm.trim() || null,
+          descriptionAm: descriptionAm.trim() || null,
           price,
           imageUrl,
           videoUrl: videoUrl || null,
@@ -208,21 +213,49 @@ export default function NewItemPage() {
                 </SelectContent>
               </Select>
             </div>
-            <div>
-              <Label>{t('name')}</Label>
-              <Input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={t('itemName')}
-              />
-            </div>
-            <div>
-              <Label>{t('description')}</Label>
-              <Input
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder={t('description')}
-              />
+            {/* English on the left, Amharic (optional) beside it. */}
+            <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div>
+                <Label htmlFor="item-name">{t('name')}</Label>
+                <Input
+                  id="item-name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={t('itemName')}
+                />
+              </div>
+              <div>
+                <Label htmlFor="item-name-am">{t('nameAmharic')}</Label>
+                <Input
+                  id="item-name-am"
+                  lang="am"
+                  value={nameAm}
+                  onChange={(e) => setNameAm(e.target.value)}
+                  placeholder={t('optional')}
+                />
+              </div>
+              <div>
+                <Label htmlFor="item-description">{t('description')}</Label>
+                <Input
+                  id="item-description"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder={t('description')}
+                />
+              </div>
+              <div>
+                <Label htmlFor="item-description-am">{t('descriptionAmharic')}</Label>
+                <Input
+                  id="item-description-am"
+                  lang="am"
+                  value={descriptionAm}
+                  onChange={(e) => setDescriptionAm(e.target.value)}
+                  placeholder={t('optional')}
+                />
+              </div>
+              <p className="md:col-span-2 -mt-3 text-xs text-muted-foreground">
+                {t('amharicHint')}
+              </p>
             </div>
             <div>
               <Label>{t('priceEtb')}</Label>

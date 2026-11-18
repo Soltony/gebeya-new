@@ -1757,7 +1757,7 @@ export function approvalsApplyScript(deps: ScriptDeps) {
               itemData[key] = updateFields[key];
             }
           }
-          for (const key of ['description', 'imageUrl', 'videoUrl']) {
+          for (const key of ['description', 'nameAm', 'descriptionAm', 'imageUrl', 'videoUrl']) {
             if (key in updateFields) itemData[key] = updateFields[key] ?? null;
           }
           const nextPrice = Number(updateFields.price);

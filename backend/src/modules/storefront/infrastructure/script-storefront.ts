@@ -99,6 +99,7 @@ export class ScriptStorefront implements Storefront {
       items: items.map((item) => ({
         id: item.id,
         name: item.name,
+        nameAm: item.nameAm,
         price: item.price,
         currency: item.currency,
         discountedPrice: item.discountedPrice,
@@ -126,6 +127,8 @@ export class ScriptStorefront implements Storefront {
       id: item.id,
       name: item.name,
       description: item.description,
+      nameAm: item.nameAm,
+      descriptionAm: item.descriptionAm,
       price: item.price,
       currency: item.currency,
       images: this.catalogs.parseItemImages(item.imageUrl).map((_, index) => ({
