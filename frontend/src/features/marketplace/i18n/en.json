@@ -116,6 +116,8 @@
       "validation": {
         "accountNumberRequired": "Account number is required.",
         "accountNumberFormat": "Account number must start with 7 and be 13 characters long.",
+        "accountNumberTaken": "This account number already belongs to another merchant.",
+        "nameTaken": "A merchant with this name already exists.",
         "phoneRequired": "Phone number is required.",
         "phoneFormat": "Invalid Ethiopian phone format. Use 0912345678, 912345678, or +251912345678.",
         "emailFormat": "Invalid email address.",

@@ -29,6 +29,7 @@ import {
 } from '#modules/repayments/domain/pending-payment-status.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 import { conflict, notFound, refused } from '#modules/gebeya-core/application/gebeya-error.js';
+import { merchantDuplicateError } from '#modules/marketplace/infrastructure/scripts/merchant-uniqueness.js';
 
 const etb = (amount: number) =>
   `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB`;
@@ -1692,15 +1693,24 @@ export function approvalsApplyScript(deps: ScriptDeps) {
       case 'Merchant':
         if (changeType === 'CREATE') {
           const { id: _mid, createdAt: _mca, updatedAt: _mua, ...merchantData } = data.created;
-          // Use upsert keyed on name to avoid unique constraint violations
-          // when the same merchant creation is approved more than once or a
-          // merchant with the same name already exists.
-          await prisma.merchant.upsert({
-            where: { name: merchantData.name },
-            create: { ...merchantData, status: merchantData.status ?? 'ACTIVE' },
-            update: { ...merchantData, status: merchantData.status ?? 'ACTIVE' },
-          });
+          // Never overwrite another merchant: a name or account number already on
+          // file refuses the approval (the change stays pending for a rejection).
+          const duplicate = await merchantDuplicateError(prisma, merchantData);
+          if (duplicate) throw conflict(duplicate);
+          try {
+            await prisma.merchant.create({
+              data: { ...merchantData, status: merchantData.status ?? 'ACTIVE' },
+            });
+          } catch (error) {
+            if ((error as { code?: string })?.code === 'P2002')
+              throw conflict('A merchant with this name or account number already exists.');
+            throw error;
+          }
         } else if (changeType === 'UPDATE') {
+          const duplicate = await merchantDuplicateError(prisma, data.updated ?? {}, {
+            merchantId: entityId,
+          });
+          if (duplicate) throw conflict(duplicate);
           await prisma.merchant.update({
             where: { id: entityId },
             data: { ...data.updated },

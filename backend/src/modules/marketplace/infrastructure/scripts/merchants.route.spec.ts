@@ -74,3 +74,126 @@ describe('/merchants access', () => {
     expect(where).toEqual({});
   });
 });
+
+describe('/merchants duplicate name and account number (maker side)', () => {
+  const body = {
+    name: 'TechZone Electronics',
+    accountNumber: '7000100663371',
+    contactPersonName: 'Abebe',
+    contactPersonPhone: '0911223344',
+  };
+
+  /** The route with the given merchants on file and merchant requests waiting for approval. */
+  function routeWith(
+    onFile: { id: string; name: string; accountNumber: string }[],
+    pending: { entityId?: string; changeType: string; payload: unknown }[] = [],
+  ) {
+    const create = vi.fn(() => Promise.resolve({ id: 'change-1' }));
+    const findFirst = vi.fn(({ where }: { where: Record<string, unknown> }) => {
+      const notId = (where['NOT'] as { id?: string } | undefined)?.id;
+      const hit = onFile.find(
+        (m) =>
+          m.id !== notId &&
+          (where['name'] === undefined ||
+            m.name.toLowerCase() === String(where['name']).toLowerCase()) &&
+          (where['accountNumber'] === undefined || m.accountNumber === where['accountNumber']),
+      );
+      return Promise.resolve(hit ?? null);
+    });
+    const route = merchantsRoute(
+      fakeScriptDeps({
+        prisma: {
+          merchant: {
+            findFirst,
+            findUnique: () => Promise.resolve(onFile[0] ?? null),
+          },
+          pendingChange: {
+            create,
+            findMany: () =>
+              Promise.resolve(
+                pending.map((p) => ({
+                  ...p,
+                  entityId: p.entityId ?? null,
+                  payload: JSON.stringify(p.payload),
+                })),
+              ),
+          },
+        } as never,
+        getUserFromSession: () =>
+          Promise.resolve({
+            id: 'u-1',
+            merchantId: null,
+            branchId: null,
+            permissions: all,
+          }) as never,
+      }),
+    );
+    const send = (method: 'POST' | 'PUT', json: unknown) =>
+      route[method]({ json: () => Promise.resolve(json) } as never);
+    return { send, create };
+  }
+
+  it('refuses a new merchant whose name is already on file, whatever the case', async () => {
+    const { send, create } = routeWith([
+      { id: 'm-1', name: 'techzone electronics', accountNumber: '7000000000001' },
+    ]);
+    const res = await send('POST', body);
+    expect(res.status).toBe(409);
+    expect((res.body as { error: string }).error).toMatch(/already exists/);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('refuses a new merchant whose account number belongs to another merchant', async () => {
+    const { send, create } = routeWith([
+      { id: 'm-1', name: 'Other Shop', accountNumber: body.accountNumber },
+    ]);
+    const res = await send('POST', body);
+    expect(res.status).toBe(409);
+    expect((res.body as { error: string }).error).toMatch(/Other Shop/);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('refuses a duplicate of a merchant still waiting for approval', async () => {
+    const { send, create } = routeWith(
+      [],
+      [
+        {
+          changeType: 'CREATE',
+          payload: { created: { name: 'Other', accountNumber: body.accountNumber } },
+        },
+      ],
+    );
+    const res = await send('POST', body);
+    expect(res.status).toBe(409);
+    expect((res.body as { error: string }).error).toMatch(/waiting for approval/);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('queues a merchant whose name and account number are free', async () => {
+    const { send, create } = routeWith([
+      { id: 'm-1', name: 'Other Shop', accountNumber: '7000000000001' },
+    ]);
+    expect((await send('POST', body)).status).toBe(201);
+    expect(create).toHaveBeenCalledOnce();
+  });
+
+  it("lets an update keep the merchant's own name and account but not take another's", async () => {
+    const onFile = [
+      { id: 'm-1', name: 'TechZone Electronics', accountNumber: '7000100663371', branchId: null },
+      { id: 'm-2', name: 'Other Shop', accountNumber: '7000000000001', branchId: null },
+    ];
+    const own = routeWith(onFile, [
+      {
+        entityId: 'm-1',
+        changeType: 'UPDATE',
+        payload: { updated: { name: 'TechZone Electronics' } },
+      },
+    ]);
+    expect((await own.send('PUT', { id: 'm-1', name: 'TechZone Electronics' })).status).toBe(200);
+
+    const taken = routeWith(onFile);
+    const res = await taken.send('PUT', { id: 'm-1', name: 'other shop' });
+    expect(res.status).toBe(409);
+    expect(taken.create).not.toHaveBeenCalled();
+  });
+});

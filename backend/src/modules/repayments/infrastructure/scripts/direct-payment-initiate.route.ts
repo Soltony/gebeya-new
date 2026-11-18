@@ -1,5 +1,8 @@
 /* Moved from gebeya/src/app/api/direct-payment/initiate/route.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
-import { type NextRequest, NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
+import {
+  type NextRequest,
+  NextResponse,
+} from '#modules/gebeya-core/infrastructure/route-script.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { format } from 'date-fns';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
@@ -61,22 +64,11 @@ export function directPaymentInitiateRoute(deps: ScriptDeps) {
         return NextResponse.json({ error: 'Missing orderId or amount.' }, { status: 400 });
       }
 
-      // --- Step 3: Fetch Order + Merchant + Provider (for collection account) ---
+      // --- Step 3: Fetch Order + Merchant (the receiving account) ---
       const order = await prisma.order.findUnique({
         where: { id: orderId },
         include: {
           merchant: { select: { id: true, accountNumber: true, name: true } },
-          loanApplication: {
-            select: {
-              product: {
-                select: {
-                  provider: {
-                    select: { id: true, collectionAccount: true, accountNumber: true },
-                  },
-                },
-              },
-            },
-          },
         },
       });
 
@@ -114,31 +106,20 @@ export function directPaymentInitiateRoute(deps: ScriptDeps) {
         );
       }
 
-      // For direct payments, use the Collection Account from the provider.
-      // Fallback: try the provider linked via loanApplication, then find the first active provider.
-      let receivingAccount: string | null = null;
-
-      // Try from the order's loanApplication -> product -> provider
-      const linkedProvider = (order as any).loanApplication?.product?.provider;
-      if (linkedProvider?.collectionAccount) {
-        receivingAccount = linkedProvider.collectionAccount;
-      }
-
-      // Fallback: fetch the first active provider's collection account
+      // A direct (non-BNPL) order is paid straight into the merchant's own account,
+      // never into a loan provider's collection account (nothing forwards it on).
+      const receivingAccount = order.merchant?.accountNumber?.trim() || null;
       if (!receivingAccount) {
-        const provider = await prisma.loanProvider.findFirst({
-          where: { status: 'ACTIVE' },
-          select: { collectionAccount: true, accountNumber: true },
-          orderBy: { displayOrder: 'asc' },
+        console.error('❌ The merchant has no account number for direct payment.', {
+          orderId,
+          merchantId: order.merchantId,
         });
-        receivingAccount = provider?.collectionAccount || provider?.accountNumber || null;
-      }
-
-      if (!receivingAccount) {
-        console.error('❌ No collection account configured on the provider for direct payment.');
         return NextResponse.json(
-          { error: 'No collection account is configured for receiving direct payments.' },
-          { status: 500 },
+          {
+            error:
+              'This merchant has no account number for receiving payments. Please contact support.',
+          },
+          { status: 422 },
         );
       }
 

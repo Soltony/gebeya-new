@@ -116,6 +116,8 @@
       "validation": {
         "accountNumberRequired": "የሂሳብ ቁጥር ያስፈልጋል።",
         "accountNumberFormat": "የሂሳብ ቁጥሩ በ7 መጀመር እና 13 አሃዝ መሆን አለበት።",
+        "accountNumberTaken": "ይህ የሂሳብ ቁጥር የሌላ ነጋዴ ነው።",
+        "nameTaken": "በዚህ ስም የተመዘገበ ነጋዴ አስቀድሞ አለ።",
         "phoneRequired": "ስልክ ቁጥር ያስፈልጋል።",
         "phoneFormat": "ልክ ያልሆነ የኢትዮጵያ ስልክ ቅርጸት። 0912345678፣ 912345678 ወይም +251912345678 ይጠቀሙ።",
         "emailFormat": "ልክ ያልሆነ የኢሜይል አድራሻ።",

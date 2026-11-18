@@ -233,6 +233,20 @@ export default function BranchPage() {
     );
     errors.contactPersonPhone = validatePhone(merchantContactPersonPhone, t);
     errors.contactPersonEmail = validateEmail(merchantContactPersonEmail, t);
+    // Name and account number are unique among merchants on file and those waiting for
+    // approval (the server checks again, across every branch).
+    const others = [...merchants, ...pendingMerchants].filter(
+      (m) => !editingMerchant || m.id !== editingMerchant.id,
+    );
+    const name = merchantName.trim().toLowerCase();
+    const account = merchantAccountNumber.trim();
+    if (!errors.name && others.some((m) => String(m.name ?? '').trim().toLowerCase() === name))
+      errors.name = t('validation.nameTaken');
+    if (
+      !errors.accountNumber &&
+      others.some((m) => String(m.accountNumber ?? '').trim() === account)
+    )
+      errors.accountNumber = t('validation.accountNumberTaken');
     setMerchantErrors(errors);
 
     const hasErrors = Object.values(errors).some((e) => e !== null);

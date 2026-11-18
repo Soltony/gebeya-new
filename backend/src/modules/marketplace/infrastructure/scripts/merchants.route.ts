@@ -1,9 +1,13 @@
 /* Moved from gebeya/src/app/api/merchants/route.ts (see gebeya-core/infrastructure/script-deps.ts),
    except that the merchant records are for bank staff only: a merchant's own users are
    refused (their screens read /merchants/options), and branch staff keep to their branch. */
-import { type NextRequest, NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
+import {
+  type NextRequest,
+  NextResponse,
+} from '#modules/gebeya-core/infrastructure/route-script.js';
 import { validateImageField } from '#modules/gebeya-core/infrastructure/validators.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
+import { merchantDuplicateError } from './merchant-uniqueness.js';
 
 /**
  * A merchant's own users are refused on every method: the merchant records
@@ -81,6 +85,14 @@ export function merchantsRoute(deps: ScriptDeps) {
       const iconError = validateImageField(iconUrl, 'Icon');
       if (iconError) return NextResponse.json({ error: iconError }, { status: 400 });
 
+      // The name and account number are unique: refuse a duplicate now, not at approval.
+      const duplicate = await merchantDuplicateError(
+        prisma,
+        { name, accountNumber },
+        { includePending: true },
+      );
+      if (duplicate) return NextResponse.json({ error: duplicate }, { status: 409 });
+
       // Create as PendingChange for maker-checker
       const pending = await prisma.pendingChange.create({
         data: {
@@ -153,6 +165,9 @@ export function merchantsRoute(deps: ScriptDeps) {
       }
 
       // Validate updated fields
+      if (name !== undefined && !String(name ?? '').trim())
+        return NextResponse.json({ error: 'Name is required' }, { status: 400 });
+      const finalName = name !== undefined ? String(name).trim() : existing.name;
       const finalAccountNumber =
         accountNumber !== undefined ? accountNumber : existing.accountNumber;
       if (finalAccountNumber?.trim() && !/^7\d{12}$/.test(finalAccountNumber.trim()))
@@ -178,6 +193,14 @@ export function merchantsRoute(deps: ScriptDeps) {
         if (iconError) return NextResponse.json({ error: iconError }, { status: 400 });
       }
 
+      // Another merchant (on file or waiting for approval) must not have this name or account.
+      const duplicate = await merchantDuplicateError(
+        prisma,
+        { name: finalName, accountNumber: finalAccountNumber },
+        { merchantId: id, includePending: true },
+      );
+      if (duplicate) return NextResponse.json({ error: duplicate }, { status: 409 });
+
       const pending = await prisma.pendingChange.create({
         data: {
           entityType: 'Merchant',
@@ -186,7 +209,7 @@ export function merchantsRoute(deps: ScriptDeps) {
           payload: JSON.stringify({
             original: existing,
             updated: {
-              name: name ?? existing.name,
+              name: finalName,
               status: status ?? existing.status,
               accountNumber:
                 accountNumber !== undefined
