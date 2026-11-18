@@ -114,7 +114,12 @@ interface ProductCardProps {
   checking?: boolean;
   /** The button's wording: "Apply", or "Choose" when picking a plan for a purchase. */
   actionLabel?: string;
+  /** Picking a plan for a purchase: the amount the loan would pay the shop. */
+  orderAmount?: number;
 }
+
+/** Amounts compared in whole cents, so 8 and 7.999999 count as the same. */
+const cents = (amount: number) => Math.round(amount * 100);
 
 export function ProductCard({
   product,
@@ -130,6 +135,7 @@ export function ProductCard({
   asOfDate,
   checking = false,
   actionLabel,
+  orderAmount,
 }: ProductCardProps) {
   const locale = useLocale();
   const t = useTranslations('borrowerPortal.productCard');
@@ -283,14 +289,28 @@ export function ProductCard({
 
   const maxShown =
     product.maxLoan && product.maxLoan > 0 ? product.maxLoan : (product.availableLimit ?? 0);
-  const blocked = !isEligible || availableToBorrow <= 0;
+  // For a purchase the loan is the order's amount. Below the plan's minimum it
+  // can never be used (loyalty points only lower the amount); above the limit
+  // it is said here, and points on the next step may still bring it within.
+  const minLoan = product.minLoan ?? 0;
+  const planMax = Math.min(
+    product.maxLoan && product.maxLoan > 0 ? product.maxLoan : Infinity,
+    trueAvailableLimit,
+  );
+  const belowMin = !!orderAmount && cents(orderAmount) < cents(minLoan);
+  const aboveLimit = !!orderAmount && !belowMin && cents(orderAmount) > cents(planMax);
+  const blocked = !isEligible || availableToBorrow <= 0 || belowMin;
   const reason = checking
     ? null
     : !isEligible
       ? eligibilityReason || t('notEligible')
       : availableToBorrow <= 0
         ? t('limitUsed')
-        : null;
+        : belowMin
+          ? t('orderBelowMin', { min: formatCurrency(minLoan) })
+          : aboveLimit
+            ? t('orderAboveLimit')
+            : null;
   const fees = [
     Number(product.serviceFee?.value) > 0 && {
       label: t('serviceFee'),

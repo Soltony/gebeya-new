@@ -311,7 +311,11 @@
         "rule": "{value} {condition}"
       },
       "inclusiveTax": "Inclusive tax",
-      "amountBetween": "Please enter an amount between {min} and {max}."
+      "amountBetween": "Please enter an amount between {min} and {max}.",
+      "planNotAvailableNow": "You can't borrow on this plan right now.",
+      "orderBelowPlanMin": "This order ({amount}) is less than this plan's minimum of {min}.",
+      "orderAbovePlanLimit": "This order ({amount}) is more than the {max} you can borrow on this plan.",
+      "chooseAnotherPlan": "Choose another plan"
     },
     "loanSummaryCard": {
       "maxLimit": "Max Limit",
@@ -359,7 +363,9 @@
       "apply": "Apply",
       "notEligible": "You are not eligible for this plan right now.",
       "limitUsed": "You have used your available limit. Repay to borrow again.",
-      "taxRateOn": "{rate}% on {components}"
+      "taxRateOn": "{rate}% on {components}",
+      "orderBelowMin": "This order is less than this plan's minimum of {min} ETB.",
+      "orderAboveLimit": "This order is more than you can borrow on this plan."
     },
     "repaymentDialog": {
       "repayYourLoan": "Repay your loan",

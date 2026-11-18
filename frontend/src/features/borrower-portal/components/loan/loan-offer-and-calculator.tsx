@@ -44,7 +44,12 @@ interface LoanOfferAndCalculatorProps {
   isSubmitting?: boolean;
   isBnplOrder?: boolean;
   bnplAmount?: number;
+  /** Pay later: back to the loan plans, offered when this plan can't lend the order's amount. */
+  onChangePlan?: () => void;
 }
+
+/** Amounts compared in whole cents, so 8 and 7.999999 count as the same. */
+const cents = (amount: number) => Math.round(amount * 100);
 
 const formatCurrency = (amount: number) => {
   if (amount === null || amount === undefined || isNaN(amount)) return '0.00 ETB';
@@ -102,6 +107,7 @@ export function LoanOfferAndCalculator({
   isSubmitting = false,
   isBnplOrder = false,
   bnplAmount,
+  onChangePlan,
 }: LoanOfferAndCalculatorProps) {
   const locale = useLocale();
   const tr = useTranslations('borrowerPortal.loanOfferAndCalculator');
@@ -215,10 +221,32 @@ export function LoanOfferAndCalculator({
     }
   };
 
+  const numericLoanAmount = typeof loanAmount === 'string' ? parseFloat(loanAmount) : loanAmount;
+  const fixedAmount = Boolean(isBnplOrder && bnplAmount);
+  // Pay later: the order sets the amount and there is no field to change it,
+  // so a plan that can't lend it says why (and the way back to the plans)
+  // instead of leaving a button that stops working. Worked out on every render:
+  // loyalty points can still bring the amount within the plan's limit.
+  const planProblem =
+    !fixedAmount || isNaN(numericLoanAmount)
+      ? null
+      : maxLoan <= 0
+        ? tr('planNotAvailableNow')
+        : cents(numericLoanAmount) < cents(minLoan)
+          ? tr('orderBelowPlanMin', {
+              min: formatCurrency(minLoan),
+              amount: formatCurrency(numericLoanAmount),
+            })
+          : cents(numericLoanAmount) > cents(maxLoan)
+            ? tr('orderAbovePlanLimit', {
+                max: formatCurrency(maxLoan),
+                amount: formatCurrency(numericLoanAmount),
+              })
+            : null;
+
   const handleAccept = () => {
-    const numericLoanAmount = typeof loanAmount === 'string' ? parseFloat(loanAmount) : loanAmount;
     if (calculationResult && !isNaN(numericLoanAmount)) {
-      if (!validateAmount(numericLoanAmount)) {
+      if (fixedAmount ? planProblem : !validateAmount(numericLoanAmount)) {
         return;
       }
       onAccept({
@@ -259,7 +287,8 @@ export function LoanOfferAndCalculator({
     );
   }
 
-  const fixedAmount = Boolean(isBnplOrder && bnplAmount);
+  const cannotAccept =
+    (fixedAmount ? !!planProblem : !!amountError) || isSubmitting || !calculationResult;
 
   return (
     <div className="space-y-4">
@@ -421,30 +450,52 @@ export function LoanOfferAndCalculator({
         </>
       )}
 
-      <ActionBar spacer="h-32">
-        <button
-          type="button"
-          className={cn(btn.primary, 'w-full')}
-          onClick={handleAccept}
-          disabled={!!amountError || isSubmitting || !calculationResult}
-          style={
-            !!amountError || isSubmitting || !calculationResult
-              ? undefined
-              : { backgroundColor: color, color: onColor }
-          }
-        >
-          {isSubmitting ? (
-            <>
-              <Loader2 className="h-5 w-5 animate-spin" />
-              {tr('processing')}
-            </>
-          ) : isBnplOrder ? (
-            tr('acceptAndPlaceOrder')
-          ) : (
-            tr('acceptAndGetThe')
-          )}
-        </button>
-        <p className="mt-2 text-center text-[11px] text-stone-500">{tr('byAcceptingYouAgree')}</p>
+      <ActionBar spacer={planProblem ? 'h-48' : 'h-32'}>
+        {planProblem ? (
+          <>
+            <p
+              role="status"
+              className="flex items-start gap-2 rounded-2xl bg-amber-50 px-3 py-2.5 text-[13px] leading-snug text-amber-900"
+            >
+              <Info className="mt-0.5 h-4 w-4 shrink-0" />
+              {planProblem}
+            </p>
+            {onChangePlan ? (
+              <button
+                type="button"
+                className={cn(btn.primary, 'mt-3 w-full')}
+                onClick={onChangePlan}
+                style={{ backgroundColor: color, color: onColor }}
+              >
+                {tr('chooseAnotherPlan')}
+              </button>
+            ) : null}
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              className={cn(btn.primary, 'w-full')}
+              onClick={handleAccept}
+              disabled={cannotAccept}
+              style={cannotAccept ? undefined : { backgroundColor: color, color: onColor }}
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                  {tr('processing')}
+                </>
+              ) : isBnplOrder ? (
+                tr('acceptAndPlaceOrder')
+              ) : (
+                tr('acceptAndGetThe')
+              )}
+            </button>
+            <p className="mt-2 text-center text-[11px] text-stone-500">
+              {tr('byAcceptingYouAgree')}
+            </p>
+          </>
+        )}
       </ActionBar>
     </div>
   );

@@ -803,6 +803,7 @@ export function DashboardClient({
                       asOfDate={asOfDate}
                       checking={isRecalculating}
                       actionLabel={checkout ? t('choose') : t('apply')}
+                      orderAmount={checkout ? checkoutAmount : undefined}
                     />
                   );
                 })}

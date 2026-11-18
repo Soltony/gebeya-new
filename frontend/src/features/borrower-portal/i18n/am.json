@@ -311,7 +311,11 @@
         "rule": "{value} {condition}"
       },
       "inclusiveTax": "ታክስን ያካተተ",
-      "amountBetween": "እባክዎ በ{min} እና በ{max} መካከል ያለ መጠን ያስገቡ።"
+      "amountBetween": "እባክዎ በ{min} እና በ{max} መካከል ያለ መጠን ያስገቡ።",
+      "planNotAvailableNow": "በአሁኑ ጊዜ በዚህ ዕቅድ መበደር አይችሉም።",
+      "orderBelowPlanMin": "ይህ ትዕዛዝ ({amount}) ከዚህ ዕቅድ ዝቅተኛ መጠን ({min}) ያነሰ ነው።",
+      "orderAbovePlanLimit": "ይህ ትዕዛዝ ({amount}) በዚህ ዕቅድ መበደር ከሚችሉት {max} በላይ ነው።",
+      "chooseAnotherPlan": "ሌላ ዕቅድ ይምረጡ"
     },
     "loanSummaryCard": {
       "maxLimit": "ከፍተኛ ገደብ",
@@ -359,7 +363,9 @@
       "apply": "አመልክት",
       "notEligible": "በአሁኑ ጊዜ ለዚህ ዕቅድ ብቁ አይደሉም።",
       "limitUsed": "የሚገኘውን ገደብዎን ተጠቅመዋል። እንደገና ለመበደር ይክፈሉ።",
-      "taxRateOn": "በ{components} ላይ {rate}%"
+      "taxRateOn": "በ{components} ላይ {rate}%",
+      "orderBelowMin": "ይህ ትዕዛዝ ከዚህ ዕቅድ ዝቅተኛ መጠን ({min} ብር) ያነሰ ነው።",
+      "orderAboveLimit": "ይህ ትዕዛዝ በዚህ ዕቅድ መበደር ከሚችሉት በላይ ነው።"
     },
     "repaymentDialog": {
       "repayYourLoan": "ብድርዎን ይክፈሉ",

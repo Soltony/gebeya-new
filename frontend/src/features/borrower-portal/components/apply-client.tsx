@@ -380,6 +380,7 @@ export function ApplyClient({
                 isSubmitting={isSubmitting}
                 isBnplOrder={isBnpl}
                 bnplAmount={financed}
+                onChangePlan={() => router.push(backHref)}
               />
             </>
           );
