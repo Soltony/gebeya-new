@@ -79,11 +79,12 @@ export const retentionRuns = apiRoute<ApiData<'GET /compliance/retention/runs'>>
 export const triggerJob = apiRoute<{ result: 'ran' | 'skipped' }, { name: string }>(
   MANAGE,
   async ({ api, params }) => {
-    if (!/^[a-z0-9-]{2,64}$/.test(params.name)) {
+    // Module jobs are namespaced ("gebeya:referral-earnings").
+    if (!/^[a-z0-9:-]{2,64}$/.test(params.name)) {
       return { data: { result: 'skipped' as const }, status: 400 };
     }
     const res = await api.post<{ result: 'ran' | 'skipped' }>(
-      `/compliance/jobs/${params.name}/run`,
+      `/compliance/jobs/${encodeURIComponent(params.name)}/run`,
       undefined,
       {
         timeoutMs: 300_000,
