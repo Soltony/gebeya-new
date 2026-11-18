@@ -28,7 +28,20 @@ import {
   RESOLVABLE_PENDING_PAYMENT_STATUSES,
 } from '#modules/repayments/domain/pending-payment-status.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
-import { notFound, refused } from '#modules/gebeya-core/application/gebeya-error.js';
+import { conflict, notFound, refused } from '#modules/gebeya-core/application/gebeya-error.js';
+
+const etb = (amount: number) =>
+  `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB`;
+
+/** Told to the checker when a resolved payment is more than the loan (or installment) owes. */
+function overpaymentMessage(amount: number, scope: 'installment' | 'loan', due: number): string {
+  if (scope === 'loan' && due < 0.01) return alreadyPaidMessage(amount);
+  return `The payment of ${etb(amount)} is more than the ${etb(due)} still due on this ${scope}. Nothing was recorded.`;
+}
+
+function alreadyPaidMessage(amount: number): string {
+  return `This loan is already fully paid, so approving would record this ${etb(amount)} payment a second time. Nothing was recorded: reject this request.`;
+}
 
 const approvalSchema = z.object({
   changeId: z.string(),
@@ -1845,10 +1858,12 @@ export function approvalsApplyScript(deps: ScriptDeps) {
 
       case 'PendingPaymentResolve':
         if (changeType !== 'CREATE') {
-          throw new Error('Invalid changeType for PendingPaymentResolve');
+          throw refused('Invalid changeType for PendingPaymentResolve');
         }
 
         {
+          // Every refusal below is an AppError, so the checker reads why
+          // (a plain Error reaches them as "An unexpected error occurred").
           const actorId = context?.actorId;
           const ipAddress = context?.ipAddress || 'N/A';
           const userAgent = context?.userAgent || 'N/A';
@@ -1857,17 +1872,17 @@ export function approvalsApplyScript(deps: ScriptDeps) {
           const loanId = data?.created?.loanId;
           const paymentAmount = Number(data?.created?.amount);
 
-          if (!pendingPaymentId) throw new Error('Missing pendingPaymentId');
-          if (!ftReference) throw new Error('Missing FT reference number');
-          if (!loanId) throw new Error('Missing loanId');
+          if (!pendingPaymentId) throw refused('Missing pendingPaymentId');
+          if (!ftReference) throw refused('Missing FT reference number');
+          if (!loanId) throw refused('Missing loanId');
           if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
-            throw new Error('Missing or invalid payment amount');
+            throw refused('Missing or invalid payment amount');
           }
 
           const pendingPayment = await prisma.pendingPayment.findUnique({
             where: { id: pendingPaymentId },
           });
-          if (!pendingPayment) throw new Error('Pending payment not found');
+          if (!pendingPayment) throw notFound('Pending payment not found');
           if (!isResolvablePendingPaymentStatus(pendingPayment.status)) {
             // The gateway callback settled it while the request sat in the
             // queue; the money is already on the loan, so approving is a no-op.
@@ -1881,8 +1896,8 @@ export function approvalsApplyScript(deps: ScriptDeps) {
             select: { id: true },
           });
           if (duplicateReference && duplicateReference.id !== pendingPaymentId) {
-            throw new Error(
-              `FT reference ${ftReference} is already recorded against another payment.`,
+            throw conflict(
+              `FT reference ${ftReference} is already recorded against another payment, so it cannot settle this one. Nothing was recorded: reject this request.`,
             );
           }
 
@@ -1904,7 +1919,10 @@ export function approvalsApplyScript(deps: ScriptDeps) {
             }),
             prisma.tax.findMany({ where: { status: 'ACTIVE' } }),
           ]);
-          if (!loan) throw new Error(`Loan with ID ${loanId} not found.`);
+          if (!loan) throw notFound(`Loan with ID ${loanId} not found.`);
+          // Paid off another way (the gateway, another resolution) while this
+          // intent stayed open: its money is most likely on the loan already.
+          if (loan.repaymentStatus === 'Paid') throw conflict(alreadyPaidMessage(paymentAmount));
 
           await prisma.$transaction(async (tx) => {
             // Claim the intent first: a gateway callback arriving mid-approval
@@ -1917,7 +1935,7 @@ export function approvalsApplyScript(deps: ScriptDeps) {
               data: { status: 'COMPLETED', transactionId: String(ftReference) },
             });
             if (claim.count === 0) {
-              throw new Error('This payment has already been processed.');
+              throw conflict('This payment has already been processed.');
             }
 
             const result = await applyBnplRepayment(tx, {
@@ -1942,9 +1960,10 @@ export function approvalsApplyScript(deps: ScriptDeps) {
             // either way — a checker is standing in front of this, so refuse the
             // approval instead of silently booking nothing.
             if (result.outcome === 'OVERPAYMENT') {
-              throw new Error(
-                `Payment of ${paymentAmount} exceeds the ${result.scope} balance due (${result.due}). Nothing was recorded.`,
-              );
+              throw refused(overpaymentMessage(paymentAmount, result.scope, result.due), {
+                scope: result.scope,
+                due: result.due,
+              });
             }
           });
 
@@ -1976,15 +1995,15 @@ export function approvalsApplyScript(deps: ScriptDeps) {
 
       case 'DirectPaymentResolve':
         if (changeType !== 'CREATE') {
-          throw new Error('Invalid changeType for DirectPaymentResolve');
+          throw refused('Invalid changeType for DirectPaymentResolve');
         }
 
         {
           const actorId = context?.actorId || 'N/A';
           const paymentId = data?.created?.directPendingPaymentId || entityId;
           const ftReference = data?.created?.ftReference ? String(data.created.ftReference) : null;
-          if (!paymentId) throw new Error('Missing directPendingPaymentId');
-          if (!ftReference) throw new Error('Missing FT reference number');
+          if (!paymentId) throw refused('Missing directPendingPaymentId');
+          if (!ftReference) throw refused('Missing FT reference number');
 
           let transition;
           try {
@@ -1993,7 +2012,7 @@ export function approvalsApplyScript(deps: ScriptDeps) {
             // waited, in which case approving changes nothing.
             transition = await resolvePushPaymentManually(paymentId, ftReference, actorId);
           } catch (error) {
-            if (error instanceof FtConflictError) throw new Error(error.message);
+            if (error instanceof FtConflictError) throw conflict(error.message);
             throw error;
           }
 

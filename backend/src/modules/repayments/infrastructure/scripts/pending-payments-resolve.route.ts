@@ -1,4 +1,8 @@
-/* Moved from gebeya/src/app/api/pending-payments/resolve/route.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
+/*
+ * Moved from gebeya/src/app/api/pending-payments/resolve/route.ts (see gebeya-core/infrastructure/script-deps.ts).
+ * Since 2026-11-18 it also refuses a paid-off loan and an FT reference already
+ * used or already in a waiting request, which approval would refuse anyway.
+ */
 import { type NextRequest, NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
 import { isResolvablePendingPaymentStatus } from '#modules/repayments/domain/pending-payment-status.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
@@ -94,6 +98,45 @@ export function pendingPaymentsResolveRoute(deps: ScriptDeps) {
           changeId: existingPending.id,
         },
         { status: 200 },
+      );
+    }
+
+    // Refused now rather than at approval, where the checker could only reject
+    // it: a paid-off loan has nothing left for this money to settle (it was most
+    // likely booked another way), and one FT reference settles one payment.
+    if (pendingPayment.loan?.repaymentStatus === 'Paid') {
+      return NextResponse.json(
+        {
+          error:
+            'This loan is already fully paid, so this payment has nothing left to settle (it was most likely recorded another way). Check the loan’s payments before resolving.',
+        },
+        { status: 409 },
+      );
+    }
+    const usedReference = await prisma.pendingPayment.findUnique({
+      where: { transactionId: ftReference },
+      select: { id: true },
+    });
+    if (usedReference && usedReference.id !== pendingPaymentId) {
+      return NextResponse.json(
+        { error: `FT reference ${ftReference} is already recorded against another payment.` },
+        { status: 409 },
+      );
+    }
+    const requestedReference = await prisma.pendingChange.findFirst({
+      where: {
+        status: 'PENDING',
+        entityType: 'PendingPaymentResolve',
+        payload: { contains: `"ftReference":${JSON.stringify(ftReference)}` },
+      },
+      select: { id: true },
+    });
+    if (requestedReference) {
+      return NextResponse.json(
+        {
+          error: `FT reference ${ftReference} is already in another resolve request waiting for approval.`,
+        },
+        { status: 409 },
       );
     }
 
