@@ -30,6 +30,7 @@
       "eG100000": "e.g., 100000",
       "displayOrder": "Display Order",
       "nplThresholdDays": "NPL Threshold (Days)",
+      "nplThresholdHint": "Days a loan can be past its due date before the borrower is flagged NPL. 0 flags them as soon as a loan is overdue.",
       "icon": "Icon",
       "customIcon": "Custom Icon",
       "color": "Color",

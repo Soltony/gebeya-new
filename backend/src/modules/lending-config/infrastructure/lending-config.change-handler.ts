@@ -14,6 +14,7 @@ import { validateIconValue } from '#modules/gebeya-core/infrastructure/validator
 import { DEFAULT_LEDGER_ACCOUNTS } from '../domain/provider-defaults.js';
 import { checkTaxFields, taxFieldsOf } from '../application/tax-change.js';
 import { loanAmountRangeProblem, rangeAfterChange } from '../application/product-amounts.js';
+import { nplThresholdProblem } from '../domain/npl-threshold.js';
 
 type ChangePayload = { original?: any; created?: any; updated?: any };
 
@@ -264,6 +265,29 @@ export class LendingConfigChangeHandler implements ChangeHandler {
   }
 
   /**
+   * What is wrong with the NPL threshold a provider change sets (0 or more
+   * whole days), or null. One an update leaves as stored is not refused for it.
+   */
+  private async nplThresholdChangeProblem(
+    changeType: string,
+    entityId: string | null | undefined,
+    data: ChangePayload,
+  ): Promise<string | null> {
+    if (changeType !== 'CREATE' && changeType !== 'UPDATE') return null;
+    const fields: Record<string, unknown> | undefined =
+      changeType === 'CREATE' ? data.created : data.updated;
+    if (!fields || fields.nplThresholdDays === undefined) return null;
+    if (changeType === 'UPDATE' && entityId) {
+      const stored = await this.db.db.loanProvider.findUnique({
+        where: { id: entityId },
+        select: { nplThresholdDays: true },
+      });
+      if (stored?.nplThresholdDays === fields.nplThresholdDays) return null;
+    }
+    return nplThresholdProblem(fields.nplThresholdDays);
+  }
+
+  /**
    * Checks a submitted change; an update/delete puts the entity in its pending
    * state while the change waits. Returns the payload to queue when the server
    * rebuilt it: a tax change entirely (taxPayload), a provider's or product's
@@ -280,6 +304,14 @@ export class LendingConfigChangeHandler implements ChangeHandler {
     }
     if (change.entityType === 'LoanProduct') {
       const problem = await this.loanAmountProblem(
+        change.changeType,
+        change.entityId,
+        parsePayload(change.payload ?? ''),
+      );
+      if (problem) throw badRequest(problem);
+    }
+    if (change.entityType === 'LoanProvider') {
+      const problem = await this.nplThresholdChangeProblem(
         change.changeType,
         change.entityId,
         parsePayload(change.payload ?? ''),
@@ -329,6 +361,11 @@ export class LendingConfigChangeHandler implements ChangeHandler {
     void context;
     switch (change.entityType) {
       case 'LoanProvider': {
+        // Checked again: a change queued before the check existed may break it.
+        const thresholdProblem = await this.nplThresholdChangeProblem(changeType, entityId, data);
+        if (thresholdProblem) {
+          throw badRequest(`${thresholdProblem} Reject this change; the maker can submit a corrected one.`);
+        }
         if (changeType === "UPDATE") {
           const {
             id,

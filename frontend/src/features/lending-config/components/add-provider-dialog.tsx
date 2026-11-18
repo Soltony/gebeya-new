@@ -73,7 +73,8 @@ export function AddProviderDialog({
         accountNumber: provider.accountNumber || null,
         collectionAccount: (provider as any).collectionAccount || null,
         startingCapital: provider.startingCapital || 0,
-        nplThresholdDays: provider.nplThresholdDays || 60,
+        // `??`, not `||`: 0 (flag as soon as a loan is overdue) is a threshold, not a blank.
+        nplThresholdDays: provider.nplThresholdDays ?? 60,
       });
     } else {
       setFormData({
@@ -221,12 +222,23 @@ export function AddProviderDialog({
             <Input
               id="nplThresholdDays"
               type="number"
+              // Days past the due date (0 = as soon as overdue), as the backend accepts them.
+              min={0}
+              max={3650}
+              step={1}
               value={formData.nplThresholdDays}
               onChange={handleChange}
               required
+              aria-describedby="nplThresholdDays-hint"
               className="col-span-3"
               style={{ '--ring': primaryColor } as React.CSSProperties}
             />
+            <p
+              id="nplThresholdDays-hint"
+              className="col-span-3 col-start-2 -mt-2 text-xs text-muted-foreground"
+            >
+              {t('nplThresholdHint')}
+            </p>
           </div>
           <div className="grid grid-cols-4 items-center gap-4">
             <Label className="text-right">{t('icon')}</Label>

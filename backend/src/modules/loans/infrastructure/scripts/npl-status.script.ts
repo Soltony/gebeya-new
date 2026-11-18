@@ -1,10 +1,25 @@
-/* Moved from gebeya/src/actions/npl.ts — the logic is unchanged (see gebeya-core/infrastructure/script-deps.ts). */
+/*
+ * Moved from gebeya/src/actions/npl.ts (see gebeya-core/infrastructure/script-deps.ts).
+ * Since 2026-11-18 the threshold counts days past the due date on the business
+ * day; it counted from the disbursement date on the real date, so a threshold
+ * of 0 flagged every unpaid loan, even ones not yet due.
+ */
 import { subDays } from 'date-fns';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
+import { nplThresholdProblem } from '#modules/lending-config/domain/npl-threshold.js';
+
+/**
+ * The due dates past a provider's NPL threshold on the business day `asOf`
+ * (start of day): a loan due before the returned day is more than `days` days
+ * past due. With 0, any overdue loan; a loan not yet due never is.
+ */
+export function nplDueBefore(asOf: Date, days: number): Date {
+  return subDays(asOf, days);
+}
 
 /** Flags borrowers with loans past their provider's NPL threshold (and tells them by SMS). */
 export function nplStatusScript(deps: ScriptDeps) {
-  const { prisma, console, sendSms } = deps;
+  const { prisma, console, sendSms, getAsOfDate } = deps;
   /**
    * @fileOverview Implements logic to identify and flag Non-Performing Loans (NPL).
    *
@@ -36,20 +51,26 @@ export function nplStatusScript(deps: ScriptDeps) {
     }
 
     let totalUpdatedCount = 0;
+    const asOf = getAsOfDate();
 
     for (const provider of providers) {
-      const nplThresholdDate = subDays(new Date(), provider.nplThresholdDays);
+      const days = provider.nplThresholdDays;
+      const thresholdProblem = nplThresholdProblem(days);
+      if (thresholdProblem) {
+        console.warn(`[npl] provider ${provider.id} skipped (threshold ${days}): ${thresholdProblem}`);
+        continue;
+      }
       const productIds = provider.products.map((p) => p.id);
 
       if (productIds.length === 0) continue;
 
-      // Find all unpaid loans for this provider where the due date has passed the NPL threshold
+      // Unpaid loans of this provider more than `days` days past their due date.
       const overdueLoans = await prisma.loan.findMany({
         where: {
           productId: { in: productIds },
           repaymentStatus: 'Unpaid',
-          disbursedDate: {
-            lt: nplThresholdDate,
+          dueDate: {
+            lt: nplDueBefore(asOf, days),
           },
         },
         select: {

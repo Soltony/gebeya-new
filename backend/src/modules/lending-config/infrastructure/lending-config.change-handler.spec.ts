@@ -36,11 +36,21 @@ function handler() {
     create: vi.fn(() => Promise.resolve({})),
     update: vi.fn(() => Promise.resolve({})),
   };
+  const providers: Record<string, { status: string; nplThresholdDays: number }> = {
+    'provider-1': { status: 'Active', nplThresholdDays: 60 },
+    'provider-bad': { status: 'Active', nplThresholdDays: -1 },
+  };
+  const loanProvider = {
+    findUnique: vi.fn(({ where }: { where: { id: string } }) =>
+      Promise.resolve(providers[where.id] ?? null),
+    ),
+    update: vi.fn(() => Promise.resolve({})),
+  };
   const prisma = {
-    db: { tax, loanProduct },
-    client: { tax, loanProduct },
+    db: { tax, loanProduct, loanProvider },
+    client: { tax, loanProduct, loanProvider },
   } as unknown as PrismaService;
-  return { handler: new LendingConfigChangeHandler(prisma), tax, loanProduct, storedTax };
+  return { handler: new LendingConfigChangeHandler(prisma), tax, loanProduct, loanProvider, storedTax };
 }
 
 /** An update of `tax-1` as the tax screen sends it: `original` is the tax the page showed. */
@@ -310,6 +320,64 @@ describe('loan product amounts (maker–checker)', () => {
     expect(loanProduct.create).not.toHaveBeenCalled();
     await h.apply(queued({ entityType: 'LoanProduct', payload: newProduct(1000, 5000).payload }), context);
     expect(loanProduct.create).toHaveBeenCalled();
+  });
+});
+
+/** A provider edit as the provider dialog sends it: the provider shown, with the dialog's fields over it. */
+const providerUpdate = (entityId: string, nplThresholdDays: unknown) => ({
+  entityType: 'LoanProvider',
+  changeType: 'UPDATE',
+  entityId,
+  payload: JSON.stringify({
+    original: { id: entityId, name: 'NIB', nplThresholdDays: 60 },
+    updated: { id: entityId, name: 'NIB', nplThresholdDays },
+  }),
+});
+
+describe('provider NPL threshold (maker–checker)', () => {
+  it('accepts 0 (flag as soon as overdue) and refuses a negative, fractional or missing number', async () => {
+    const { handler: h } = handler();
+    await expect(h.onSubmit(providerUpdate('provider-1', 0), bankStaff)).resolves.toBeDefined();
+    await expect(h.onSubmit(providerUpdate('provider-1', 90), bankStaff)).resolves.toBeDefined();
+    for (const days of [-1, 1.5, null, '30', 3651]) {
+      await expect(
+        h.onSubmit(providerUpdate('provider-1', days), bankStaff),
+        String(days),
+      ).rejects.toMatchObject({ code: 'BAD_REQUEST', message: expect.stringContaining('NPL threshold') });
+    }
+  });
+
+  it('writes a threshold of 0 when the change is approved', async () => {
+    const { handler: h, loanProvider } = handler();
+    const { payload } = providerUpdate('provider-1', 0);
+    await h.apply(
+      queued({ entityType: 'LoanProvider', entityId: 'provider-1', changeType: 'UPDATE', payload }),
+      context,
+    );
+    expect(loanProvider.update).toHaveBeenCalledWith({
+      where: { id: 'provider-1' },
+      data: expect.objectContaining({ nplThresholdDays: 0, status: 'Active' }),
+    });
+  });
+
+  it('lets other edits through for a provider stored with a bad threshold', async () => {
+    const { handler: h } = handler();
+    await expect(h.onSubmit(providerUpdate('provider-bad', -1), bankStaff)).resolves.toBeDefined();
+    await expect(h.onSubmit(providerUpdate('provider-bad', -2), bankStaff)).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
+  });
+
+  it('will not apply a threshold queued before the check', async () => {
+    const { handler: h, loanProvider } = handler();
+    const { payload } = providerUpdate('provider-1', -30);
+    await expect(
+      h.apply(
+        queued({ entityType: 'LoanProvider', entityId: 'provider-1', changeType: 'UPDATE', payload }),
+        context,
+      ),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST', message: expect.stringContaining('Reject this change') });
+    expect(loanProvider.update).not.toHaveBeenCalled();
   });
 });
 
