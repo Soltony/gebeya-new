@@ -204,7 +204,8 @@ function OrderRow({ order }: { order: CustomerOrder }) {
           </span>
         </div>
         <p className="tg-hint mt-0.5 truncate text-[13px]">
-          {orderRef(order.id)} · {order.merchant?.name ?? t('shop')} · {shortDate(order.createdAt)}
+          {orderRef(order.id)} · {order.merchant?.name ?? t('shop')} ·{' '}
+          {shortDate(order.createdAt, locale)}
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <OrderStatusBadge status={order.status} />

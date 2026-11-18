@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { AlertTriangle, Download, Loader2, Send } from 'lucide-react';
 import { useState } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/shadcn/alert';
@@ -43,6 +43,7 @@ export function OverviewTab({
   onShowSettlements: (status: 'PENDING_APPROVAL' | 'APPROVED') => void;
   onPrepare: (merchantId?: string) => void;
 }>) {
+  const locale = useLocale();
   const t = useTranslations('discountSettlements.overviewTab');
   const { toast } = useToast();
   const [exporting, setExporting] = useState(false);
@@ -242,7 +243,7 @@ export function OverviewTab({
                           )}
                         </TableCell>
                         <TableCell className="whitespace-nowrap">
-                          {formatDay(m.lastPaidOn)}
+                          {formatDay(m.lastPaidOn, locale)}
                         </TableCell>
                         <TableCell className="text-right">
                           {access.prepare && m.totals.DUE.amount > 0 ? (

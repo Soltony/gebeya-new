@@ -8,6 +8,7 @@ import { cn } from '@/shared/gebeya/lib/utils';
 import { Tooltip } from '@/shared/ui/menu';
 import { formatMoney } from '../lib/format';
 import { AGING_CLASSES } from '../types';
+import { useCodeLabel } from '@/shared/gebeya/hooks/use-labels';
 
 /** A borrower: name, then phone and bank account in full. */
 export function BorrowerCell({
@@ -93,6 +94,7 @@ export function LoanStatusBadge({ status }: { status: string | null | undefined 
 
 /** Outcome of a disbursement or repayment transaction (Success, Failure, Pending, POSTED, ...). */
 export function TxnStatusBadge({ status }: { status: string | null | undefined }) {
+  const codeLabel = useCodeLabel();
   if (!status) return null;
   const value = status.toLowerCase();
   const failed = value === 'failure' || value === 'failed' || value.startsWith('status ');
@@ -106,7 +108,7 @@ export function TxnStatusBadge({ status }: { status: string | null | undefined }
         pending && 'bg-amber-100 text-amber-900',
       )}
     >
-      {status}
+      {codeLabel(status)}
     </Badge>
   );
 }

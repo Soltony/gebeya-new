@@ -1,7 +1,7 @@
 'use client';
 
 import { useOnboardingVocab } from './use-vocab';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { ArrowDown, ArrowUp, Eye, EyeOff, FileQuestion, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/shared/shadcn/button';
@@ -34,6 +34,7 @@ import {
   type FieldType,
   type RegistrationPolicy,
   type Section,
+  inLocale,
 } from '../../lib/policy';
 import type { BuilderOptions } from '../../types';
 import { QuestionSheet } from './question-sheet';
@@ -54,6 +55,7 @@ export function FormEditor({
   readOnly: boolean;
   onChange: (policy: RegistrationPolicy) => void;
 }>) {
+  const locale = useLocale();
   const vocab = useOnboardingVocab();
   const t = useTranslations('merchantOnboarding.formEditor');
   const { toast } = useToast();
@@ -132,10 +134,10 @@ export function FormEditor({
                   <span className="mr-2 text-muted-foreground">
                     {t('step', { value: sectionIndex + 1 })}
                   </span>
-                  {section.title.en}
+                  {inLocale(section.title, locale)}
                 </CardTitle>
                 {section.description.en ? (
-                  <CardDescription>{section.description.en}</CardDescription>
+                  <CardDescription>{inLocale(section.description, locale)}</CardDescription>
                 ) : null}
               </div>
               {readOnly ? null : (
@@ -343,6 +345,7 @@ function QuestionRow({
   onToggle: () => void;
   onRemove: () => void;
 }>) {
+  const locale = useLocale();
   const vocab = useOnboardingVocab();
   const t = useTranslations('merchantOnboarding.formEditor');
   const core = isCoreField(field.key) ? CORE_FIELDS[field.key] : null;
@@ -355,7 +358,9 @@ function QuestionRow({
     >
       <FileQuestion className="h-4 w-4 shrink-0 text-muted-foreground" />
       <button type="button" className="min-w-0 flex-1 text-left" onClick={onEdit}>
-        <span className="block truncate text-sm font-medium">{field.label.en || field.key}</span>
+        <span className="block truncate text-sm font-medium">
+          {inLocale(field.label, locale) || field.key}
+        </span>
         <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           <span>{vocab.fieldType(field.type)}</span>
           <span className="font-mono">· {field.key}</span>

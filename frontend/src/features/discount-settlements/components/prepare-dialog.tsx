@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { AlertTriangle, Loader2, Send } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/shared/shadcn/button';
@@ -42,6 +42,7 @@ export function PrepareDialog({
   /** Opened from one merchant's row: only that merchant is chosen. */
   merchantId?: string;
 }>) {
+  const locale = useLocale();
   const t = useTranslations('discountSettlements.prepareDialog');
   const { toast } = useToast();
   const today = addisDay();
@@ -178,7 +179,7 @@ export function PrepareDialog({
               ) : merchants.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
-                    {t('nothingIsDueFor', { cutoffDate: formatDay(cutoffDate) })}
+                    {t('nothingIsDueFor', { cutoffDate: formatDay(cutoffDate, locale) })}
                   </TableCell>
                 </TableRow>
               ) : (

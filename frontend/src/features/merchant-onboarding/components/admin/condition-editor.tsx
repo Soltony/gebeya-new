@@ -1,7 +1,7 @@
 'use client';
 
-import { useOnboardingVocab } from './use-vocab';
-import { useTranslations } from 'next-intl';
+import { useConditionWords, useOnboardingVocab } from './use-vocab';
+import { useLocale, useTranslations } from 'next-intl';
 import { FolderPlus, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/shared/shadcn/button';
 import { Checkbox } from '@/shared/shadcn/checkbox';
@@ -26,7 +26,6 @@ import {
   OPERATORS,
   VALUE_KIND_OF,
   conditionProblems,
-  describeCondition,
   operatorsFor,
   subjectKind,
   type Condition,
@@ -36,7 +35,9 @@ import {
   type GroupCondition,
   type Operator,
   type TestCondition,
+  inLocale,
 } from '../../lib/policy';
+import { describeConditionIn } from '../../lib/condition-words';
 import type { ResolvedOption } from '../../types';
 import { NumberField } from './shared';
 
@@ -103,6 +104,7 @@ export function ConditionEditor({
   emptyLabel?: string;
 }>) {
   const t = useTranslations('merchantOnboarding.conditionEditor');
+  const words = useConditionWords();
   if (!value) {
     return (
       <div className="flex flex-wrap items-center gap-3 rounded-md border border-dashed p-3 text-sm">
@@ -120,8 +122,10 @@ export function ConditionEditor({
       </div>
     );
   }
-  const labelOf = (field: FieldDef | undefined, v: string) =>
-    (field && context.choices[field.key]?.find((o) => o.value === v)?.label.en) ?? v;
+  const labelOf = (field: FieldDef | undefined, v: string) => {
+    const option = field && context.choices[field.key]?.find((o) => o.value === v);
+    return option ? inLocale(option.label, words.locale) || v : v;
+  };
   const problems = conditionProblems(
     value,
     { fields: context.fields },
@@ -142,7 +146,7 @@ export function ConditionEditor({
       />
       <p className="rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
         <span className="font-medium text-foreground">{t('inWords')} </span>
-        {describeCondition(value, { fields: context.fields }, labelOf)}
+        {describeConditionIn(value, { fields: context.fields }, words, labelOf)}
       </p>
       {problems.length ? (
         <ul className="list-disc space-y-0.5 pl-5 text-xs font-medium text-destructive">
@@ -287,6 +291,7 @@ function TestEditor({
   onChange: (test: TestCondition) => void;
   onRemove?: () => void;
 }>) {
+  const locale = useLocale();
   const vocab = useOnboardingVocab();
   const t = useTranslations('merchantOnboarding.conditionEditor');
   const kind = subjectKind(test, { fields: context.fields });
@@ -316,7 +321,7 @@ function TestEditor({
             <SelectLabel>{t('questions')}</SelectLabel>
             {context.fields.map((f) => (
               <SelectItem key={f.key} value={`field:${f.key}`}>
-                {f.label.en || f.key}
+                {inLocale(f.label, locale) || f.key}
                 <span className="ml-1 text-xs text-muted-foreground">
                   · {vocab.fieldType(f.type)}
                   {f.enabled ? '' : t('off')}
@@ -393,6 +398,7 @@ function OperandEditor({
   context: ConditionContext;
   onChange: (value: ConditionValue | undefined) => void;
 }>) {
+  const locale = useLocale();
   const t = useTranslations('merchantOnboarding.conditionEditor');
   const value = test.value;
   const object = value && typeof value === 'object' && !Array.isArray(value) ? value : null;
@@ -554,7 +560,7 @@ function OperandEditor({
                   )
                 }
               />
-              {option.label.en}
+              {inLocale(option.label, locale) || option.value}
             </label>
           ))}
         </div>

@@ -1,6 +1,7 @@
 import type { Translate } from '@/shared/i18n/translate';
+import { describeConditionIn, type ConditionWords } from './condition-words';
 import {
-  describeCondition,
+  inLocale,
   type Condition,
   type FieldDef,
   type RegistrationPolicy,
@@ -21,8 +22,12 @@ export interface PolicyChange {
 /** `t` is bound to merchantOnboarding: words under policyDiff, names under vocab. */
 const yesNo = (value: boolean, t: Translate) => (value ? t('policyDiff.yes') : t('policyDiff.no'));
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-const words = (condition: Condition | null, policy: RegistrationPolicy, none: string) =>
-  condition ? describeCondition(condition, policy) : none;
+const words = (
+  condition: Condition | null,
+  policy: RegistrationPolicy,
+  none: string,
+  cw: ConditionWords,
+) => (condition ? describeConditionIn(condition, policy, cw) : none);
 
 function fieldDetails(
   a: FieldDef,
@@ -30,22 +35,33 @@ function fieldDetails(
   before: RegistrationPolicy,
   after: RegistrationPolicy,
   t: Translate,
+  locale: string,
 ) {
+  const cw = { t, locale };
   const details: string[] = [];
   const note = (label: string, from: string, to: string) =>
     details.push(t('policyDiff.change', { label: t(`policyDiff.label.${label}`), from, to }));
   const always = t('policyDiff.always');
   const never = t('policyDiff.never');
-  if (!same(a.label, b.label)) note('question', `“${a.label.en}”`, `“${b.label.en}”`);
+  if (!same(a.label, b.label))
+    note('question', `“${inLocale(a.label, locale)}”`, `“${inLocale(b.label, locale)}”`);
   if (a.type !== b.type)
     note('type', t(`vocab.fieldType.${a.type}`), t(`vocab.fieldType.${b.type}`));
   if (a.section !== b.section) note('section', a.section, b.section);
   if (a.enabled !== b.enabled) note('asked', yesNo(a.enabled, t), yesNo(b.enabled, t));
   if (a.required !== b.required) note('required', yesNo(a.required, t), yesNo(b.required, t));
   if (!same(a.visibleWhen, b.visibleWhen))
-    note('shownWhen', words(a.visibleWhen, before, always), words(b.visibleWhen, after, always));
+    note(
+      'shownWhen',
+      words(a.visibleWhen, before, always, cw),
+      words(b.visibleWhen, after, always, cw),
+    );
   if (!same(a.requiredWhen, b.requiredWhen))
-    note('requiredWhen', words(a.requiredWhen, before, never), words(b.requiredWhen, after, never));
+    note(
+      'requiredWhen',
+      words(a.requiredWhen, before, never, cw),
+      words(b.requiredWhen, after, never, cw),
+    );
   if (!same(a.options, b.options)) details.push(t('policyDiff.choicesChanged'));
   if (!same(a.help, b.help)) details.push(t('policyDiff.helpChanged'));
   if (a.showTerms !== b.showTerms)
@@ -75,7 +91,9 @@ function ruleDetails(
   before: RegistrationPolicy,
   after: RegistrationPolicy,
   t: Translate,
+  locale: string,
 ) {
+  const cw = { t, locale };
   const details: string[] = [];
   const note = (label: string, from: string, to: string) =>
     details.push(t('policyDiff.change', { label: t(`policyDiff.label.${label}`), from, to }));
@@ -83,9 +101,13 @@ function ruleDetails(
   if (a.name !== b.name) note('name', `“${a.name}”`, `“${b.name}”`);
   if (a.enabled !== b.enabled) note('on', yesNo(a.enabled, t), yesNo(b.enabled, t));
   if (!same(a.requirement, b.requirement))
-    note('requires', words(a.requirement, before, '—'), words(b.requirement, after, '—'));
+    note('requires', words(a.requirement, before, '—', cw), words(b.requirement, after, '—', cw));
   if (!same(a.appliesWhen, b.appliesWhen))
-    note('appliesWhen', words(a.appliesWhen, before, always), words(b.appliesWhen, after, always));
+    note(
+      'appliesWhen',
+      words(a.appliesWhen, before, always, cw),
+      words(b.appliesWhen, after, always, cw),
+    );
   if (a.onFail !== b.onFail)
     note('whenNotMet', t(`vocab.failOutcome.${a.onFail}`), t(`vocab.failOutcome.${b.onFail}`));
   if (a.points !== b.points) note('points', String(a.points), String(b.points));
@@ -130,6 +152,7 @@ export function policyDiff(
   before: RegistrationPolicy,
   after: RegistrationPolicy,
   t: Translate,
+  locale = 'en',
 ): PolicyChange[] {
   const changes: PolicyChange[] = [];
   const openClosed = (open: boolean) => (open ? t('policyDiff.open') : t('policyDiff.closed'));
@@ -165,18 +188,28 @@ export function policyDiff(
   for (const section of after.sections) {
     const old = before.sections.find((s) => s.id === section.id);
     if (!old)
-      changes.push({ area: 'Sections', kind: 'added', name: section.title.en, details: [] });
+      changes.push({
+        area: 'Sections',
+        kind: 'added',
+        name: inLocale(section.title, locale),
+        details: [],
+      });
     else if (!same(old, section))
       changes.push({
         area: 'Sections',
         kind: 'changed',
-        name: section.title.en,
+        name: inLocale(section.title, locale),
         details: [t('policyDiff.titleOrDescriptionChanged')],
       });
   }
   for (const section of before.sections)
     if (!after.sections.some((s) => s.id === section.id))
-      changes.push({ area: 'Sections', kind: 'removed', name: section.title.en, details: [] });
+      changes.push({
+        area: 'Sections',
+        kind: 'removed',
+        name: inLocale(section.title, locale),
+        details: [],
+      });
   if (
     same(before.sections.map((s) => s.id).sort(), after.sections.map((s) => s.id).sort()) &&
     !same(
@@ -197,7 +230,7 @@ export function policyDiff(
       changes.push({
         area: 'Questions',
         kind: 'added',
-        name: field.label.en,
+        name: inLocale(field.label, locale),
         details: [
           field.required
             ? t('policyDiff.typeRequired', { type: t(`vocab.fieldType.${field.type}`) })
@@ -205,14 +238,24 @@ export function policyDiff(
         ],
       });
     else {
-      const details = fieldDetails(old, field, before, after, t);
+      const details = fieldDetails(old, field, before, after, t, locale);
       if (details.length)
-        changes.push({ area: 'Questions', kind: 'changed', name: field.label.en, details });
+        changes.push({
+          area: 'Questions',
+          kind: 'changed',
+          name: inLocale(field.label, locale),
+          details,
+        });
     }
   }
   for (const field of before.fields)
     if (!after.fields.some((f) => f.key === field.key))
-      changes.push({ area: 'Questions', kind: 'removed', name: field.label.en, details: [] });
+      changes.push({
+        area: 'Questions',
+        kind: 'removed',
+        name: inLocale(field.label, locale),
+        details: [],
+      });
 
   for (const rule of after.rules) {
     const old = before.rules.find((r) => r.id === rule.id);
@@ -222,7 +265,9 @@ export function policyDiff(
         kind: 'added',
         name: rule.name,
         details: [
-          t('policyDiff.requires', { condition: describeCondition(rule.requirement, after) }),
+          t('policyDiff.requires', {
+            condition: describeConditionIn(rule.requirement, after, { t, locale }),
+          }),
           rule.points
             ? t('policyDiff.whenNotMetPoints', {
                 outcome: t(`vocab.failOutcome.${rule.onFail}`),
@@ -232,7 +277,7 @@ export function policyDiff(
         ],
       });
     else {
-      const details = ruleDetails(old, rule, before, after, t);
+      const details = ruleDetails(old, rule, before, after, t, locale);
       if (details.length)
         changes.push({ area: 'Criteria', kind: 'changed', name: rule.name, details });
     }

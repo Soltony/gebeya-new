@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { AlertTriangle, FileText } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Alert, AlertDescription } from '@/shared/shadcn/alert';
@@ -15,7 +15,7 @@ import {
 } from '@/shared/shadcn/select';
 import { Switch } from '@/shared/shadcn/switch';
 import { maxScoreOf } from '../../lib/engine';
-import { TERMS_TEMPLATE, type RegistrationPolicy } from '../../lib/policy';
+import { inLocale, TERMS_TEMPLATE, type RegistrationPolicy } from '../../lib/policy';
 import type { BuilderOptions } from '../../types';
 import { LocalizedInput, NumberField, Setting } from './shared';
 
@@ -57,6 +57,7 @@ function TermsCard({
   readOnly: boolean;
   onChange: (policy: RegistrationPolicy) => void;
 }>) {
+  const locale = useLocale();
   const t = useTranslations('merchantOnboarding.settingsEditor');
   const { terms } = policy;
   const setTerms = (next: Partial<RegistrationPolicy['terms']>) =>
@@ -111,7 +112,7 @@ function TermsCard({
               {t('shownFrom')}{' '}
               {linked.map((f, i) => (
                 <span key={f.key}>
-                  {i ? ', ' : ''}“{f.label.en}”
+                  {i ? ', ' : ''}“{inLocale(f.label, locale)}”
                 </span>
               ))}
             </>
@@ -138,6 +139,7 @@ export function SettingsEditor({
   readOnly: boolean;
   onChange: (policy: RegistrationPolicy) => void;
 }>) {
+  const locale = useLocale();
   const t = useTranslations('merchantOnboarding.settingsEditor');
   const { decision, approval } = policy;
   const setDecision = (next: Partial<RegistrationPolicy['decision']>) =>
@@ -305,7 +307,7 @@ export function SettingsEditor({
                 <SelectItem value={NONE}>{t('noBranch')}</SelectItem>
                 {options.branches.map((b) => (
                   <SelectItem key={b.value} value={b.value}>
-                    {b.label.en}
+                    {inLocale(b.label, locale)}
                   </SelectItem>
                 ))}
               </SelectContent>

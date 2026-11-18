@@ -9,6 +9,8 @@ export function useActionLabel() {
   const t = useTranslations('audit');
   return useCallback(
     (action: string) => {
+      // A whole action with its own words first ("…_INFO_REQUESTED" is not an approval).
+      if (t.has(`actions.${action}`)) return t(`actions.${action}`);
       const { base, requested } = parseAction(action);
       const label = t.has(`actions.${base}`) ? t(`actions.${base}`) : humanize(base);
       return requested ? t('requestedAction', { action: label }) : label;

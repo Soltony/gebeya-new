@@ -17,7 +17,7 @@ import { Textarea } from '@/shared/shadcn/textarea';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import { useRouter } from 'next/navigation';
 import { Badge } from '@/shared/shadcn/badge';
-import { format } from 'date-fns';
+import { useCodeLabel, useDates, useEntityLabel } from '@/shared/gebeya/hooks/use-labels';
 import {
   Dialog,
   DialogContent,
@@ -41,6 +41,9 @@ export default function ReversalApprovalDetailClient({
   currentUser: User;
 }) {
   const t = useTranslations('changeRequests.reversalApprovalDetailClient');
+  const codeLabel = useCodeLabel();
+  const entityLabel = useEntityLabel();
+  const dates = useDates();
   useRequirePermission('reversal-approval');
 
   const { toast } = useToast();
@@ -101,11 +104,11 @@ export default function ReversalApprovalDetailClient({
     if (created.createdAt)
       items.push({
         label: t('originalCreatedAt'),
-        value: format(new Date(created.createdAt), 'PPpp'),
+        value: dates.longDateTime(created.createdAt),
       });
 
     return items;
-  }, [parsedPayload, t]);
+  }, [parsedPayload, t, dates]);
 
   const handleApprove = async () => {
     if (!canProcessApprovals) {
@@ -227,7 +230,7 @@ export default function ReversalApprovalDetailClient({
                       : 'destructive'
                 }
               >
-                {change.status}
+                {codeLabel(change.status)}
               </Badge>
             </div>
           </CardHeader>
@@ -240,7 +243,7 @@ export default function ReversalApprovalDetailClient({
               </div>
               <div>
                 <h4 className="text-sm font-medium text-muted-foreground">{t('requestedAt')}</h4>
-                <p className="text-sm">{format(new Date(change.createdAt), 'PPpp')}</p>
+                <p className="text-sm">{dates.longDateTime(change.createdAt)}</p>
               </div>
               {change.providerName && (
                 <div>
@@ -250,7 +253,7 @@ export default function ReversalApprovalDetailClient({
               )}
               <div>
                 <h4 className="text-sm font-medium text-muted-foreground">{t('requestType')}</h4>
-                <p className="text-sm">{change.entityType}</p>
+                <p className="text-sm">{entityLabel(change.entityType)}</p>
               </div>
             </div>
 

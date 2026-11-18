@@ -1,7 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/loan/loan-details-view.tsx; imports adapted to AppCore. */
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import type { Translate } from '@/shared/i18n/translate';
 import type { LoanDetails, LoanProduct, PenaltyRule } from '@/shared/gebeya/lib/types';
 import { format } from 'date-fns';
@@ -14,6 +14,7 @@ import {
   Row,
   SuccessMark,
 } from '@/features/borrower-portal/components/mini/ui';
+import { formatDate } from '@/shared/lib/format';
 
 interface LoanDetailsViewProps {
   details: LoanDetails;
@@ -63,6 +64,7 @@ export function LoanDetailsView({
   providerColor = '#fdb913',
   isBnplOrder = false,
 }: LoanDetailsViewProps) {
+  const locale = useLocale();
   const t = useTranslations('borrowerPortal.loanDetailsView');
   const color = /^#[0-9a-f]{6}$/i.test(providerColor) ? providerColor : '#fdb913';
   return (
@@ -93,7 +95,7 @@ export function LoanDetailsView({
         />
         <Row
           label={isBnplOrder ? t('dueIfDeliveredToday') : t('dueDate')}
-          value={format(details.dueDate, 'MMM d, yyyy')}
+          value={formatDate(details.dueDate, locale)}
         />
         {product.penaltyRulesEnabled && product.penaltyRules.length > 0 && (
           <div className="border-t border-stone-100 pt-2.5">

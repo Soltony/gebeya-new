@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Loader2, Pencil } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { usePermissions } from '@/features/auth/components/permissions-provider';
@@ -30,6 +30,7 @@ import {
 import { Textarea } from '@/shared/shadcn/textarea';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import { useRules, useSubmitRules } from '../../hooks/use-referral-admin';
+import { describeRules } from '../../lib/describe';
 import { errorMessage, errorProblems, formatDateTime } from '../../lib/format';
 import type { ReferralRules } from '../../types';
 import { Bullets, Loadable, PendingApproval } from './shared';
@@ -322,6 +323,8 @@ function RulesForm({ initial, onDone }: Readonly<{ initial: ReferralRules; onDon
 
 /** The earning rules in force, their history, and changing them through Approvals. */
 export function RulesTab() {
+  const td = useTranslations('referralPoints.describe');
+  const locale = useLocale();
   const t = useTranslations('referralPoints.rulesTab');
   const { can } = usePermissions();
   const rules = useRules();
@@ -356,12 +359,14 @@ export function RulesTab() {
               </div>
               <CardDescription>
                 {data.version
-                  ? t('approvedEachOrderKeeps', { approvedAt: formatDateTime(data.approvedAt) })
+                  ? t('approvedEachOrderKeeps', {
+                      approvedAt: formatDateTime(data.approvedAt, locale),
+                    })
                   : t('notApprovedYetThe')}
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <Bullets lines={data.description} />
+              <Bullets lines={describeRules(data.rules, td)} />
             </CardContent>
           </Card>
 
@@ -384,7 +389,7 @@ export function RulesTab() {
                     {data.history.map((v) => (
                       <TableRow key={v.version}>
                         <TableCell>{v.version}</TableCell>
-                        <TableCell>{formatDateTime(v.createdAt)}</TableCell>
+                        <TableCell>{formatDateTime(v.createdAt, locale)}</TableCell>
                         <TableCell className="text-sm">{v.createdById ?? '—'}</TableCell>
                         <TableCell className="text-sm">{v.approvedById ?? '—'}</TableCell>
                       </TableRow>

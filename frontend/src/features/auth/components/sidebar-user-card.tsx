@@ -3,7 +3,7 @@
 import { ChevronsUpDown } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { cn } from '@/shared/lib/cn';
-import { humanizeCode } from '@/shared/lib/format';
+import { useRoleLabel } from '@/shared/gebeya/hooks/use-labels';
 import { useUiStore } from '@/shared/stores/ui-store';
 import { AccountMenu, PresenceAvatar } from '@/shared/ui/account-menu';
 import { useCurrentUser } from './permissions-provider';
@@ -12,6 +12,7 @@ import { useAccountMenu, type LocaleOption } from './user-menu';
 /** Sidebar footer: signed-in user; opens the same account menu as the header avatar. */
 export function SidebarUserCard({ locales = [] }: Readonly<{ locales?: LocaleOption[] }>) {
   const t = useTranslations('auth');
+  const roleLabel = useRoleLabel();
   const user = useCurrentUser();
   const collapsed = useUiStore((s) => s.sidebarCollapsed);
   const menu = useAccountMenu(locales);
@@ -37,7 +38,7 @@ export function SidebarUserCard({ locales = [] }: Readonly<{ locales?: LocaleOpt
               <span className="min-w-0 flex-1 leading-[1.3]">
                 <span className="block truncate text-[13px] font-semibold">{user.name}</span>
                 <span className="block truncate text-[11px] text-muted-foreground">
-                  {user.roles.map(humanizeCode).join(', ')}
+                  {user.roles.map(roleLabel).join(', ')}
                 </span>
               </span>
               <ChevronsUpDown className="size-4 shrink-0 text-subtle-foreground" aria-hidden />

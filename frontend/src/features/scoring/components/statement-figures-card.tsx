@@ -18,6 +18,7 @@ import {
 import { Loader2, Search } from 'lucide-react';
 import { usePermissions } from '@/shared/gebeya/hooks/use-permissions';
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { formatDate } from '@/shared/lib/format';
 
 /** One account's saved figures (backend borrowers/infrastructure/scripts/statement-figures-lookup.script.ts). */
 type FiguresLookupResult = {
@@ -162,7 +163,10 @@ export function StatementFiguresCard() {
                 </p>
                 <p className="text-sm text-muted-foreground">
                   {t('saved', {
-                    date: new Date(r.computedAt).toLocaleString(),
+                    date: formatDate(r.computedAt, locale, {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    }),
                     ago: r.ageDays < 1 ? t('today') : t('daysAgo', { days: Math.floor(r.ageDays) }),
                     count: r.transactionCount,
                     from: day(r.periodStart),

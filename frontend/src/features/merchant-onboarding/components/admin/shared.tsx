@@ -9,6 +9,7 @@ import { Textarea } from '@/shared/shadcn/textarea';
 import { cn } from '@/shared/gebeya/lib/utils';
 import type { Localized } from '../../lib/policy';
 import type { ApplicationStatus } from '../../types';
+import { intlLocale } from '@/shared/lib/format';
 
 /** The kit's badge as a <span>, so it can sit inside text, buttons and summaries. */
 export function Pill({
@@ -202,9 +203,9 @@ export function NumberField({
   );
 }
 
-export const formatDateTime = (iso: string | null | undefined) =>
+export const formatDateTime = (iso: string | null | undefined, locale = 'en') =>
   iso
-    ? new Date(iso).toLocaleString('en-GB', {
+    ? new Date(iso).toLocaleString(locale === 'en' ? 'en-GB' : intlLocale(locale), {
         day: '2-digit',
         month: 'short',
         year: 'numeric',

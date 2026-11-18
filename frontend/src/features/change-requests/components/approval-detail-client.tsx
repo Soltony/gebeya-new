@@ -18,6 +18,7 @@ import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import { useRouter } from 'next/navigation';
 import { Badge } from '@/shared/shadcn/badge';
 import { format } from 'date-fns';
+import { useCodeLabel, useDates, useEntityLabel } from '@/shared/gebeya/hooks/use-labels';
 import {
   Dialog,
   DialogContent,
@@ -47,6 +48,9 @@ export default function ApprovalsDetailClient({
   currentUser: User;
 }) {
   const tr = useTranslations('changeRequests.approvalDetailClient');
+  const codeLabel = useCodeLabel();
+  const entityLabel = useEntityLabel();
+  const dates = useDates();
   const { toast } = useToast();
   const router = useRouter();
   const [processing, setProcessing] = useState(false);
@@ -61,14 +65,19 @@ export default function ApprovalsDetailClient({
   }, [change.payload]);
 
   const whatRequestIs = useMemo(() => {
-    if (!parsedPayload) return `${change.changeType} ${change.entityType}`;
+    if (!parsedPayload)
+      return `${codeLabel(change.changeType)} · ${entityLabel(change.entityType)}`;
     const who = change.createdBy?.fullName || tr('someone');
-    const values = { who, entityType: change.entityType, entityName: change.entityName ?? '' };
+    const values = {
+      who,
+      entityType: entityLabel(change.entityType),
+      entityName: change.entityName ?? '',
+    };
     if (change.changeType === 'CREATE') return tr('requestedToCreate', values);
     if (change.changeType === 'UPDATE') return tr('requestedToUpdate', values);
     if (change.changeType === 'DELETE') return tr('requestedToRemove', values);
-    return `${change.changeType} ${change.entityType}`;
-  }, [parsedPayload, change, tr]);
+    return `${codeLabel(change.changeType)} · ${entityLabel(change.entityType)}`;
+  }, [parsedPayload, change, tr, codeLabel, entityLabel]);
 
   const impact = useMemo(() => {
     if (change.changeType === 'DELETE') return tr('impactDelete');
@@ -1348,7 +1357,7 @@ export default function ApprovalsDetailClient({
           <h1 className="text-2xl font-bold">{whatRequestIs}</h1>
         </div>
         <div className="text-sm text-muted-foreground">
-          {tr('requested', { value: format(new Date(change.createdAt), 'PPpp') })}
+          {tr('requested', { value: dates.longDateTime(change.createdAt) })}
         </div>
       </div>
 
@@ -1394,7 +1403,7 @@ export default function ApprovalsDetailClient({
             <CardHeader>
               <CardTitle>{tr('summary')}</CardTitle>
               <CardDescription>
-                {change.entityType} • {change.changeType}
+                {entityLabel(change.entityType)} • {codeLabel(change.changeType)}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -2016,11 +2025,12 @@ export default function ApprovalsDetailClient({
               <div className="font-medium mb-2">{change.createdBy?.fullName || tr('unknown')}</div>
               <div className="text-sm text-muted-foreground">{tr('entity')}</div>
               <div className="font-medium mb-2">
-                {change.entityType} {change.providerName ? `• ${change.providerName}` : ''}
+                {entityLabel(change.entityType)}{' '}
+                {change.providerName ? `• ${change.providerName}` : ''}
               </div>
               <div className="text-sm text-muted-foreground">{tr('type')}</div>
               <div className="font-medium">
-                <Badge>{change.changeType}</Badge>
+                <Badge>{codeLabel(change.changeType)}</Badge>
               </div>
             </CardContent>
           </Card>

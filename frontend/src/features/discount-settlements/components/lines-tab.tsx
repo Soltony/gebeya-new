@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { AlertTriangle, Download, Loader2, Search } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/shared/shadcn/button';
@@ -66,6 +66,7 @@ export function LinesTab({
   overview: Overview;
   onOpenSettlement: (id: string) => void;
 }>) {
+  const locale = useLocale();
   const t = useTranslations('discountSettlements.linesTab');
   const tg = useTranslations('gebeya.labels');
   const { toast } = useToast();
@@ -261,7 +262,7 @@ export function LinesTab({
                   lines.data.items.map((line) => (
                     <TableRow key={line.orderItemDiscountId}>
                       <TableCell className="whitespace-nowrap">
-                        {formatDateTime(line.orderDate)}
+                        {formatDateTime(line.orderDate, locale)}
                       </TableCell>
                       <TableCell>
                         <div className="font-mono text-xs">{line.orderRef}</div>
@@ -308,7 +309,7 @@ export function LinesTab({
                             </div>
                             {line.settlement.paidOn ? (
                               <div className="text-xs text-muted-foreground">
-                                {formatDay(line.settlement.paidOn)} ·{' '}
+                                {formatDay(line.settlement.paidOn, locale)} ·{' '}
                                 {line.settlement.paymentReference}
                               </div>
                             ) : null}

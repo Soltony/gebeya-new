@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo } from 'react';
@@ -66,6 +66,7 @@ export function OnboardingChangeView({
 }
 
 function PolicyChangeView({ payload }: Readonly<{ payload: string }>) {
+  const locale = useLocale();
   const tm = useTranslations('merchantOnboarding');
   const t = useTranslations('merchantOnboarding.onboardingChangeView');
   const data = parse<PolicyPayload>(payload);
@@ -73,9 +74,9 @@ function PolicyChangeView({ payload }: Readonly<{ payload: string }>) {
     const before = policySchema.safeParse(data?.original?.config);
     const after = policySchema.safeParse(data?.updated?.config);
     return before.success && after.success
-      ? policyDiff(before.data as RegistrationPolicy, after.data as RegistrationPolicy, tm)
+      ? policyDiff(before.data as RegistrationPolicy, after.data as RegistrationPolicy, tm, locale)
       : null;
-  }, [data, tm]);
+  }, [data, tm, locale]);
   return (
     <Card>
       <CardHeader>

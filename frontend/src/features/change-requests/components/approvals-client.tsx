@@ -18,7 +18,7 @@ import { Badge } from '@/shared/shadcn/badge';
 import { Button } from '@/shared/shadcn/button';
 import { Loader2, Check, X, Eye } from 'lucide-react';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
-import { formatDistanceToNow } from 'date-fns';
+import { useCodeLabel, useDates, useEntityLabel } from '@/shared/gebeya/hooks/use-labels';
 import {
   Dialog,
   DialogContent,
@@ -44,6 +44,9 @@ export function ApprovalsClient({
   currentUser: User;
 }) {
   const t = useTranslations('changeRequests.approvalsClient');
+  const codeLabel = useCodeLabel();
+  const entityLabel = useEntityLabel();
+  const dates = useDates();
   useRequirePermission('approvals');
   const [changes, setChanges] = useState(initialChanges);
   const [isLoading, setIsLoading] = useState(false);
@@ -130,7 +133,7 @@ export function ApprovalsClient({
                   changes.map((change) => (
                     <TableRow key={change.id}>
                       <TableCell className="font-medium">
-                        <div>{change.entityType}</div>
+                        <div>{entityLabel(change.entityType)}</div>
                         <div className="text-sm text-muted-foreground">{change.entityName}</div>
                         {change.providerName && (
                           <div className="text-xs text-muted-foreground">
@@ -142,13 +145,11 @@ export function ApprovalsClient({
                         <Badge
                           variant={change.changeType === 'DELETE' ? 'destructive' : 'secondary'}
                         >
-                          {change.changeType}
+                          {codeLabel(change.changeType)}
                         </Badge>
                       </TableCell>
                       <TableCell>{change.createdBy?.fullName || t('unknownUser')}</TableCell>
-                      <TableCell>
-                        {formatDistanceToNow(new Date(change.createdAt), { addSuffix: true })}
-                      </TableCell>
+                      <TableCell>{dates.relative(change.createdAt)}</TableCell>
                       <TableCell className="text-right space-x-2">
                         <Button
                           variant="ghost"

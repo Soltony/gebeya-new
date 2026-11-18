@@ -17,7 +17,7 @@ import { Textarea } from '@/shared/shadcn/textarea';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import { useRouter } from 'next/navigation';
 import { Badge } from '@/shared/shadcn/badge';
-import { format } from 'date-fns';
+import { useCodeLabel, useDates } from '@/shared/gebeya/hooks/use-labels';
 import {
   Dialog,
   DialogContent,
@@ -263,6 +263,8 @@ export default function MerchantApprovalDetailClient({
   change: MerchantPendingChangeWithDetails;
 }) {
   const t = useTranslations('changeRequests.merchantApprovalDetailClient');
+  const codeLabel = useCodeLabel();
+  const dates = useDates();
   useRequirePermission('merchants-approvals');
   const { canModule } = usePermissions();
   const canProcess = canModule('merchants-approvals', 'update') || canModule('approvals', 'update');
@@ -311,8 +313,8 @@ export default function MerchantApprovalDetailClient({
     if (change.changeType === 'CREATE') return t('requestCreate', { who, entity, name });
     if (change.changeType === 'UPDATE') return t('requestUpdate', { who, entity, name });
     if (change.changeType === 'DELETE') return t('requestDelete', { who, entity, name });
-    return `${who} — ${change.changeType} ${entity}`;
-  }, [change, discountLabels, t]);
+    return `${who} — ${codeLabel(change.changeType)} · ${entity}`;
+  }, [change, discountLabels, t, codeLabel]);
 
   const handleApprove = async () => {
     setProcessing(true);
@@ -488,7 +490,7 @@ export default function MerchantApprovalDetailClient({
     // Date strings
     if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value)) {
       try {
-        return format(new Date(value), 'MMM dd, yyyy HH:mm');
+        return dates.dateTime(value);
       } catch {
         return String(value);
       }
@@ -546,7 +548,9 @@ export default function MerchantApprovalDetailClient({
                 : t('update')}{' '}
             {t('request')}
           </h2>
-          <Badge className={getChangeTypeColor(change.changeType)}>{change.changeType}</Badge>
+          <Badge className={getChangeTypeColor(change.changeType)}>
+            {codeLabel(change.changeType)}
+          </Badge>
           <Badge
             variant={
               change.status === 'PENDING'
@@ -556,12 +560,12 @@ export default function MerchantApprovalDetailClient({
                   : 'destructive'
             }
           >
-            {change.status}
+            {codeLabel(change.status)}
           </Badge>
         </div>
         <p className="text-muted-foreground">{requestDescription}</p>
         <p className="text-sm text-muted-foreground">
-          {t('submittedOn')} {format(new Date(change.createdAt), "MMMM dd, yyyy 'at' HH:mm")}
+          {t('submittedOn')} {dates.longDateTime(change.createdAt)}
         </p>
       </div>
 

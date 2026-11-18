@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import Link from 'next/link';
 import {
@@ -74,6 +74,7 @@ import {
 } from '../lib/discounts';
 import type { DiscountChange, DiscountRule, DiscountScope, DiscountState } from '../types';
 import { DiscountFormDialog } from './discount-form-dialog';
+import { formatDate } from '@/shared/lib/format';
 
 const ALL = 'ALL';
 
@@ -132,6 +133,7 @@ function HowDiscountsWork() {
  * pause or remove them (each approved on Merchants approvals).
  */
 export function DiscountsPage() {
+  const locale = useLocale();
   const t = useTranslations('marketplace.discountsPage');
   const td = useTranslations('marketplace.discounts');
   const { toast } = useToast();
@@ -298,7 +300,7 @@ export function DiscountsPage() {
                   <p className="text-xs text-muted-foreground">
                     {t('sent', {
                       change: t(`changeType.${change.changeType}`),
-                      date: new Date(change.createdAt).toLocaleDateString(),
+                      date: formatDate(change.createdAt, locale),
                     })}
                   </p>
                   {change.rejectionReason && (

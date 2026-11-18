@@ -1,7 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/history/history-client.tsx; imports adapted to AppCore. */
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import React, { useState, useMemo, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -35,6 +35,7 @@ import {
 } from '@/features/borrower-portal/components/mini/ui';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { formatDate } from '@/shared/lib/format';
 const formatCurrency = (amount: number | null | undefined) => {
   if (amount === null || amount === undefined) return '0.00';
   return new Intl.NumberFormat('en-US', {
@@ -56,6 +57,7 @@ export function HistoryClient({
   taxConfigs,
   asOfDate,
 }: HistoryClientProps) {
+  const locale = useLocale();
   const t = useTranslations('borrowerPortal.historyClient');
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -256,7 +258,7 @@ export function HistoryClient({
                 </span>
                 <span className="block truncate text-[13px] text-stone-500">
                   {provider?.name ?? loan.providerName} ·{' '}
-                  {format(new Date(loan.disbursedDate), 'MMM d, yyyy')}
+                  {formatDate(new Date(loan.disbursedDate), locale)}
                 </span>
               </span>
               {active ? (
@@ -266,7 +268,9 @@ export function HistoryClient({
                   <Pill tone={daysLeft <= 3 ? 'amber' : 'blue'}>
                     {daysLeft === 0
                       ? t('dueToday')
-                      : t('dueOn', { date: format(dueDate, 'MMM d') })}
+                      : t('dueOn', {
+                          date: formatDate(dueDate, locale, { month: 'short', day: 'numeric' }),
+                        })}
                   </Pill>
                 )
               ) : (

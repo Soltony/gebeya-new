@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
+import { useModuleLabel, useRoleLabel } from '@/shared/gebeya/hooks/use-labels';
 import { formatDate, formatNumber, formatRelative, humanizeCode } from '@/shared/lib/format';
 import type { UserProfile } from '@/shared/types';
 import { Badge } from '@/shared/ui/badge';
@@ -49,6 +50,8 @@ export function ProfileOverview({
 }>) {
   const t = useTranslations('profile');
   const ts = useTranslations('users.status');
+  const roleLabel = useRoleLabel();
+  const moduleLabel = useModuleLabel();
   const locale = useLocale();
   const summary = useMyActivitySummary();
   const recent = useMyActivity(6);
@@ -112,7 +115,7 @@ export function ProfileOverview({
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([resource, actions]) => ({
       id: resource,
-      label: humanizeCode(resource),
+      label: moduleLabel(resource),
       tags: actions
         .toSorted((a, b) => a.localeCompare(b))
         .map((a) => ({ id: `${resource}:${a}`, label: a, title: `${resource}:${a}` })),
@@ -300,7 +303,7 @@ export function ProfileOverview({
             <div className="flex flex-wrap gap-1.5">
               {profile.roles.map((r) => (
                 <Badge key={r} tone="primary">
-                  {humanizeCode(r)}
+                  {roleLabel(r)}
                 </Badge>
               ))}
             </div>

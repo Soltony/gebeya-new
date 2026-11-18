@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { CheckCheck, Download, Loader2, Search } from 'lucide-react';
 import { useState } from 'react';
 import { usePermissions } from '@/features/auth/components/permissions-provider';
@@ -48,6 +48,7 @@ export function SettlementsTab({
   onStatus: (status: SettlementStatus | 'ALL') => void;
   onOpen: (id: string) => void;
 }>) {
+  const locale = useLocale();
   const t = useTranslations('discountSettlements.settlementsTab');
   const { toast } = useToast();
   const me = usePermissions().user?.id;
@@ -279,7 +280,9 @@ export function SettlementsTab({
                           {s.accountNumber ?? t('noAccountNumber')}
                         </div>
                       </TableCell>
-                      <TableCell className="whitespace-nowrap">{formatDay(s.cutoffDate)}</TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {formatDay(s.cutoffDate, locale)}
+                      </TableCell>
                       <TableCell className="whitespace-nowrap text-right tabular-nums">
                         {s.orderCount}
                         <div className="text-xs text-muted-foreground">
@@ -293,7 +296,9 @@ export function SettlementsTab({
                         <StatusBadge status={s.status} />
                       </TableCell>
                       <TableCell className="text-xs">
-                        <div className="whitespace-nowrap">{formatDateTime(s.createdAt)}</div>
+                        <div className="whitespace-nowrap">
+                          {formatDateTime(s.createdAt, locale)}
+                        </div>
                         <div className="text-muted-foreground">
                           {s.preparedById === me ? t('you') : (s.preparedByName ?? '—')}
                         </div>
@@ -301,7 +306,7 @@ export function SettlementsTab({
                       <TableCell className="text-xs">
                         {s.paidOn ? (
                           <>
-                            <div className="whitespace-nowrap">{formatDay(s.paidOn)}</div>
+                            <div className="whitespace-nowrap">{formatDay(s.paidOn, locale)}</div>
                             <div className="font-mono text-muted-foreground">
                               {s.paymentReference}
                             </div>

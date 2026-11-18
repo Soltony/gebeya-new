@@ -4,6 +4,8 @@
  * as cents where the name says so.
  */
 
+import type { CustomerTerms } from './lib/describe';
+
 // ── Referral program ───────────────────────────────────────────────────────
 
 export type AffiliateStatus = 'ACTIVE' | 'INACTIVE';
@@ -93,6 +95,8 @@ export interface ReferralOverview {
     earnedAllTime: number;
     monthlyCapPoints: number | null;
     budget: { points: number; used: number; left: number } | null;
+    /** The rules in force (backends before 2026-11-18 send only `description`). */
+    rules?: ReferralRules;
   };
 }
 
@@ -226,6 +230,8 @@ export interface MyReferral {
   affiliate: { code: string; name: string; status: AffiliateStatus; source: string } | null;
   registration: { eligible: boolean; reasons: string[] } | null;
   howItWorks: string[];
+  /** What howItWorks says, as values (backends before 2026-11-18 send only the lines). */
+  terms?: CustomerTerms | null;
 }
 
 export type MyReferredOrderState =

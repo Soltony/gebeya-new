@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Loader2, Search, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { usePermissions } from '@/features/auth/components/permissions-provider';
@@ -269,6 +269,7 @@ function AffiliateSheet({
   onChangeStatus: (affiliate: Affiliate) => void;
   onOpenReport: (filters: ReportFilters) => void;
 }>) {
+  const locale = useLocale();
   const tLabels = useTranslations('referralPoints.labels');
   const t = useTranslations('referralPoints.affiliatesTab');
   const { can } = usePermissions();
@@ -295,7 +296,7 @@ function AffiliateSheet({
               <SheetDescription>
                 {t('joined', {
                   source: codeLabel(tLabels, 'affiliateSource', affiliate.source),
-                  createdAt: formatDay(affiliate.createdAt),
+                  createdAt: formatDay(affiliate.createdAt, locale),
                 })}
               </SheetDescription>
             </SheetHeader>
@@ -311,14 +312,14 @@ function AffiliateSheet({
                   <Figure
                     label={t('pointsAvailable')}
                     tone="success"
-                    value={formatPoints(balance?.availablePoints ?? 0)}
+                    value={formatPoints(balance?.availablePoints ?? 0, tLabels)}
                   />
                   <Figure
                     label={t('pointsPending')}
                     tone="warning"
-                    value={formatPoints(balance?.pendingPoints ?? 0)}
+                    value={formatPoints(balance?.pendingPoints ?? 0, tLabels)}
                     note={t('earnedInAll', {
-                      totalEarned: formatPoints(balance?.totalEarned ?? 0),
+                      totalEarned: formatPoints(balance?.totalEarned ?? 0, tLabels),
                     })}
                   />
                 </>
@@ -329,8 +330,9 @@ function AffiliateSheet({
               <p className="text-sm text-muted-foreground">
                 {affiliate.status === 'INACTIVE' ? t('deactivated') : t('statusChanged')}
                 {affiliate.statusChangedAt
-                  ? ` ${formatDateTime(affiliate.statusChangedAt)}`
-                  : ''}: {affiliate.statusReason}
+                  ? ` ${formatDateTime(affiliate.statusChangedAt, locale)}`
+                  : ''}
+                : {affiliate.statusReason}
               </p>
             ) : null}
 
@@ -368,7 +370,7 @@ function AffiliateSheet({
                           <TableCell className="text-sm">
                             <div className="font-mono">{orderRef(row.orderId)}</div>
                             <div className="text-xs text-muted-foreground">
-                              {formatDateTime(row.placedAt)}
+                              {formatDateTime(row.placedAt, locale)}
                             </div>
                           </TableCell>
                           <TableCell>
@@ -380,6 +382,7 @@ function AffiliateSheet({
                                 <div className="text-sm font-semibold tabular-nums">
                                   {formatPoints(
                                     row.commission.points - row.commission.reversedPoints,
+                                    tLabels,
                                   )}
                                 </div>
                                 <CommissionStatusBadge status={row.commission.status} />
@@ -409,6 +412,7 @@ export function AffiliatesTab({
   showPoints,
   onOpenReport,
 }: Readonly<{ showPoints: boolean; onOpenReport: (filters: ReportFilters) => void }>) {
+  const locale = useLocale();
   const tLabels = useTranslations('referralPoints.labels');
   const t = useTranslations('referralPoints.affiliatesTab');
   const { can } = usePermissions();
@@ -526,7 +530,7 @@ export function AffiliatesTab({
                         {(a.referredOrders ?? 0).toLocaleString('en-US')}
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-sm">
-                        {formatDay(a.createdAt)}
+                        {formatDay(a.createdAt, locale)}
                       </TableCell>
                     </TableRow>
                   ))}

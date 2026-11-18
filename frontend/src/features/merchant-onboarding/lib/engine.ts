@@ -541,13 +541,22 @@ export function formatValue(
   return field && VALUE_KIND_OF[field.type] === 'choice' ? labelOf(field, value) : value;
 }
 
+/**
+ * How traces are worded: English by default (what the server records); the
+ * builder's test panel passes words in the reader's language.
+ */
+export interface TraceWords {
+  describe: (test: TestCondition) => string;
+  format: (value: AnswerValue | FactValue, field: FieldDef | undefined) => string;
+}
+
 /** Evaluates every test (no short cut), recording each for the reviewer. */
 function traced(
   condition: Condition,
   scope: Scope,
   policy: Pick<RegistrationPolicy, 'fields'>,
   out: TestTrace[],
-  labelOf: LabelOf,
+  words: TraceWords,
 ): boolean {
   if (condition.type === 'test') {
     const passed = testHolds(condition, scope);
@@ -555,13 +564,13 @@ function traced(
       ? policy.fields.find((f) => f.key === condition.field)
       : undefined;
     out.push({
-      test: describeCondition(condition, policy, labelOf),
-      actual: formatValue(subjectValue(condition, scope), field, labelOf),
+      test: words.describe(condition),
+      actual: words.format(subjectValue(condition, scope), field),
       passed,
     });
     return passed;
   }
-  const results = condition.conditions.map((c) => traced(c, scope, policy, out, labelOf));
+  const results = condition.conditions.map((c) => traced(c, scope, policy, out, words));
   const met = condition.match === 'all' ? results.every(Boolean) : results.some(Boolean);
   return condition.negate ? !met : met;
 }
@@ -603,9 +612,13 @@ export interface Evaluation {
 export function evaluatePolicy(
   policy: Pick<RegistrationPolicy, 'sections' | 'fields' | 'rules' | 'decision'>,
   raw: Record<string, unknown>,
-  context: { facts: Facts; today: string; labelOf?: LabelOf },
+  context: { facts: Facts; today: string; labelOf?: LabelOf; words?: TraceWords },
 ): Evaluation {
   const labelOf = context.labelOf ?? optionLabel;
+  const words: TraceWords = context.words ?? {
+    describe: (test) => describeCondition(test, policy, labelOf),
+    format: (value, field) => formatValue(value, field, labelOf),
+  };
   const { answers } = formState(policy, raw, context.today);
   const scope: Scope = { answers, facts: context.facts, today: context.today };
   const rules = policy.rules
@@ -619,10 +632,10 @@ export function evaluatePolicy(
         showApplicant: rule.showApplicant,
       };
       const applies: TestTrace[] = [];
-      if (rule.appliesWhen && !traced(rule.appliesWhen, scope, policy, applies, labelOf))
+      if (rule.appliesWhen && !traced(rule.appliesWhen, scope, policy, applies, words))
         return { ...base, status: 'NOT_APPLICABLE', points: 0, tests: applies };
       const tests: TestTrace[] = [];
-      const met = traced(rule.requirement, scope, policy, tests, labelOf);
+      const met = traced(rule.requirement, scope, policy, tests, words);
       return { ...base, status: met ? 'MET' : 'NOT_MET', points: met ? rule.points : 0, tests };
     });
 

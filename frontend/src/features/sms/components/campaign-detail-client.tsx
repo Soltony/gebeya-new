@@ -1,7 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/sms-management/campaigns/[id]/campaign-detail-client.tsx; imports adapted to AppCore. */
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
@@ -38,6 +38,8 @@ import type {
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { formatDate } from '@/shared/lib/format';
+import { useCodeLabel } from '@/shared/gebeya/hooks/use-labels';
 interface CampaignDetailClientProps {
   campaign: SmsCampaign & {
     smsLogs: SmsLog[];
@@ -45,6 +47,8 @@ interface CampaignDetailClientProps {
 }
 
 export function CampaignDetailClient({ campaign: initialCampaign }: CampaignDetailClientProps) {
+  const codeLabel = useCodeLabel();
+  const locale = useLocale();
   const t = useTranslations('sms.campaignDetailClient');
   const router = useRouter();
   const { toast } = useToast();
@@ -101,7 +105,7 @@ export function CampaignDetailClient({ campaign: initialCampaign }: CampaignDeta
     return (
       <Badge variant={config.variant} className="gap-1">
         {config.icon}
-        {status}
+        {codeLabel(status)}
       </Badge>
     );
   };
@@ -225,14 +229,20 @@ export function CampaignDetailClient({ campaign: initialCampaign }: CampaignDeta
               <div>
                 <p className="text-sm text-muted-foreground">{t('createdAt')}</p>
                 <p className="font-medium">
-                  {format(new Date(campaign.createdAt), 'MMM dd, yyyy HH:mm')}
+                  {formatDate(new Date(campaign.createdAt), locale, {
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                  })}
                 </p>
               </div>
               {campaign.scheduledAt && (
                 <div>
                   <p className="text-sm text-muted-foreground">{t('scheduledFor')}</p>
                   <p className="font-medium">
-                    {format(new Date(campaign.scheduledAt), 'MMM dd, yyyy HH:mm')}
+                    {formatDate(new Date(campaign.scheduledAt), locale, {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    })}
                   </p>
                 </div>
               )}
@@ -240,7 +250,10 @@ export function CampaignDetailClient({ campaign: initialCampaign }: CampaignDeta
                 <div>
                   <p className="text-sm text-muted-foreground">{t('startedAt')}</p>
                   <p className="font-medium">
-                    {format(new Date(campaign.startedAt), 'MMM dd, yyyy HH:mm')}
+                    {formatDate(new Date(campaign.startedAt), locale, {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    })}
                   </p>
                 </div>
               )}
@@ -248,7 +261,10 @@ export function CampaignDetailClient({ campaign: initialCampaign }: CampaignDeta
                 <div>
                   <p className="text-sm text-muted-foreground">{t('completedAt')}</p>
                   <p className="font-medium">
-                    {format(new Date(campaign.completedAt), 'MMM dd, yyyy HH:mm')}
+                    {formatDate(new Date(campaign.completedAt), locale, {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    })}
                   </p>
                 </div>
               )}

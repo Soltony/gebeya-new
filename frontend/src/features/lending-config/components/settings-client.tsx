@@ -106,6 +106,7 @@ import { usePermissions } from '@/shared/gebeya/hooks/use-permissions';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
 import { fileNameProblem } from '@/shared/lib/file-names';
+import { useCodeLabel } from '@/shared/gebeya/hooks/use-labels';
 // Helper to safely parse JSON fields that might be strings
 const safeParseJson = (data: any, field: string, defaultValue: any) => {
   if (data && typeof data[field] === 'string') {
@@ -169,6 +170,7 @@ const ProductSettingsForm = ({
   onUpdate: (updatedProduct: Partial<LoanProduct>) => void;
   allDataConfigs: DataProvisioningConfig[];
 }) => {
+  const codeLabel = useCodeLabel();
   const tr = useTranslations('lendingConfig.settingsClient');
   const { currentUser } = useAuth();
   const { entityActions } = usePermissions();
@@ -536,7 +538,7 @@ const ProductSettingsForm = ({
                   variant={product.status === 'Active' ? 'default' : 'destructive'}
                   className={cn(product.status === 'Active' && 'bg-green-600')}
                 >
-                  {product.status}
+                  {codeLabel(product.status)}
                 </Badge>
               )}
             </div>

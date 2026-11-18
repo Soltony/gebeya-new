@@ -33,7 +33,8 @@ import { useProfile } from '../hooks/use-profile';
 import { ActivityFeed } from './activity-feed';
 import { EditProfileDialog } from './edit-profile-dialog';
 import type { PreferencesPanelProps } from './preferences-panel';
-import { humanizeCode, ProfileOverview } from './profile-overview';
+import { useRoleLabel } from '@/shared/gebeya/hooks/use-labels';
+import { ProfileOverview } from './profile-overview';
 
 // Tabs are code-split: a panel's code loads the first time its tab is opened.
 const SecurityPanel = dynamic(() => import('./security-panel').then((m) => m.SecurityPanel), {
@@ -68,6 +69,7 @@ export function ProfileView({ preferences }: Readonly<{ preferences: Preferences
   const te = useTranslations('errors');
   const tc = useTranslations('common');
   const ts = useTranslations('users.status');
+  const roleLabel = useRoleLabel();
   const locale = useLocale();
   const { data: profile, isPending, error, refetch } = useProfile();
   const sessions = useMySessions();
@@ -136,7 +138,7 @@ export function ProfileView({ preferences }: Readonly<{ preferences: Preferences
           {
             icon: <Shield />,
             title: t('header.roles'),
-            label: profile.roles.map(humanizeCode).join(', '),
+            label: profile.roles.map(roleLabel).join(', '),
           },
           ...(profile.branchCode
             ? [{ icon: <Building2 />, title: t('header.branch'), label: profile.branchCode }]

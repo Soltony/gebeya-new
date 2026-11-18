@@ -59,6 +59,7 @@ import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permissi
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
 import { checkFileName } from '@/shared/lib/file-names';
+import { useCodeLabel } from '@/shared/gebeya/hooks/use-labels';
 type TabKey = 'districts-branches' | 'branch-user-access';
 
 interface District {
@@ -91,6 +92,7 @@ interface BranchUser {
 }
 
 export default function DistrictsPage() {
+  const codeLabel = useCodeLabel();
   const t = useTranslations('organization.districtsPage');
   useRequirePermission('branch');
   const { toast } = useToast();
@@ -664,7 +666,7 @@ export default function DistrictsPage() {
                             variant={district.status === 'ACTIVE' ? 'default' : 'secondary'}
                             className="text-xs"
                           >
-                            {district.status}
+                            {codeLabel(district.status)}
                           </Badge>
                           <Button
                             size="sm"
@@ -935,7 +937,7 @@ export default function DistrictsPage() {
                           </TableCell>
                           <TableCell>
                             <Badge variant={branch.status === 'ACTIVE' ? 'default' : 'secondary'}>
-                              {branch.status}
+                              {codeLabel(branch.status)}
                             </Badge>
                           </TableCell>
                           <TableCell className="text-right space-x-2">
@@ -1195,7 +1197,7 @@ export default function DistrictsPage() {
                           variant={u.status === 'Active' ? 'default' : 'secondary'}
                           className="text-xs"
                         >
-                          {u.status}
+                          {codeLabel(u.status)}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right">

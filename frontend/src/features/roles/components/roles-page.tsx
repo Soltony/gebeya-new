@@ -35,6 +35,7 @@ import type { Role } from '../types';
 import dynamic from 'next/dynamic';
 import type { RoleFormMode } from './role-form-dialog';
 import { RolePermissionsDetail } from './role-permissions-detail';
+import { useSystemRoleName } from '@/shared/gebeya/hooks/use-labels';
 
 // Dialogs (and the permission picker inside them) are split out of the page chunk.
 const RoleDetailDialog = dynamic(() =>
@@ -47,6 +48,7 @@ function roleColumns(
   locale: string,
   /** Role id → pending approval id. */
   pending: Record<string, string>,
+  systemRoleName: (code: string) => string | null,
 ): DataTableColumn<Role>[] {
   return [
     {
@@ -59,7 +61,7 @@ function roleColumns(
           <ShieldCheck className="size-[18px] shrink-0 text-primary" aria-hidden />
           <div className="min-w-0">
             <p className="flex items-center gap-2 truncate font-semibold">
-              {r.name}
+              {(r.isSystem && systemRoleName(r.code)) || r.name}
               {r.isSystem ? (
                 <Badge tone="secondary" className="px-1.5 py-0 text-[10px]">
                   {t('system')}
@@ -122,6 +124,7 @@ export function RolesPage() {
   const te = useTranslations('errors');
   const tc = useTranslations('common');
   const locale = useLocale();
+  const systemRoleName = useSystemRoleName();
   const labels = useDataTableLabels();
   const tools = useTableToolLabels();
   const [importOpen, setImportOpen] = useState(false);
@@ -151,7 +154,7 @@ export function RolesPage() {
     return r.userCount > 0 ? t('actions.inUse', { count: r.userCount }) : null;
   };
 
-  const columns = roleColumns(t, locale, pending);
+  const columns = roleColumns(t, locale, pending, systemRoleName);
 
   const rowActions = (r: Role) => {
     const blocker = deleteBlocker(r);

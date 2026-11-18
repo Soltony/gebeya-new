@@ -49,7 +49,7 @@ import {
   isResolvableDirectPaymentStatus,
   isYagoutPayment,
 } from '@/shared/gebeya/lib/direct-payment-status';
-import { orderChannelLabel } from '@/shared/gebeya/lib/order-status';
+import { orderChannelLabel, orderStatusCopy } from '@/shared/gebeya/lib/order-status';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
 type DirectPaymentRow = {
@@ -279,7 +279,8 @@ export function DirectPaymentsPanel() {
                     <TableCell>
                       <div className="font-mono">{r.order.ref}</div>
                       <div className="text-xs text-muted-foreground">
-                        {orderChannelLabel(r.order.channel, tg)} · {r.order.status}
+                        {orderChannelLabel(r.order.channel, tg)} ·{' '}
+                        {orderStatusCopy(r.order.status, tg).label}
                       </div>
                     </TableCell>
                     <TableCell>

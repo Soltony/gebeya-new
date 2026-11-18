@@ -18,6 +18,7 @@ import {
   useReferralOverview,
   type Period,
 } from '../../hooks/use-referral-admin';
+import { describeRules } from '../../lib/describe';
 import { addisDay, formatCents, formatCount, formatPoints, rateText } from '../../lib/format';
 import type { ReferralStatus } from '../../types';
 import type { ReportFilters } from './reports-tab';
@@ -36,6 +37,7 @@ export function OverviewTab({
   showPoints,
   onOpenReport,
 }: Readonly<{ showPoints: boolean; onOpenReport: (filters: ReportFilters) => void }>) {
+  const td = useTranslations('referralPoints.describe');
   const tLabels = useTranslations('referralPoints.labels');
   const t = useTranslations('referralPoints.overviewTab');
   const [period, setPeriod] = useState<Period>({});
@@ -76,18 +78,24 @@ export function OverviewTab({
                 </CardDescription>
               </CardHeader>
               <CardContent className="grid gap-4 md:grid-cols-2">
-                <Bullets lines={data.program.description} />
+                <Bullets
+                  lines={
+                    data.program.rules
+                      ? describeRules(data.program.rules, td)
+                      : data.program.description
+                  }
+                />
                 <div className="space-y-3 text-sm">
                   <p>
                     {t('earnedThisMonth')}{' '}
                     <strong className="tabular-nums">
-                      {formatPoints(data.program.earnedThisMonth)}
+                      {formatPoints(data.program.earnedThisMonth, tLabels)}
                     </strong>
                     {data.program.monthlyCapPoints != null ? (
                       <span className="text-muted-foreground">
                         {' '}
                         {t('eachAffiliateAtMost', {
-                          monthlyCapPoints: formatPoints(data.program.monthlyCapPoints),
+                          monthlyCapPoints: formatPoints(data.program.monthlyCapPoints, tLabels),
                         })}
                       </span>
                     ) : null}
@@ -96,11 +104,11 @@ export function OverviewTab({
                     <div className="space-y-1.5">
                       <p>
                         {t('programBudgetOfGiven', {
-                          used: formatPoints(data.program.budget.used),
-                          points: formatPoints(data.program.budget.points),
+                          used: formatPoints(data.program.budget.used, tLabels),
+                          points: formatPoints(data.program.budget.points, tLabels),
                         })}{' '}
                         <strong>
-                          {t('left', { left: formatPoints(data.program.budget.left) })}
+                          {t('left', { left: formatPoints(data.program.budget.left, tLabels) })}
                         </strong>
                       </p>
                       <Progress
@@ -114,7 +122,7 @@ export function OverviewTab({
                   ) : (
                     <p className="text-muted-foreground">
                       {t('noProgramBudgetGiven', {
-                        earnedAllTime: formatPoints(data.program.earnedAllTime),
+                        earnedAllTime: formatPoints(data.program.earnedAllTime, tLabels),
                       })}
                     </p>
                   )}
@@ -143,17 +151,17 @@ export function OverviewTab({
               <Figure
                 label={t('pointsPending')}
                 tone="warning"
-                value={formatPoints(data.points.pendingPoints)}
+                value={formatPoints(data.points.pendingPoints, tLabels)}
                 note={t('inTheReturnWindow')}
               />
               <Figure
                 label={t('pointsReleased')}
                 tone="success"
-                value={formatPoints(data.points.availablePoints)}
+                value={formatPoints(data.points.availablePoints, tLabels)}
                 note={
                   data.points.takenBackPoints
                     ? t('cancelledOrTakenBack', {
-                        takenBackPoints: formatPoints(data.points.takenBackPoints),
+                        takenBackPoints: formatPoints(data.points.takenBackPoints, tLabels),
                       })
                     : t('availableToTheAffiliates')
                 }
@@ -286,17 +294,17 @@ export function OverviewTab({
           <CardContent className="grid gap-3 sm:grid-cols-3">
             <Figure
               label={t('available')}
-              value={formatPoints(points.data.totals.availablePoints)}
+              value={formatPoints(points.data.totals.availablePoints, tLabels)}
               note={formatCents(points.data.liability.availableCents)}
             />
             <Figure
               label={t('pending')}
-              value={formatPoints(points.data.totals.pendingPoints)}
+              value={formatPoints(points.data.totals.pendingPoints, tLabels)}
               note={formatCents(points.data.liability.pendingCents)}
             />
             <Figure
               label={t('reservedForOpenOrders')}
-              value={formatPoints(points.data.totals.reservedPoints)}
+              value={formatPoints(points.data.totals.reservedPoints, tLabels)}
               note={formatCents(points.data.liability.reservedCents)}
             />
           </CardContent>

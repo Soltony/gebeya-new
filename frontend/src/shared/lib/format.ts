@@ -71,7 +71,8 @@ export function formatBytes(bytes: number): string {
   return `${value.toFixed(value < 10 ? 1 : 0)} ${units[i]}`;
 }
 
-function intlLocale(locale: string): string {
+/** The Intl locale of an app locale ('am' → 'am-ET'). */
+export function intlLocale(locale: string): string {
   if (locale === 'am') return 'am-ET';
   return locale === 'en' ? 'en-US' : locale;
 }

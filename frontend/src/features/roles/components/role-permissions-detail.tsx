@@ -2,13 +2,17 @@
 
 import { useTranslations } from 'next-intl';
 import { describeError } from '@/shared/errors/error-messages';
+import { usePermissionLabel } from '@/shared/gebeya/hooks/use-labels';
 import { Badge } from '@/shared/ui/badge';
 import { DetailPanel, SubTable, type SubTableColumn } from '@/shared/ui/data-table-detail';
 import { ErrorState } from '@/shared/ui/feedback';
 import { usePermissionCatalogue } from '../hooks/use-roles';
 import type { PermissionDefinition, Role } from '../types';
 
-function permissionColumns(t: (key: string) => string): SubTableColumn<PermissionDefinition>[] {
+function permissionColumns(
+  t: (key: string) => string,
+  describe: (code: string, fallback?: string | null) => string,
+): SubTableColumn<PermissionDefinition>[] {
   return [
     {
       id: 'code',
@@ -19,7 +23,9 @@ function permissionColumns(t: (key: string) => string): SubTableColumn<Permissio
     {
       id: 'description',
       header: t('expand.grants'),
-      cell: (p) => <span className="text-muted-foreground">{p.description ?? '—'}</span>,
+      cell: (p) => (
+        <span className="text-muted-foreground">{describe(p.code, p.description ?? '—')}</span>
+      ),
     },
     {
       id: 'scope',
@@ -42,6 +48,7 @@ export function RolePermissionsDetail({ role }: Readonly<{ role: Role }>) {
   const t = useTranslations('roles');
   const te = useTranslations('errors');
   const catalogue = usePermissionCatalogue();
+  const describe = usePermissionLabel();
   const all = role.permissions.includes('*');
   const descriptions = new Map((catalogue.data ?? []).map((p) => [p.code, p.description]));
   const rows: PermissionDefinition[] = (
@@ -57,7 +64,7 @@ export function RolePermissionsDetail({ role }: Readonly<{ role: Role }>) {
     >
       <SubTable<PermissionDefinition>
         caption={t('expand.caption', { name: role.name })}
-        columns={permissionColumns(t)}
+        columns={permissionColumns(t, describe)}
         data={rows}
         getRowId={(p) => p.code}
         loading={catalogue.isPending}

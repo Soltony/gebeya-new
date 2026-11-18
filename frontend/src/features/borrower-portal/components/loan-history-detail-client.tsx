@@ -1,7 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/history/[loanId]/client.tsx; imports adapted to AppCore. */
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import React, { useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import type { LoanDetails } from '@/shared/gebeya/lib/types';
@@ -17,6 +17,7 @@ import {
   shortRef,
   ToneIcon,
 } from '@/features/borrower-portal/components/mini/ui';
+import { formatDate } from '@/shared/lib/format';
 
 const formatCurrency = (amount: number | null | undefined) => {
   if (amount === null || amount === undefined) return '0.00';
@@ -31,6 +32,7 @@ interface LoanDetailClientProps {
 }
 
 export function LoanDetailClient({ loanDetails }: LoanDetailClientProps) {
+  const locale = useLocale();
   const t = useTranslations('borrowerPortal.loanHistoryDetailClient');
   const searchParams = useSearchParams();
   const backHref = `/history?${new URLSearchParams(searchParams.toString()).toString()}`;
@@ -108,7 +110,7 @@ export function LoanDetailClient({ loanDetails }: LoanDetailClientProps) {
           <div>
             <p className="text-xs text-stone-500">{t('dueDate')}</p>
             <p className="text-[15px] font-semibold text-stone-900">
-              {format(loanDetails.dueDate, 'MMMM d, yyyy')}
+              {formatDate(loanDetails.dueDate, locale, { dateStyle: 'long' })}
             </p>
           </div>
         </div>
@@ -152,7 +154,10 @@ export function LoanDetailClient({ loanDetails }: LoanDetailClientProps) {
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-stone-900">{t('repayment')}</p>
                     <p className="text-xs text-stone-500">
-                      {format(payment.date, 'MMM d, yyyy · HH:mm')}
+                      {formatDate(payment.date, locale, {
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                      })}
                     </p>
                   </div>
                   <span className="shrink-0 text-sm font-semibold tabular-nums text-emerald-700">

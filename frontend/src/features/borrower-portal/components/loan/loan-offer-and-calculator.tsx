@@ -1,7 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/loan/loan-offer-and-calculator.tsx; imports adapted to AppCore. */
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import type { Translate } from '@/shared/i18n/translate';
 import { useState, useEffect } from 'react';
 import type {
@@ -30,6 +30,7 @@ import {
   Row,
   Skeleton,
 } from '@/features/borrower-portal/components/mini/ui';
+import { formatDate } from '@/shared/lib/format';
 
 interface LoanOfferAndCalculatorProps {
   product: LoanProduct;
@@ -102,6 +103,7 @@ export function LoanOfferAndCalculator({
   isBnplOrder = false,
   bnplAmount,
 }: LoanOfferAndCalculatorProps) {
+  const locale = useLocale();
   const tr = useTranslations('borrowerPortal.loanOfferAndCalculator');
   const [loanAmount, setLoanAmount] = useState<number | string>('');
   const [amountError, setAmountError] = useState('');
@@ -413,7 +415,7 @@ export function LoanOfferAndCalculator({
               className="block text-[30px] font-extrabold leading-tight text-stone-900"
             />
             <p className="text-[13px] text-stone-700">
-              {tr('by')} {format(calculationResult.dueDate, 'MMMM d, yyyy')}
+              {tr('by')} {formatDate(calculationResult.dueDate, locale, { dateStyle: 'long' })}
             </p>
           </div>
         </>

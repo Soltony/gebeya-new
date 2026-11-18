@@ -127,6 +127,8 @@ export class ReferralReportService {
         open: current.version > 0 && current.rules.enabled,
         ruleVersion: current.version,
         description: describeRules(current.rules),
+        /** The rules themselves, so screens can word them in the reader's language. */
+        rules: current.rules,
         pendingChange,
         earnedThisMonth,
         earnedAllTime,

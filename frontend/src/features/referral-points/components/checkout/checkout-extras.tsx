@@ -8,7 +8,7 @@ import { cn } from '@/shared/lib/cn';
 import { card } from '@/features/borrower-portal/components/mini/ui';
 import { useMyReferral, useValidateCode } from '../../hooks/use-earn';
 import { miniAppEarnApi, type CheckoutApi, type CheckoutLine } from '../../lib/earn-api';
-import { errorMessage, formatEtb, formatPoints } from '../../lib/format';
+import { errorMessage, formatEtb, formatPoints, localRateText } from '../../lib/format';
 
 export type { CheckoutLine } from '../../lib/earn-api';
 
@@ -198,6 +198,7 @@ function ReferralCodeField({
 }
 
 function PointsField({ extras }: Readonly<{ extras: CheckoutExtrasState }>) {
+  const tLabels = useTranslations('referralPoints.labels');
   const t = useTranslations('referralPoints.checkoutExtras');
   const limits = extras.limits;
   if (!limits?.enabled || limits.available <= 0) return null;
@@ -206,9 +207,9 @@ function PointsField({ extras }: Readonly<{ extras: CheckoutExtrasState }>) {
       <div className="flex items-start gap-3 p-4 text-[13px] text-stone-600">
         <Coins className="mt-0.5 h-[18px] w-[18px] shrink-0 text-stone-400" aria-hidden />
         <p>
-          {t('youHaveTheyCan', { available: formatPoints(limits.available) })}
+          {t('youHaveTheyCan', { available: formatPoints(limits.available, tLabels) })}
           {limits.available < limits.minPoints
-            ? t('atLeastPerOrder', { minPoints: formatPoints(limits.minPoints) })
+            ? t('atLeastPerOrder', { minPoints: formatPoints(limits.minPoints, tLabels) })
             : '.'}
         </p>
       </div>
@@ -223,7 +224,7 @@ function PointsField({ extras }: Readonly<{ extras: CheckoutExtrasState }>) {
         <span className="min-w-0 flex-1">
           <span className="block text-[14px] font-semibold text-stone-900">{t('useMyPoints')}</span>
           <span className="block text-[12px] text-stone-500">
-            {formatPoints(limits.available)} · {limits.rateText}
+            {formatPoints(limits.available, tLabels)} · {localRateText(limits.rateText, tLabels)}
           </span>
         </span>
         <input
@@ -265,7 +266,7 @@ function PointsField({ extras }: Readonly<{ extras: CheckoutExtrasState }>) {
               className="font-semibold text-shop-deeper"
               onClick={() => extras.setPoints(limits.maxPoints)}
             >
-              {t('useTheMost', { maxPoints: formatPoints(limits.maxPoints) })}
+              {t('useTheMost', { maxPoints: formatPoints(limits.maxPoints, tLabels) })}
             </button>
           </div>
           {error ? (
@@ -273,7 +274,7 @@ function PointsField({ extras }: Readonly<{ extras: CheckoutExtrasState }>) {
           ) : applied ? (
             <p className="text-[13px] font-medium text-emerald-700">
               {t('takeOff', {
-                points: formatPoints(applied.points),
+                points: formatPoints(applied.points, tLabels),
                 discount: formatEtb(applied.discount),
               })}
             </p>

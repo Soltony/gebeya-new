@@ -24,7 +24,8 @@ import {
 import { Button } from '@/shared/shadcn/button';
 import { Loader2, Check, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
-import { formatDistanceToNow, format } from 'date-fns';
+import { format } from 'date-fns';
+import { useDates } from '@/shared/gebeya/hooks/use-labels';
 import {
   Dialog,
   DialogContent,
@@ -50,6 +51,7 @@ export function PendingPaymentApprovalsClient({
   currentUser: User;
 }) {
   const t = useTranslations('changeRequests.paymentApprovalsClient');
+  const dates = useDates();
   useRequirePermission(['payment-approvals', 'approvals']);
   const [removedIds, setRemovedIds] = useState<Set<string>>(new Set());
   const [processingId, setProcessingId] = useState<string | null>(null);
@@ -187,11 +189,7 @@ export function PendingPaymentApprovalsClient({
                         <TableCell className="font-mono">{ftRef || '—'}</TableCell>
                         <TableCell>{pDate ? format(new Date(pDate), 'yyyy-MM-dd') : '—'}</TableCell>
                         <TableCell>{change.createdBy?.fullName || t('unknownUser')}</TableCell>
-                        <TableCell>
-                          {formatDistanceToNow(new Date(change.createdAt), {
-                            addSuffix: true,
-                          })}
-                        </TableCell>
+                        <TableCell>{dates.relative(change.createdAt)}</TableCell>
                         <TableCell className="text-right space-x-2">
                           {canProcessApprovals && (
                             <>

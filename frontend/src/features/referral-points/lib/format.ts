@@ -7,6 +7,7 @@ import type {
   ReferralStatus,
 } from '../types';
 import type { Translate } from '@/shared/i18n/translate';
+import { parseRateText } from './describe';
 
 /** A translator bound to referralPoints.labels (useTranslations gives one). */
 export type LabelTranslator = Translate & { has: (key: string) => boolean };
@@ -19,9 +20,17 @@ export function codeLabel(t: LabelTranslator, list: string, code: string): strin
 export { addisDay, formatDay, formatDateTime } from '@/features/discount-settlements/lib/format';
 export { formatEtb } from '@/features/marketplace/lib/discounts';
 
-/** "1,234 points". */
-export function formatPoints(points: number): string {
-  return `${points.toLocaleString('en-US')} ${Math.abs(points) === 1 ? 'point' : 'points'}`;
+/** "1,234 points", in the reader's language when `t` (bound to referralPoints.labels) is given. */
+export function formatPoints(points: number, t?: Translate): string {
+  const n = points.toLocaleString('en-US');
+  if (t) return t('pointsCount', { count: points, n });
+  return `${n} ${Math.abs(points) === 1 ? 'point' : 'points'}`;
+}
+
+/** The server's rate text ("10 points = 1 ETB") in the reader's language; other text as it is. */
+export function localRateText(text: string, t: LabelTranslator): string {
+  const rate = parseRateText(text);
+  return rate ? rateText(rate.points, rate.cents, t) : text;
 }
 
 /** "1,234". */

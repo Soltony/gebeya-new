@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { useCodeLabel } from '@/shared/gebeya/hooks/use-labels';
 const formatCurrency = (amount: number) =>
   new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(
     amount,
@@ -125,6 +126,7 @@ function BankPaysSummary({ pays }: Readonly<{ pays: DashboardData['bankPays'] }>
 }
 
 export default function MerchantDashboardPage() {
+  const codeLabel = useCodeLabel();
   const t = useTranslations('marketplace.merchantDashboardPage');
   useRequirePermission('merchants');
   const [data, setData] = useState<DashboardData | null>(null);
@@ -450,7 +452,7 @@ export default function MerchantDashboardPage() {
                             : 'bg-blue-50 text-blue-700 border-blue-300'
                         }
                       >
-                        {order.paymentType}
+                        {codeLabel(order.paymentType)}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">

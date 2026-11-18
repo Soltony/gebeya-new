@@ -9,21 +9,21 @@ vi.mock('next/navigation', async () => (await import('@/testing/render')).nextNa
 const activity = [
   {
     id: 'e1',
-    action: 'users.update',
+    action: 'USER_UPDATE',
     outcome: 'SUCCESS',
     actorUsername: 'admin',
     occurredAt: '2026-01-01T00:00:00Z',
   },
   {
     id: 'e2',
-    action: 'auth.login',
+    action: 'AUTH_LOGIN',
     outcome: 'FAILURE',
     actorUsername: null,
     occurredAt: '2026-01-01T00:00:00Z',
   },
   {
     id: 'e3',
-    action: 'roles.delete',
+    action: 'ROLE_DELETE',
     outcome: 'DENIED',
     actorUsername: 'jdoe',
     occurredAt: '2026-01-01T00:00:00Z',
@@ -50,11 +50,12 @@ describe('DashboardView', () => {
     });
     expect(await screen.findByText('48')).toBeTruthy();
     expect(screen.getAllByText(/Ada/).length).toBeGreaterThan(0);
-    expect(screen.getByText('users.update')).toBeTruthy();
-    expect(screen.getByText('DENIED')).toBeTruthy();
+    // Actions, outcomes and role codes read as words.
+    expect(screen.getByText('User updated')).toBeTruthy();
+    expect(screen.getByText('Denied')).toBeTruthy();
     expect(screen.getByText('@admin')).toBeTruthy();
     expect(screen.getByText('HQ')).toBeTruthy();
-    expect(screen.getByText('AUDITOR')).toBeTruthy();
+    expect(screen.getByText('Auditor')).toBeTruthy();
   });
 
   it('explains when activity is hidden or empty, and with no signed-in user', async () => {

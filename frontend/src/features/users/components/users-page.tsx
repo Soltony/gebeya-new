@@ -67,6 +67,7 @@ const ResetPasswordDialog = dynamic(() =>
 );
 const UserFormDialog = dynamic(() => import('./user-form-dialog').then((m) => m.UserFormDialog));
 import { UserStatusBadge } from './user-status-badge';
+import { useSystemRoleName } from '@/shared/gebeya/hooks/use-labels';
 
 type Translate = ((key: string) => string) & { has: (key: string) => boolean };
 
@@ -82,6 +83,7 @@ function userColumns(
   /** User id → pending approval id. */
   pending: Record<string, string>,
   names: Names,
+  systemRoleName: (code: string) => string | null,
 ): DataTableColumn<User>[] {
   return [
     {
@@ -123,7 +125,7 @@ function userColumns(
       cell: (u) => (
         <div className="flex flex-wrap gap-1">
           {u.roles.map((r) => (
-            <Tag key={r}>{named(names.roles, r)}</Tag>
+            <Tag key={r}>{systemRoleName(r) ?? named(names.roles, r)}</Tag>
           ))}
         </div>
       ),
@@ -171,6 +173,7 @@ export function UsersPage() {
   const te = useTranslations('errors');
   const tc = useTranslations('common');
   const locale = useLocale();
+  const systemRoleName = useSystemRoleName();
   const labels = useDataTableLabels();
   const { can } = usePermissions();
   const currentUserId = useCurrentUser()?.id;
@@ -296,7 +299,7 @@ export function UsersPage() {
     />
   );
 
-  const columns = userColumns(t, locale, pending, names);
+  const columns = userColumns(t, locale, pending, names, systemRoleName);
 
   const rowActions = (u: User) => {
     const self = u.id === currentUserId;

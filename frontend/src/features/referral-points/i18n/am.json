@@ -397,7 +397,57 @@
         "DIRECT": "በቀጥታ የተከፈለ",
         "POINTS": "በነጥቦች የተከፈለ"
       },
-      "rate": "{count, plural, one {{points} ነጥብ} other {{points} ነጥቦች}} = {birr} ብር"
+      "rate": "{count, plural, one {{points} ነጥብ} other {{points} ነጥቦች}} = {birr} ብር",
+      "pointsCount": "{count, plural, other {{n} ነጥብ}}"
+    },
+    "describe": {
+      "points": "{count, plural, other {{n} ነጥብ}}",
+      "comma": "፣",
+      "and": "እና",
+      "none": "የለም",
+      "rewardFixed": "በአንድ ትዕዛዝ {points}",
+      "rewardPer100": "ለተከፈለ እያንዳንዱ 100 ብር {points} ነጥብ",
+      "atLeast": "ቢያንስ {points}",
+      "atMost": "ቢበዛ {points}",
+      "rewardBounded": "{reward} (በአንድ ትዕዛዝ {bounds})",
+      "types": {
+        "both": "በቀጥታ ክፍያ እና አሁን ይግዙ በኋላ ይክፈሉ ትዕዛዞች",
+        "direct": "በቀጥታ ክፍያ ትዕዛዞች",
+        "bnpl": "በአሁን ይግዙ በኋላ ይክፈሉ ትዕዛዞች"
+      },
+      "codesAccepted": "የሪፈራል ኮዶች፦ ክፍያ ላይ ይቀበላሉ።",
+      "codesNotAccepted": "የሪፈራል ኮዶች፦ አይቀበሉም።",
+      "earnsOn": "ነጥብ የሚያስገኙት፦ {types}።",
+      "reward": "ሽልማት፦ {reward}፣ ለአጋሩ ብቻ።",
+      "minEligible": "ዝቅተኛ ብቁ መጠን፦ የተከፈለ ወይም በብድር የተሸፈነ {amount} ብር።",
+      "returnWindow": "የመመለሻ ጊዜ፦ ነጥቦቹ ጥቅም ላይ ከመዋላቸው በፊት {count} ቀን።",
+      "limitMonthly": "ለእያንዳንዱ አጋር በወር {points}",
+      "limitBudget": "ለፕሮግራሙ {points}",
+      "limitOrders": "በአንድ ኮድ በቀን {count} ትዕዛዝ",
+      "limits": "ገደቦች፦ {limits}።",
+      "signUpOff": "የደንበኛ ምዝገባ፦ ጠፍቷል (ሠራተኞች አጋሮችን ያክላሉ)።",
+      "signUpOn": "የደንበኛ ምዝገባ፦ በነጥብ ማግኛ ገጽ፣ ለእያንዳንዱ ማጽደቅ ሳያስፈልግ።",
+      "signUpOnNeeds": "የደንበኛ ምዝገባ፦ በነጥብ ማግኛ ገጽ፣ ለእያንዳንዱ ማጽደቅ ሳያስፈልግ ({needs} ያስፈልጋል)።",
+      "needsRepaid": "ሙሉ በሙሉ የተከፈለ {count} ብድር",
+      "needsNothingOverdue": "ጊዜው ያለፈ ክፍያ አለመኖር",
+      "customer": {
+        "share": "ኮድዎን ለጓደኞችዎ ያጋሩ። በሱቁ ሲገዙ ክፍያ ላይ ያስገቡታል።",
+        "earn": "በኮድዎ በተከፈሉ {types} ላይ {reward} ያገኛሉ።",
+        "onlyYou": "ነጥብ የሚያገኙት እርስዎ ብቻ ነዎት። ጓደኛዎ መደበኛውን ዋጋ ይከፍላል፤ ኮድዎን በመጠቀሙ ነጥብ አያገኝም።",
+        "usableAfter": "ትዕዛዙ ከደረሰ ከ{count} ቀን በኋላ ነጥቦችዎን መጠቀም ይችላሉ። የተሰረዘ ትዕዛዝ ምንም አያስገኝም።",
+        "usableNow": "ትዕዛዙ እንደደረሰ ነጥቦችዎን መጠቀም ይችላሉ። የተሰረዘ ትዕዛዝ ምንም አያስገኝም።",
+        "discount": "ነጥቦችዎን በራስዎ የሱቅ ትዕዛዞች ላይ እንደ ቅናሽ ይጠቀሙ።",
+        "anyOrder": "ጓደኛዎ በሌላ ትዕዛዝ የተለየ ኮድ መጠቀም ይችላል። ኮድዎ ያለበት እያንዳንዱ ትዕዛዝ፣ ከተመሳሳይ ጓደኛም ቢሆን፣ ነጥብ ያስገኛል።",
+        "monthlyCap": "በወር እስከ {points} ማግኘት ይችላሉ።"
+      },
+      "config": {
+        "rate": "የምንዛሬ ተመን፦ {rate}።",
+        "redemptionOn": "አጠቃቀም፦ ደንበኞች ነጥቦችን ክፍያ ላይ እንደ ቅናሽ መጠቀም ይችላሉ።",
+        "redemptionOff": "አጠቃቀም፦ ጠፍቷል።",
+        "minPerOrder": "በአንድ ትዕዛዝ ዝቅተኛ፦ {points}።",
+        "maxWhole": "በአንድ ትዕዛዝ ከፍተኛ፦ ሙሉውን ትዕዛዝ (ሙሉ በሙሉ መጠቀም ይፈቀዳል)።",
+        "maxPercent": "በአንድ ትዕዛዝ ከፍተኛ፦ ከትዕዛዙ {percent}%።"
+      }
     }
   }
 }

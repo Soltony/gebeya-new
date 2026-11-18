@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import {
   CheckCircle2,
   Loader2,
@@ -52,6 +52,7 @@ import {
   useSubmitPointsConfig,
   useWallets,
 } from '../../hooks/use-referral-admin';
+import { describePointsConfig } from '../../lib/describe';
 import {
   codeLabel,
   ENTRY_TYPE_LABELS,
@@ -322,12 +323,14 @@ function AdjustmentDialog({
 }
 
 function ReconciliationResult({ report }: Readonly<{ report: ReconciliationReport }>) {
+  const tLabels = useTranslations('referralPoints.labels');
+  const locale = useLocale();
   const tr = useTranslations('referralPoints.pointsTab');
   if (report.ok) {
     return (
       <p className="flex items-center gap-2 text-sm text-emerald-700">
         <CheckCircle2 className="h-4 w-4" />{' '}
-        {tr('everythingAgreesWalletsMatch', { ranAt: formatDateTime(report.ranAt) })}
+        {tr('everythingAgreesWalletsMatch', { ranAt: formatDateTime(report.ranAt, locale) })}
       </p>
     );
   }
@@ -335,7 +338,7 @@ function ReconciliationResult({ report }: Readonly<{ report: ReconciliationRepor
     <div className="space-y-2 text-sm">
       <p className="flex items-center gap-2 font-medium text-destructive">
         <TriangleAlert className="h-4 w-4" />{' '}
-        {tr('differencesFound', { ranAt: formatDateTime(report.ranAt) })}
+        {tr('differencesFound', { ranAt: formatDateTime(report.ranAt, locale) })}
       </p>
       <ul className="list-disc space-y-1 pl-5">
         {report.wallets.map((w) => (
@@ -347,8 +350,8 @@ function ReconciliationResult({ report }: Readonly<{ report: ReconciliationRepor
           <li key={`r-${r.customerId}`}>
             {tr('walletReservedOpenOrders', {
               customerId: r.customerId,
-              walletReserved: formatPoints(r.walletReserved),
-              openRedemptions: formatPoints(r.openRedemptions),
+              walletReserved: formatPoints(r.walletReserved, tLabels),
+              openRedemptions: formatPoints(r.openRedemptions, tLabels),
             })}
           </li>
         ))}
@@ -458,6 +461,7 @@ function LedgerList({
   customerId,
   onCustomer,
 }: Readonly<{ customerId?: string; onCustomer: (customerId?: string) => void }>) {
+  const locale = useLocale();
   const tLabels = useTranslations('referralPoints.labels');
   const tr = useTranslations('referralPoints.pointsTab');
   const [page, setPage] = useState(1);
@@ -533,7 +537,7 @@ function LedgerList({
                   {ledger.data.rows.map((t) => (
                     <TableRow key={t.id}>
                       <TableCell className="whitespace-nowrap text-sm">
-                        {formatDateTime(t.createdAt)}
+                        {formatDateTime(t.createdAt, locale)}
                       </TableCell>
                       <TableCell className="font-mono text-xs">{t.reference}</TableCell>
                       <TableCell>
@@ -582,6 +586,8 @@ function LedgerList({
 
 /** Points & Rewards: the rate and policy, what customers hold, the ledger, adjustments, checks. */
 export function PointsTab() {
+  const td = useTranslations('referralPoints.describe');
+  const locale = useLocale();
   const te = useTranslations('errors');
   const tLabels = useTranslations('referralPoints.labels');
   const tr = useTranslations('referralPoints.pointsTab');
@@ -640,13 +646,23 @@ export function PointsTab() {
                 {data.config.version
                   ? tr('versionApprovedTheOne', {
                       version: data.config.version,
-                      approvedAt: formatDateTime(data.config.approvedAt),
+                      approvedAt: formatDateTime(data.config.approvedAt, locale),
                     })
                   : tr('builtInDefaultRedemption')}
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <Bullets lines={data.config.description} />
+              <Bullets
+                lines={describePointsConfig(
+                  data.config.settings,
+                  rateText(
+                    data.config.settings.ratePoints,
+                    data.config.settings.rateBirrCents,
+                    tLabels,
+                  ),
+                  td,
+                )}
+              />
             </CardContent>
           </Card>
 
@@ -654,7 +670,7 @@ export function PointsTab() {
             <Figure
               label={tr('availableToSpend')}
               tone="primary"
-              value={formatPoints(data.totals.availablePoints)}
+              value={formatPoints(data.totals.availablePoints, tLabels)}
               note={tr('atTodaySRate', {
                 availableCents: formatCents(data.liability.availableCents),
               })}
@@ -662,21 +678,21 @@ export function PointsTab() {
             <Figure
               label={tr('pending')}
               tone="warning"
-              value={formatPoints(data.totals.pendingPoints)}
+              value={formatPoints(data.totals.pendingPoints, tLabels)}
               note={tr('onceReleased', { pendingCents: formatCents(data.liability.pendingCents) })}
             />
             <Figure
               label={tr('reservedForOpenOrders')}
-              value={formatPoints(data.totals.reservedPoints)}
+              value={formatPoints(data.totals.reservedPoints, tLabels)}
               note={formatCents(data.liability.reservedCents)}
             />
             <Figure
               label={tr('spentAtCheckout')}
               tone="success"
-              value={formatPoints(data.totals.totalRedeemed)}
+              value={formatPoints(data.totals.totalRedeemed, tLabels)}
               note={tr('walletsEarnedInAll', {
                 wallets: formatCount(data.totals.wallets),
-                totalEarned: formatPoints(data.totals.totalEarned),
+                totalEarned: formatPoints(data.totals.totalEarned, tLabels),
               })}
             />
           </div>
@@ -761,12 +777,13 @@ export function PointsTab() {
                                   ? tr('onMinUpTo', {
                                       minRedemptionPoints: formatPoints(
                                         v.config.minRedemptionPoints,
+                                        tLabels,
                                       ),
                                       maxRedemptionPercent: v.config.maxRedemptionPercent,
                                     })
                                   : tr('off')}
                               </TableCell>
-                              <TableCell>{formatDateTime(v.createdAt)}</TableCell>
+                              <TableCell>{formatDateTime(v.createdAt, locale)}</TableCell>
                               <TableCell className="text-sm">
                                 {v.createdById ?? '—'} / {v.approvedById ?? '—'}
                               </TableCell>

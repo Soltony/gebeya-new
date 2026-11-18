@@ -3,6 +3,7 @@
 import { Activity, Lock, ShieldCheck, UserCheck, Users, UserX } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
+import { useActionLabel } from '@/features/audit/components/audit-labels';
 import type { AuditLogEntry } from '@/features/audit/types';
 import { useCurrentUser } from '@/features/auth/components/permissions-provider';
 import { describeError } from '@/shared/errors/error-messages';
@@ -14,6 +15,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/sha
 import { EmptyState, ErrorState, Skeleton } from '@/shared/ui/feedback';
 import dynamic from 'next/dynamic';
 import { useFeatureFlag } from '@/shared/feature-flags/feature-flags';
+import { useRoleLabel } from '@/shared/gebeya/hooks/use-labels';
 import { useDashboard } from '../hooks/use-dashboard';
 import type { DashboardSummary } from '../types';
 import { DashboardHighlights } from './dashboard-highlights';
@@ -167,6 +169,8 @@ function RecentActivity({
   activity,
 }: Readonly<{ loading: boolean; activity: DashboardSummary['recentActivity'] | undefined }>) {
   const t = useTranslations('dashboard');
+  const ta = useTranslations('audit');
+  const actionLabel = useActionLabel();
   const locale = useLocale();
   if (loading) {
     return (
@@ -185,10 +189,10 @@ function RecentActivity({
       {activity.map((e) => (
         <li key={e.id} className="flex items-center gap-3 px-5 py-2.5">
           <Badge tone={outcomeTone(e.outcome)} dot className="w-24 justify-center">
-            {e.outcome}
+            {ta(`outcomes.${e.outcome}`)}
           </Badge>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium">{e.action}</p>
+            <p className="truncate text-sm font-medium">{actionLabel(e.action)}</p>
             <p className="truncate text-xs text-muted-foreground">{e.actorUsername ?? '—'}</p>
           </div>
           <RelativeTime
@@ -206,6 +210,7 @@ function SessionCard({ sessionEndsAt }: Readonly<{ sessionEndsAt: string | undef
   const t = useTranslations('dashboard');
   const locale = useLocale();
   const user = useCurrentUser();
+  const roleLabel = useRoleLabel();
   return (
     <Card>
       <CardHeader>
@@ -232,7 +237,7 @@ function SessionCard({ sessionEndsAt }: Readonly<{ sessionEndsAt: string | undef
           <p className="mb-1.5 text-xs font-semibold text-muted-foreground">{t('session.roles')}</p>
           <div className="flex flex-wrap gap-1">
             {user?.roles.map((r) => (
-              <Tag key={r}>{r}</Tag>
+              <Tag key={r}>{roleLabel(r)}</Tag>
             ))}
           </div>
         </div>

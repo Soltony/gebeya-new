@@ -1,7 +1,7 @@
 'use client';
 
-import { useOnboardingVocab } from './use-vocab';
-import { useTranslations } from 'next-intl';
+import { useOnboardingVocab, useRuleName } from './use-vocab';
+import { useLocale, useTranslations } from 'next-intl';
 import type { Translate } from '@/shared/i18n/translate';
 import {
   ArrowLeft,
@@ -53,7 +53,7 @@ import {
   type ApplicationAction,
 } from '../../hooks/use-onboarding-admin';
 import { isMissing, type AnswerValue } from '../../lib/engine';
-import { isFactKey, orderedFields, type FieldDef } from '../../lib/policy';
+import { inLocale, isFactKey, orderedFields, type FieldDef } from '../../lib/policy';
 import type {
   ApplicationDetail,
   ApplicationEvent,
@@ -172,6 +172,8 @@ function TestSignInPanel({ id }: Readonly<{ id: string }>) {
 type DialogKind = 'approve' | 'request-info' | 'decline' | null;
 
 function Detail({ data }: Readonly<{ data: ApplicationDetail }>) {
+  const ruleName = useRuleName();
+  const locale = useLocale();
   const vocab = useOnboardingVocab();
   const tLabels = useTranslations('merchantOnboarding.labels');
   const tr = useTranslations('merchantOnboarding.applicationDetailPage');
@@ -341,7 +343,7 @@ function Detail({ data }: Readonly<{ data: ApplicationDetail }>) {
                     ) : (
                       <CircleDashed className="h-4 w-4 text-muted-foreground" />
                     )}
-                    <span className="font-medium">{rule.name}</span>
+                    <span className="font-medium">{ruleName(rule)}</span>
                     {rule.status === 'NOT_MET' && rule.onFail !== 'NONE' ? (
                       <Pill
                         variant="outline"
@@ -359,7 +361,9 @@ function Detail({ data }: Readonly<{ data: ApplicationDetail }>) {
                       <span className="text-xs text-muted-foreground">{tr('doesNotApply')}</span>
                     ) : null}
                   </summary>
-                  <p className="mt-2 text-xs text-muted-foreground">{rule.message.en}</p>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {inLocale(rule.message, locale)}
+                  </p>
                   <ul className="mt-2 space-y-1 text-xs">
                     {rule.tests.map((t, i) => (
                       <li key={i} className="flex gap-2">
@@ -413,10 +417,10 @@ function Detail({ data }: Readonly<{ data: ApplicationDetail }>) {
                 <Row label={tr('contact')}>{app.contactName ?? '—'}</Row>
                 <Row label="E-mail">{app.email ?? '—'}</Row>
                 <Row label={tr('branch')}>{app.branchName ?? '—'}</Row>
-                <Row label={tr('started')}>{formatDateTime(app.createdAt)}</Row>
-                <Row label={tr('submitted')}>{formatDateTime(app.submittedAt)}</Row>
+                <Row label={tr('started')}>{formatDateTime(app.createdAt, locale)}</Row>
+                <Row label={tr('submitted')}>{formatDateTime(app.submittedAt, locale)}</Row>
                 {app.decidedAt ? (
-                  <Row label={tr('decided')}>{formatDateTime(app.decidedAt)}</Row>
+                  <Row label={tr('decided')}>{formatDateTime(app.decidedAt, locale)}</Row>
                 ) : null}
               </dl>
             </CardContent>
@@ -475,10 +479,14 @@ function shownAnswer(
   value: AnswerValue | undefined,
   options: ResolvedOption[],
   tr: Translate,
+  locale: string,
 ): ReactNode {
   if (value === undefined || value === null || isMissing(value))
     return <span className="text-muted-foreground">{tr('notAnswered')}</span>;
-  const label = (v: string) => options.find((o) => o.value === v)?.label.en ?? v;
+  const label = (v: string) => {
+    const option = options.find((o) => o.value === v);
+    return option ? inLocale(option.label, locale) || v : v;
+  };
   if (typeof value === 'boolean') return value ? tr('yes') : tr('no');
   if (Array.isArray(value)) return value.map(label).join(', ');
   if (field.type === 'select') return label(String(value));
@@ -523,6 +531,7 @@ function FileLinks({ appId, files }: Readonly<{ appId: string; files: Applicatio
 }
 
 function Answers({ data }: Readonly<{ data: ApplicationDetail }>) {
+  const locale = useLocale();
   const tr = useTranslations('merchantOnboarding.applicationDetailPage');
   const { application: app, form, files, choices } = data;
   const fields = orderedFields(form);
@@ -541,7 +550,7 @@ function Answers({ data }: Readonly<{ data: ApplicationDetail }>) {
         return (
           <Card key={section.id}>
             <CardHeader>
-              <CardTitle className="text-base">{section.title.en}</CardTitle>
+              <CardTitle className="text-base">{inLocale(section.title, locale)}</CardTitle>
             </CardHeader>
             <CardContent>
               <dl className="divide-y">
@@ -551,7 +560,7 @@ function Answers({ data }: Readonly<{ data: ApplicationDetail }>) {
                     className="grid gap-1 py-2.5 sm:grid-cols-[2fr_3fr] sm:gap-4"
                   >
                     <dt className="text-sm text-muted-foreground">
-                      {field.label.en}
+                      {inLocale(field.label, locale)}
                       {flagged.has(field.key) ? (
                         <Pill
                           variant="outline"
@@ -571,7 +580,13 @@ function Answers({ data }: Readonly<{ data: ApplicationDetail }>) {
                           files={files.filter((f) => f.fieldKey === field.key)}
                         />
                       ) : (
-                        shownAnswer(field, app.answers[field.key], choices[field.key] ?? [], tr)
+                        shownAnswer(
+                          field,
+                          app.answers[field.key],
+                          choices[field.key] ?? [],
+                          tr,
+                          locale,
+                        )
                       )}
                     </dd>
                   </div>
@@ -616,6 +631,7 @@ function History({
   onNote: (message: string) => void;
   busy: boolean;
 }>) {
+  const locale = useLocale();
   const tLabels = useTranslations('merchantOnboarding.labels');
   const tr = useTranslations('merchantOnboarding.applicationDetailPage');
   const [note, setNote] = useState('');
@@ -635,7 +651,7 @@ function History({
                   : event.actorType === 'SYSTEM'
                     ? tr('automatic')
                     : (event.actorName ?? tr('staff'))}{' '}
-                · {formatDateTime(event.createdAt)}
+                · {formatDateTime(event.createdAt, locale)}
               </p>
               {event.message ? <p className="mt-1 whitespace-pre-line">{event.message}</p> : null}
               {eventDetails(event, tr) ? (
@@ -688,6 +704,8 @@ function ApproveDialog({
     merchantStatus?: 'ACTIVE' | 'INACTIVE';
   }) => void;
 }>) {
+  const ruleName = useRuleName();
+  const locale = useLocale();
   const tr = useTranslations('merchantOnboarding.applicationDetailPage');
   const [note, setNote] = useState('');
   const [branch, setBranch] = useState(KEEP);
@@ -715,7 +733,7 @@ function ApproveDialog({
             <AlertDescription>
               <ul className="list-disc pl-5">
                 {unmet.map((r) => (
-                  <li key={r.id}>{r.name}</li>
+                  <li key={r.id}>{ruleName(r)}</li>
                 ))}
               </ul>
               {tr('sayWhyYouApprove')}
@@ -737,7 +755,7 @@ function ApproveDialog({
                   <SelectItem value={NONE}>{tr('noBranch')}</SelectItem>
                   {branches.map((b) => (
                     <SelectItem key={b.value} value={b.value}>
-                      {b.label.en}
+                      {inLocale(b.label, locale)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -823,6 +841,7 @@ function RequestInfoDialog({
   onClose: () => void;
   onSend: (body: { message: string; fields: string[] }) => void;
 }>) {
+  const locale = useLocale();
   const tr = useTranslations('merchantOnboarding.applicationDetailPage');
   const [message, setMessage] = useState('');
   const [fields, setFields] = useState<string[]>([]);
@@ -851,7 +870,7 @@ function RequestInfoDialog({
                     setFields(on ? [...fields, q.key] : fields.filter((k) => k !== q.key))
                   }
                 />
-                {q.label.en}
+                {inLocale(q.label, locale)}
               </label>
             ))}
           </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { AlertTriangle, Clock, ExternalLink, Loader2, Send, Undo2 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
@@ -71,6 +71,7 @@ const noFacts = (): Facts =>
   ) as Facts;
 
 function Builder({ state, canEdit }: Readonly<{ state: PolicyState; canEdit: boolean }>) {
+  const locale = useLocale();
   const tm = useTranslations('merchantOnboarding');
   const t = useTranslations('merchantOnboarding.registrationPage');
   const { toast } = useToast();
@@ -102,7 +103,10 @@ function Builder({ state, canEdit }: Readonly<{ state: PolicyState; canEdit: boo
     const parsed = parsePolicy(draft);
     return parsed.ok ? [] : parsed.problems;
   }, [draft]);
-  const changes = useMemo(() => policyDiff(published, draft, tm), [published, draft, tm]);
+  const changes = useMemo(
+    () => policyDiff(published, draft, tm, locale),
+    [published, draft, tm, locale],
+  );
   const readOnly = !canEdit || !!state.pending;
   const publishedKeys = useMemo(() => new Set(published.fields.map((f) => f.key)), [published]);
 
@@ -158,7 +162,7 @@ function Builder({ state, canEdit }: Readonly<{ state: PolicyState; canEdit: boo
           {state.current.version
             ? t('versionPublished', {
                 version: state.current.version,
-                publishedAt: formatDateTime(state.current.publishedAt),
+                publishedAt: formatDateTime(state.current.publishedAt, locale),
               })
             : t('builtInTemplateNothing')}
         </span>
@@ -178,7 +182,7 @@ function Builder({ state, canEdit }: Readonly<{ state: PolicyState; canEdit: boo
             <p>
               {t('madeByOnThe', {
                 makerName: state.pending.makerName ?? t('someone'),
-                createdAt: formatDateTime(state.pending.createdAt),
+                createdAt: formatDateTime(state.pending.createdAt, locale),
                 value: state.pending.note ? `: “${state.pending.note}”` : '',
               })}
             </p>

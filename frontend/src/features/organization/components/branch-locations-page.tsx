@@ -39,7 +39,9 @@ import { PlusCircle } from 'lucide-react';
 import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permission';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { useCodeLabel } from '@/shared/gebeya/hooks/use-labels';
 export default function LocationsPage() {
+  const codeLabel = useCodeLabel();
   const t = useTranslations('organization.branchLocationsPage');
   useRequirePermission('branch');
   const { toast } = useToast();
@@ -190,7 +192,7 @@ export default function LocationsPage() {
                   <TableCell className="font-medium">{l.name}</TableCell>
                   <TableCell>{l.address || l.name}</TableCell>
                   <TableCell>
-                    <Badge variant="outline">{l.status}</Badge>
+                    <Badge variant="outline">{codeLabel(l.status)}</Badge>
                   </TableCell>
                   <TableCell>{l.contactInfo || '-'}</TableCell>
                   <TableCell className="text-right space-x-2">

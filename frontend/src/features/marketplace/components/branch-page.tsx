@@ -50,6 +50,7 @@ import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permissi
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
 import type { Translate } from '@/shared/i18n/translate';
 import { checkFileName } from '@/shared/lib/file-names';
+import { useCodeLabel } from '@/shared/gebeya/hooks/use-labels';
 type TabKey = 'merchants' | 'merchant-users' | 'product-categories';
 
 // --- Validation helpers ---
@@ -82,6 +83,7 @@ function validateRequired(value: string, field: string, t: Translate): string | 
 }
 
 export default function BranchPage() {
+  const codeLabel = useCodeLabel();
   const t = useTranslations('marketplace.branchPage');
   useRequirePermission('branch');
   const { toast } = useToast();
@@ -1342,7 +1344,7 @@ export default function BranchPage() {
                   <TableRow key={c.id}>
                     <TableCell className="font-medium">{c.name}</TableCell>
                     <TableCell>
-                      <Badge variant="outline">{c.status}</Badge>
+                      <Badge variant="outline">{codeLabel(c.status)}</Badge>
                     </TableCell>
                     <TableCell className="text-right space-x-2">
                       <Button

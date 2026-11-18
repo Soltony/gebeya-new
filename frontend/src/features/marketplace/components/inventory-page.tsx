@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Fragment, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ChevronDown, ChevronRight } from 'lucide-react';
@@ -35,6 +35,7 @@ import {
 } from '../hooks/use-stock';
 import { movementLabel, signed, stockReasonLabel } from '../lib/stock';
 import type { StockFilters, StockLevel, StockMovementType } from '../types';
+import { formatDate } from '@/shared/lib/format';
 
 const ALL = 'ALL';
 
@@ -104,6 +105,7 @@ const EVENT_STYLES: Record<StockMovementType, string> = {
  * combinations by location, and the history of every change.
  */
 export function InventoryPage({ itemId, tab = 'stock', lowOnly = false }: InventoryPageProps) {
+  const locale = useLocale();
   const tr = useTranslations('marketplace.inventoryPage');
   const tStock = useTranslations('marketplace.stock');
   const { currentUser } = useAuth();
@@ -389,7 +391,7 @@ export function InventoryPage({ itemId, tab = 'stock', lowOnly = false }: Invent
                 {history.map((m) => (
                   <TableRow key={m.id}>
                     <TableCell className="whitespace-nowrap py-2 text-xs text-muted-foreground">
-                      {new Date(m.createdAt).toLocaleString()}
+                      {formatDate(m.createdAt, locale, { dateStyle: 'medium', timeStyle: 'short' })}
                     </TableCell>
                     <TableCell className="py-2">
                       <div className="font-medium">{m.itemName}</div>

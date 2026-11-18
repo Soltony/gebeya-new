@@ -1,7 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/bnpl/orders/page.tsx; imports adapted to AppCore. */
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import type { Translate } from '@/shared/i18n/translate';
 import { useState, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -24,6 +24,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
+import { formatDate } from '@/shared/lib/format';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import { Textarea } from '@/shared/shadcn/textarea';
 import { Checkbox } from '@/shared/shadcn/checkbox';
@@ -128,6 +129,7 @@ function loyaltyPointsOf(order: any): { points: number; amount: number } | null 
   return points > 0 ? { points, amount: cents / 100 } : null;
 }
 function BnplOrdersPageInner() {
+  const locale = useLocale();
   const t = useTranslations('borrowerPortal.bnplOrdersPage');
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -232,8 +234,7 @@ function BnplOrdersPageInner() {
 
   const toggle = (id: string) => setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
 
-  const fmtDate = (d: string) =>
-    new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  const fmtDate = (d: string) => formatDate(d, locale);
   const fmtCurr = (v: number) =>
     new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(
       v,
@@ -619,7 +620,7 @@ function BnplOrdersPageInner() {
                     />
                   </span>
                   <span className="mt-0.5 block truncate text-[13px] text-stone-500">
-                    {o.merchant?.name ?? t('shop')} · {shortDate(o.createdAt)}
+                    {o.merchant?.name ?? t('shop')} · {shortDate(o.createdAt, locale)}
                   </span>
                   <span className="mt-2 flex flex-wrap items-center gap-1.5">
                     <Pill tone={st.tone}>{st.label}</Pill>

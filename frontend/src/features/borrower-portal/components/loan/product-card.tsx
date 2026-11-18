@@ -1,7 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/loan/product-card.tsx; imports adapted to AppCore. */
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import type { Translate } from '@/shared/i18n/translate';
 import { useState, useMemo } from 'react';
 import type {
@@ -28,6 +28,7 @@ import {
   inkOf,
   readableOn,
 } from '@/features/borrower-portal/components/mini/ui';
+import { formatDate } from '@/shared/lib/format';
 
 const formatCurrency = (amount: number | null | undefined) => {
   if (amount === null || amount === undefined || isNaN(amount)) return '0.00';
@@ -130,6 +131,7 @@ export function ProductCard({
   checking = false,
   actionLabel,
 }: ProductCardProps) {
+  const locale = useLocale();
   const t = useTranslations('borrowerPortal.productCard');
   const [isExpanded, setIsExpanded] = useState(false);
   const onColor = readableOn(providerColor);
@@ -252,7 +254,7 @@ export function ProductCard({
         <div className="space-y-1.5 border-t border-stone-100 px-4 py-3 text-[13px]">
           <p className="flex items-center gap-1.5 text-stone-600">
             <CalendarClock className="h-3.5 w-3.5 shrink-0" />
-            {isOverdue ? t('wasDue') : t('due')} {format(dueDate, 'MMM d, yyyy')}
+            {isOverdue ? t('wasDue') : t('due')} {formatDate(dueDate, locale)}
           </p>
           {activeInstallment && (
             <p className="text-stone-600">

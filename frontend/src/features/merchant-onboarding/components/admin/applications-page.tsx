@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { ChevronLeft, ChevronRight, Loader2, Search, Settings2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -46,6 +46,7 @@ const localPhone = (phone: string) => (phone.startsWith('251') ? `0${phone.slice
 
 /** Marketplace › Merchant applications: the review queue. */
 export function ApplicationsPage() {
+  const locale = useLocale();
   const tLabels = useTranslations('merchantOnboarding.labels');
   const t = useTranslations('merchantOnboarding.applicationsPage');
   const router = useRouter();
@@ -197,7 +198,7 @@ export function ApplicationsPage() {
                         <StatusBadge status={item.status} />
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                        {formatDateTime(item.submittedAt)}
+                        {formatDateTime(item.submittedAt, locale)}
                       </TableCell>
                     </TableRow>
                   ))

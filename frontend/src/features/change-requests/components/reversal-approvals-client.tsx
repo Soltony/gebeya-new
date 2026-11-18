@@ -18,7 +18,7 @@ import { Badge } from '@/shared/shadcn/badge';
 import { Button } from '@/shared/shadcn/button';
 import { Loader2, Check, X, Eye } from 'lucide-react';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
-import { formatDistanceToNow } from 'date-fns';
+import { useCodeLabel, useDates } from '@/shared/gebeya/hooks/use-labels';
 import {
   Dialog,
   DialogContent,
@@ -41,6 +41,8 @@ export function ReversalApprovalsClient({
   currentUser: User;
 }) {
   const t = useTranslations('changeRequests.reversalApprovalsClient');
+  const codeLabel = useCodeLabel();
+  const dates = useDates();
   useRequirePermission('reversal-approval');
   const [changes, setChanges] = useState(initialChanges);
   const [processingId, setProcessingId] = useState<string | null>(null);
@@ -143,15 +145,11 @@ export function ReversalApprovalsClient({
                         </TableCell>
                         <TableCell>
                           <Badge variant={isCancel ? 'default' : 'secondary'}>
-                            {isCancel ? t('markSuccess') : change.changeType}
+                            {isCancel ? t('markSuccess') : codeLabel(change.changeType)}
                           </Badge>
                         </TableCell>
                         <TableCell>{change.createdBy?.fullName || t('unknownUser')}</TableCell>
-                        <TableCell>
-                          {formatDistanceToNow(new Date(change.createdAt), {
-                            addSuffix: true,
-                          })}
-                        </TableCell>
+                        <TableCell>{dates.relative(change.createdAt)}</TableCell>
                         <TableCell className="text-right space-x-2">
                           <Button
                             variant="ghost"

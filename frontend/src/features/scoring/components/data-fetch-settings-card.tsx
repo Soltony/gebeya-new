@@ -2,7 +2,7 @@
 
 /* Moved from Loan/src/components/admin/data-fetch-settings-card.tsx (Credit_scoring branch); imports adapted to AppCore, texts in the `scoring` messages. */
 import React, { useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
 import { Button } from '@/shared/shadcn/button';
 import { Input } from '@/shared/shadcn/input';
@@ -18,6 +18,7 @@ import { Loader2, Save } from 'lucide-react';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import { usePermissions } from '@/shared/gebeya/hooks/use-permissions';
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { formatDate } from '@/shared/lib/format';
 
 export type DataFetchSettings = {
   statementMonths: number;
@@ -36,6 +37,7 @@ export function DataFetchSettingsCard({
 }: {
   onSettings?: (settings: DataFetchSettings) => void;
 }) {
+  const locale = useLocale();
   const t = useTranslations('scoring.dataFetch');
   const { toast } = useToast();
   const { canModule } = usePermissions();
@@ -185,7 +187,12 @@ export function DataFetchSettingsCard({
                 </Button>
                 {form.updatedAt && (
                   <span className="text-xs text-muted-foreground">
-                    {t('lastChanged', { date: new Date(form.updatedAt).toLocaleString() })}
+                    {t('lastChanged', {
+                      date: formatDate(form.updatedAt, locale, {
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                      }),
+                    })}
                   </span>
                 )}
               </div>

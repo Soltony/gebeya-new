@@ -628,7 +628,9 @@
       "filesUploaded": "files uploaded",
       "doesNotApply": "does not apply",
       "notMet": "not met · {effect}",
-      "noEffect": "no effect"
+      "noEffect": "no effect",
+      "met": "met",
+      "optionalSuffix": " (optional)"
     },
     "vocab": {
       "fieldType": {
@@ -852,6 +854,72 @@
         "REVIEW": "A reviewer must look at it: it is never approved on its own.",
         "NONE": "Nothing happens; meeting it only adds points."
       }
+    },
+    "condition": {
+      "op": {
+        "isSet": "{subject} is answered",
+        "isNotSet": "{subject} is not answered",
+        "equals": "{subject} is {value}",
+        "notEquals": "{subject} is not {value}",
+        "contains": "{subject} contains {value}",
+        "notContains": "{subject} does not contain {value}",
+        "startsWith": "{subject} starts with {value}",
+        "endsWith": "{subject} ends with {value}",
+        "matches": "{subject} matches the pattern {value}",
+        "lengthAtLeast": "{subject} has at least {value} characters",
+        "lengthAtMost": "{subject} has at most {value} characters",
+        "oneOf": "{subject} is one of {value}",
+        "noneOf": "{subject} is none of {value}",
+        "eq": "{subject} equals {value}",
+        "ne": "{subject} does not equal {value}",
+        "gt": "{subject} is more than {value}",
+        "gte": "{subject} is at least {value}",
+        "lt": "{subject} is less than {value}",
+        "lte": "{subject} is at most {value}",
+        "between": "{subject} is between {min} and {max}",
+        "before": "{subject} is before {value}",
+        "after": "{subject} is after {value}",
+        "dateBetween": "{subject} is between {min} and {max}",
+        "atLeastAgo": "{subject} is at least {value} ago",
+        "lessThanAgo": "{subject} is less than {value} ago",
+        "atLeastAhead": "{subject} is at least {value} from today",
+        "lessThanAhead": "{subject} is less than {value} from today",
+        "includesAny": "{subject} includes any of {value}",
+        "includesAll": "{subject} includes all of {value}",
+        "includesNone": "{subject} includes none of {value}",
+        "countAtLeast": "{subject} has at least {value}",
+        "countAtMost": "{subject} has at most {value}",
+        "isTrue": "{subject} — yes",
+        "isFalse": "{subject} — no"
+      },
+      "and": "and",
+      "or": "or",
+      "not": "not ({condition})",
+      "yes": "yes",
+      "no": "no",
+      "notAnswered": "not answered",
+      "birr": "{amount} Birr",
+      "files": "{count, plural, one {# file} other {# files}}",
+      "choices": "{count, plural, one {# choice} other {# choices}}",
+      "duration": {
+        "days": "{count, plural, one {# day} other {# days}}",
+        "months": "{count, plural, one {# month} other {# months}}",
+        "years": "{count, plural, one {# year} other {# years}}"
+      }
+    },
+    "defaultRules": {
+      "operating-6-months": "Operating for at least 6 months",
+      "license-valid-30-days": "Trade license valid for 30 more days",
+      "account-not-registered": "Account not registered to another merchant",
+      "name-not-in-use": "Business name not used by a merchant",
+      "phone-without-account": "Phone without a Gebeya account",
+      "email-not-in-use": "E-mail not used by a Gebeya account",
+      "no-npl": "No non-performing loan",
+      "sales-50k": "Monthly sales of 50,000 Birr or more",
+      "physical-shop": "Has a physical shop",
+      "operating-2-years": "Operating for 2 years or more",
+      "account-linked": "Account linked to the applicant's phone",
+      "vat-registered": "Registered for VAT"
     }
   }
 }

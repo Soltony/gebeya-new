@@ -21,6 +21,7 @@ import { updateNplStatus } from '@/features/borrowers/lib/npl-client';
 import { usePermissions } from '@/shared/gebeya/hooks/use-permissions';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { useCodeLabel } from '@/shared/gebeya/hooks/use-labels';
 interface NplBorrower {
   id: string;
   status: string;
@@ -40,6 +41,7 @@ async function getNplBorrowers(): Promise<NplBorrower[]> {
 }
 
 export default function NplManagementPage() {
+  const codeLabel = useCodeLabel();
   const t = useTranslations('borrowers.nplPage');
   useRequirePermission('npl');
   const { canModule } = usePermissions();
@@ -148,7 +150,7 @@ export default function NplManagementPage() {
                     <TableRow key={borrower.id}>
                       <TableCell className="font-mono">{borrower.id}</TableCell>
                       <TableCell>
-                        <Badge variant="destructive">{borrower.status}</Badge>
+                        <Badge variant="destructive">{codeLabel(borrower.status)}</Badge>
                       </TableCell>
                       <TableCell>{borrower.loans.length}</TableCell>
                     </TableRow>

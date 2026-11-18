@@ -628,7 +628,9 @@
       "filesUploaded": "ፋይሎች ተጭነዋል",
       "doesNotApply": "አይመለከተውም",
       "notMet": "አልተሟላም · {effect}",
-      "noEffect": "ምንም ውጤት የለውም"
+      "noEffect": "ምንም ውጤት የለውም",
+      "met": "ተሟልቷል",
+      "optionalSuffix": " (አማራጭ)"
     },
     "vocab": {
       "fieldType": {
@@ -852,6 +854,72 @@
         "REVIEW": "ገምጋሚ ማየት አለበት፦ ፈጽሞ በራሱ አይጸድቅም።",
         "NONE": "ምንም አይሆንም፤ ማሟላቱ ነጥብ ብቻ ይጨምራል።"
       }
+    },
+    "condition": {
+      "op": {
+        "isSet": "{subject} ተመልሷል",
+        "isNotSet": "{subject} አልተመለሰም",
+        "equals": "{subject} {value} ነው",
+        "notEquals": "{subject} {value} አይደለም",
+        "contains": "{subject} {value} ይዟል",
+        "notContains": "{subject} {value} አልያዘም",
+        "startsWith": "{subject} በ{value} ይጀምራል",
+        "endsWith": "{subject} በ{value} ያልቃል",
+        "matches": "{subject} ከንድፉ {value} ጋር ይዛመዳል",
+        "lengthAtLeast": "{subject} ቢያንስ {value} ፊደላት አሉት",
+        "lengthAtMost": "{subject} ቢበዛ {value} ፊደላት አሉት",
+        "oneOf": "{subject} ከ{value} አንዱ ነው",
+        "noneOf": "{subject} ከ{value} አንዱም አይደለም",
+        "eq": "{subject} ከ{value} ጋር እኩል ነው",
+        "ne": "{subject} ከ{value} ጋር እኩል አይደለም",
+        "gt": "{subject} ከ{value} ይበልጣል",
+        "gte": "{subject} ቢያንስ {value} ነው",
+        "lt": "{subject} ከ{value} ያንሳል",
+        "lte": "{subject} ቢበዛ {value} ነው",
+        "between": "{subject} በ{min} እና በ{max} መካከል ነው",
+        "before": "{subject} ከ{value} በፊት ነው",
+        "after": "{subject} ከ{value} በኋላ ነው",
+        "dateBetween": "{subject} በ{min} እና በ{max} መካከል ነው",
+        "atLeastAgo": "{subject} ቢያንስ ከ{value} በፊት ነው",
+        "lessThanAgo": "{subject} ከ{value} ባነሰ ጊዜ በፊት ነው",
+        "atLeastAhead": "{subject} ከዛሬ ቢያንስ {value} በኋላ ነው",
+        "lessThanAhead": "{subject} ከዛሬ ከ{value} ባነሰ ጊዜ በኋላ ነው",
+        "includesAny": "{subject} ከ{value} ማንኛውንም ያካትታል",
+        "includesAll": "{subject} {value} ሁሉንም ያካትታል",
+        "includesNone": "{subject} ከ{value} አንዱንም አያካትትም",
+        "countAtLeast": "{subject} ቢያንስ {value} አለው",
+        "countAtMost": "{subject} ቢበዛ {value} አለው",
+        "isTrue": "{subject} — አዎ",
+        "isFalse": "{subject} — አይ"
+      },
+      "and": "እና",
+      "or": "ወይም",
+      "not": "({condition}) አይደለም",
+      "yes": "አዎ",
+      "no": "አይ",
+      "notAnswered": "አልተመለሰም",
+      "birr": "{amount} ብር",
+      "files": "{count, plural, one {# ፋይል} other {# ፋይሎች}}",
+      "choices": "{count, plural, one {# ምርጫ} other {# ምርጫዎች}}",
+      "duration": {
+        "days": "{count} ቀን",
+        "months": "{count} ወር",
+        "years": "{count} ዓመት"
+      }
+    },
+    "defaultRules": {
+      "operating-6-months": "ቢያንስ ለ6 ወራት ሥራ ላይ የቆየ",
+      "license-valid-30-days": "የንግድ ፈቃዱ ለተጨማሪ 30 ቀናት የሚያገለግል",
+      "account-not-registered": "ሂሳቡ በሌላ ነጋዴ አልተመዘገበም",
+      "name-not-in-use": "የድርጅቱ ስም በሌላ ነጋዴ አልተያዘም",
+      "phone-without-account": "ስልኩ የገበያ መለያ የለውም",
+      "email-not-in-use": "ኢሜይሉ በገበያ መለያ አልተያዘም",
+      "no-npl": "የማይመለስ ብድር የለበትም",
+      "sales-50k": "ወርሃዊ ሽያጭ 50,000 ብር ወይም ከዚያ በላይ",
+      "physical-shop": "አካላዊ ሱቅ አለው",
+      "operating-2-years": "ለ2 ዓመት ወይም ከዚያ በላይ ሥራ ላይ የቆየ",
+      "account-linked": "ሂሳቡ ከአመልካቹ ስልክ ጋር የተገናኘ",
+      "vat-registered": "ለቫት የተመዘገበ"
     }
   }
 }

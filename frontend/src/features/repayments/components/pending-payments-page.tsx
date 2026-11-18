@@ -1,7 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/pending-payments/page.tsx; imports adapted to AppCore. */
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useMemo, useState } from 'react';
 import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permission';
 import {
@@ -52,6 +52,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/shared/shadcn/tabs';
 import { DirectPaymentsPanel } from '@/features/repayments/components/direct-payments-panel';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { formatDate } from '@/shared/lib/format';
 type PendingPaymentRow = {
   id: string;
   transactionId: string;
@@ -86,6 +87,7 @@ const ITEMS_PER_PAGE = 20;
 const NAMED_STATUSES = new Set(['PENDING', 'EXPIRED', 'FAILED', 'COMPLETED']);
 
 export default function PendingPaymentsPage() {
+  const locale = useLocale();
   const t = useTranslations('repayments.pendingPaymentsPage');
   useRequirePermission(['pending-payments', 'reversals']);
 
@@ -465,7 +467,11 @@ export default function PendingPaymentsPage() {
                           )}
                         >
                           <CalendarIcon className="mr-2 h-4 w-4" />
-                          {paymentDate ? format(paymentDate, 'PPP') : <span>{t('pickADate')}</span>}
+                          {paymentDate ? (
+                            formatDate(paymentDate, locale, { dateStyle: 'long' })
+                          ) : (
+                            <span>{t('pickADate')}</span>
+                          )}
                         </Button>
                         <p className="text-[10px] text-muted-foreground mt-1">
                           {t('lockedToTheDate')}

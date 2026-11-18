@@ -5,6 +5,7 @@ import { Minus, Package, Plus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { cn } from '@/shared/lib/cn';
 import { formatEtb } from '@/shared/gebeya/lib/order-status';
+import { intlLocale } from '@/shared/lib/format';
 
 /**
  * The Mini App's building blocks, styled by tg.css from the user's Telegram
@@ -223,10 +224,10 @@ export function Price({ amount, className }: Readonly<{ amount: number; classNam
 }
 
 /** "Oct 30" this year, "Oct 30, 2025" otherwise. */
-export function shortDate(value: string | Date): string {
+export function shortDate(value: string | Date, locale = 'en'): string {
   const date = new Date(value);
   const sameYear = date.getFullYear() === new Date().getFullYear();
-  return date.toLocaleDateString('en-US', {
+  return date.toLocaleDateString(intlLocale(locale), {
     month: 'short',
     day: 'numeric',
     ...(sameYear ? {} : { year: 'numeric' }),
@@ -234,8 +235,8 @@ export function shortDate(value: string | Date): string {
 }
 
 /** "Oct 30, 2:39 PM". */
-export function dateTime(value: string | Date): string {
-  return new Date(value).toLocaleString('en-US', {
+export function dateTime(value: string | Date, locale = 'en'): string {
+  return new Date(value).toLocaleString(intlLocale(locale), {
     month: 'short',
     day: 'numeric',
     year: new Date(value).getFullYear() === new Date().getFullYear() ? undefined : 'numeric',

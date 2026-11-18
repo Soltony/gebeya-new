@@ -1,7 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/merchants/locations/page.tsx; imports adapted to AppCore. */
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
 import { Button } from '@/shared/shadcn/button';
@@ -39,6 +39,8 @@ import { AlertTriangle, Clock, PlusCircle } from 'lucide-react';
 import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permission';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { formatDate } from '@/shared/lib/format';
+import { useCodeLabel } from '@/shared/gebeya/hooks/use-labels';
 interface PendingLocationChange {
   id: string;
   entityType: string;
@@ -68,6 +70,8 @@ function getLocationName(change: PendingLocationChange) {
 }
 
 export default function MerchantLocationsPage() {
+  const codeLabel = useCodeLabel();
+  const locale = useLocale();
   const t = useTranslations('marketplace.merchantLocationsPage');
   useRequirePermission('merchants');
   const { toast } = useToast();
@@ -257,7 +261,7 @@ export default function MerchantLocationsPage() {
                         </Badge>
                       </TableCell>
                       <TableCell className="text-muted-foreground">
-                        {new Date(change.createdAt).toLocaleDateString()}
+                        {formatDate(change.createdAt, locale)}
                       </TableCell>
                     </TableRow>
                   );
@@ -354,7 +358,7 @@ export default function MerchantLocationsPage() {
                     <TableCell className="font-medium">{l.name}</TableCell>
                     <TableCell>{l.address || l.name}</TableCell>
                     <TableCell>
-                      <Badge variant="outline">{l.status}</Badge>
+                      <Badge variant="outline">{codeLabel(l.status)}</Badge>
                     </TableCell>
                     <TableCell>{l.contactInfo || '-'}</TableCell>
                     <TableCell>

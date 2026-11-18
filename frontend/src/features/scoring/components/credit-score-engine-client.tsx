@@ -4,7 +4,7 @@
    Since: tabs; maker–checker for upload removal; pending changes shown; version history without
    deletion; previews through the backend evaluator (score-simulator.tsx). */
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import ExcelJS from 'exceljs';
 import {
   Card,
@@ -112,6 +112,7 @@ import {
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
 import { fileNameProblem } from '@/shared/lib/file-names';
+import { formatDate } from '@/shared/lib/format';
 
 export interface ScoringHistoryItem {
   id: string;
@@ -326,6 +327,7 @@ export function CreditScoreEngineClient({
   initialProviders,
   initialScoringParameters,
 }: CreditScoreEngineClientProps) {
+  const locale = useLocale();
   const t = useTranslations('scoring');
   const [providers] = useState(initialProviders);
   const [selectedProviderId, setSelectedProviderId] = useState<string>('');
@@ -1052,7 +1054,10 @@ export function CreditScoreEngineClient({
                         <p className="font-semibold">
                           {t('versions.version', { version: item.version })}
                           <span className="ml-2 font-normal text-muted-foreground">
-                            {format(new Date(item.savedAt), 'MMMM d, yyyy h:mm a')}
+                            {formatDate(new Date(item.savedAt), locale, {
+                              dateStyle: 'long',
+                              timeStyle: 'short',
+                            })}
                           </span>
                         </p>
                         {(item.submittedBy || item.approvedBy) && (
@@ -1187,7 +1192,10 @@ export function CreditScoreEngineClient({
             </DialogTitle>
             <DialogDescription>
               {viewingHistoryItem &&
-                format(new Date(viewingHistoryItem.savedAt), 'MMMM d, yyyy h:mm a')}
+                formatDate(new Date(viewingHistoryItem.savedAt), locale, {
+                  dateStyle: 'long',
+                  timeStyle: 'short',
+                })}
               {viewingHistoryItem &&
                 ` · ${t('versions.highest', { max: maxPossibleScore(viewingHistoryItem.parameters) })}`}
             </DialogDescription>

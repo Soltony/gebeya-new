@@ -1,10 +1,10 @@
 'use client';
 
-import { useOnboardingVocab } from './use-vocab';
+import { useOnboardingVocab, useRuleName } from './use-vocab';
 import { useLocale, useTranslations } from 'next-intl';
 import { issueText as issueWords } from '../store/question';
 import { CheckCircle2, CircleDashed, Eraser, XCircle } from 'lucide-react';
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { Button } from '@/shared/shadcn/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
 import { Checkbox } from '@/shared/shadcn/checkbox';
@@ -26,6 +26,7 @@ import {
   type AnswerValue,
   type Answers,
 } from '../../lib/engine';
+import { traceWordsIn } from '../../lib/condition-words';
 import { optionValuesOf } from '../../lib/form-helpers';
 import {
   FACTS,
@@ -59,6 +60,7 @@ export function TestPanel({
   test: TestCase;
   onChange: (test: TestCase) => void;
 }>) {
+  const ruleName = useRuleName();
   const locale = useLocale();
   const tm = useTranslations('merchantOnboarding');
   const vocab = useOnboardingVocab();
@@ -73,15 +75,22 @@ export function TestPanel({
       }),
     [policy, test.answers, test.today, choices],
   );
+  const labelOf = useCallback(
+    (field: FieldDef | undefined, value: string) => {
+      const option = field && choices[field.key]?.find((o) => o.value === value);
+      return option ? inLocale(option.label, locale) || value : value;
+    },
+    [choices, locale],
+  );
   const evaluation = useMemo(
     () =>
       evaluatePolicy(policy, test.answers, {
         facts: test.facts,
         today: test.today,
-        labelOf: (field, value) =>
-          (field && choices[field.key]?.find((o) => o.value === value)?.label.en) ?? value,
+        labelOf,
+        words: traceWordsIn(policy, { t: tm, locale }, labelOf),
       }),
-    [policy, test, choices],
+    [policy, test, labelOf, tm, locale],
   );
   const step = nextStep(evaluation, policy.decision);
   const setAnswer = (key: string, value: AnswerValue) =>
@@ -106,7 +115,7 @@ export function TestPanel({
             {state.visible.map((field) => (
               <Setting
                 key={field.key}
-                label={`${field.label.en}${state.required.has(field.key) ? '' : ' (optional)'}`}
+                label={`${inLocale(field.label, locale)}${state.required.has(field.key) ? '' : tr('optionalSuffix')}`}
               >
                 <AnswerInput
                   field={field}
@@ -208,10 +217,10 @@ export function TestPanel({
                     ) : (
                       <CircleDashed className="h-4 w-4 text-muted-foreground" />
                     )}
-                    <span className="font-medium">{rule.name}</span>
+                    <span className="font-medium">{ruleName(rule)}</span>
                     <span className="text-xs text-muted-foreground">
                       {rule.status === 'MET'
-                        ? 'met'
+                        ? tr('met')
                         : rule.status === 'NOT_MET'
                           ? tr('notMet', {
                               effect:
@@ -262,6 +271,7 @@ function AnswerInput({
   onChange: (value: AnswerValue) => void;
 }>) {
   const tr = useTranslations('merchantOnboarding.testPanel');
+  const locale = useLocale();
   const text = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
   switch (field.type) {
     case 'date':
@@ -296,7 +306,7 @@ function AnswerInput({
             <SelectItem value={UNANSWERED}>{tr('notAnswered')}</SelectItem>
             {options.map((o) => (
               <SelectItem key={o.value} value={o.value}>
-                {o.label.en}
+                {inLocale(o.label, locale) || o.value}
               </SelectItem>
             ))}
           </SelectContent>
@@ -314,7 +324,7 @@ function AnswerInput({
                   onChange(on ? [...chosen, o.value] : chosen.filter((v) => v !== o.value))
                 }
               />
-              {o.label.en}
+              {inLocale(o.label, locale) || o.value}
             </label>
           ))}
         </div>

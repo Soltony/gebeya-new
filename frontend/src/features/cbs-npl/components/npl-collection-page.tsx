@@ -1,7 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/npl-collection/page.tsx; imports adapted to AppCore. */
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useMemo, useState } from 'react';
 import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permission';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
@@ -62,6 +62,8 @@ import { saveAs } from 'file-saver';
 import { cn } from '@/shared/gebeya/lib/utils';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { formatDate } from '@/shared/lib/format';
+import { useCodeLabel, useServerText } from '@/shared/gebeya/hooks/use-labels';
 interface UploadBatch {
   id: string;
   source: 'MANUAL' | 'SCHEDULED';
@@ -338,6 +340,9 @@ const exportFileName = (base: string, from: string, to: string) => {
 };
 
 export default function NplCollectionPage() {
+  const serverText = useServerText();
+  const codeLabel = useCodeLabel();
+  const locale = useLocale();
   const t = useTranslations('cbsNpl.nplCollectionPage');
   useRequirePermission(['npl-collection', 'npl']);
   const { toast } = useToast();
@@ -822,7 +827,16 @@ export default function NplCollectionPage() {
             />
             <StatTile
               label={t('lastUpload')}
-              value={latestUpload ? format(new Date(latestUpload.startedAt), 'dd MMM, HH:mm') : '—'}
+              value={
+                latestUpload
+                  ? formatDate(new Date(latestUpload.startedAt), locale, {
+                      month: 'short',
+                      day: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })
+                  : '—'
+              }
               hint={latestUpload ? prettyStatus(latestUpload.status) : t('noUploadsYet')}
               icon={Clock}
               tone={
@@ -930,11 +944,13 @@ export default function NplCollectionPage() {
                           </TableCell>
                           <TableCell>
                             <Badge variant={u.source === 'MANUAL' ? 'secondary' : 'outline'}>
-                              {u.source}
+                              {codeLabel(u.source)}
                             </Badge>
                           </TableCell>
                           <TableCell>
-                            <Badge variant={statusBadgeVariant(u.status)}>{u.status}</Badge>
+                            <Badge variant={statusBadgeVariant(u.status)}>
+                              {codeLabel(u.status)}
+                            </Badge>
                           </TableCell>
                           <TableCell className="text-right font-mono">
                             {u.accountsSentCount}
@@ -1542,15 +1558,17 @@ export default function NplCollectionPage() {
                           <TableCell className="font-mono text-xs">{d.accountNumber}</TableCell>
                           <TableCell>
                             <Badge variant={d.source === 'MANUAL' ? 'secondary' : 'outline'}>
-                              {d.source}
+                              {codeLabel(d.source)}
                             </Badge>
                           </TableCell>
                           <TableCell>
-                            <Badge variant={statusBadgeVariant(d.status)}>{d.status}</Badge>
+                            <Badge variant={statusBadgeVariant(d.status)}>
+                              {codeLabel(d.status)}
+                            </Badge>
                           </TableCell>
                           <TableCell className="font-mono">{d.httpStatus ?? '—'}</TableCell>
                           <TableCell className="max-w-[260px] truncate text-xs text-muted-foreground">
-                            {d.reason ?? ''}
+                            {serverText(d.reason)}
                           </TableCell>
                           <TableCell className="max-w-[260px] truncate text-xs text-red-600">
                             {d.errorMessage ?? ''}

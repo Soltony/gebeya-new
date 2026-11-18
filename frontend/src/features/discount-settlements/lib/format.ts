@@ -1,4 +1,5 @@
 import type { Translate } from '@/shared/i18n/translate';
+import { intlLocale } from '@/shared/lib/format';
 import type { LineState, SettlementStatus } from '../types';
 
 export { formatEtb } from '@/features/marketplace/lib/discounts';
@@ -45,13 +46,13 @@ export function addisDay(at: Date | string = new Date()): string {
   }).format(new Date(at));
 }
 
-/** "3 Nov 2026" from an instant or a yyyy-mm-dd day. */
-export function formatDay(value: string | null | undefined): string {
+/** "3 Nov 2026" from an instant or a yyyy-mm-dd day, in `locale`. */
+export function formatDay(value: string | null | undefined, locale = 'en'): string {
   if (!value) return '—';
   const at = /^\d{4}-\d{2}-\d{2}$/.test(value)
     ? new Date(`${value}T12:00:00+03:00`)
     : new Date(value);
-  return new Intl.DateTimeFormat('en-GB', {
+  return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : intlLocale(locale), {
     timeZone: TIME_ZONE,
     day: 'numeric',
     month: 'short',
@@ -59,10 +60,10 @@ export function formatDay(value: string | null | undefined): string {
   }).format(at);
 }
 
-/** "3 Nov 2026, 14:05" (Addis Ababa). */
-export function formatDateTime(value: string | null | undefined): string {
+/** "3 Nov 2026, 14:05" (Addis Ababa), in `locale`. */
+export function formatDateTime(value: string | null | undefined, locale = 'en'): string {
   if (!value) return '—';
-  return new Intl.DateTimeFormat('en-GB', {
+  return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : intlLocale(locale), {
     timeZone: TIME_ZONE,
     day: 'numeric',
     month: 'short',

@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import {
   Clock,
   Coins,
@@ -37,7 +37,15 @@ import {
   useRegisterReferral,
 } from '../../hooks/use-earn';
 import { miniAppEarnApi, type EarnApi } from '../../lib/earn-api';
-import { codeLabel, errorMessage, formatCents, formatCount, formatPoints } from '../../lib/format';
+import { describeForCustomer } from '../../lib/describe';
+import {
+  codeLabel,
+  errorMessage,
+  formatCents,
+  formatCount,
+  formatPoints,
+  localRateText,
+} from '../../lib/format';
 import type { EntryType, MyReferral, MyReferredOrderState } from '../../types';
 
 /** Clipboard API first; the textarea fallback covers super-app web views without it. */
@@ -129,6 +137,7 @@ function Section({ title, children }: Readonly<{ title: string; children: ReactN
 
 /** The wallet: what can be spent now, and what is on its way. */
 function PointsCard({ api }: Readonly<{ api: EarnApi }>) {
+  const tLabels = useTranslations('referralPoints.labels');
   const tr = useTranslations('referralPoints.earnPage');
   const points = useMyPoints(1, api);
   if (points.isLoading) return <Skeleton className="h-40 w-full rounded-3xl" />;
@@ -161,22 +170,24 @@ function PointsCard({ api }: Readonly<{ api: EarnApi }>) {
       <p className="text-[13px] text-white/70">
         {tr('worth', {
           availableValueCents: formatCents(p.availableValueCents),
-          rateText: p.rateText,
+          rateText: localRateText(p.rateText, tLabels),
         })}
       </p>
       <div className="mt-4 grid grid-cols-2 gap-3 border-t border-white/10 pt-3 text-[13px]">
         <div>
           <p className="text-white/60">{tr('pending')}</p>
-          <p className="font-semibold tabular-nums">{formatPoints(p.pendingPoints)}</p>
+          <p className="font-semibold tabular-nums">{formatPoints(p.pendingPoints, tLabels)}</p>
         </div>
         <div>
           <p className="text-white/60">{tr('heldForOpenOrders')}</p>
-          <p className="font-semibold tabular-nums">{formatPoints(p.reservedPoints)}</p>
+          <p className="font-semibold tabular-nums">{formatPoints(p.reservedPoints, tLabels)}</p>
         </div>
       </div>
       <p className="mt-3 text-[13px] text-white/70">
         {p.redemptionEnabled
-          ? tr('useThemAtCheckout', { minRedemptionPoints: formatPoints(p.minRedemptionPoints) })
+          ? tr('useThemAtCheckout', {
+              minRedemptionPoints: formatPoints(p.minRedemptionPoints, tLabels),
+            })
           : tr('payingWithPointsAt')}
       </p>
     </section>
@@ -308,6 +319,7 @@ function GetCodeCard({ referral, api }: Readonly<{ referral: MyReferral; api: Ea
 }
 
 function ReferredOrders({ api }: Readonly<{ api: EarnApi }>) {
+  const locale = useLocale();
   const tLabels = useTranslations('referralPoints.labels');
   const tr = useTranslations('referralPoints.earnPage');
   const [page, setPage] = useState(1);
@@ -328,8 +340,10 @@ function ReferredOrders({ api }: Readonly<{ api: EarnApi }>) {
               <Pill tone={STATE_TONES[o.state]}>{codeLabel(tLabels, 'myOrderState', o.state)}</Pill>
             </p>
             <p className="mt-0.5 text-[13px] text-stone-500">
-              {shortDate(o.placedAt)} · {o.note}
-              {o.availableOn ? tr('available', { availableOn: shortDate(o.availableOn) }) : ''}
+              {shortDate(o.placedAt, locale)} · {o.note}
+              {o.availableOn
+                ? tr('available', { availableOn: shortDate(o.availableOn, locale) })
+                : ''}
             </p>
           </div>
           {o.points != null ? (
@@ -345,6 +359,7 @@ function ReferredOrders({ api }: Readonly<{ api: EarnApi }>) {
 }
 
 function History({ api }: Readonly<{ api: EarnApi }>) {
+  const locale = useLocale();
   const tLabels = useTranslations('referralPoints.labels');
   const tr = useTranslations('referralPoints.earnPage');
   const [page, setPage] = useState(1);
@@ -366,7 +381,7 @@ function History({ api }: Readonly<{ api: EarnApi }>) {
                 {codeLabel(tLabels, 'customerEntry', t.type)}
               </p>
               <p className="text-[13px] text-stone-500">
-                {shortDate(t.createdAt)}
+                {shortDate(t.createdAt, locale)}
                 {t.birrCents ? ` · ${formatCents(t.birrCents)}` : ''}
               </p>
             </div>
@@ -387,7 +402,11 @@ function History({ api }: Readonly<{ api: EarnApi }>) {
  */
 export function EarnContent({ api, className }: Readonly<{ api: EarnApi; className?: string }>) {
   const tr = useTranslations('referralPoints.earnPage');
+  const td = useTranslations('referralPoints.describe');
   const referral = useMyReferral(api);
+  const howItWorks = referral.data?.terms
+    ? describeForCustomer(referral.data.terms, td)
+    : (referral.data?.howItWorks ?? []);
 
   return (
     <div className={cn('space-y-6', className)}>
@@ -419,10 +438,10 @@ export function EarnContent({ api, className }: Readonly<{ api: EarnApi; classNa
             <GetCodeCard referral={referral.data} api={api} />
           )}
 
-          {referral.data.howItWorks.length ? (
+          {howItWorks.length ? (
             <Section title={tr('howItWorks')}>
               <ul className={cn(card, 'space-y-2 p-4 text-sm text-stone-700')}>
-                {referral.data.howItWorks.map((line) => (
+                {howItWorks.map((line) => (
                   <li key={line} className="flex gap-2">
                     <ShoppingBag className="mt-0.5 h-4 w-4 shrink-0 text-shop-deeper" aria-hidden />
                     <span>{line}</span>

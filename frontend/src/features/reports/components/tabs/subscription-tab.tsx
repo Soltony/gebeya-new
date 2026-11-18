@@ -26,8 +26,10 @@ import {
 import { formatDay } from '../../lib/format';
 import type { BranchMerchantRow, BranchSubscriptionRow } from '../../types';
 import { ReportTable, type ReportColumn, type ReportPaging } from '../report-table';
+import { useCodeLabel } from '@/shared/gebeya/hooks/use-labels';
 
 function StatusBadge({ status }: { status: string }) {
+  const codeLabel = useCodeLabel();
   return (
     <Badge
       variant={
@@ -39,7 +41,7 @@ function StatusBadge({ status }: { status: string }) {
       }
       className={cn(status === 'ACTIVE' && 'bg-green-600 text-white')}
     >
-      {status}
+      {codeLabel(status)}
     </Badge>
   );
 }

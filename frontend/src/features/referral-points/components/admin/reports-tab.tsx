@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import type { Translate } from '@/shared/i18n/translate';
 import * as ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
@@ -131,6 +131,7 @@ export function ReportsTab({
   filters,
   onFilters,
 }: Readonly<{ filters: ReportFilters; onFilters: (filters: ReportFilters) => void }>) {
+  const locale = useLocale();
   const te = useTranslations('errors');
   const tLabels = useTranslations('referralPoints.labels');
   const t = useTranslations('referralPoints.reportsTab');
@@ -265,7 +266,7 @@ export function ReportsTab({
                   {orders.data?.rows.map((row) => (
                     <TableRow key={row.referralId}>
                       <TableCell className="whitespace-nowrap text-sm">
-                        {formatDateTime(row.placedAt)}
+                        {formatDateTime(row.placedAt, locale)}
                       </TableCell>
                       <TableCell>
                         <div className="font-mono text-sm">{orderRef(row.orderId)}</div>
@@ -300,12 +301,14 @@ export function ReportsTab({
                         {row.commission ? (
                           <div className="space-y-1">
                             <div className="font-semibold tabular-nums">
-                              {formatPoints(netPoints(row) ?? 0)}
+                              {formatPoints(netPoints(row) ?? 0, tLabels)}
                             </div>
                             <CommissionStatusBadge status={row.commission.status} />
                             {row.commission.status === 'PENDING' ? (
                               <div className="text-xs text-muted-foreground">
-                                {t('available', { holdUntil: formatDay(row.commission.holdUntil) })}
+                                {t('available', {
+                                  holdUntil: formatDay(row.commission.holdUntil, locale),
+                                })}
                               </div>
                             ) : null}
                           </div>

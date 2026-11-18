@@ -1,7 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/components/admin/sms-management-client.tsx; imports adapted to AppCore. */
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/shadcn/tabs';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
@@ -88,6 +88,8 @@ import { SMS_PLACEHOLDERS } from '@/shared/gebeya/lib/types';
 import { cn } from '@/shared/gebeya/lib/utils';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { formatDate } from '@/shared/lib/format';
+import { useCodeLabel } from '@/shared/gebeya/hooks/use-labels';
 interface Provider {
   id: string;
   name: string;
@@ -107,6 +109,8 @@ interface SmsManagementClientProps {
 }
 
 export function SmsManagementClient({ providers }: SmsManagementClientProps) {
+  const codeLabel = useCodeLabel();
+  const locale = useLocale();
   const tr = useTranslations('sms.smsManagementClient');
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState('overview');
@@ -516,7 +520,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
     return (
       <Badge variant={config.variant} className="gap-1">
         {config.icon}
-        {status}
+        {codeLabel(status)}
       </Badge>
     );
   };
@@ -765,9 +769,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                             {template.isActive ? tr('active') : tr('inactive')}
                           </Badge>
                         </TableCell>
-                        <TableCell>
-                          {format(new Date(template.createdAt), 'MMM dd, yyyy')}
-                        </TableCell>
+                        <TableCell>{formatDate(new Date(template.createdAt), locale)}</TableCell>
                         <TableCell className="text-right">
                           <div className="flex justify-end gap-2">
                             <Button
@@ -857,7 +859,10 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                           <span className="text-red-600">{campaign.failedCount}</span>
                         </TableCell>
                         <TableCell>
-                          {format(new Date(campaign.createdAt), 'MMM dd, yyyy HH:mm')}
+                          {formatDate(new Date(campaign.createdAt), locale, {
+                            dateStyle: 'medium',
+                            timeStyle: 'short',
+                          })}
                         </TableCell>
                         <TableCell className="text-right">
                           <Button
@@ -1017,7 +1022,14 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                           <TableCell>{log.productName || '-'}</TableCell>
                           <TableCell>{renderStatusBadge(log.status)}</TableCell>
                           <TableCell>
-                            {log.sentAt ? format(new Date(log.sentAt), 'MMM dd, HH:mm') : '-'}
+                            {log.sentAt
+                              ? formatDate(new Date(log.sentAt), locale, {
+                                  month: 'short',
+                                  day: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })
+                              : '-'}
                           </TableCell>
                           <TableCell className="text-right">
                             {log.status === 'FAILED' && (
@@ -1527,7 +1539,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                       >
                         <CalendarIcon className="mr-2 h-4 w-4" />
                         {campaignForm.scheduledAt
-                          ? format(campaignForm.scheduledAt, 'PPP')
+                          ? formatDate(campaignForm.scheduledAt, locale, { dateStyle: 'long' })
                           : tr('pickADate')}
                       </Button>
                     </PopoverTrigger>

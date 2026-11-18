@@ -1,7 +1,7 @@
 'use client';
 
 import { useOnboardingVocab } from './use-vocab';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { ArrowDown, ArrowUp, Lock, Plus, Trash2 } from 'lucide-react';
 import { Alert, AlertDescription } from '@/shared/shadcn/alert';
 import { Button } from '@/shared/shadcn/button';
@@ -42,6 +42,7 @@ import {
   type Option,
   type OptionSource,
   type RegistrationPolicy,
+  inLocale,
 } from '../../lib/policy';
 import type { BuilderOptions } from '../../types';
 import { ConditionEditor } from './condition-editor';
@@ -101,6 +102,7 @@ function QuestionSettings({
   readOnly: boolean;
   onChange: (field: FieldDef) => void;
 }>) {
+  const locale = useLocale();
   const vocab = useOnboardingVocab();
   const t = useTranslations('merchantOnboarding.questionSheet');
   const core = isCoreField(field.key) ? CORE_FIELDS[field.key] : null;
@@ -114,7 +116,7 @@ function QuestionSettings({
   return (
     <fieldset disabled={readOnly} className="space-y-6 pb-10">
       <SheetHeader>
-        <SheetTitle>{field.label.en || t('question')}</SheetTitle>
+        <SheetTitle>{inLocale(field.label, locale) || t('question')}</SheetTitle>
         <SheetDescription>
           {core
             ? t('builtInQuestionIt', { becomes: vocab.becomes(field.key as CoreFieldKey) })
@@ -165,7 +167,7 @@ function QuestionSettings({
             <SelectContent>
               {policy.sections.map((s) => (
                 <SelectItem key={s.id} value={s.id}>
-                  {s.title.en}
+                  {inLocale(s.title, locale)}
                 </SelectItem>
               ))}
             </SelectContent>

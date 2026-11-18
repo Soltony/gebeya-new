@@ -19,7 +19,7 @@ import { Button } from '@/shared/shadcn/button';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import { Eye, Loader2 } from 'lucide-react';
 import Link from 'next/link';
-import { formatDistanceToNow } from 'date-fns';
+import { useCodeLabel, useDates } from '@/shared/gebeya/hooks/use-labels';
 import { ONBOARDING_ENTITY_LABELS } from '@/features/merchant-onboarding/components/admin/onboarding-change-view';
 
 interface ChangeRow {
@@ -36,6 +36,8 @@ interface ChangeRow {
 
 export function MerchantApprovalsClient({ changes: initial }: { changes: ChangeRow[] }) {
   const t = useTranslations('changeRequests.merchantsApprovalsClient');
+  const codeLabel = useCodeLabel();
+  const dates = useDates();
   useRequirePermission('merchants-approvals');
   const router = useRouter();
   const [changes] = useState(initial);
@@ -112,16 +114,18 @@ export function MerchantApprovalsClient({ changes: initial }: { changes: ChangeR
                   onClick={() => router.push(`/admin/merchants-approvals/${c.id}`)}
                 >
                   <TableCell>
-                    <Badge className={getChangeTypeColor(c.changeType)}>{c.changeType}</Badge>
+                    <Badge className={getChangeTypeColor(c.changeType)}>
+                      {codeLabel(c.changeType)}
+                    </Badge>
                   </TableCell>
                   <TableCell>{getEntityLabel(c.entityType)}</TableCell>
                   <TableCell className="font-medium">{getPayloadSummary(c)}</TableCell>
                   <TableCell>{c.createdBy?.fullName || c.createdBy?.email || '—'}</TableCell>
                   <TableCell className="text-muted-foreground">
-                    {formatDistanceToNow(new Date(c.createdAt), { addSuffix: true })}
+                    {dates.relative(c.createdAt)}
                   </TableCell>
                   <TableCell>
-                    <Badge>{c.status}</Badge>
+                    <Badge>{codeLabel(c.status)}</Badge>
                   </TableCell>
                   <TableCell className="text-right">
                     <Link

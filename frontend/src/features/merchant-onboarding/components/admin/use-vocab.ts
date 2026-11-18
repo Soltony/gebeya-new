@@ -1,7 +1,8 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
-import { useMemo } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
+import { useCallback, useMemo } from 'react';
+import { DEFAULT_POLICY } from '../../lib/policy';
 import type {
   CoreFieldKey,
   DateLimit,
@@ -12,6 +13,7 @@ import type {
   Operator,
   OptionSourceKind,
 } from '../../lib/policy';
+import type { ConditionWords } from '../../lib/condition-words';
 
 /**
  * The builder's words (question types, tests, facts…) in the viewer's language,
@@ -36,3 +38,26 @@ export function useOnboardingVocab() {
 }
 
 export type OnboardingVocab = ReturnType<typeof useOnboardingVocab>;
+
+/** Words for condition sentences (lib/condition-words) in the viewer's language. */
+export function useConditionWords(): ConditionWords {
+  const t = useTranslations('merchantOnboarding');
+  const locale = useLocale();
+  return useMemo(() => ({ t, locale }), [t, locale]);
+}
+
+/** English names of the built-in starting rules, by id. */
+const DEFAULT_RULE_NAMES = new Map((DEFAULT_POLICY.rules ?? []).map((r) => [r.id, r.name]));
+
+/**
+ * A rule's name for staff: the built-in starting rules in the viewer's language
+ * while they keep their id and English name; a name staff wrote shows as written.
+ */
+export function useRuleName() {
+  const t = useTranslations('merchantOnboarding.defaultRules');
+  return useCallback(
+    (rule: { id: string; name: string }) =>
+      DEFAULT_RULE_NAMES.get(rule.id) === rule.name && t.has(rule.id) ? t(rule.id) : rule.name,
+    [t],
+  );
+}

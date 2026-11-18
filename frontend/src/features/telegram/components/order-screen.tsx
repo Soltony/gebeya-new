@@ -502,7 +502,7 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
         )}
 
         <p className="tg-hint text-center text-[12px]">
-          {t('placed', { createdAt: dateTime(order.createdAt) })}
+          {t('placed', { createdAt: dateTime(order.createdAt, locale) })}
         </p>
 
         {cancellable && (
@@ -620,6 +620,7 @@ function PaymentCard({
   resending: boolean;
   onOpenCheckout: (url: string) => void;
 }) {
+  const locale = useLocale();
   const t = useTranslations('telegram.orderScreen');
   const { payment } = order;
   // A YagoutPay payment is confirmed by YagoutPay, not by the bank.
@@ -647,7 +648,9 @@ function PaymentCard({
             {t('reference', { cbsReference: payment.cbsReference })}
           </p>
         )}
-        {payment.paidAt && <p className="tg-hint text-[12px]">{dateTime(payment.paidAt)}</p>}
+        {payment.paidAt && (
+          <p className="tg-hint text-[12px]">{dateTime(payment.paidAt, locale)}</p>
+        )}
       </PaymentNote>
     );
   }

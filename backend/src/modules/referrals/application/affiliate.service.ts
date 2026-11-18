@@ -5,7 +5,7 @@ import type { GebeyaActor } from '#modules/gebeya-core/application/gebeya-actor.
 import { conflict, notFound, refused } from '#modules/gebeya-core/application/gebeya-error.js';
 import { normalizeEthiopianPhone } from '#modules/telegram/domain/phone.js';
 import { codeProblem, generateCode, normalizeCode, toTitleCase } from '../domain/codes.js';
-import { describeForCustomer } from '../domain/referral-rules.js';
+import { describeForCustomer, type ReferralRules } from '../domain/referral-rules.js';
 import { checkSelfRegistration, type RegistrationCheck } from '../domain/registration.js';
 import { ReferralRulesService } from './referral-rules.service.js';
 import {
@@ -35,7 +35,22 @@ export interface CustomerReferralView {
   /** For customers who aren't affiliates yet: whether they can register, and why not. */
   registration: RegistrationCheck | null;
   howItWorks: string[];
+  /**
+   * What howItWorks says, as values, so the Earn page can word it in the
+   * customer's language (only what it needs: no budget or sign-up rules).
+   */
+  terms: CustomerReferralTerms | null;
 }
+
+export type CustomerReferralTerms = Pick<
+  ReferralRules,
+  | 'reward'
+  | 'minPointsPerOrder'
+  | 'maxPointsPerOrder'
+  | 'paymentTypes'
+  | 'holdDays'
+  | 'monthlyCapPoints'
+>;
 
 /** Affiliates: customers who register themselves, and agents staff add. */
 @Injectable()
@@ -67,6 +82,16 @@ export class AffiliateService {
       },
       registration,
       howItWorks: open ? describeForCustomer(current.rules) : [],
+      terms: open
+        ? {
+            reward: current.rules.reward,
+            minPointsPerOrder: current.rules.minPointsPerOrder,
+            maxPointsPerOrder: current.rules.maxPointsPerOrder,
+            paymentTypes: current.rules.paymentTypes,
+            holdDays: current.rules.holdDays,
+            monthlyCapPoints: current.rules.monthlyCapPoints,
+          }
+        : null,
     };
   }
 

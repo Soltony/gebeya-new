@@ -5,6 +5,7 @@ import { Minus, Package, Plus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { cn } from '@/shared/lib/cn';
 import { formatEtb } from '@/shared/gebeya/lib/order-status';
+import { intlLocale } from '@/shared/lib/format';
 import {
   Sheet,
   SheetContent,
@@ -384,11 +385,11 @@ export function inkOf(hex: string | null | undefined): string {
 }
 
 /** "Oct 30" this year, "Oct 30, 2025" otherwise. */
-export function shortDate(value: string | Date | null | undefined): string {
+export function shortDate(value: string | Date | null | undefined, locale = 'en'): string {
   if (!value) return '';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleDateString('en-US', {
+  return date.toLocaleDateString(intlLocale(locale), {
     month: 'short',
     day: 'numeric',
     ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }),

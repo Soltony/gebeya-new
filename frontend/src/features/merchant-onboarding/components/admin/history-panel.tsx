@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { History, Loader2, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/shared/shadcn/button';
@@ -37,6 +37,7 @@ export function HistoryPanel({
   readOnly: boolean;
   onRestore: (policy: RegistrationPolicy, version: number) => void;
 }>) {
+  const locale = useLocale();
   const tm = useTranslations('merchantOnboarding');
   const t = useTranslations('merchantOnboarding.historyPanel');
   const versions = usePolicyVersions();
@@ -78,7 +79,7 @@ export function HistoryPanel({
                     ) : null}
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
-                    {formatDateTime(v.publishedAt)}
+                    {formatDateTime(v.publishedAt, locale)}
                   </TableCell>
                   <TableCell>{v.publishedByName ?? '—'}</TableCell>
                   <TableCell>{v.approvedByName ?? '—'}</TableCell>
@@ -106,7 +107,7 @@ export function HistoryPanel({
           {version.isLoading || !version.data ? (
             <Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />
           ) : (
-            <PolicyDiffList changes={policyDiff(version.data.config, current, tm)} />
+            <PolicyDiffList changes={policyDiff(version.data.config, current, tm, locale)} />
           )}
           <DialogFooter>
             {!readOnly && version.data ? (

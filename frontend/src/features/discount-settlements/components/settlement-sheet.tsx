@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { AlertTriangle, Ban, CheckCheck, Download, Landmark, Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Alert, AlertDescription } from '@/shared/shadcn/alert';
@@ -78,6 +78,7 @@ export function SettlementSheet({
 }
 
 function Detail({ data }: Readonly<{ data: SettlementDetail }>) {
+  const locale = useLocale();
   const t = useTranslations('discountSettlements.settlementSheet');
   const tg = useTranslations('gebeya.labels');
   const { toast } = useToast();
@@ -133,7 +134,7 @@ function Detail({ data }: Readonly<{ data: SettlementDetail }>) {
           <span className="font-medium text-foreground">{s.merchantName}</span>{' '}
           {t('forOrdersPlacedCut', {
             firstOrderAt: formatRange(s.firstOrderAt, s.lastOrderAt),
-            cutoffDate: formatDay(s.cutoffDate),
+            cutoffDate: formatDay(s.cutoffDate, locale),
           })}
         </SheetDescription>
       </SheetHeader>
@@ -209,17 +210,19 @@ function Detail({ data }: Readonly<{ data: SettlementDetail }>) {
       <dl className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2">
         <Fact label={t('prepared')}>
           {t('by', {
-            createdAt: formatDateTime(s.createdAt),
+            createdAt: formatDateTime(s.createdAt, locale),
             preparedByName: s.preparedByName ?? '—',
           })}
         </Fact>
         <Fact label={t('approved')}>
-          {s.approvedAt ? `${formatDateTime(s.approvedAt)} by ${s.approvedByName ?? '—'}` : '—'}
+          {s.approvedAt
+            ? `${formatDateTime(s.approvedAt, locale)} by ${s.approvedByName ?? '—'}`
+            : '—'}
         </Fact>
         {s.status === 'PAID' ? (
           <>
             <Fact label={t('paid')}>
-              {t('transfer', { paidOn: formatDay(s.paidOn) })}{' '}
+              {t('transfer', { paidOn: formatDay(s.paidOn, locale) })}{' '}
               <span className="font-mono">{s.paymentReference}</span>
             </Fact>
             <Fact label={t('paidInto')}>
@@ -227,7 +230,7 @@ function Detail({ data }: Readonly<{ data: SettlementDetail }>) {
             </Fact>
             <Fact label={t('paymentRecorded')}>
               {t('by2', {
-                paymentRecordedAt: formatDateTime(s.paymentRecordedAt),
+                paymentRecordedAt: formatDateTime(s.paymentRecordedAt, locale),
                 paymentRecordedByName: s.paymentRecordedByName ?? '—',
               })}
             </Fact>
@@ -237,7 +240,7 @@ function Detail({ data }: Readonly<{ data: SettlementDetail }>) {
         {s.status === 'VOID' ? (
           <Fact label={t('voided')}>
             {t('by3', {
-              voidedAt: formatDateTime(s.voidedAt),
+              voidedAt: formatDateTime(s.voidedAt, locale),
               voidedByName: s.voidedByName ?? '—',
               voidReason: s.voidReason ?? '',
             })}
@@ -262,7 +265,7 @@ function Detail({ data }: Readonly<{ data: SettlementDetail }>) {
             {data.lines.map((line) => (
               <TableRow key={line.id} className={line.attention ? 'bg-red-50' : undefined}>
                 <TableCell className="whitespace-nowrap text-xs">
-                  {formatDateTime(line.orderDate)}
+                  {formatDateTime(line.orderDate, locale)}
                 </TableCell>
                 <TableCell>
                   <span className="font-mono text-xs">{line.orderRef}</span>

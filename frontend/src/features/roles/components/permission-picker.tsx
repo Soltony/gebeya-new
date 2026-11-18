@@ -4,6 +4,7 @@ import { CheckCircle2, Circle, CircleX, Eye, Lock, Search, ShieldEllipsis } from
 import { useTranslations } from 'next-intl';
 import { useMemo, useState, type ReactNode } from 'react';
 import { usePermissions } from '@/features/auth/components/permissions-provider';
+import { useModuleLabel, usePermissionLabel } from '@/shared/gebeya/hooks/use-labels';
 import { cn } from '@/shared/lib/cn';
 import { Button } from '@/shared/ui/button';
 import { Checkbox } from '@/shared/ui/choice';
@@ -61,10 +62,15 @@ export function PermissionPicker({
   const [active, setActive] = useState<string | null>(null);
   const selected = useMemo(() => new Set(value), [value]);
 
+  const moduleLabel = useModuleLabel();
+  const describe = usePermissionLabel();
   const label = (group: 'modules' | 'verbs' | 'scopes', key: string) =>
     t.has(`${group}.${key}`)
       ? t(`${group}.${key}`)
-      : key.replace(/[-_]/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+      : group === 'modules'
+        ? // Gebeya screens: their short name (the catalogue's words before the notes).
+          moduleLabel(key).split(' (')[0]!
+        : key.replace(/[-_]/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
   const moduleName = (resource: string) =>
     label('modules', resource === '*' ? 'superUser' : resource);
   const permissionName = (code: string) => {
@@ -316,7 +322,7 @@ export function PermissionPicker({
                       </span>
                       {p.description ? (
                         <span className="text-xs leading-snug text-muted-foreground">
-                          {p.description}
+                          {describe(p.code, p.description)}
                         </span>
                       ) : null}
                     </span>

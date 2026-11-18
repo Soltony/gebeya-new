@@ -17,7 +17,8 @@ import { useSession } from 'next-auth/react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useNotificationSummary } from '@/features/notifications/hooks/use-notifications';
 import { useChangeLocale } from '@/shared/i18n/use-change-locale';
-import { formatDate, formatDateTime, humanizeCode } from '@/shared/lib/format';
+import { useRoleLabel } from '@/shared/gebeya/hooks/use-labels';
+import { formatDate, formatDateTime } from '@/shared/lib/format';
 import { COLOR_MODE_ICON } from '@/shared/theme/theme-switcher';
 import { useTheme } from '@/shared/theme/theme-provider';
 import {
@@ -49,6 +50,7 @@ export function useAccountMenu(
   const t = useTranslations('auth.menu');
   const ta = useTranslations('auth');
   const tt = useTranslations('theme');
+  const roleLabel = useRoleLabel();
   const user = useCurrentUser();
   const locale = useLocale();
   const theme = useTheme();
@@ -167,7 +169,7 @@ export function useAccountMenu(
             {
               icon: <Shield />,
               title: t('roles'),
-              label: user.roles.map(humanizeCode).join(', '),
+              label: user.roles.map(roleLabel).join(', '),
             },
           ]
         : []),

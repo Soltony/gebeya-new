@@ -1,7 +1,7 @@
 'use client';
 
 /* Moved from gebeya/src/app/admin/merchants/page.tsx; imports adapted to AppCore. */
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/shared/shadcn/button';
 import { Badge } from '@/shared/shadcn/badge';
@@ -31,6 +31,8 @@ import { useRequirePermission } from '@/shared/gebeya/hooks/use-require-permissi
 import Link from 'next/link';
 
 import { bffFetch } from '@/infrastructure/api/bff-fetch';
+import { formatDate } from '@/shared/lib/format';
+import { useCodeLabel } from '@/shared/gebeya/hooks/use-labels';
 const formatCurrency = (amount: number) =>
   new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(
     amount,
@@ -48,6 +50,8 @@ interface PendingItemChange {
 }
 
 export default function MerchantsPage() {
+  const codeLabel = useCodeLabel();
+  const locale = useLocale();
   const t = useTranslations('marketplace.itemsPage');
   useRequirePermission('merchants');
   const { toast } = useToast();
@@ -207,7 +211,7 @@ export default function MerchantsPage() {
                         </Badge>
                       </TableCell>
                       <TableCell className="text-muted-foreground">
-                        {new Date(c.createdAt).toLocaleDateString()}
+                        {formatDate(c.createdAt, locale)}
                       </TableCell>
                     </TableRow>
                   );
@@ -259,7 +263,7 @@ export default function MerchantsPage() {
                   </Badge>
                 </TableCell>
                 <TableCell>
-                  <Badge variant="outline">{item.status}</Badge>
+                  <Badge variant="outline">{codeLabel(item.status)}</Badge>
                 </TableCell>
                 <TableCell>
                   {approval?.status === 'PENDING' && (

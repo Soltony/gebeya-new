@@ -1,6 +1,6 @@
 'use client';
 
-import { useOnboardingVocab } from './use-vocab';
+import { useConditionWords, useOnboardingVocab, useRuleName } from './use-vocab';
 import { useTranslations } from 'next-intl';
 import { ArrowDown, ArrowUp, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -28,12 +28,13 @@ import { maxScoreOf } from '../../lib/engine';
 import {
   FAIL_OUTCOMES,
   blankRule,
-  describeCondition,
   type FailOutcome,
   type FieldDef,
   type RegistrationPolicy,
   type Rule,
+  inLocale,
 } from '../../lib/policy';
+import { describeConditionIn } from '../../lib/condition-words';
 import type { BuilderOptions } from '../../types';
 import { ConditionEditor } from './condition-editor';
 import { LocalizedInput, NumberField, Setting, Pill } from './shared';
@@ -56,13 +57,17 @@ export function RulesEditor({
   readOnly: boolean;
   onChange: (policy: RegistrationPolicy) => void;
 }>) {
+  const ruleName = useRuleName();
   const vocab = useOnboardingVocab();
   const t = useTranslations('merchantOnboarding.rulesEditor');
   const [editingId, setEditingId] = useState<string | null>(null);
   const editing = editingId ? (policy.rules.find((r) => r.id === editingId) ?? null) : null;
   const choices = builderChoices(policy, options);
-  const labelOf = (field: FieldDef | undefined, value: string) =>
-    (field && choices[field.key]?.find((o) => o.value === value)?.label.en) ?? value;
+  const words = useConditionWords();
+  const labelOf = (field: FieldDef | undefined, value: string) => {
+    const option = field && choices[field.key]?.find((o) => o.value === value);
+    return option ? inLocale(option.label, words.locale) || value : value;
+  };
   const scoring = policy.decision.scoring.enabled;
 
   const setRules = (rules: Rule[]) => onChange({ ...policy, rules });
@@ -118,7 +123,7 @@ export function RulesEditor({
               onClick={() => setEditingId(rule.id)}
             >
               <span className="flex flex-wrap items-center gap-2">
-                <span className="font-medium">{rule.name}</span>
+                <span className="font-medium">{ruleName(rule)}</span>
                 <Pill variant="outline" className={FAIL_STYLES[rule.onFail]}>
                   {rule.onFail === 'NONE' ? t('pointsOnly') : vocab.failOutcome(rule.onFail)}
                 </Pill>
@@ -135,12 +140,12 @@ export function RulesEditor({
               </span>
               <span className="block text-sm text-muted-foreground">
                 <span className="font-medium text-foreground">{t('requires')} </span>
-                {describeCondition(rule.requirement, policy, labelOf)}
+                {describeConditionIn(rule.requirement, policy, words, labelOf)}
               </span>
               {rule.appliesWhen ? (
                 <span className="block text-xs text-muted-foreground">
                   <span className="font-medium">{t('onlyWhen')} </span>
-                  {describeCondition(rule.appliesWhen, policy, labelOf)}
+                  {describeConditionIn(rule.appliesWhen, policy, words, labelOf)}
                 </span>
               ) : null}
             </button>
@@ -248,6 +253,7 @@ function RuleSettings({
   readOnly: boolean;
   onChange: (rule: Rule) => void;
 }>) {
+  const ruleName = useRuleName();
   const vocab = useOnboardingVocab();
   const tLabels = useTranslations('merchantOnboarding.labels');
   const t = useTranslations('merchantOnboarding.rulesEditor');
@@ -256,7 +262,7 @@ function RuleSettings({
   return (
     <fieldset disabled={readOnly} className="space-y-6 pb-10">
       <SheetHeader>
-        <SheetTitle>{rule.name || t('rule')}</SheetTitle>
+        <SheetTitle>{ruleName(rule) || t('rule')}</SheetTitle>
         <SheetDescription>{t('aRequirementEveryApplication')}</SheetDescription>
       </SheetHeader>
 
