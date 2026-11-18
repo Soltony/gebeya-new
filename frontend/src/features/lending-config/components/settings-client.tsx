@@ -52,7 +52,10 @@ import type {
   LoanCycleConfig,
 } from '@/shared/gebeya/lib/types';
 import { AddProviderDialog } from '@/features/lending-config/components/add-provider-dialog';
-import { AddProductDialog } from '@/features/lending-config/components/add-product-dialog';
+import {
+  AddProductDialog,
+  loanRangeError,
+} from '@/features/lending-config/components/add-product-dialog';
 import { cn } from '@/shared/gebeya/lib/utils';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import {
@@ -172,6 +175,7 @@ const ProductSettingsForm = ({
 }) => {
   const codeLabel = useCodeLabel();
   const tr = useTranslations('lendingConfig.settingsClient');
+  const tProduct = useTranslations('lendingConfig.addProductDialog');
   const { currentUser } = useAuth();
   const { entityActions } = usePermissions();
   const [isSaving, setIsSaving] = useState(false);
@@ -458,6 +462,11 @@ const ProductSettingsForm = ({
         }
       }
 
+      const minLoan = parseFloat(String(formData.minLoan)) || 0;
+      const maxLoan = parseFloat(String(formData.maxLoan)) || 0;
+      const rangeError = loanRangeError(minLoan, maxLoan, tProduct);
+      if (rangeError) throw new Error(rangeError);
+
       const computedIntervalDays =
         parsedInstallments && parsedInstallments > 0
           ? Math.floor(parsedDuration / parsedInstallments)
@@ -465,8 +474,8 @@ const ProductSettingsForm = ({
 
       const productToSave = {
         ...formData,
-        minLoan: parseFloat(String(formData.minLoan)) || 0,
-        maxLoan: parseFloat(String(formData.maxLoan)) || 0,
+        minLoan,
+        maxLoan,
         duration: parsedDuration,
         installments: parsedInstallments,
         repaymentIntervalDays: computedIntervalDays,
@@ -796,8 +805,8 @@ function ProvidersTab({
       LoanProduct,
       'id' | 'status' | 'serviceFee' | 'dailyFee' | 'penaltyRules' | 'providerId'
     > & { icon?: string },
-  ) => {
-    if (!selectedProviderId) return;
+  ): Promise<boolean> => {
+    if (!selectedProviderId) return false;
 
     if (!canCreateProduct) {
       toast({
@@ -805,7 +814,7 @@ function ProvidersTab({
         description: tr('youOnlyHaveRead3'),
         variant: 'destructive',
       });
-      return;
+      return false;
     }
 
     try {
@@ -824,8 +833,10 @@ function ProvidersTab({
         title: tr('submittedForApproval'),
         description: tr('hasBeenSubmittedFor', { name: newProductData.name }),
       });
+      return true;
     } catch (error: any) {
       toast({ title: tr('error'), description: error.message, variant: 'destructive' });
+      return false;
     }
   };
 

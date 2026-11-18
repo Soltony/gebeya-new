@@ -15,7 +15,9 @@
       "everyDays": "Every {value} days",
       "cancel": "Cancel",
       "submitForApproval": "Submit for Approval",
-      "pleaseSelectAnSvg": "Please select an SVG, PNG, or JPG file."
+      "pleaseSelectAnSvg": "Please select an SVG, PNG, or JPG file.",
+      "minAboveMax": "The minimum loan amount cannot be more than the maximum loan amount.",
+      "amountNegative": "Loan amounts cannot be negative."
     },
     "addProviderDialog": {
       "name": "Name",

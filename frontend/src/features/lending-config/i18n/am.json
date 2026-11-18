@@ -15,7 +15,9 @@
       "everyDays": "በየ{value} ቀኑ",
       "cancel": "ሰርዝ",
       "submitForApproval": "ለማጽደቅ አቅርብ",
-      "pleaseSelectAnSvg": "እባክዎ SVG፣ PNG ወይም JPG ፋይል ይምረጡ።"
+      "pleaseSelectAnSvg": "እባክዎ SVG፣ PNG ወይም JPG ፋይል ይምረጡ።",
+      "minAboveMax": "ዝቅተኛው የብድር መጠን ከከፍተኛው የብድር መጠን ሊበልጥ አይችልም።",
+      "amountNegative": "የብድር መጠን አሉታዊ ሊሆን አይችልም።"
     },
     "addProviderDialog": {
       "name": "ስም",

@@ -4,7 +4,11 @@ import type { PendingChangeRecord } from '#modules/change-requests/application/c
 import type { GebeyaActor } from '#modules/gebeya-core/application/gebeya-actor.js';
 import { LendingConfigChangeHandler } from './lending-config.change-handler.js';
 
-/** A fake Prisma with one stored tax, `tax-1`, and one disabled loan product, `product-1`. */
+/**
+ * A fake Prisma with one stored tax, `tax-1`, and two disabled loan products:
+ * `product-1` (1,000 to 20,000) and `product-bad`, saved before the amount check
+ * with its minimum above its maximum.
+ */
 function handler() {
   const storedTax = {
     id: 'tax-1',
@@ -21,10 +25,15 @@ function handler() {
     create: vi.fn(() => Promise.resolve({})),
     update: vi.fn(() => Promise.resolve({})),
   };
+  const products: Record<string, { status: string; minLoan: number; maxLoan: number }> = {
+    'product-1': { status: 'Disabled', minLoan: 1000, maxLoan: 20000 },
+    'product-bad': { status: 'Disabled', minLoan: 9000, maxLoan: 100 },
+  };
   const loanProduct = {
     findUnique: vi.fn(({ where }: { where: { id: string } }) =>
-      Promise.resolve(where.id === 'product-1' ? { status: 'Disabled' } : null),
+      Promise.resolve(products[where.id] ?? null),
     ),
+    create: vi.fn(() => Promise.resolve({})),
     update: vi.fn(() => Promise.resolve({})),
   };
   const prisma = {
@@ -228,6 +237,79 @@ describe('tax changes (maker–checker)', () => {
     const legacy = queued({ payload: submitted(-1000000).payload });
     await expect(h.apply(legacy, context)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     expect(tax.create).not.toHaveBeenCalled();
+  });
+});
+
+/** A new product with this amount range, as the Add product dialog sends it. */
+const newProduct = (minLoan: unknown, maxLoan: unknown) => ({
+  entityType: 'LoanProduct',
+  changeType: 'CREATE',
+  payload: JSON.stringify({
+    created: { name: 'Salary advance', description: '', minLoan, maxLoan, duration: 30, providerId: 'p-1' },
+  }),
+});
+
+const productUpdate = (entityId: string, updated: Record<string, unknown>) => ({
+  entityType: 'LoanProduct',
+  changeType: 'UPDATE',
+  entityId,
+  payload: JSON.stringify({ original: {}, updated }),
+});
+
+describe('loan product amounts (maker–checker)', () => {
+  it('refuses a new product whose minimum is above its maximum, or a negative amount', async () => {
+    const { handler: h } = handler();
+    await expect(h.onSubmit(newProduct(10000, 5000), bankStaff)).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      message: 'The minimum loan amount (10,000) cannot be more than the maximum (5,000).',
+    });
+    await expect(h.onSubmit(newProduct(-5, 5000), bankStaff)).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      message: 'The minimum loan amount cannot be negative.',
+    });
+    await expect(h.onSubmit(newProduct('10', 5000), bankStaff)).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
+    await expect(h.onSubmit(newProduct(5000, 5000), bankStaff)).resolves.toBeUndefined();
+    await expect(h.onSubmit(newProduct(1000, 20000), bankStaff)).resolves.toBeUndefined();
+  });
+
+  it('checks an update against the stored amount it leaves out, before disabling the product', async () => {
+    const { handler: h, loanProduct } = handler();
+    for (const updated of [{ minLoan: 25000 }, { maxLoan: 500 }, { minLoan: 30000, maxLoan: 25000 }]) {
+      await expect(
+        h.onSubmit(productUpdate('product-1', updated), bankStaff),
+        JSON.stringify(updated),
+      ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    }
+    expect(loanProduct.update).not.toHaveBeenCalled();
+    await h.onSubmit(productUpdate('product-1', { minLoan: 5000, maxLoan: 30000 }), bankStaff);
+    expect(loanProduct.update).toHaveBeenCalledWith({
+      where: { id: 'product-1' },
+      data: { status: 'Disabled' },
+    });
+  });
+
+  it('lets a product saved with a bad range be changed in other ways, but not its amounts', async () => {
+    const { handler: h } = handler();
+    await expect(
+      h.onSubmit(productUpdate('product-bad', { name: 'Renamed', minLoan: 9000, maxLoan: 100 }), bankStaff),
+    ).resolves.toBeDefined();
+    await expect(
+      h.onSubmit(productUpdate('product-bad', { minLoan: 9000, maxLoan: 200 }), bankStaff),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+
+  it('will not create a product queued with its minimum above its maximum', async () => {
+    const { handler: h, loanProduct } = handler();
+    const legacy = queued({ entityType: 'LoanProduct', payload: newProduct(10000, 5000).payload });
+    await expect(h.apply(legacy, context)).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      message: expect.stringContaining('Reject this change'),
+    });
+    expect(loanProduct.create).not.toHaveBeenCalled();
+    await h.apply(queued({ entityType: 'LoanProduct', payload: newProduct(1000, 5000).payload }), context);
+    expect(loanProduct.create).toHaveBeenCalled();
   });
 });
 

@@ -13,6 +13,7 @@ import { badRequest, conflict, forbidden, notFound } from '#modules/gebeya-core/
 import { validateIconValue } from '#modules/gebeya-core/infrastructure/validators.js';
 import { DEFAULT_LEDGER_ACCOUNTS } from '../domain/provider-defaults.js';
 import { checkTaxFields, taxFieldsOf } from '../application/tax-change.js';
+import { loanAmountRangeProblem, rangeAfterChange } from '../application/product-amounts.js';
 
 type ChangePayload = { original?: any; created?: any; updated?: any };
 
@@ -236,6 +237,33 @@ export class LendingConfigChangeHandler implements ChangeHandler {
   }
 
   /**
+   * What is wrong with the amount range a product change leaves the product
+   * with (a minimum above the maximum, a negative amount), or null. An update
+   * that leaves an amount out keeps the stored one; one that leaves the range
+   * as stored is not refused for it (a product saved before this check can
+   * still be disabled or have its fees changed).
+   */
+  private async loanAmountProblem(
+    changeType: string,
+    entityId: string | null | undefined,
+    data: ChangePayload,
+  ): Promise<string | null> {
+    if (changeType !== 'CREATE' && changeType !== 'UPDATE') return null;
+    const fields: Record<string, unknown> | undefined =
+      changeType === 'CREATE' ? data.created : data.updated;
+    const stored =
+      changeType === 'UPDATE' && entityId
+        ? await this.db.db.loanProduct.findUnique({
+            where: { id: entityId },
+            select: { minLoan: true, maxLoan: true },
+          })
+        : null;
+    const { minLoan, maxLoan } = rangeAfterChange(fields, stored);
+    if (stored && minLoan === stored.minLoan && maxLoan === stored.maxLoan) return null;
+    return loanAmountRangeProblem(minLoan, maxLoan);
+  }
+
+  /**
    * Checks a submitted change; an update/delete puts the entity in its pending
    * state while the change waits. Returns the payload to queue when the server
    * rebuilt it: a tax change entirely (taxPayload), a provider's or product's
@@ -249,6 +277,14 @@ export class LendingConfigChangeHandler implements ChangeHandler {
     if (actor) await this.assertProviderScope(change, actor);
     if (change.entityType === 'LoanProvider' || change.entityType === 'LoanProduct') {
       await this.checkIconChange(change);
+    }
+    if (change.entityType === 'LoanProduct') {
+      const problem = await this.loanAmountProblem(
+        change.changeType,
+        change.entityId,
+        parsePayload(change.payload ?? ''),
+      );
+      if (problem) throw badRequest(problem);
     }
     const payload =
       change.entityType === 'Tax'
@@ -530,6 +566,11 @@ export class LendingConfigChangeHandler implements ChangeHandler {
         return;
       }
       case 'LoanProduct': {
+        // Checked again: a change queued before the check existed may break it.
+        const amountProblem = await this.loanAmountProblem(changeType, entityId, data);
+        if (amountProblem) {
+          throw badRequest(`${amountProblem} Reject this change; the maker can submit a corrected one.`);
+        }
         if (changeType === "UPDATE") {
           const activeLoanCount = await prisma.loan.count({
             where: {
