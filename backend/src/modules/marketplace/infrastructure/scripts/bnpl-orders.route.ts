@@ -335,7 +335,7 @@ export function bnplOrdersRoute(deps: ScriptDeps, extensions: BnplOrdersExtensio
           const provider = product.provider;
           const loanAmount = loanApp.loanAmount || order.totalAmount;
           const disbursedDate = new Date();
-          const durationDays = product.duration || 30;
+          const durationDays = product.duration ?? 30;
           const dueDate = addDays(disbursedDate, durationDays);
 
           if (provider.initialBalance < loanAmount) {
