@@ -16,6 +16,22 @@ interface Registered {
   timer: NodeJS.Timeout | null;
 }
 
+/** Correlation ids are stored in 64-character columns (audit_logs, approval_requests). */
+const CORRELATION_ID_MAX_LENGTH = 64;
+
+/**
+ * A run's correlation id: `job-<name>-<uuid>`. A long (namespaced) name gets a
+ * shorter random part instead, so that the id still fits where it is stored:
+ * `job-gebeya:points-reconciliation-<uuid>` (69 characters) made the audit
+ * records written during that job fail to save.
+ */
+export function jobCorrelationId(name: string, uuid: string = randomUUID()): string {
+  const full = `job-${name}-${uuid}`;
+  if (full.length <= CORRELATION_ID_MAX_LENGTH) return full;
+  const random = uuid.replace(/-/g, '').slice(0, 12);
+  return `job-${name.slice(0, CORRELATION_ID_MAX_LENGTH - random.length - 5)}-${random}`;
+}
+
 /**
  * Interval scheduler with a distributed lock (SET NX + TTL in the key/value
  * store), so with N instances each run happens once. Every run gets its own
@@ -101,7 +117,7 @@ export class KeyValueJobScheduler implements JobScheduler, OnApplicationShutdown
       info.lastStatus = 'skipped';
       return 'skipped';
     }
-    const correlationId = `job-${job.name}-${randomUUID()}`;
+    const correlationId = jobCorrelationId(job.name);
     info.lastStartedAt = new Date();
     try {
       await RequestContext.run(

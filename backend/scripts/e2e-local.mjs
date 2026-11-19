@@ -47,7 +47,9 @@ const result = spawnSync(
       ALLOW_MINIAPP_BYPASS: 'true',
       ALLOW_SMS_BYPASS: 'true',
       TELEGRAM_DEV_BYPASS_USER_ID: String(randomInt(900_000_000, 999_999_999)),
-      // The tests run the jobs themselves.
+      // The tests run the jobs themselves: no timers (the referral and points
+      // jobs are registered on every backend, so only JOBS_ENABLED stops them).
+      JOBS_ENABLED: 'false',
       GEBEYA_JOBS: '',
     },
   },

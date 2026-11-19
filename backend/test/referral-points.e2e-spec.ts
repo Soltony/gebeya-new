@@ -255,18 +255,39 @@ describe('referral program and Points & Rewards, end to end', () => {
     });
     await db.order.update({ where: { id: buyerOrderId }, data: { status: 'DELIVERED' } });
 
-    // Delivered and paid: staff see it waiting for nothing but the earnings run.
-    const waiting = await maker.get<{ rows: Array<{ orderId: string; waitingFor: string }> }>(
-      `/api/v1/referrals/orders?search=${buyerOrderId}`,
-    );
+    // Delivered and paid: staff see it waiting for nothing but the earnings run,
+    // and whether that run comes on this server.
+    const waiting = await maker.get<{
+      rows: Array<{ orderId: string; waitingFor: string }>;
+      earningsJob: { state: string; everyMinutes: number };
+    }>(`/api/v1/referrals/orders?search=${buyerOrderId}`);
     expect(waiting.status, JSON.stringify(waiting.body)).toBe(200);
     expect(waiting.body.data.rows).toEqual([
       expect.objectContaining({ orderId: buyerOrderId, waitingFor: 'EARNINGS_RUN' }),
     ]);
-    const overview = await maker.get<{ earnings: { unprocessed: number } }>(
-      '/api/v1/referrals/overview',
-    );
+    // ON where background jobs run; this runner switches them off (JOBS_ENABLED=false).
+    expect(waiting.body.data.earningsJob).toMatchObject({
+      state: expect.stringMatching(/^(ON|OFF)$/),
+      everyMinutes: 5,
+    });
+    const overview = await maker.get<{
+      earnings: { unprocessed: number; job: { state: string } };
+    }>('/api/v1/referrals/overview');
     expect(overview.body.data.earnings.unprocessed).toEqual(expect.any(Number));
+    expect(overview.body.data.earnings.job.state).toBe(waiting.body.data.earningsJob.state);
+
+    // The jobs need no setting: registered although GEBEYA_JOBS is empty here.
+    const compliance = await maker.get<{ jobs: Array<{ name: string }> }>(
+      '/api/v1/compliance/overview',
+    );
+    expect(compliance.status, JSON.stringify(compliance.body)).toBe(200);
+    expect(compliance.body.data.jobs.map((j) => j.name)).toEqual(
+      expect.arrayContaining([
+        'gebeya:referral-earnings',
+        'gebeya:points-redemptions',
+        'gebeya:points-reconciliation',
+      ]),
+    );
 
     // "Process now" (staff, audited) earns it: points pending for the return window (0 days here).
     const processed = await maker.post<{ earned: number; errors: number }>(

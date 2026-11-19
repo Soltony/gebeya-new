@@ -137,9 +137,10 @@ Besides wallet vs ledger and reserved vs open redemptions:
 ## Switching it on
 
 1. Apply the migrations (`npm run db:setup` on dev, `prisma migrate deploy` elsewhere).
-2. Add `referral-points` to `GEBEYA_JOBS` on one backend instance. The
-   redemption job redeems orders delivered by the payment callbacks, so it
-   must run whenever redemption is on.
+2. Keep background jobs on (`JOBS_ENABLED`, the default): the redemption job
+   redeems orders delivered by the payment callbacks, so it must run whenever
+   redemption is on. Nothing else to set since 2026-11-19 (it used to need
+   `referral-points` in `GEBEYA_JOBS`).
 3. Submit and approve points settings with `redemptionEnabled: true`
    (Points & Rewards → settings; maker-checker).
 

@@ -62,6 +62,9 @@ AppCore job scheduler (single instance via a KV lock) when listed in
 `GEBEYA_JOBS`: `interest-accrual`, `penalty-accrual`, `npl`,
 `provider-distribution`, `cbs-npl-upload`, `cbs-npl-retry`,
 `nib-push-reconcile`, `telegram-bot` (long polling, `TELEGRAM_UPDATE_MODE=polling`).
+The referral program's and Points & Rewards' jobs, which the original
+application doesn't have, run without being listed (wherever `JOBS_ENABLED`
+is on).
 
 ## How the screens moved (frontend)
 

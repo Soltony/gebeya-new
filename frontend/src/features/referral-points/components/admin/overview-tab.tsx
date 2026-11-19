@@ -22,11 +22,12 @@ import {
 } from '../../hooks/use-referral-admin';
 import { describeRules } from '../../lib/describe';
 import { addisDay, formatCents, formatCount, formatPoints, rateText } from '../../lib/format';
-import type { ReferralOverview, ReferralStatus } from '../../types';
+import type { EarningsJobState, ReferralOverview, ReferralStatus } from '../../types';
 import type { ReportFilters } from './reports-tab';
 import {
   AffiliateStatusBadge,
   Bullets,
+  EarningsJobNote,
   Figure,
   Loadable,
   PendingApproval,
@@ -35,15 +36,25 @@ import {
   RunEarningsButton,
 } from './shared';
 
+/** Why they wait, by what the earnings job does on this server. */
+const BANNER_TEXT = {
+  ON: 'bannerTextOn',
+  OFF: 'bannerTextOff',
+  FAILED: 'bannerTextFailed',
+  STUCK: 'bannerTextStuck',
+} as const satisfies Record<EarningsJobState, string>;
+
 /**
- * Delivered and paid referred orders the earnings run has left alone: the job
- * isn't running on any server. Says how to fix it, and processes them now.
+ * Delivered and paid referred orders the earnings run has left alone: says
+ * why (the job is off, failing or hung on this server, or processing them
+ * fails), and processes them now.
  */
 function UnprocessedWarning({
   earnings,
 }: Readonly<{ earnings: NonNullable<ReferralOverview['earnings']> }>) {
   const t = useTranslations('referralPoints.earningsRun');
   const { can } = usePermissions();
+  const job = earnings.job;
   return (
     <div
       role="alert"
@@ -56,7 +67,14 @@ function UnprocessedWarning({
             ? t('bannerTitleMore', { count: earnings.unprocessed })
             : t('bannerTitle', { count: earnings.unprocessed })}
         </p>
-        <p className="text-sm">{t('bannerText', { minutes: earnings.unprocessedAfterMinutes })}</p>
+        <p className="text-sm">
+          {job
+            ? t(BANNER_TEXT[job.state])
+            : t('bannerText', { minutes: earnings.unprocessedAfterMinutes })}
+        </p>
+        {job?.state === 'FAILED' && job.error ? (
+          <p className="break-words font-mono text-xs">{job.error}</p>
+        ) : null}
       </div>
       {can('affiliates:update') ? <RunEarningsButton variant="default" /> : null}
     </div>
@@ -158,6 +176,7 @@ export function OverviewTab({
                       })}
                     </p>
                   )}
+                  {data.earnings?.job ? <EarningsJobNote job={data.earnings.job} /> : null}
                 </div>
               </CardContent>
             </Card>

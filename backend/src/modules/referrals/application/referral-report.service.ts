@@ -1,8 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { JOB_SCHEDULER, type JobScheduler } from '#core/application/ports/job-scheduler.port.js';
 import { orderRef } from '#modules/marketplace/domain/order-status.js';
 import { addisMonthStart } from '../domain/addis-time.js';
 import { waitingFor } from '../domain/earning.js';
 import { describeRules } from '../domain/referral-rules.js';
+import {
+  earningsJobStatus,
+  REFERRAL_EARNINGS_JOB,
+  type EarningsJobStatus,
+} from './earnings-job.js';
 import { ReferralRulesService } from './referral-rules.service.js';
 import {
   REFERRAL_REPORTS,
@@ -117,7 +123,16 @@ export class ReferralReportService {
     @Inject(REFERRAL_STORE) private readonly store: ReferralStore,
     @Inject(CUSTOMER_DIRECTORY) private readonly customers: CustomerDirectory,
     private readonly rules: ReferralRulesService,
+    @Inject(JOB_SCHEDULER) private readonly scheduler: JobScheduler,
   ) {}
+
+  /** The earnings job on the server that answers: whether it runs, when it last did. */
+  earningsJob(now = new Date()): EarningsJobStatus {
+    return earningsJobStatus(
+      this.scheduler.list().find((job) => job.name === REFERRAL_EARNINGS_JOB),
+      now,
+    );
+  }
 
   async overview(period: ReportPeriod, now = new Date()) {
     const [figures, current, pendingChange, earnedThisMonth, earnedAllTime, unprocessed] =
@@ -139,12 +154,14 @@ export class ReferralReportService {
       /**
        * Referred orders that qualify but the earnings run has not settled for
        * UNPROCESSED_AFTER_MINUTES: the job is not running (or failing) on any
-       * server. Not limited to the period.
+       * server. Not limited to the period. `job`: the earnings job on this
+       * server.
        */
       earnings: {
         unprocessed,
         unprocessedAfterMinutes: UNPROCESSED_AFTER_MINUTES,
         more: unprocessed >= UNPROCESSED_LIMIT,
+        job: this.earningsJob(now),
       },
       program: {
         open: current.version > 0 && current.rules.enabled,
@@ -168,7 +185,10 @@ export class ReferralReportService {
     };
   }
 
-  /** Referred orders for staff; those not settled yet say what they wait for. */
+  /**
+   * Referred orders for staff; those not settled yet say what they wait for.
+   * `earningsJob` says whether "the next earnings run" will come.
+   */
   async referredOrders(filter: ReferredOrderFilter) {
     const { rows, total } = await this.reports.referredOrders(filter);
     return {
@@ -177,6 +197,7 @@ export class ReferralReportService {
         ...row,
         waitingFor: row.status === 'ATTRIBUTED' && row.order ? waitingFor(row.order) : null,
       })),
+      earningsJob: this.earningsJob(),
     };
   }
 

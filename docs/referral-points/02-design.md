@@ -240,7 +240,11 @@ activation (audited), attribution, earning, release, redemption.
 
 ## 6. Jobs
 
-`referral-points` in `GEBEYA_JOBS` registers:
+Registered on every backend and run where background jobs are on
+(`JOBS_ENABLED`, the default); the scheduler's key/value lock runs each once
+per interval across servers. (As first built, they ran only with
+`referral-points` in `GEBEYA_JOBS`; since 2026-11-19 nothing needs to be set,
+see [07-release.md](07-release.md#referred-orders-that-stay-waiting-2026-11-19).)
 
 | Job | Every | Does |
 |---|---|---|

@@ -18,7 +18,9 @@ server**: the `DATABASE_URL` of `backend/.env` with `_e2e` added to the
 database name (e.g. `BNPLDB_e2e`). It creates it the first time, applies every
 migration and loads the seed. Your own database is never touched. It turns on
 the development bypasses it needs for that run only (SMS codes returned on
-screen, the mini app and Telegram without their apps).
+screen, the mini app and Telegram without their apps), and switches the
+background jobs off (`JOBS_ENABLED=false`): the test runs them itself, when
+it checks their effect.
 
 What it checks, in order:
 
@@ -26,10 +28,11 @@ What it checks, in order:
    member approves** them (the maker can't approve their own).
 2. A web shop customer gets a **referral code**; their own code is refused.
 3. Another customer orders **with the code**; once the order is paid and
-   delivered, staff Reports show it *ready for the earnings run*, **Process
-   now** (`POST /referrals/earnings/run`) gives the affiliate **100 points**
-   (10 per 100 ETB paid), pending for the return window (0 days in the test),
-   then the job makes them available.
+   delivered, staff Reports show it *ready for the earnings run* and the
+   earnings job's state; the referral and points jobs are registered although
+   `GEBEYA_JOBS` is empty; **Process now** (`POST /referrals/earnings/run`)
+   gives the affiliate **100 points** (10 per 100 ETB paid), pending for the
+   return window (0 days in the test), then the job makes them available.
 4. A **manual adjustment** adds points only after approval.
 5. **Partial redemption**: the quote and the order take 500 points (50 ETB)
    off last; the same request id again returns the same order; cancelling
@@ -58,7 +61,7 @@ What it checks, in order:
     Telegram and the mini app all go through; four orders for an item with 2
     in stock place exactly two; no deadlock (within 4.5 seconds).
 
-Last run (2026-11-18): 15 of 15 passed. The migrated database also matches
+Last run (2026-11-19): 15 of 15 passed. The migrated database also matches
 `schema.prisma` exactly (`prisma migrate diff` against it is empty).
 
 The other API test files (`npm run test:e2e:local` without a file) don't all
@@ -77,8 +80,7 @@ for this application.
 
 ```
 ALLOW_SMS_BYPASS=true            # codes are shown on screen instead of texted
-JOBS_ENABLED=true
-GEBEYA_JOBS=referral-points      # the earning and redemption jobs (every 5 minutes)
+JOBS_ENABLED=true                # the default: runs the earning and redemption jobs (every 5 minutes)
 ALLOW_MINIAPP_BYPASS=true        # the mini app without the super app…
 DEV_BORROWER_ID=251911000001     # …signed in as this customer
 TELEGRAM_DEV_BYPASS_USER_ID=900000001   # /tg without Telegram
@@ -158,8 +160,10 @@ UPDATE [dbo].[Order] SET status = 'DELIVERED', updatedAt = SYSUTCDATETIME() WHER
 4. Wait for the job (up to 5 minutes, twice: pending, then available), or
    staff **Referrals & points → Reports → Process now**, or from `backend/`:
    `npm run cli -- jobs:run gebeya:referral-earnings --reason "testing"` (twice).
-   Reports says what a referred order still waits for; *Ready: earns at the
-   next earnings run* that doesn't go away means the job isn't running (see
+   Reports says what a referred order still waits for. The Overview's
+   *Referral program* card says whether the earnings job runs on the server
+   (*runs every 5 minutes · last run …*) or why not: off, failing (with the
+   error) or hung (see
    [07-release.md](07-release.md#referred-orders-that-stay-waiting-2026-11-19)).
 5. Browser 1, **Points & referrals**: **100 points** available (1,000 ETB × 10
    per 100 ETB); *Orders with your code* shows the order as *Earned*, without

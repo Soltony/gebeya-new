@@ -65,27 +65,58 @@ A referred order earns once it is **delivered** and its **money is
 confirmed**: a completed direct payment (NIB USSD push or YagoutPay, "Paid
 online" on the merchant's screen), or, for Buy Now Pay Later, a **successful
 disbursement of its loan to the merchant**. The `gebeya:referral-earnings` job
-checks every 5 minutes; nothing else gives the points. So a delivered, paid
-order still *Waiting* means the job did not run there: `referral-points` is
-missing from `GEBEYA_JOBS`, `JOBS_ENABLED` is not `true`, or the job fails (its
-error is in the backend log). A pay-later order also waits while its CBS
-disbursement is pending or has failed, which is common on test servers.
+checks every 5 minutes; nothing else gives the points, apart from staff's
+*Process now*. A pay-later order also waits while its CBS disbursement is
+pending or has failed, which is common on test servers.
+
+**What happened on the test server.** Until this change the referral and
+points jobs ran only on a backend with `referral-points` in `GEBEYA_JOBS`. The
+test server's backend settings (its `backend/.env`) didn't have it, so its
+backend never ran them:
+delivered, paid orders stayed *Waiting*, and *Process now* earned them at once.
+The points spent at checkout on orders the payment callbacks delivered also
+stayed held (the redemption job never ran), and the daily reconciliation
+didn't run.
+
+**Now the jobs need no setting.** They are registered on every backend and run
+wherever background jobs are on (`JOBS_ENABLED`, true unless set to false);
+with several backends, the scheduler's Redis lock runs each once per
+interval, and every step is idempotent. `referral-points` in `GEBEYA_JOBS` is
+accepted and changes nothing. After the deploy, the first runs (a minute after
+the backend starts) settle what waited: the qualifying orders earn, held
+points of delivered orders are redeemed, those of cancelled orders are given
+back.
+
+Running them showed one more fault, fixed with it: a job run's correlation id
+(`job-<name>-<uuid>`) was 69 characters for `gebeya:points-reconciliation`,
+and `audit_logs.correlation_id` holds 64, so the reconciliation's audit record
+failed to save ("String or binary data would be truncated"). A long job name
+now gets a shorter random part (`core/infrastructure/scheduling/kv-job-scheduler.ts`);
+this also covers `gebeya:nib-push-reconcile` and `gebeya:provider-distribution`
+where they run.
 
 To see and fix this from the staff screens:
 
+- **Overview** shows the earnings job on the server that answered, in the
+  *Referral program* card: *runs every 5 minutes · last run 3 minutes ago*,
+  or that it is **off** (background jobs switched off: `JOBS_ENABLED=false`),
+  **failed** (with the error; it tries again every 5 minutes) or **hangs** (a
+  run more than 15 minutes overdue: restart the backend). The same states are
+  under *Security & compliance → Background jobs*.
 - **Reports** says what each waiting order waits for: *Waiting for delivery*,
   *waiting for the payment to be confirmed*, *waiting for the loan to be
   disbursed*, *the loan disbursement failed* (red), or **Ready: earns at the
-  next earnings run** (amber: if it stays, the job isn't running). The Excel
-  export has it in the reason column.
-- **Overview** warns when delivered and paid referred orders have waited more
-  than 15 minutes, with what to set on the server.
+  next earnings run** (amber). Where the job isn't running, it says so instead
+  (red), with the job's state above the table. The Excel export has the reason
+  in its column.
+- **Overview** also warns when delivered and paid referred orders have waited
+  more than 15 minutes, and says why from the job's state (off, failing,
+  hung, or running but these orders fail: the backend log has the error).
 - **Process now** (Overview warning and Reports; `affiliates:update`) runs the
-  earnings at once, on the server that answers, whether or not the job is
-  scheduled there (`POST /referrals/earnings/run`, audited as
-  `REFERRAL_EARNINGS_RUN`). It is safe next to the job: every step is
-  idempotent. The job is still needed for the return window to release
-  pending points.
+  earnings at once, on the server that answers, whether or not the job runs
+  there (`POST /referrals/earnings/run`, audited as `REFERRAL_EARNINGS_RUN`).
+  It is safe next to the job: every step is idempotent. The job is still
+  needed for the return window to release pending points.
 
 ### Orders placed at the same moment (fixed 2026-11-18)
 
@@ -170,9 +201,10 @@ instance (as elsewhere in the application); merchants can still mark an
 2. **Shared database:** the original Gebeya application sees three migrations
    it doesn't know. `migrate deploy` there is unaffected; `migrate dev` would
    propose a reset — never accept it.
-3. **Jobs:** add `referral-points` to `GEBEYA_JOBS` on **one** instance
-   (`JOBS_ENABLED=true`). Required while points can be spent (it redeems orders
-   that the payment callbacks deliver).
+3. **Jobs:** nothing to set: they run wherever `JOBS_ENABLED` is on (the
+   default; never `false` on every backend, the redemption job is required
+   while points can be spent). With several backends, Redis makes each run
+   happen once.
 4. **Permissions:** give the staff roles that run the program `affiliates`
    and `points` (and `approvals` to the checkers). New databases get them
    from the seed; existing roles need them added in Access Control.
@@ -183,8 +215,9 @@ instance (as elsewhere in the application); merchants can still mark an
    ignored).
 7. **Telegram:** in BotFather, add `earn - Your points and referral code` to
    the bot's command list (optional: `/earn` works without it).
-8. **Check** after release: Referrals & points → Overview; Points & rewards
-   → Run reconciliation.
+8. **Check** after release: Referrals & points → Overview (the *Referral
+   program* card says *Earnings job: runs every 5 minutes · last run …* a
+   minute after the backend starts); Points & rewards → Run reconciliation.
 
 **Rollback:** turn the program off by approving rules with codes off and
 settings with redemption off; open redemptions settle normally. The code can

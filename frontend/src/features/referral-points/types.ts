@@ -101,9 +101,32 @@ export interface ReferralOverview {
   /**
    * Referred orders that qualify (delivered, money confirmed) but the earnings
    * run has not settled for `unprocessedAfterMinutes`: the job is not running
-   * (or failing). Missing from backends before 2026-11-19.
+   * (or failing). Missing from backends before 2026-11-19; `job` from those
+   * of that day too.
    */
-  earnings?: { unprocessed: number; unprocessedAfterMinutes: number; more: boolean };
+  earnings?: {
+    unprocessed: number;
+    unprocessedAfterMinutes: number;
+    more: boolean;
+    job?: EarningsJob;
+  };
+}
+
+/**
+ * The earnings job on the server that answered: `ON` (every 5 minutes),
+ * `OFF` (background jobs switched off there, JOBS_ENABLED=false), `FAILED`
+ * (its last run failed) or `STUCK` (a run more than 15 minutes overdue).
+ */
+export type EarningsJobState = 'ON' | 'OFF' | 'FAILED' | 'STUCK';
+
+export interface EarningsJob {
+  state: EarningsJobState;
+  everyMinutes: number;
+  /** Its last run on that server; null: none since the server started. */
+  lastRunAt: string | null;
+  nextRunAt: string | null;
+  /** FAILED: what went wrong. */
+  error: string | null;
 }
 
 /**
@@ -148,6 +171,13 @@ export interface ReferredOrder {
   } | null;
   /** Not settled yet (ATTRIBUTED): what it waits for. Missing from older backends. */
   waitingFor?: WaitingFor | null;
+}
+
+/** A page of referred orders, with whether the earnings job runs (newer backends). */
+export interface ReferredOrdersPage {
+  rows: ReferredOrder[];
+  total: number;
+  earningsJob?: EarningsJob;
 }
 
 // ── Points & Rewards ───────────────────────────────────────────────────────

@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = 'b5122012d9f2d1ec';
+export const CONTRACT_HASH = '82aebba0fde1e363';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -2803,7 +2803,7 @@ export interface ApiOperations {
     paginated: false;
   };
   "GET /referrals/orders": {
-    /** Referred orders and their points (?affiliateId=&status=&from=&to=&search=&page=&pageSize=) */
+    /** Referred orders and their points (?affiliateId=&status=&from=&to=&search=&page=&pageSize=); earningsJob: whether the earnings job runs on this server */
     params: never;
     query: never;
     body: never;
@@ -2811,7 +2811,7 @@ export interface ApiOperations {
     paginated: false;
   };
   "GET /referrals/overview": {
-    /** The program at a glance (?from=&to= days, Addis Ababa): affiliates, referred orders, points earned, top affiliates, budget */
+    /** The program at a glance (?from=&to= days, Addis Ababa): affiliates, referred orders, points earned, top affiliates, budget, and whether the earnings job runs on this server */
     params: never;
     query: never;
     body: never;

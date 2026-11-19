@@ -47,6 +47,7 @@ import type { ReferralStatus, ReferredOrder } from '../../types';
 import { usePermissions } from '@/features/auth/components/permissions-provider';
 import {
   CommissionStatusBadge,
+  EarningsJobNote,
   FilterChip,
   Loadable,
   Pager,
@@ -253,6 +254,10 @@ export function ReportsTab({
           {t('exportToExcel')}
         </Button>
       </div>
+      {/* Only when it isn't running: then "the next earnings run" won't come here. */}
+      {orders.data?.earningsJob && orders.data.earningsJob.state !== 'ON' ? (
+        <EarningsJobNote job={orders.data.earningsJob} />
+      ) : null}
 
       <Card>
         <CardContent className="p-0">
@@ -302,7 +307,10 @@ export function ReportsTab({
                       <TableCell>
                         <ReferralStatusBadge status={row.status} />
                         {row.status === 'ATTRIBUTED' && row.waitingFor ? (
-                          <WaitingNote waitingFor={row.waitingFor} />
+                          <WaitingNote
+                            waitingFor={row.waitingFor}
+                            jobState={orders.data?.earningsJob?.state}
+                          />
                         ) : null}
                         {row.statusReason && row.status !== 'EARNED' ? (
                           <div className="mt-1 max-w-[220px] text-xs text-muted-foreground">

@@ -1,12 +1,13 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Loader2, RefreshCw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '@/shared/shadcn/button';
 import { Card, CardContent } from '@/shared/shadcn/card';
 import { cn } from '@/shared/gebeya/lib/utils';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
+import { RelativeTime } from '@/shared/ui/relative-time';
 import { Pill } from '@/features/discount-settlements/components/shared';
 import { useRunEarnings } from '../../hooks/use-referral-admin';
 import {
@@ -15,7 +16,14 @@ import {
   REFERRAL_STATUS_STYLES,
   errorMessage,
 } from '../../lib/format';
-import type { AffiliateStatus, CommissionStatus, ReferralStatus, WaitingFor } from '../../types';
+import type {
+  AffiliateStatus,
+  CommissionStatus,
+  EarningsJob,
+  EarningsJobState,
+  ReferralStatus,
+  WaitingFor,
+} from '../../types';
 
 export {
   FilterChip,
@@ -98,14 +106,75 @@ const WAITING_TONES: Record<WaitingFor, string> = {
   EARNINGS_RUN: 'text-amber-700',
 };
 
-/** What a referred order not settled yet waits for (under its "Waiting" badge). */
-export function WaitingNote({ waitingFor }: Readonly<{ waitingFor: WaitingFor }>) {
+/**
+ * What a referred order not settled yet waits for (under its "Waiting" badge).
+ * `jobState`: the earnings job on the server, so that "at the next earnings
+ * run" is said only where that run comes.
+ */
+export function WaitingNote({
+  waitingFor,
+  jobState,
+}: Readonly<{ waitingFor: WaitingFor; jobState?: EarningsJobState }>) {
   const tLabels = useTranslations('referralPoints.labels');
+  const t = useTranslations('referralPoints.earningsRun');
+  const noRunComing = waitingFor === 'EARNINGS_RUN' && jobState != null && jobState !== 'ON';
   return (
-    <div className={cn('mt-1 max-w-[240px] text-xs', WAITING_TONES[waitingFor])}>
-      {codeLabel(tLabels, 'waitingFor', waitingFor)}
+    <div
+      className={cn(
+        'mt-1 max-w-[240px] text-xs',
+        noRunComing ? 'text-red-700' : WAITING_TONES[waitingFor],
+      )}
+    >
+      {noRunComing ? t('readyJobStopped') : codeLabel(tLabels, 'waitingFor', waitingFor)}
     </div>
   );
+}
+
+const JOB_TONES: Record<EarningsJobState, string> = {
+  ON: 'text-muted-foreground',
+  OFF: 'text-amber-700',
+  FAILED: 'text-red-700',
+  STUCK: 'text-red-700',
+};
+
+/** Whether the earnings job runs on the server that answered, and when it last did. */
+export function EarningsJobNote({
+  job,
+  className,
+}: Readonly<{ job: EarningsJob; className?: string }>) {
+  const t = useTranslations('referralPoints.earningsRun.job');
+  const locale = useLocale();
+  let text: ReactNode;
+  if (job.state === 'ON') {
+    text = (
+      <>
+        <span
+          aria-hidden
+          className="mr-1.5 inline-block h-2 w-2 rounded-full bg-emerald-500 align-middle"
+        />
+        {t('on', { minutes: job.everyMinutes })} ·{' '}
+        {job.lastRunAt ? (
+          <>
+            {t('lastRun')} <RelativeTime value={job.lastRunAt} locale={locale} />
+          </>
+        ) : (
+          t('notRunYet')
+        )}
+      </>
+    );
+  } else if (job.state === 'OFF') {
+    text = t('off');
+  } else if (job.state === 'FAILED') {
+    text = (
+      <>
+        {t('failed', { minutes: job.everyMinutes })}
+        {job.error ? <span className="mt-0.5 block break-words font-mono">{job.error}</span> : null}
+      </>
+    );
+  } else {
+    text = t('stuck');
+  }
+  return <p className={cn('text-xs', JOB_TONES[job.state], className)}>{text}</p>;
 }
 
 /**

@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { JobRunInfo, JobScheduler } from '#core/application/ports/job-scheduler.port.js';
 import {
   FakeCustomerDirectory,
   FakeReferralStore,
   audit,
   changeRequests,
 } from '../testing/fakes.js';
+import { REFERRAL_EARNINGS_JOB } from './earnings-job.js';
 import { ReferralReportService, customerView } from './referral-report.service.js';
 import type {
   ReferralFigures,
@@ -80,15 +82,46 @@ class FakeReports implements ReferralReports {
   }
 }
 
+/** The scheduler's record of the jobs on this server. */
+class FakeScheduler implements JobScheduler {
+  jobs: JobRunInfo[] = [];
+  register(): void {}
+  trigger(): Promise<'ran' | 'skipped'> {
+    return Promise.resolve('ran');
+  }
+  list(): JobRunInfo[] {
+    return this.jobs;
+  }
+}
+
+const earningsJob = (overrides: Partial<JobRunInfo> = {}): JobRunInfo => ({
+  name: REFERRAL_EARNINGS_JOB,
+  everyMs: 5 * 60_000,
+  lastStartedAt: new Date('2026-11-18T12:55:00Z'),
+  lastFinishedAt: new Date('2026-11-18T12:55:02Z'),
+  lastStatus: 'success',
+  lastError: null,
+  nextRunAt: new Date('2026-11-18T13:00:02Z'),
+  ...overrides,
+});
+
 let store: FakeReferralStore;
 let reports: FakeReports;
+let scheduler: FakeScheduler;
 let service: ReferralReportService;
 
 beforeEach(() => {
   store = new FakeReferralStore().withRules({ enabled: true, budgetPoints: 1000 });
   reports = new FakeReports();
+  scheduler = new FakeScheduler();
   const rules = new ReferralRulesService(store, changeRequests(), audit());
-  service = new ReferralReportService(reports, store, new FakeCustomerDirectory(), rules);
+  service = new ReferralReportService(
+    reports,
+    store,
+    new FakeCustomerDirectory(),
+    rules,
+    scheduler,
+  );
 });
 
 describe('referral reports', () => {
@@ -165,9 +198,37 @@ describe('referral reports', () => {
 
   it('counts paid orders the earnings run has left alone for 15 minutes', async () => {
     reports.unprocessed = 2;
+    scheduler.jobs = [earningsJob()];
     const overview = await service.overview({}, new Date('2026-11-18T13:00:00Z'));
-    expect(overview.earnings).toEqual({ unprocessed: 2, unprocessedAfterMinutes: 15, more: false });
+    expect(overview.earnings).toEqual({
+      unprocessed: 2,
+      unprocessedAfterMinutes: 15,
+      more: false,
+      job: {
+        state: 'ON',
+        everyMinutes: 5,
+        lastRunAt: new Date('2026-11-18T12:55:02Z'),
+        nextRunAt: new Date('2026-11-18T13:00:02Z'),
+        error: null,
+      },
+    });
     expect(reports.unprocessedBefore).toEqual([new Date('2026-11-18T12:45:00Z')]);
+  });
+
+  it('says whether the earnings job runs on this server, with the referred orders too', async () => {
+    // Background jobs switched off (JOBS_ENABLED=false): registered, never scheduled.
+    scheduler.jobs = [earningsJob({ lastFinishedAt: null, lastStatus: null, nextRunAt: null })];
+    expect((await service.overview({})).earnings.job.state).toBe('OFF');
+    expect((await service.referredOrders({ page: 1, pageSize: 20 })).earningsJob).toMatchObject({
+      state: 'OFF',
+      nextRunAt: null,
+    });
+
+    scheduler.jobs = [earningsJob({ lastStatus: 'failed', lastError: 'Login failed' })];
+    expect(service.earningsJob(new Date('2026-11-18T13:00:00Z'))).toMatchObject({
+      state: 'FAILED',
+      error: 'Login failed',
+    });
   });
 
   it('shows nothing to a customer who is not an affiliate', async () => {

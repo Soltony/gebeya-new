@@ -70777,7 +70777,7 @@
                 }
               }
             },
-            "description": "{ rows, total }"
+            "description": "{ rows, total, earningsJob }"
           },
           "400": {
             "content": {
@@ -70990,7 +70990,7 @@
             "bearer": []
           }
         ],
-        "summary": "Referred orders and their points (?affiliateId=&status=&from=&to=&search=&page=&pageSize=)",
+        "summary": "Referred orders and their points (?affiliateId=&status=&from=&to=&search=&page=&pageSize=); earningsJob: whether the earnings job runs on this server",
         "tags": [
           "Referral program (staff)"
         ]
@@ -71039,7 +71039,7 @@
                 }
               }
             },
-            "description": "{ period, affiliates, referredOrders, points, top, program }"
+            "description": "{ period, affiliates, referredOrders, points, top, earnings, program }"
           },
           "400": {
             "content": {
@@ -71252,7 +71252,7 @@
             "bearer": []
           }
         ],
-        "summary": "The program at a glance (?from=&to= days, Addis Ababa): affiliates, referred orders, points earned, top affiliates, budget",
+        "summary": "The program at a glance (?from=&to= days, Addis Ababa): affiliates, referred orders, points earned, top affiliates, budget, and whether the earnings job runs on this server",
         "tags": [
           "Referral program (staff)"
         ]

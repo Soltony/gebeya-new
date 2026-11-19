@@ -467,7 +467,20 @@
       "failed": "Could not process the referred orders",
       "bannerTitle": "{count, plural, one {# referred order is} other {# referred orders are}} delivered and paid but {count, plural, one {hasn’t} other {haven’t}} earned points",
       "bannerTitleMore": "More than {count} referred orders are delivered and paid but haven’t earned points",
-      "bannerText": "Points are given within 5 minutes; these have waited more than {minutes} minutes, so the earnings job is not running. On one server, set JOBS_ENABLED=true and add referral-points to GEBEYA_JOBS. Meanwhile, Process now gives their points."
+      "bannerText": "Points are given within 5 minutes; these have waited more than {minutes} minutes, so the earnings job is not running or is failing on the server. Process now gives their points.",
+      "bannerTextOn": "The earnings job runs every 5 minutes, so they should earn at its next run. If they stay, processing them fails: the server log says why, and Process now says how many failed.",
+      "bannerTextOff": "Background jobs are switched off on this server (JOBS_ENABLED=false), so the earnings job doesn’t run. Set JOBS_ENABLED=true and restart the backend; meanwhile, Process now gives their points.",
+      "bannerTextFailed": "The earnings job fails on this server (the error is below and in the server log). Process now gives their points.",
+      "bannerTextStuck": "The earnings job hangs on this server: a run hasn’t finished for more than 15 minutes, so no other starts. Restart the backend; meanwhile, Process now gives their points.",
+      "readyJobStopped": "Ready, but the earnings job isn’t working on this server: Process now gives its points",
+      "job": {
+        "on": "Earnings job: runs every {minutes} minutes",
+        "lastRun": "last run",
+        "notRunYet": "no run yet since the server started",
+        "off": "Earnings job: off on this server (JOBS_ENABLED=false). Referred orders earn only with Process now, and pending points aren’t released after the return window.",
+        "failed": "Earnings job: its last run failed; it tries again every {minutes} minutes.",
+        "stuck": "Earnings job: a run hasn’t finished for more than 15 minutes, so it no longer runs. Restart the backend."
+      }
     }
   }
 }

@@ -1,6 +1,4 @@
 import { Inject, Logger, Module, type OnModuleInit } from '@nestjs/common';
-import type { AppConfig } from '#config/app-config.js';
-import { APP_CONFIG } from '#config/config.module.js';
 import { JOB_SCHEDULER, type JobScheduler } from '#core/application/ports/job-scheduler.port.js';
 import {
   CHANGE_HANDLERS,
@@ -23,9 +21,6 @@ import {
   PointsAdminController,
   PointsCustomerController,
 } from './presentation/points.controller.js';
-
-/** The GEBEYA_JOBS entry that runs the referral and points jobs in this process. */
-export const REFERRAL_POINTS_SERVICE = 'referral-points';
 
 const MINUTE = 60_000;
 
@@ -66,14 +61,17 @@ export class PointsModule implements OnModuleInit {
     @Inject(CHANGE_HANDLERS) private readonly handlers: ChangeHandlerRegistry,
     private readonly changes: PointsChangeHandler,
     @Inject(JOB_SCHEDULER) private readonly scheduler: JobScheduler,
-    @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly redemptions: RedemptionService,
     private readonly query: PointsQueryService,
   ) {}
 
   onModuleInit(): void {
     this.handlers.register(this.changes);
-    if (!this.config.gebeya.jobs.includes(REFERRAL_POINTS_SERVICE)) return;
+    // On every backend where background jobs are on (JOBS_ENABLED, the
+    // default), with nothing to set: the scheduler's lock makes each run
+    // happen once across servers, and settling is idempotent. Needed while
+    // points can be spent: it redeems the points of orders that payment
+    // callbacks deliver.
     this.scheduler.register({
       name: 'gebeya:points-redemptions',
       everyMs: 5 * MINUTE,

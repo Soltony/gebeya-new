@@ -19,6 +19,7 @@ import type {
   ReferralRules,
   ReferralStatus,
   ReferredOrder,
+  ReferredOrdersPage,
   RulesView,
   Wallet,
 } from '../types';
@@ -166,7 +167,7 @@ export function useReferredOrders(query: ReferredOrderQuery, enabled = true) {
     queryKey: referralKeys.orders(query),
     queryFn: async ({ signal }) =>
       (
-        await apiFetch<Paged<ReferredOrder>>('/api/referrals/orders', {
+        await apiFetch<ReferredOrdersPage>('/api/referrals/orders', {
           query: clean(query),
           signal,
         })
