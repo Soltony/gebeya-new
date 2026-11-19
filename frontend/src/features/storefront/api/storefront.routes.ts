@@ -96,6 +96,9 @@ export const confirmDelivery = shopperForward<IdParams>(
 /** /api/store/earn — the shopper's points and referral code. */
 export const earn = shopperForward('/storefront/earn');
 
+/** /api/store/earn/program — whether the program is running (anyone: shows the Earn links). */
+export const earnProgram = storeForward('/storefront/earn/program');
+
 /** /api/store/earn/points — the points history (?page=). */
 export const earnPoints = shopperForward('/storefront/earn/points');
 

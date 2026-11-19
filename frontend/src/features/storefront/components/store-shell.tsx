@@ -1,13 +1,13 @@
 'use client';
 
-import { House, LayoutGrid, Package, ShoppingBag } from 'lucide-react';
+import { Gift, House, LayoutGrid, Package, ShoppingBag } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Suspense, useEffect, type ReactNode } from 'react';
 import { cn } from '@/shared/lib/cn';
-import { useOrderNews } from '../hooks/use-storefront';
+import { useOrderNews, useStoreEarn } from '../hooks/use-storefront';
 import { usePageHasActionBar } from '../lib/action-bar';
 import { useBrowseMemory } from '../lib/browse-memory';
 import { cartCount, rehydrateStores, useCart } from '../lib/cart-store';
@@ -108,6 +108,7 @@ function StoreHeader({ compactOnPhone }: Readonly<{ compactOnPhone: boolean }>) 
         </div>
         <nav className="ml-auto flex items-center gap-0.5" aria-label={t('nav.account')}>
           <LanguageSwitch />
+          <EarnLink />
           <OrdersLink />
           <AccountMenu />
           <CartButton />
@@ -136,6 +137,40 @@ function NewsBadge({ count, className }: Readonly<{ count: number; className?: s
     >
       {count > 9 ? '9+' : count}
     </span>
+  );
+}
+
+/** A dot on the Earn link: the shopper has points to use at checkout. */
+function SpendableDot({ className }: Readonly<{ className?: string }>) {
+  const t = useTranslations('storefront.nav');
+  return (
+    <span
+      className={cn('absolute h-2.5 w-2.5 rounded-full bg-red-600 ring-2 ring-white', className)}
+    >
+      <span className="sr-only">{t('pointsToSpend')}</span>
+    </span>
+  );
+}
+
+/** Points & referrals, on larger screens (phones have it in the tab bar). */
+function EarnLink() {
+  const t = useTranslations('storefront.nav');
+  const pathname = usePathname();
+  const earn = useStoreEarn();
+  if (!earn.visible) return null;
+  return (
+    <Link
+      href="/store/earn"
+      aria-current={pathname.startsWith('/store/earn') ? 'page' : undefined}
+      title={t('earn')}
+      className="hidden h-10 items-center gap-2 rounded-full px-3 text-sm font-medium text-stone-700 transition hover:bg-stone-100 md:inline-flex"
+    >
+      <span className="relative">
+        <Gift className="h-5 w-5" />
+        {earn.spendable ? <SpendableDot className="-right-1 -top-1" /> : null}
+      </span>
+      {t('earnShort')}
+    </Link>
   );
 }
 
@@ -190,7 +225,16 @@ function TabBar() {
   const pathname = usePathname();
   const count = useCart((s) => cartCount(s.lines));
   const news = useOrderNews().size;
-  const tabs = [
+  const earn = useStoreEarn();
+  const tabs: Array<{
+    href: string;
+    label: string;
+    icon: typeof House;
+    active: boolean;
+    badge?: number;
+    news?: number;
+    dot?: boolean;
+  }> = [
     { href: '/store', label: t('home'), icon: House, active: pathname === '/store' },
     {
       href: '/store/search',
@@ -213,13 +257,23 @@ function TabBar() {
       news,
     },
   ];
+  // Points & referrals, once the program runs (see useStoreEarn).
+  if (earn.visible) {
+    tabs.push({
+      href: '/store/earn',
+      label: t('earnShort'),
+      icon: Gift,
+      active: pathname.startsWith('/store/earn'),
+      dot: earn.spendable,
+    });
+  }
   return (
     <nav
       aria-label={t('home')}
       className="fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg md:hidden"
     >
-      <ul className="grid grid-cols-4">
-        {tabs.map(({ href, label, icon: Icon, active, badge, news: tabNews }) => (
+      <ul className={cn('grid', tabs.length > 4 ? 'grid-cols-5' : 'grid-cols-4')}>
+        {tabs.map(({ href, label, icon: Icon, active, badge, news: tabNews, dot }) => (
           <li key={href}>
             <Link
               href={href}
@@ -243,6 +297,7 @@ function TabBar() {
                   </span>
                 ) : null}
                 {tabNews ? <NewsBadge count={tabNews} className="-top-0.5 right-2" /> : null}
+                {dot ? <SpendableDot className="right-3 top-0.5" /> : null}
               </span>
               {label}
             </Link>
@@ -258,6 +313,7 @@ function StoreFooter({
   privacyUrl,
 }: Readonly<{ telegramUrl: string | null; privacyUrl: string | null }>) {
   const t = useTranslations('storefront');
+  const earn = useStoreEarn();
   const link = 'text-stone-600 transition hover:text-stone-900 hover:underline';
   return (
     <footer className="mt-16 border-t border-stone-200 bg-white">
@@ -294,6 +350,13 @@ function StoreFooter({
                 {t('footer.trackOrder')}
               </Link>
             </li>
+            {earn.visible ? (
+              <li>
+                <Link href="/store/earn" className={link}>
+                  {t('nav.earn')}
+                </Link>
+              </li>
+            ) : null}
             {telegramUrl ? (
               <li>
                 <a href={telegramUrl} className={link} target="_blank" rel="noreferrer">

@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = '3fbea0bdf0b12c94';
+export const CONTRACT_HASH = 'b5122012d9f2d1ec';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -2770,6 +2770,14 @@ export interface ApiOperations {
     data: Record<string, unknown>;
     paginated: false;
   };
+  "POST /referrals/earnings/run": {
+    /** Process referred orders now, as the earnings job does every 5 minutes (also where it is not scheduled; audited) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
   "GET /referrals/me": {
     /** My referral code, or whether I can get one, and how the program works */
     params: never;
@@ -3449,6 +3457,14 @@ export interface ApiOperations {
   };
   "GET /storefront/earn/points": {
     /** My points history (?page=) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /storefront/earn/program": {
+    /** Whether the referral program accepts codes and points can be spent at checkout (anyone: the shop shows its Earn page only then) */
     params: never;
     query: never;
     body: never;

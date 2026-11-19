@@ -13,6 +13,8 @@ import type {
   CommissionStatus,
   OrderReferralStatus,
 } from '../application/referral.ports.js';
+import { qualification } from '../domain/earning.js';
+import { disbursementsOf, ORDER_FACTS_SELECT, orderFacts } from './order-facts.js';
 
 const toCents = (value: Prisma.Decimal | number | null | undefined) =>
   Math.round(Number(value ?? 0) * 100);
@@ -131,6 +133,25 @@ export class PrismaReferralReports implements ReferralReports {
     };
   }
 
+  async unprocessedQualified(before: Date, limit: number): Promise<number> {
+    // Delivered or cancelled before `before`, and still not settled by the earnings run.
+    const rows = await this.db.orderReferral.findMany({
+      where: {
+        status: 'ATTRIBUTED',
+        order: { status: { in: ['DELIVERED', 'CANCELLED'] }, updatedAt: { lt: before } },
+      },
+      select: { order: { select: ORDER_FACTS_SELECT } },
+      take: limit,
+    });
+    const disbursements = await disbursementsOf(
+      this.db,
+      rows.flatMap((r) => (r.order?.loanId ? [r.order.loanId] : [])),
+    );
+    return rows.filter(
+      (r) => r.order && qualification(orderFacts(r.order, disbursements)) !== 'WAITING',
+    ).length;
+  }
+
   async referredOrders(
     filter: ReferredOrderFilter,
   ): Promise<{ rows: ReferredOrderRow[]; total: number }> {
@@ -157,7 +178,7 @@ export class PrismaReferralReports implements ReferralReports {
         take: filter.pageSize,
         include: {
           affiliate: { select: { id: true, code: true, name: true } },
-          order: { select: { status: true, paymentType: true, totalAmount: true } },
+          order: { select: ORDER_FACTS_SELECT },
           commission: {
             select: {
               points: true,
@@ -173,6 +194,10 @@ export class PrismaReferralReports implements ReferralReports {
       }),
       this.db.orderReferral.count({ where }),
     ]);
+    const disbursements = await disbursementsOf(
+      this.db,
+      rows.flatMap((r) => (r.order?.loanId ? [r.order.loanId] : [])),
+    );
     return {
       total,
       rows: rows.map((r) => ({
@@ -186,13 +211,7 @@ export class PrismaReferralReports implements ReferralReports {
         ruleVersion: r.ruleVersion,
         status: r.status as OrderReferralStatus,
         statusReason: r.statusReason,
-        order: r.order
-          ? {
-              status: r.order.status,
-              paymentType: r.order.paymentType,
-              totalCents: toCents(r.order.totalAmount),
-            }
-          : null,
+        order: r.order ? orderFacts(r.order, disbursements) : null,
         commission: r.commission
           ? {
               points: r.commission.points,

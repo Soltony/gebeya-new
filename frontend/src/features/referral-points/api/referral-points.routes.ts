@@ -34,6 +34,9 @@ export const referralAffiliateStatus = affiliateById('/status');
 /** GET /api/referrals/orders (the referred orders report) */
 export const referredOrders = staffForward('/referrals/orders');
 
+/** POST /api/referrals/earnings/run ("Process now": the earnings run, audited) */
+export const runReferralEarnings = staffForward('/referrals/earnings/run');
+
 // ── Staff: Points & Rewards ────────────────────────────────────────────────
 
 /** GET /api/points/overview */

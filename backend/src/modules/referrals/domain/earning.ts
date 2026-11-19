@@ -30,6 +30,32 @@ export function qualification(order: OrderFacts): Qualification {
   return order.directPaid || order.totalCents === 0 ? 'QUALIFIED' : 'WAITING';
 }
 
+/**
+ * What a referred order that has not earned yet waits for, from the same facts
+ * as `qualification` (for staff: "Waiting" alone hides whether the order, its
+ * money or the earnings job holds it up).
+ */
+export type WaitingFor =
+  /** The order is not delivered yet. */
+  | 'DELIVERY'
+  /** Delivered, but no completed payment yet (paid directly). */
+  | 'PAYMENT'
+  /** Delivered on credit, but its loan is not disbursed to the merchant yet. */
+  | 'DISBURSEMENT'
+  /** Delivered on credit, and the disbursement to the merchant failed. */
+  | 'DISBURSEMENT_FAILED'
+  /** Nothing: the next earnings run settles it (gives its points, or closes it). */
+  | 'EARNINGS_RUN';
+
+export function waitingFor(order: OrderFacts & { disbursementFailed?: boolean }): WaitingFor {
+  const state = qualification(order);
+  if (state !== 'WAITING') return 'EARNINGS_RUN';
+  if (order.status !== 'DELIVERED') return 'DELIVERY';
+  if (order.paymentType === 'BNPL')
+    return order.disbursementFailed ? 'DISBURSEMENT_FAILED' : 'DISBURSEMENT';
+  return 'PAYMENT';
+}
+
 /** A delivered order whose money is still not confirmed after this long stops being checked. */
 export const UNCONFIRMED_GIVE_UP_DAYS = 60;
 

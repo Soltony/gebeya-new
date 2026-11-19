@@ -8,6 +8,7 @@ import type {
   AffiliateSource,
   AffiliateStatus,
   ConfigVersion,
+  EarningsRunResult,
   EntryType,
   LedgerEntry,
   Paged,
@@ -274,5 +275,23 @@ export function useReconcile() {
           timeoutMs: 120_000,
         })
       ).data,
+  });
+}
+
+/**
+ * "Process now": the earnings run at once (what the job does every 5 minutes),
+ * then every figure, list and wallet is read again.
+ */
+export function useRunEarnings() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async () =>
+      (
+        await apiFetch<EarningsRunResult>('/api/referrals/earnings/run', {
+          method: 'POST',
+          timeoutMs: 120_000,
+        })
+      ).data,
+    onSuccess: refresh,
   });
 }

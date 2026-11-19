@@ -126,6 +126,12 @@ function fakeDb(
         const order = orders.find((o) => o.id === where.id);
         return order ? { ...order } : null;
       }),
+      // The placed order, read back once committed.
+      findUniqueOrThrow: vi.fn(async ({ where }: { where: { id: string } }) => {
+        const order = orders.find((o) => o.id === where.id);
+        if (!order) throw new Error('No Order found');
+        return { ...order };
+      }),
     },
     orderItemDiscount: {
       count: vi.fn(async ({ where }: { where: { orderItem: { orderId: string } } }) =>

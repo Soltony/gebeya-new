@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { PointsConfigService } from '#modules/points/application/points-config.service.js';
 import { PointsQueryService } from '#modules/points/application/points-query.service.js';
 import { AffiliateService, type CustomerReferralView } from './affiliate.service.js';
 import { AttributionService } from './attribution.service.js';
@@ -21,7 +22,21 @@ export class CustomerEarnService {
     private readonly reports: ReferralReportService,
     private readonly attribution: AttributionService,
     private readonly points: PointsQueryService,
+    private readonly pointsConfig: PointsConfigService,
   ) {}
+
+  /**
+   * Whether the program is running, for anyone (signed in or not): referral
+   * codes are accepted at checkout, and points can be spent there. Shops
+   * show their way to the Earn page only once it is.
+   */
+  async program(): Promise<{ open: boolean; redemptionEnabled: boolean }> {
+    const [open, points] = await Promise.all([
+      this.affiliates.isOpen(),
+      this.pointsConfig.current(),
+    ]);
+    return { open, redemptionEnabled: points.version > 0 && points.config.redemptionEnabled };
+  }
 
   /** Points (with the first page of history) and the referral code, or how to get one. */
   async overview(

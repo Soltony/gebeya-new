@@ -25,6 +25,8 @@
       "scrollBack": "Scroll back",
       "scrollForward": "Scroll forward",
       "earn": "Points & referrals",
+      "earnShort": "Earn",
+      "pointsToSpend": "Points to spend",
       "ordersNews": "Orders, {count, plural, one {# update} other {# updates}}"
     },
     "search": {
@@ -393,6 +395,9 @@
       "payLaterText": "Order now and pay when it arrives.",
       "payWith": "Pay with",
       "placeOrderAmount": "Place order · {amount}",
+      "toPay": "To pay",
+      "placeOrderPoints": "Place order · paid with points",
+      "paidByPointsText": "Your points pay for all of it. When it arrives, confirm the delivery with the code we text you.",
       "nibHintShort": "Approve a PIN prompt on your NIB-registered phone"
     }
   }

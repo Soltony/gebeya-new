@@ -9,10 +9,10 @@ import { cn } from '@/shared/lib/cn';
 import { useTelegram } from '@/features/telegram/components/telegram-provider';
 
 const TABS = [
-  { href: '/tg', label: 'Shop', icon: Store },
-  { href: '/tg/orders', label: 'My orders', icon: Package },
-  { href: '/tg/earn', label: 'Earn', icon: Gift },
-];
+  { href: '/tg', label: 'shop', icon: Store },
+  { href: '/tg/orders', label: 'myOrders', icon: Package },
+  { href: '/tg/earn', label: 'earn', icon: Gift },
+] as const;
 
 /**
  * Top-level navigation between the shop and the customer's orders: a tab bar
@@ -51,7 +51,7 @@ export function TgTabs() {
                   >
                     <Icon className="h-5 w-5" strokeWidth={active ? 2.25 : 1.8} />
                   </span>
-                  {label}
+                  {t(label)}
                 </Link>
               </li>
             );

@@ -12,6 +12,8 @@ import { useLocale } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo } from 'react';
 import { apiFetch } from '@/infrastructure/api/api-fetch';
+import { useMyPoints } from '@/features/referral-points/hooks/use-earn';
+import { webShopEarnApi } from '@/features/referral-points/lib/earn-api';
 import { localizeItem } from '@/shared/i18n/bilingual';
 import { hasNews, useSeenOrders } from '../lib/seen-orders';
 import { isSignedOut } from '../lib/store-errors';
@@ -32,6 +34,7 @@ export const storeKeys = {
   item: (id: string) => ['store', 'item', id] as const,
   quote: (request: CartRequest | null) => ['store', 'quote', request] as const,
   session: ['store', 'session'] as const,
+  earnProgram: ['store', 'earn-program'] as const,
   orders: ['store', 'orders'] as const,
   order: (id: string) => ['store', 'orders', id] as const,
   payment: (id: string) => ['store', 'orders', id, 'payment'] as const,
@@ -135,6 +138,40 @@ export function useShopper() {
     staleTime: 60_000,
     meta: quiet,
   });
+}
+
+/**
+ * Whether the shop shows its way to Points & referrals (header, tab bar,
+ * footer, account menu): once the program runs (codes accepted or points
+ * spendable at checkout), or while the signed-in shopper still has points.
+ * `spendable`: the shopper has points to use at checkout.
+ */
+export function useStoreEarn() {
+  const shopper = useShopper();
+  const signedIn = !!shopper.data?.phone;
+  const program = useQuery({
+    queryKey: storeKeys.earnProgram,
+    queryFn: async ({ signal }) =>
+      (
+        await apiFetch<{ open: boolean; redemptionEnabled: boolean }>(`${BASE}/earn/program`, {
+          signal,
+        })
+      ).data,
+    staleTime: 5 * 60_000,
+    retry: false,
+    meta: quiet,
+  });
+  const points = useMyPoints(1, webShopEarnApi, signedIn);
+  const mine = signedIn ? points.data : undefined;
+  const available = mine?.availablePoints ?? 0;
+  return {
+    visible:
+      !!program.data?.open ||
+      !!program.data?.redemptionEnabled ||
+      available > 0 ||
+      (mine?.pendingPoints ?? 0) > 0,
+    spendable: !!mine?.redemptionEnabled && available > 0,
+  };
 }
 
 export function useRequestCode() {

@@ -25,6 +25,8 @@
       "scrollBack": "ወደ ኋላ ሸብልል",
       "scrollForward": "ወደ ፊት ሸብልል",
       "earn": "ነጥቦች እና ሪፈራል",
+      "earnShort": "ያግኙ",
+      "pointsToSpend": "የሚጠቀሙባቸው ነጥቦች",
       "ordersNews": "ትዕዛዞች፣ {count, plural, one {# አዲስ መረጃ} other {# አዲስ መረጃዎች}}"
     },
     "search": {
@@ -393,6 +395,9 @@
       "payLaterText": "አሁን ይዘዙ፣ ሲደርስልዎ ይክፈሉ።",
       "payWith": "የመክፈያ መንገድ",
       "placeOrderAmount": "ትዕዛዝ ያስገቡ · {amount}",
+      "toPay": "የሚከፍሉት",
+      "placeOrderPoints": "ትዕዛዝ ያስገቡ · በነጥቦች ይከፈላል",
+      "paidByPointsText": "ነጥቦችዎ ሙሉውን ይሸፍናሉ። ሲደርስ በኤስኤምኤስ በምንልክልዎ ኮድ መድረሱን ያረጋግጡ።",
       "nibHintShort": "በንብ በተመዘገበ ስልክዎ የሚመጣውን ጥያቄ በሚስጥር ቁጥርዎ ያጽድቁ"
     }
   }

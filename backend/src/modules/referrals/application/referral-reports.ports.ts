@@ -64,8 +64,18 @@ export interface ReferredOrderRow {
   ruleVersion: number;
   status: OrderReferralStatus;
   statusReason: string | null;
-  /** The order as it stands now; null when it no longer exists. */
-  order: { status: string; paymentType: string; totalCents: number } | null;
+  /** The order as it stands now, with what the earnings decide on; null when it no longer exists. */
+  order: {
+    status: string;
+    paymentType: string;
+    totalCents: number;
+    /** A completed direct payment exists. */
+    directPaid: boolean;
+    /** Its loan was disbursed to the merchant. */
+    bnplDisbursed: boolean;
+    /** Its loan's latest disbursement failed (none succeeded). */
+    disbursementFailed: boolean;
+  } | null;
   commission: {
     points: number;
     reversedPoints: number;
@@ -81,6 +91,12 @@ export interface ReferredOrderRow {
 export interface ReferralReports {
   figures(period: ReportPeriod): Promise<ReferralFigures>;
   referredOrders(filter: ReferredOrderFilter): Promise<{ rows: ReferredOrderRow[]; total: number }>;
+  /**
+   * Referred orders that qualify (delivered, their money confirmed) but have
+   * not been processed, whose order last changed before `before`: the
+   * earnings run (every 5 minutes) should have settled them. Counts up to `limit`.
+   */
+  unprocessedQualified(before: Date, limit: number): Promise<number>;
 }
 
 export const REFERRAL_REPORTS = Symbol('ReferralReports');

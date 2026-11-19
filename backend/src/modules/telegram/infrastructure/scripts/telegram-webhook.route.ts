@@ -5,13 +5,14 @@ import { TelegramConfigError } from '#modules/telegram/infrastructure/scripts/co
 import { telegramConfigScript } from '#modules/telegram/infrastructure/scripts/config.script.js';
 import { telegramBotScript } from '#modules/telegram/infrastructure/scripts/bot.script.js';
 import type { TelegramUpdate } from '#modules/telegram/infrastructure/scripts/bot-api.script.js';
+import type { BotEarn } from '#modules/telegram/infrastructure/scripts/messages.script.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
 /** POST /api/telegram/webhook — Telegram bot updates (secret token header). */
-export function telegramWebhookRoute(deps: ScriptDeps) {
+export function telegramWebhookRoute(deps: ScriptDeps, earn?: BotEarn) {
   const { console } = deps;
   const { getUpdateMode, getWebhookSecret, isTelegramEnabled } = telegramConfigScript(deps);
-  const { handleTelegramUpdate } = telegramBotScript(deps);
+  const { handleTelegramUpdate } = telegramBotScript(deps, earn);
   /**
    * POST /api/telegram/webhook
    *

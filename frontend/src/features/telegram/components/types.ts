@@ -92,10 +92,13 @@ export type CustomerOrder = {
     id: string;
     quantity: number;
     unitPrice: number;
+    /** After every discount, loyalty points included. */
     lineTotal: number;
     item: { id: string; name: string; nameAm?: string | null };
     variant: { name: string } | null;
     optionSelections: Array<{ optionValue: { label: string; group: { name: string } } }>;
+    /** The line's merchant, bank and loyalty points discounts. */
+    discounts?: Array<{ type: string; amount: number }>;
   }>;
   /** Loyalty points used on the order (null when none). */
   loyaltyPoints?: { points: number; amount: number } | null;

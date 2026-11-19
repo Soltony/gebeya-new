@@ -56,7 +56,8 @@ export class ScriptTelegramHandlers implements TelegramHandlers {
     const deps = scripts.create('Telegram');
     // Loyalty points and referral codes at checkout (modules/points, modules/referrals).
     const checkout = { points, referrals };
-    this.webhook = telegramWebhookRoute(deps).POST;
+    // The bot's /earn shows the same points and code as the Earn tab.
+    this.webhook = telegramWebhookRoute(deps, earn).POST;
     this.me = tgMeRoute(deps).GET;
     this.catalog = tgCatalogRoute(deps).GET;
     this.catalogItem = tgCatalogItemRoute(deps).GET;

@@ -311,6 +311,7 @@
       "yourReferralCode": "Your referral code",
       "yourCodeIsPaused": "Your code is paused, so it can’t be used on orders right now. Points you already have stay yours.",
       "copy": "Copy",
+      "copied": "Copied",
       "share": "Share",
       "shareYourCodeEarn": "Share your code, earn points",
       "friendsEnterYourCode": "Friends enter your code when they place an order. When it’s delivered and paid, you earn points to spend in the shop.",
@@ -339,6 +340,8 @@
       "pointsCouldNotLoad": "Your points could not be loaded.",
       "pleaseTryAgain": "Please try again.",
       "shareText": "Shopping in the NIB app? Enter my code {code} when you place your order.",
+      "shareTextWeb": "Shop on Gebeya and enter my code {code} when you place your order.",
+      "shareTextTelegram": "Shop on Gebeya in Telegram and enter my code {code} when you place your order.",
       "invitesNotOpen": "Invites are not open right now. Please check again later."
     },
     "labels": {
@@ -398,7 +401,14 @@
         "POINTS": "Paid with points"
       },
       "rate": "{count, plural, one {{points} point} other {{points} points}} = {birr} ETB",
-      "pointsCount": "{count, plural, one {{n} point} other {{n} points}}"
+      "pointsCount": "{count, plural, one {{n} point} other {{n} points}}",
+      "waitingFor": {
+        "DELIVERY": "Waiting for delivery",
+        "PAYMENT": "Delivered: waiting for the payment to be confirmed",
+        "DISBURSEMENT": "Delivered: waiting for the loan to be disbursed to the merchant",
+        "DISBURSEMENT_FAILED": "Delivered, but the loan disbursement to the merchant failed",
+        "EARNINGS_RUN": "Ready: earns at the next earnings run (every 5 minutes)"
+      }
     },
     "describe": {
       "points": "{count, plural, one {{n} point} other {{n} points}}",
@@ -448,6 +458,16 @@
         "maxWhole": "Maximum per order: the whole order (full redemption allowed).",
         "maxPercent": "Maximum per order: {percent}% of the order."
       }
+    },
+    "earningsRun": {
+      "processNow": "Process now",
+      "done": "Referred orders processed",
+      "summary": "Earned {earned} · released {released} · not eligible {notEligible} · closed {cancelled}",
+      "errors": "{errors, plural, one {# order} other {# orders}} could not be processed: see the server log.",
+      "failed": "Could not process the referred orders",
+      "bannerTitle": "{count, plural, one {# referred order is} other {# referred orders are}} delivered and paid but {count, plural, one {hasn’t} other {haven’t}} earned points",
+      "bannerTitleMore": "More than {count} referred orders are delivered and paid but haven’t earned points",
+      "bannerText": "Points are given within 5 minutes; these have waited more than {minutes} minutes, so the earnings job is not running. On one server, set JOBS_ENABLED=true and add referral-points to GEBEYA_JOBS. Meanwhile, Process now gives their points."
     }
   }
 }

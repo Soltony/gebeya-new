@@ -38,6 +38,7 @@ import {
   payNowMethods,
 } from './payment-panel';
 import { PlacedBanner } from './placed-banner';
+import { lineBeforePoints } from '@/features/referral-points/lib/order-lines';
 import { PointsDeliveryPanel } from './points-delivery-panel';
 import { SignInGate } from './sign-in-gate';
 import { buttonClass, cardClass, EmptyState, Money, useMoney } from './ui';
@@ -217,8 +218,9 @@ function OrderView({ order, placedBy }: Readonly<{ order: StoreOrder; placedBy: 
                         <p className="mt-0.5 text-xs text-stone-500">{options.join(' · ')}</p>
                       ) : null}
                     </div>
+                    {/* Before points: they have their own row, so the rows add up. */}
                     <Money
-                      amount={line.lineTotal}
+                      amount={lineBeforePoints(line)}
                       className="shrink-0 text-sm font-semibold text-stone-900"
                     />
                   </li>

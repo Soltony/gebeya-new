@@ -28,6 +28,8 @@ export type TelegramMe = {
   phoneMasked: string | null;
   canMessage: boolean;
   startPath: string;
+  /** The link that opens the shop in Telegram (null until the bot is configured). */
+  shareLink?: string | null;
 };
 
 export class TgApiError extends Error {

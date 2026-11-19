@@ -44,6 +44,7 @@ import {
   type LabelTranslator,
 } from '../../lib/format';
 import type { ReferralStatus, ReferredOrder } from '../../types';
+import { usePermissions } from '@/features/auth/components/permissions-provider';
 import {
   CommissionStatusBadge,
   FilterChip,
@@ -51,6 +52,8 @@ import {
   Pager,
   PeriodFilter,
   ReferralStatusBadge,
+  RunEarningsButton,
+  WaitingNote,
 } from './shared';
 
 const PAGE_SIZE = 50;
@@ -104,7 +107,12 @@ async function exportToExcel(
       payment: paymentTypeLabel(row.paymentType, tLabels),
       orderStatus: row.order?.status ?? t('removed'),
       referral: codeLabel(tLabels, 'referralStatus', row.status),
-      reason: row.commission?.reason ?? row.statusReason ?? '',
+      reason:
+        row.commission?.reason ??
+        row.statusReason ??
+        (row.status === 'ATTRIBUTED' && row.waitingFor
+          ? codeLabel(tLabels, 'waitingFor', row.waitingFor)
+          : ''),
       eligible: row.commission ? row.commission.eligibleCents / 100 : null,
       points: netPoints(row),
       pointsStatus: row.commission
@@ -136,6 +144,7 @@ export function ReportsTab({
   const tLabels = useTranslations('referralPoints.labels');
   const t = useTranslations('referralPoints.reportsTab');
   const { toast } = useToast();
+  const { can } = usePermissions();
   const [page, setPage] = useState(1);
   const [searchText, setSearchText] = useState(filters.search ?? '');
   const [exporting, setExporting] = useState(false);
@@ -229,9 +238,10 @@ export function ReportsTab({
             }}
           />
         ) : null}
+        {can('affiliates:update') ? <RunEarningsButton className="ml-auto" /> : null}
         <Button
           variant="outline"
-          className="ml-auto"
+          className={can('affiliates:update') ? undefined : 'ml-auto'}
           onClick={() => void runExport()}
           disabled={exporting || !orders.data?.total}
         >
@@ -291,6 +301,9 @@ export function ReportsTab({
                       </TableCell>
                       <TableCell>
                         <ReferralStatusBadge status={row.status} />
+                        {row.status === 'ATTRIBUTED' && row.waitingFor ? (
+                          <WaitingNote waitingFor={row.waitingFor} />
+                        ) : null}
                         {row.statusReason && row.status !== 'EARNED' ? (
                           <div className="mt-1 max-w-[220px] text-xs text-muted-foreground">
                             {row.statusReason}

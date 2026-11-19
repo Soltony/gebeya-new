@@ -62,6 +62,12 @@ export class AffiliateService {
     private readonly audit: BusinessAudit,
   ) {}
 
+  /** Whether the program accepts referral codes at checkout (approved rules with codes on). */
+  async isOpen(): Promise<boolean> {
+    const current = await this.rules.current();
+    return current.version > 0 && current.rules.enabled;
+  }
+
   async forCustomer(customerId: string): Promise<CustomerReferralView> {
     const [current, phones] = await Promise.all([
       this.rules.current(),

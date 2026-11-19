@@ -311,6 +311,7 @@
       "yourReferralCode": "የሪፈራል ኮድዎ",
       "yourCodeIsPaused": "ኮድዎ ስለቆመ አሁን በትዕዛዞች ላይ መጠቀም አይቻልም። ያለዎት ነጥቦች የእርስዎ ሆነው ይቆያሉ።",
       "copy": "ቅዳ",
+      "copied": "ተቀድቷል",
       "share": "አጋራ",
       "shareYourCodeEarn": "ኮድዎን ያጋሩ፣ ነጥብ ያግኙ",
       "friendsEnterYourCode": "ጓደኞችዎ ትዕዛዝ ሲያስገቡ ኮድዎን ያስገባሉ። ትዕዛዙ ደርሶ ሲከፈል፣ በገበያው የሚጠቀሙባቸው ነጥቦች ያገኛሉ።",
@@ -339,6 +340,8 @@
       "pointsCouldNotLoad": "ነጥቦችዎን መጫን አልተቻለም።",
       "pleaseTryAgain": "እባክዎ እንደገና ይሞክሩ።",
       "shareText": "በNIB መተግበሪያ እየገዙ ነው? ትዕዛዝዎን ሲያስገቡ የእኔን ኮድ {code} ያስገቡ።",
+      "shareTextWeb": "በገበያ ይግዙ፤ ትዕዛዝዎን ሲያስገቡ የእኔን ኮድ {code} ያስገቡ።",
+      "shareTextTelegram": "በቴሌግራም በገበያ ይግዙ፤ ትዕዛዝዎን ሲያስገቡ የእኔን ኮድ {code} ያስገቡ።",
       "invitesNotOpen": "ግብዣዎች አሁን ክፍት አይደሉም። እባክዎ ቆይተው እንደገና ይመልከቱ።"
     },
     "labels": {
@@ -398,7 +401,14 @@
         "POINTS": "በነጥቦች የተከፈለ"
       },
       "rate": "{count, plural, one {{points} ነጥብ} other {{points} ነጥቦች}} = {birr} ብር",
-      "pointsCount": "{count, plural, other {{n} ነጥብ}}"
+      "pointsCount": "{count, plural, other {{n} ነጥብ}}",
+      "waitingFor": {
+        "DELIVERY": "መድረሱን በመጠባበቅ ላይ",
+        "PAYMENT": "ደርሷል፤ ክፍያው እስኪረጋገጥ በመጠባበቅ ላይ",
+        "DISBURSEMENT": "ደርሷል፤ ብድሩ ለነጋዴው እስኪለቀቅ በመጠባበቅ ላይ",
+        "DISBURSEMENT_FAILED": "ደርሷል፣ ነገር ግን ብድሩን ለነጋዴው መልቀቅ አልተሳካም",
+        "EARNINGS_RUN": "ዝግጁ፤ በሚቀጥለው የነጥብ ማስኬጃ (በየ5 ደቂቃው) ነጥብ ያስገኛል"
+      }
     },
     "describe": {
       "points": "{count, plural, other {{n} ነጥብ}}",
@@ -448,6 +458,16 @@
         "maxWhole": "በአንድ ትዕዛዝ ከፍተኛ፦ ሙሉውን ትዕዛዝ (ሙሉ በሙሉ መጠቀም ይፈቀዳል)።",
         "maxPercent": "በአንድ ትዕዛዝ ከፍተኛ፦ ከትዕዛዙ {percent}%።"
       }
+    },
+    "earningsRun": {
+      "processNow": "አሁን አስኪድ",
+      "done": "የሪፈራል ትዕዛዞቹ ተስተናግደዋል",
+      "summary": "ያስገኙ {earned} · የተለቀቁ {released} · ብቁ ያልሆኑ {notEligible} · የተዘጉ {cancelled}",
+      "errors": "{errors, plural, one {# ትዕዛዝ} other {# ትዕዛዞች}} ማስኬድ አልተቻለም፤ የአገልጋዩን መዝገብ ይመልከቱ።",
+      "failed": "የሪፈራል ትዕዛዞቹን ማስኬድ አልተቻለም",
+      "bannerTitle": "{count} የሪፈራል {count, plural, one {ትዕዛዝ} other {ትዕዛዞች}} ደርሰው ተከፍለዋል፣ ግን ገና ነጥብ አላስገኙም",
+      "bannerTitleMore": "ከ{count} በላይ የሪፈራል ትዕዛዞች ደርሰው ተከፍለዋል፣ ግን ገና ነጥብ አላስገኙም",
+      "bannerText": "ነጥቦች በ5 ደቂቃ ውስጥ ይሰጣሉ፤ እነዚህ ከ{minutes} ደቂቃ በላይ ቆይተዋል፣ ስለዚህ የነጥብ ማስኬጃው አይሰራም። በአንድ አገልጋይ ላይ JOBS_ENABLED=true ያድርጉ፣ referral-pointsንም በGEBEYA_JOBS ውስጥ ያክሉ። እስከዚያው «አሁን አስኪድ» ነጥባቸውን ይሰጣል።"
     }
   }
 }

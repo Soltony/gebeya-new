@@ -27,7 +27,14 @@ const row = (overrides: Partial<ReferredOrderRow> = {}): ReferredOrderRow => ({
   ruleVersion: 1,
   status: 'EARNED',
   statusReason: null,
-  order: { status: 'DELIVERED', paymentType: 'DIRECT', totalCents: 150_000 },
+  order: {
+    status: 'DELIVERED',
+    paymentType: 'DIRECT',
+    totalCents: 150_000,
+    directPaid: true,
+    bnplDisbursed: false,
+    disbursementFailed: false,
+  },
   commission: {
     points: 150,
     reversedPoints: 0,
@@ -44,6 +51,12 @@ const row = (overrides: Partial<ReferredOrderRow> = {}): ReferredOrderRow => ({
 class FakeReports implements ReferralReports {
   rows: ReferredOrderRow[] = [];
   filters: ReferredOrderFilter[] = [];
+  unprocessed = 0;
+  unprocessedBefore: Date[] = [];
+  unprocessedQualified(before: Date) {
+    this.unprocessedBefore.push(before);
+    return Promise.resolve(this.unprocessed);
+  }
   figures(): Promise<ReferralFigures> {
     return Promise.resolve({
       affiliates: { ACTIVE: 2, INACTIVE: 1, SELF: 2, ADMIN: 1 },
@@ -113,6 +126,48 @@ describe('referral reports', () => {
       ],
     });
     expect(JSON.stringify(mine)).not.toContain('251922000002');
+  });
+
+  it('tells staff what each referred order not settled yet waits for', async () => {
+    const facts = {
+      status: 'DELIVERED',
+      paymentType: 'DIRECT',
+      totalCents: 1000,
+      directPaid: false,
+      bnplDisbursed: false,
+      disbursementFailed: false,
+    };
+    const waiting = { status: 'ATTRIBUTED' as const, commission: null };
+    reports.rows = [
+      row({ ...waiting, referralId: 'r1', order: { ...facts, status: 'ON_DELIVERY' } }),
+      row({ ...waiting, referralId: 'r2', order: facts }),
+      row({
+        ...waiting,
+        referralId: 'r3',
+        paymentType: 'BNPL',
+        order: { ...facts, paymentType: 'BNPL', disbursementFailed: true },
+      }),
+      row({ ...waiting, referralId: 'r4', order: { ...facts, directPaid: true } }),
+      row({ referralId: 'r5' }),
+    ];
+
+    const { rows } = await service.referredOrders({ page: 1, pageSize: 20 });
+
+    expect(rows.map((r) => [r.referralId, r.waitingFor])).toEqual([
+      ['r1', 'DELIVERY'],
+      ['r2', 'PAYMENT'],
+      ['r3', 'DISBURSEMENT_FAILED'],
+      // Delivered and paid, yet not earned: the earnings run has not been.
+      ['r4', 'EARNINGS_RUN'],
+      ['r5', null],
+    ]);
+  });
+
+  it('counts paid orders the earnings run has left alone for 15 minutes', async () => {
+    reports.unprocessed = 2;
+    const overview = await service.overview({}, new Date('2026-11-18T13:00:00Z'));
+    expect(overview.earnings).toEqual({ unprocessed: 2, unprocessedAfterMinutes: 15, more: false });
+    expect(reports.unprocessedBefore).toEqual([new Date('2026-11-18T12:45:00Z')]);
   });
 
   it('shows nothing to a customer who is not an affiliate', async () => {

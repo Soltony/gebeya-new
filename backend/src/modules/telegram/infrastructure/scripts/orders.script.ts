@@ -8,6 +8,7 @@ import {
   withPointsDiscount,
 } from '#modules/marketplace/infrastructure/scripts/order-pricing.script.js';
 import { loyaltyPointsScript } from '#modules/marketplace/infrastructure/scripts/loyalty-points.script.js';
+import { orderTransaction } from '#modules/marketplace/infrastructure/order-transaction.js';
 import { pointsDeliveryScript } from '#modules/marketplace/infrastructure/scripts/points-delivery.script.js';
 import {
   CheckoutPointsRefused,
@@ -501,8 +502,9 @@ export function telegramOrdersScript(
 
     let placed;
     try {
-      // The order and its stock reservation stand or fall together.
-      placed = await prisma.$transaction(async (tx) => {
+      // The order and its stock reservation stand or fall together (run again
+      // when SQL Server picks it as a deadlock victim).
+      placed = await orderTransaction(prisma, async (tx) => {
         const order = await tx.order.create({
           data: {
             borrowerId: customer.borrowerId,

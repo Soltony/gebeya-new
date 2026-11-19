@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { orderRef } from '#modules/marketplace/domain/order-status.js';
 import { addisMonthStart } from '../domain/addis-time.js';
+import { waitingFor } from '../domain/earning.js';
 import { describeRules } from '../domain/referral-rules.js';
 import { ReferralRulesService } from './referral-rules.service.js';
 import {
@@ -16,6 +17,13 @@ import {
   type CustomerDirectory,
   type ReferralStore,
 } from './referral.ports.js';
+
+/**
+ * A qualifying referred order still unsettled this long after its order last
+ * changed means the earnings run (every 5 minutes) is not doing its work.
+ */
+export const UNPROCESSED_AFTER_MINUTES = 15;
+const UNPROCESSED_LIMIT = 500;
 
 /** Where one of their referred orders stands, as the affiliate reads it. */
 export type CustomerReferralState =
@@ -112,17 +120,32 @@ export class ReferralReportService {
   ) {}
 
   async overview(period: ReportPeriod, now = new Date()) {
-    const [figures, current, pendingChange, earnedThisMonth, earnedAllTime] = await Promise.all([
-      this.reports.figures(period),
-      this.rules.current(),
-      this.rules.hasPendingChange(),
-      this.store.earnedPoints({ since: addisMonthStart(now) }),
-      this.store.earnedPoints({}),
-    ]);
+    const [figures, current, pendingChange, earnedThisMonth, earnedAllTime, unprocessed] =
+      await Promise.all([
+        this.reports.figures(period),
+        this.rules.current(),
+        this.rules.hasPendingChange(),
+        this.store.earnedPoints({ since: addisMonthStart(now) }),
+        this.store.earnedPoints({}),
+        this.reports.unprocessedQualified(
+          new Date(now.getTime() - UNPROCESSED_AFTER_MINUTES * 60_000),
+          UNPROCESSED_LIMIT,
+        ),
+      ]);
     const { budgetPoints, monthlyCapPoints } = current.rules;
     return {
       period: { from: period.from ?? null, to: period.to ?? null },
       ...figures,
+      /**
+       * Referred orders that qualify but the earnings run has not settled for
+       * UNPROCESSED_AFTER_MINUTES: the job is not running (or failing) on any
+       * server. Not limited to the period.
+       */
+      earnings: {
+        unprocessed,
+        unprocessedAfterMinutes: UNPROCESSED_AFTER_MINUTES,
+        more: unprocessed >= UNPROCESSED_LIMIT,
+      },
       program: {
         open: current.version > 0 && current.rules.enabled,
         ruleVersion: current.version,
@@ -145,8 +168,16 @@ export class ReferralReportService {
     };
   }
 
-  referredOrders(filter: ReferredOrderFilter) {
-    return this.reports.referredOrders(filter);
+  /** Referred orders for staff; those not settled yet say what they wait for. */
+  async referredOrders(filter: ReferredOrderFilter) {
+    const { rows, total } = await this.reports.referredOrders(filter);
+    return {
+      total,
+      rows: rows.map((row) => ({
+        ...row,
+        waitingFor: row.status === 'ATTRIBUTED' && row.order ? waitingFor(row.order) : null,
+      })),
+    };
   }
 
   /** The signed-in customer's referred orders, if they are an affiliate. Nothing about the buyers. */

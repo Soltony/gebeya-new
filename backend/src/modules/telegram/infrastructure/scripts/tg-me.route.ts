@@ -2,6 +2,7 @@
 import { type NextRequest, NextResponse } from '#modules/gebeya-core/infrastructure/route-script.js';
 import { telegramAuthScript } from '#modules/telegram/infrastructure/scripts/auth.script.js';
 import { telegramBotScript } from '#modules/telegram/infrastructure/scripts/bot.script.js';
+import { telegramConfigScript } from '#modules/telegram/infrastructure/scripts/config.script.js';
 import { maskPhone } from '#modules/telegram/domain/phone.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
@@ -9,6 +10,7 @@ import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps
 export function tgMeRoute(deps: ScriptDeps) {
   const { requireTelegramUser, telegramErrorResponse } = telegramAuthScript(deps);
   const { startParamToPath } = telegramBotScript(deps);
+  const { buildMiniAppDeepLink } = telegramConfigScript(deps);
   /**
    * GET /api/tg/me
    *
@@ -25,6 +27,9 @@ export function tgMeRoute(deps: ScriptDeps) {
         phoneMasked: telegramUser.borrowerId ? maskPhone(telegramUser.borrowerId) : null,
         canMessage: Boolean(telegramUser.chatId) && !telegramUser.botBlockedAt,
         startPath: startParamToPath(startParam),
+        // The link that opens the shop in Telegram (shared with a referral
+        // code); null until the bot's username is configured.
+        shareLink: buildMiniAppDeepLink(),
       });
     } catch (error) {
       return telegramErrorResponse(error, 'api/tg/me');

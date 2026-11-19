@@ -1,19 +1,21 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { Loader2 } from 'lucide-react';
+import { Loader2, RefreshCw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '@/shared/shadcn/button';
 import { Card, CardContent } from '@/shared/shadcn/card';
 import { cn } from '@/shared/gebeya/lib/utils';
+import { useToast } from '@/shared/gebeya/hooks/use-toast';
 import { Pill } from '@/features/discount-settlements/components/shared';
+import { useRunEarnings } from '../../hooks/use-referral-admin';
 import {
   codeLabel,
   COMMISSION_STATUS_STYLES,
   REFERRAL_STATUS_STYLES,
   errorMessage,
 } from '../../lib/format';
-import type { AffiliateStatus, CommissionStatus, ReferralStatus } from '../../types';
+import type { AffiliateStatus, CommissionStatus, ReferralStatus, WaitingFor } from '../../types';
 
 export {
   FilterChip,
@@ -84,6 +86,79 @@ export function CommissionStatusBadge({ status }: Readonly<{ status: CommissionS
     <Pill className={COMMISSION_STATUS_STYLES[status]}>
       {codeLabel(tLabels, 'commissionStatus', status)}
     </Pill>
+  );
+}
+
+const WAITING_TONES: Record<WaitingFor, string> = {
+  DELIVERY: 'text-muted-foreground',
+  PAYMENT: 'text-muted-foreground',
+  DISBURSEMENT: 'text-muted-foreground',
+  DISBURSEMENT_FAILED: 'text-red-700',
+  // Nothing but the earnings run holds it: if it stays, the job isn't running.
+  EARNINGS_RUN: 'text-amber-700',
+};
+
+/** What a referred order not settled yet waits for (under its "Waiting" badge). */
+export function WaitingNote({ waitingFor }: Readonly<{ waitingFor: WaitingFor }>) {
+  const tLabels = useTranslations('referralPoints.labels');
+  return (
+    <div className={cn('mt-1 max-w-[240px] text-xs', WAITING_TONES[waitingFor])}>
+      {codeLabel(tLabels, 'waitingFor', waitingFor)}
+    </div>
+  );
+}
+
+/**
+ * "Process now": the earnings run at once, as the job does every 5 minutes
+ * (also where it isn't scheduled), then says what it did.
+ */
+export function RunEarningsButton({
+  variant = 'outline',
+  className,
+}: Readonly<{ variant?: 'outline' | 'default'; className?: string }>) {
+  const t = useTranslations('referralPoints.earningsRun');
+  const te = useTranslations('errors');
+  const { toast } = useToast();
+  const run = useRunEarnings();
+  return (
+    <Button
+      variant={variant}
+      className={className}
+      disabled={run.isPending}
+      onClick={() =>
+        run.mutate(undefined, {
+          onSuccess: (result) =>
+            toast({
+              title: t('done'),
+              description: [
+                t('summary', {
+                  earned: result.earned,
+                  released: result.released,
+                  notEligible: result.notEligible,
+                  cancelled: result.cancelled,
+                }),
+                result.errors ? t('errors', { errors: result.errors }) : null,
+              ]
+                .filter(Boolean)
+                .join(' '),
+              variant: result.errors ? 'destructive' : undefined,
+            }),
+          onError: (e) =>
+            toast({
+              title: t('failed'),
+              description: errorMessage(e, te('generic')),
+              variant: 'destructive',
+            }),
+        })
+      }
+    >
+      {run.isPending ? (
+        <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+      ) : (
+        <RefreshCw className="mr-1 h-4 w-4" />
+      )}
+      {t('processNow')}
+    </Button>
   );
 }
 

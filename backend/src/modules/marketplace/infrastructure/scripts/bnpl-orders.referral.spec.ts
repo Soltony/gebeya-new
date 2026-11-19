@@ -62,6 +62,14 @@ function fakePrisma() {
         },
       ),
     },
+    // The placed order is read back once committed.
+    order: {
+      findUniqueOrThrow: vi.fn(async ({ where }: { where: { id: string } }) => {
+        const order = orders.find((o) => o.id === where.id);
+        if (!order) throw new Error('No Order found');
+        return { ...order };
+      }),
+    },
     // A transaction commits only when its work succeeds, as Prisma's does.
     $transaction: vi.fn(async (work: (t: typeof tx) => Promise<unknown>) => {
       const result = (await work(tx)) as { order: Record<string, unknown> };

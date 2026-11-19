@@ -21,7 +21,7 @@ import {
   DropdownMenuTrigger,
 } from '@/shared/shadcn/dropdown-menu';
 import { toast } from '@/shared/ui/toaster';
-import { useSetLocale, useShopper, useSignOut } from '../hooks/use-storefront';
+import { useSetLocale, useShopper, useSignOut, useStoreEarn } from '../hooks/use-storefront';
 import { formatPhone } from '../lib/format';
 import { PhoneVerification } from './phone-verification';
 
@@ -54,6 +54,7 @@ export function LanguageSwitch({ className }: Readonly<{ className?: string }>) 
 export function AccountMenu() {
   const t = useTranslations('storefront');
   const { data } = useShopper();
+  const earn = useStoreEarn();
   const signOut = useSignOut();
   const [signingIn, setSigningIn] = useState(false);
   const phone = data?.phone ?? null;
@@ -110,12 +111,14 @@ export function AccountMenu() {
             {t('nav.myOrders')}
           </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem asChild className="rounded-xl">
-          <Link href="/store/earn">
-            <Gift className="mr-2 h-4 w-4" />
-            {t('nav.earn')}
-          </Link>
-        </DropdownMenuItem>
+        {earn.visible ? (
+          <DropdownMenuItem asChild className="rounded-xl">
+            <Link href="/store/earn">
+              <Gift className="mr-2 h-4 w-4" />
+              {t('nav.earn')}
+            </Link>
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem
           className="rounded-xl text-red-700 focus:text-red-700"
           onSelect={() =>

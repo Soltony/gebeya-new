@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '#generated/prisma/client.js';
 import { PrismaService, type DbClient } from '#core/infrastructure/prisma/prisma.service.js';
 import { parseRules } from '../application/referral-rules.schema.js';
+import { disbursementsOf, ORDER_FACTS_SELECT, orderFacts } from './order-facts.js';
 import type { OrderPaymentType } from '../domain/attribution.js';
 import {
   AlreadyAffiliateError,
@@ -229,44 +230,17 @@ export class PrismaReferralStore implements ReferralStore {
       take: limit,
       include: {
         affiliate: { select: { id: true, customerId: true, status: true } },
-        order: {
-          select: {
-            status: true,
-            paymentType: true,
-            totalAmount: true,
-            loanId: true,
-            directPendingPayments: {
-              where: { status: 'COMPLETED' },
-              select: { id: true },
-              take: 1,
-            },
-          },
-        },
+        order: { select: ORDER_FACTS_SELECT },
       },
     });
-    const loanIds = rows.flatMap((r) => (r.order?.loanId ? [r.order.loanId] : []));
-    const disbursed = new Set(
-      loanIds.length
-        ? (
-            await this.db.disbursementTransaction.findMany({
-              where: { loanId: { in: loanIds }, disbursementStatus: 'SUCCESS' },
-              select: { loanId: true },
-            })
-          ).map((d) => d.loanId)
-        : [],
+    const disbursements = await disbursementsOf(
+      this.db,
+      rows.flatMap((r) => (r.order?.loanId ? [r.order.loanId] : [])),
     );
     return rows.map(({ affiliate, order, ...row }) => ({
       ...toReferral(row),
       affiliate: { ...affiliate, status: affiliate.status as AffiliateStatus },
-      order: order
-        ? {
-            status: order.status,
-            paymentType: order.paymentType,
-            totalCents: toCents(order.totalAmount),
-            directPaid: order.directPendingPayments.length > 0,
-            bnplDisbursed: !!order.loanId && disbursed.has(order.loanId),
-          }
-        : null,
+      order: order ? orderFacts(order, disbursements) : null,
     }));
   }
 

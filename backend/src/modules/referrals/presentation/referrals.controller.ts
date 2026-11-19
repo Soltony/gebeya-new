@@ -27,6 +27,7 @@ import { normalizeCode } from '../domain/codes.js';
 import { describeRules } from '../domain/referral-rules.js';
 import { AffiliateService } from '../application/affiliate.service.js';
 import { AttributionService } from '../application/attribution.service.js';
+import { EarningService } from '../application/earning.service.js';
 import { ReferralReportService } from '../application/referral-report.service.js';
 import { ReferralRulesService } from '../application/referral-rules.service.js';
 import {
@@ -64,8 +65,21 @@ export class ReferralsAdminController extends BaseController {
     private readonly rules: ReferralRulesService,
     private readonly affiliates: AffiliateService,
     private readonly reports: ReferralReportService,
+    private readonly earnings: EarningService,
   ) {
     super();
+  }
+
+  @Post('earnings/run')
+  @HttpCode(200)
+  @RequirePermissions('affiliates:update')
+  @ApiOperation({
+    summary:
+      'Process referred orders now, as the earnings job does every 5 minutes (also where it is not scheduled; audited)',
+  })
+  @ApiEnvelope(200, '{ scanned, earned, notEligible, cancelled, released, reversed, errors, … }')
+  async runEarnings(@Actor() actor: GebeyaActor): R {
+    return this.ok(await this.earnings.runNow(actor.id));
   }
 
   @Get('overview')

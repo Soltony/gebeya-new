@@ -1,7 +1,9 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
+import { TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
+import { usePermissions } from '@/features/auth/components/permissions-provider';
 import { Button } from '@/shared/shadcn/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
 import { Progress } from '@/shared/shadcn/progress';
@@ -20,7 +22,7 @@ import {
 } from '../../hooks/use-referral-admin';
 import { describeRules } from '../../lib/describe';
 import { addisDay, formatCents, formatCount, formatPoints, rateText } from '../../lib/format';
-import type { ReferralStatus } from '../../types';
+import type { ReferralOverview, ReferralStatus } from '../../types';
 import type { ReportFilters } from './reports-tab';
 import {
   AffiliateStatusBadge,
@@ -30,7 +32,36 @@ import {
   PendingApproval,
   PeriodFilter,
   Pill,
+  RunEarningsButton,
 } from './shared';
+
+/**
+ * Delivered and paid referred orders the earnings run has left alone: the job
+ * isn't running on any server. Says how to fix it, and processes them now.
+ */
+function UnprocessedWarning({
+  earnings,
+}: Readonly<{ earnings: NonNullable<ReferralOverview['earnings']> }>) {
+  const t = useTranslations('referralPoints.earningsRun');
+  const { can } = usePermissions();
+  return (
+    <div
+      role="alert"
+      className="flex flex-wrap items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-900"
+    >
+      <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="font-semibold">
+          {earnings.more
+            ? t('bannerTitleMore', { count: earnings.unprocessed })
+            : t('bannerTitle', { count: earnings.unprocessed })}
+        </p>
+        <p className="text-sm">{t('bannerText', { minutes: earnings.unprocessedAfterMinutes })}</p>
+      </div>
+      {can('affiliates:update') ? <RunEarningsButton variant="default" /> : null}
+    </div>
+  );
+}
 
 /** The program at a glance: is it on, what it gave, who refers most, what customers hold. */
 export function OverviewTab({
@@ -56,6 +87,7 @@ export function OverviewTab({
       <Loadable query={overview}>
         {data ? (
           <>
+            {data.earnings?.unprocessed ? <UnprocessedWarning earnings={data.earnings} /> : null}
             <Card>
               <CardHeader className="pb-3">
                 <div className="flex flex-wrap items-center gap-2">

@@ -101,12 +101,28 @@ checkout); add `referral-points` to `GEBEYA_JOBS` (the redemption job must run
 while redemption is on). Neither codes nor points are accepted at checkout
 before their first approved settings.
 
-**Tests:** backend `npx vitest run`: 103 files, 946 tests pass (the old
-program's own tests left with it). End to end on SQL Server
-(`npm run test:e2e:local -- test/referral-points.e2e-spec.ts`): 11 of 11,
-across all three channels. Frontend `npx vitest run`: 83 files, 1,786 tests
-pass. Backend and frontend typechecks, lint (no errors), `api:check`,
-`contract:check` and `project:check` pass.
+**2026-11-19:** staff Reports say what a referred order still waits for
+(delivery, the payment, the loan disbursement, or only the earnings run), the
+Overview warns when paid orders aren't being processed, and **Process now**
+runs the earnings on demand (see
+[07-release.md](07-release.md#referred-orders-that-stay-waiting-2026-11-19)).
+
+**Tests (2026-11-19):** backend `npx vitest run`: 120 files, 1,128 tests
+pass. End to end on SQL Server
+(`npm run test:e2e:local -- test/referral-points.e2e-spec.ts`): 15 of 15,
+across all three channels, Buy now and orders placed at the same moment.
+Frontend `npx vitest run`: 95 files, 1,892 tests pass. Backend and frontend
+typechecks, lint (no errors), `api:check`, `contract:check` and
+`project:check` pass. The web shop, Telegram and the mini app were also
+walked through in a browser against the e2e database (see
+[07-release.md](07-release.md#1-earn-on-every-channel)).
+
+**2026-11-18:** Buy now takes points and a referral code; the web shop shows
+Earn in its header, tab bar and footer once the program runs; sharing a code
+words the message and link for each channel; the Telegram bot has `/earn`;
+order pages' lines add up with the points row; and orders placed at the same
+moment no longer deadlock on SQL Server (all channels). See
+[07-release.md](07-release.md).
 
 **On SQL Server:** the end-to-end test covers the Prisma stores' SQL (row
 locks under two simultaneous orders, unique indexes, the raw reconciliation

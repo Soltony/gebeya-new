@@ -98,6 +98,31 @@ export interface ReferralOverview {
     /** The rules in force (backends before 2026-11-18 send only `description`). */
     rules?: ReferralRules;
   };
+  /**
+   * Referred orders that qualify (delivered, money confirmed) but the earnings
+   * run has not settled for `unprocessedAfterMinutes`: the job is not running
+   * (or failing). Missing from backends before 2026-11-19.
+   */
+  earnings?: { unprocessed: number; unprocessedAfterMinutes: number; more: boolean };
+}
+
+/**
+ * What a referred order not settled yet waits for: delivery, its payment, its
+ * loan's disbursement, or only the earnings run (it already qualifies).
+ */
+export type WaitingFor =
+  'DELIVERY' | 'PAYMENT' | 'DISBURSEMENT' | 'DISBURSEMENT_FAILED' | 'EARNINGS_RUN';
+
+/** What "Process now" (the earnings run) did. */
+export interface EarningsRunResult {
+  scanned: number;
+  earned: number;
+  notEligible: number;
+  cancelled: number;
+  released: number;
+  commissionsCancelled: number;
+  reversed: number;
+  errors: number;
 }
 
 export interface ReferredOrder {
@@ -121,6 +146,8 @@ export interface ReferredOrder {
     availableAt: string | null;
     reason: string | null;
   } | null;
+  /** Not settled yet (ATTRIBUTED): what it waits for. Missing from older backends. */
+  waitingFor?: WaitingFor | null;
 }
 
 // ── Points & Rewards ───────────────────────────────────────────────────────

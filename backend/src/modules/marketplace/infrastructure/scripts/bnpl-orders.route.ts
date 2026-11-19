@@ -6,6 +6,8 @@ import {
 } from '#modules/loans/domain/loan-calculator.js';
 import { addDays } from 'date-fns';
 import { OrderPricingError } from '#modules/marketplace/infrastructure/scripts/order-pricing.script.js';
+import { withDeadlockRetry } from '#core/infrastructure/prisma/deadlock-retry.js';
+import { orderTransaction } from '#modules/marketplace/infrastructure/order-transaction.js';
 import {
   orderPricingScript,
   withPointsDiscount,
@@ -941,8 +943,11 @@ export function bnplOrdersRoute(deps: ScriptDeps, extensions: BnplOrdersExtensio
 
       let placed;
       try {
-        // The order and its stock reservation stand or fall together.
-        placed = await prisma.$transaction(async (tx) => {
+        // The order and its stock reservation stand or fall together (run again
+        // when SQL Server picks it as a deadlock victim). Only the id is read
+        // back here: reading the lines inside the transaction could deadlock
+        // with another order placed at the same moment (see below).
+        placed = await orderTransaction(prisma, async (tx) => {
           const order = await tx.order.create({
             data: {
               borrowerId,
@@ -953,7 +958,7 @@ export function bnplOrdersRoute(deps: ScriptDeps, extensions: BnplOrdersExtensio
               status: priced.requiresConfirmation ? 'PENDING_MERCHANT_CONFIRMATION' : 'ON_DELIVERY',
               orderItems: { create: toOrderItemsCreate(priced) },
             },
-            include: PLACED_ORDER_INCLUDE,
+            select: { id: true },
           });
           const lowStock = await reserveOrderStock(tx, order.id);
           // The code is checked again and recorded with the order: both or neither.
@@ -1024,7 +1029,16 @@ export function bnplOrdersRoute(deps: ScriptDeps, extensions: BnplOrdersExtensio
       }
       notifyLowStockLater(placed.lowStock);
 
-      return NextResponse.json(placed.order, { status: 201 });
+      // The placed order with its lines, read once it is committed.
+      const order = await withDeadlockRetry(
+        () =>
+          prisma.order.findUniqueOrThrow({
+            where: { id: placed.order.id },
+            include: PLACED_ORDER_INCLUDE,
+          }),
+        false,
+      );
+      return NextResponse.json(order, { status: 201 });
     } catch (error) {
       console.error('Error creating order:', error);
       return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
