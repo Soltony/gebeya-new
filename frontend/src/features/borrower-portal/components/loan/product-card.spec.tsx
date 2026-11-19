@@ -23,7 +23,7 @@ const product = {
   availableLimit: 500,
 } satisfies LoanProduct;
 
-function renderCard(orderAmount?: number) {
+function renderCard(orderAmount?: number, providerCanFund?: boolean) {
   renderApp(
     <ProductCard
       product={product}
@@ -37,12 +37,15 @@ function renderCard(orderAmount?: number) {
       asOfDate={new Date('2026-11-18T09:00:00Z')}
       actionLabel={orderAmount === undefined ? undefined : 'Choose'}
       orderAmount={orderAmount}
+      providerCanFund={providerCanFund}
     />,
   );
 }
 
 const BELOW_MIN = "This order is less than this plan's minimum of 10.00 ETB.";
 const ABOVE_LIMIT = 'This order is more than you can borrow on this plan.';
+const PROVIDER_CANT_FUND =
+  "This plan can't finance your order right now. Please choose another lender or pay directly.";
 
 describe('a loan plan offered for a purchase', () => {
   it('can be chosen for an order it can lend', () => {
@@ -67,6 +70,14 @@ describe('a loan plan offered for a purchase', () => {
     expect(screen.getByText(ABOVE_LIMIT)).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Choose' }) as HTMLButtonElement).disabled).toBe(
       false,
+    );
+  });
+
+  it("can't be chosen when its provider has too little money for the order, and says why", () => {
+    renderCard(80, false);
+    expect(screen.getByText(PROVIDER_CANT_FUND)).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Choose' }) as HTMLButtonElement).disabled).toBe(
+      true,
     );
   });
 

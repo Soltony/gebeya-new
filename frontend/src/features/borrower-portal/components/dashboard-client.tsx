@@ -804,6 +804,11 @@ export function DashboardClient({
                       checking={isRecalculating}
                       actionLabel={checkout ? t('choose') : t('apply')}
                       orderAmount={checkout ? checkoutAmount : undefined}
+                      providerCanFund={
+                        !checkout ||
+                        typeof selectedProvider.initialBalance !== 'number' ||
+                        selectedProvider.initialBalance >= checkoutAmount
+                      }
                     />
                   );
                 })}

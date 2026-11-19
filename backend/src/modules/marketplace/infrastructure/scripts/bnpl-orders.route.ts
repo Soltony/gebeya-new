@@ -59,6 +59,12 @@ const PLACED_ORDER_INCLUDE = {
 const isUniqueViolation = (error: unknown) =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P2002';
 
+/** What the customer is told when the plan's provider has too little money to finance the order. */
+const PROVIDER_FUNDS_AT_CHECKOUT =
+  'This loan plan can’t finance your order right now. Please choose another plan or pay directly.';
+const PROVIDER_FUNDS_AT_DELIVERY =
+  'We can’t complete this purchase right now because the loan provider can’t fund it. Please try again later or contact support.';
+
 /** /api/bnpl/orders — the borrower’s orders; placing BNPL / direct orders; delivery confirmation and cancellation. */
 export function bnplOrdersRoute(deps: ScriptDeps, extensions: BnplOrdersExtensions = {}) {
   const referrals = extensions.referrals ?? NO_CHECKOUT_REFERRALS;
@@ -85,6 +91,21 @@ export function bnplOrdersRoute(deps: ScriptDeps, extensions: BnplOrdersExtensio
   const { validateBorrowerEligibility } = borrowerValidationScript(deps);
   const { orderUsesPoints, minLoanCents, directPaymentCompleted } = loyaltyPointsScript(deps);
   const pointsDelivery = pointsDeliveryScript(deps, points);
+
+  /**
+   * Whether the provider of this loan product has too little money to lend
+   * this amount (the same rule the loan is created under on delivery).
+   * Null when the product does not exist.
+   */
+  async function providerFundsShort(productId: string, amount: number): Promise<boolean | null> {
+    const product = await prisma.loanProduct.findUnique({
+      where: { id: productId },
+      select: { provider: { select: { initialBalance: true } } },
+    });
+    if (!product) return null;
+    return product.provider.initialBalance < amount;
+  }
+
   async function GET(req: NextRequest) {
     try {
       const { searchParams } = new URL(req.url);
@@ -265,6 +286,28 @@ export function bnplOrdersRoute(deps: ScriptDeps, extensions: BnplOrdersExtensio
         }
       }
 
+      // The loan pays the shop when delivery is confirmed: check its provider
+      // can fund it before anything changes, so the order is never marked
+      // delivered (its stock committed, its points spent) without a loan.
+      if (status === 'DELIVERED' && order.loanApplicationId) {
+        const loanApp = await prisma.loanApplication.findUnique({
+          where: { id: order.loanApplicationId },
+          select: { productId: true, loanAmount: true },
+        });
+        if (loanApp) {
+          const amount = loanApp.loanAmount || order.totalAmount;
+          if (await providerFundsShort(loanApp.productId, amount)) {
+            console.error(
+              `Insufficient provider funds for BNPL delivery of order ${order.id}. Requested: ${amount}`,
+            );
+            return NextResponse.json(
+              { error: PROVIDER_FUNDS_AT_DELIVERY, code: 'PROVIDER_FUNDS' },
+              { status: 409 },
+            );
+          }
+        }
+      }
+
       const updateData: any = { status };
       if (status === 'CANCELLED') {
         updateData.cancelReason = cancelReason || 'Cancelled by borrower';
@@ -338,12 +381,7 @@ export function bnplOrdersRoute(deps: ScriptDeps, extensions: BnplOrdersExtensio
           const durationDays = product.duration ?? 30;
           const dueDate = addDays(disbursedDate, durationDays);
 
-          if (provider.initialBalance < loanAmount) {
-            console.error(
-              `Insufficient provider funds for BNPL delivery. Available: ${provider.initialBalance}, Requested: ${loanAmount}`,
-            );
-            return NextResponse.json({ error: 'Insufficient provider funds' }, { status: 400 });
-          }
+          // (The provider's funds were checked before the order was marked delivered.)
 
           // Calculate service fee & tax
           const taxConfigs = await prisma.tax.findMany({ where: { status: 'ACTIVE' } });
@@ -911,6 +949,24 @@ export function bnplOrdersRoute(deps: ScriptDeps, extensions: BnplOrdersExtensio
       // Refuse what stock cannot supply before a loan application exists for it.
       const stockProblem = await checkOrderStock(priced.lines);
       if (stockProblem) return NextResponse.json({ error: stockProblem }, { status: 409 });
+
+      // The customer learns now, not when confirming delivery, that the plan's
+      // provider has too little money to finance this order.
+      if (!isDirectPayment) {
+        const short = await providerFundsShort(String(productId), priced.totalAmount);
+        if (short === null) {
+          return NextResponse.json({ error: 'Loan product not found' }, { status: 400 });
+        }
+        if (short) {
+          console.error(
+            `Insufficient provider funds for BNPL order. Product: ${productId}, Requested: ${priced.totalAmount}`,
+          );
+          return NextResponse.json(
+            { error: PROVIDER_FUNDS_AT_CHECKOUT, code: 'PROVIDER_FUNDS', field: 'productId' },
+            { status: 409 },
+          );
+        }
+      }
 
       // A referral code that can't be used is refused before anything is created.
       if (referralInput) {

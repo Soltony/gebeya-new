@@ -47,6 +47,9 @@ function fakePrisma() {
   };
   const prisma = {
     borrower: { upsert: vi.fn(async () => ({})) },
+    loanProduct: {
+      findUnique: vi.fn(async () => ({ provider: { initialBalance: 1_000_000 } })),
+    },
     loanApplication: {
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
         const app = { id: `la${loanApplications.length + 1}`, ...data };

@@ -108,7 +108,9 @@ function fakeDb(
   };
   const prisma = {
     borrower: { upsert: vi.fn(async () => ({})) },
-    loanProduct: { findUnique: vi.fn(async () => ({ minLoan: 1000 })) },
+    loanProduct: {
+      findUnique: vi.fn(async () => ({ minLoan: 1000, provider: { initialBalance: 1_000_000 } })),
+    },
     loanApplication: {
       create: vi.fn(async ({ data }: { data: Row }) => {
         const app = { id: `la${loanApplications.length + 1}`, ...data };

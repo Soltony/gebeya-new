@@ -365,7 +365,8 @@
       "limitUsed": "የሚገኘውን ገደብዎን ተጠቅመዋል። እንደገና ለመበደር ይክፈሉ።",
       "taxRateOn": "በ{components} ላይ {rate}%",
       "orderBelowMin": "ይህ ትዕዛዝ ከዚህ ዕቅድ ዝቅተኛ መጠን ({min} ብር) ያነሰ ነው።",
-      "orderAboveLimit": "ይህ ትዕዛዝ በዚህ ዕቅድ መበደር ከሚችሉት በላይ ነው።"
+      "orderAboveLimit": "ይህ ትዕዛዝ በዚህ ዕቅድ መበደር ከሚችሉት በላይ ነው።",
+      "providerCantFund": "ይህ ዕቅድ አሁን ትዕዛዝዎን መሸፈን አይችልም። እባክዎ ሌላ አበዳሪ ይምረጡ ወይም በቀጥታ ይክፈሉ።"
     },
     "repaymentDialog": {
       "repayYourLoan": "ብድርዎን ይክፈሉ",
