@@ -1,6 +1,7 @@
 import { AlertTriangle, CheckCircle2, Info, Inbox, ShieldAlert, XCircle } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { cn } from '@/shared/lib/cn';
+import { useTranslations } from 'next-intl';
 
 /** Loading, skeleton, alert, empty and error states. */
 
@@ -18,9 +19,10 @@ export function Skeleton({ className, ...props }: ComponentProps<'div'>) {
 }
 
 export function PageSkeleton() {
+  const tc = useTranslations('common');
   return (
     <div className="space-y-5">
-      <output className="sr-only">Loading</output>
+      <output className="sr-only">{tc('loading')}</output>
       <Skeleton className="h-7 w-56" />
       <Skeleton className="h-4 w-80" />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

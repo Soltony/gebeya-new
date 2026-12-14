@@ -69,7 +69,8 @@
     "noResults": "ተዛማጅ ገጽ የለም",
     "breadcrumb": "የመንገድ ምልክት",
     "showHiddenPath": "የተደበቀውን መንገድ አሳይ",
-    "switchTo": "ቀይር ወደ"
+    "switchTo": "ቀይር ወደ",
+    "mainNavigation": "ዋና ማውጫ"
   },
   "table": {
     "actions": "ድርጊቶች",
@@ -110,7 +111,8 @@
         "thisMonth": "በዚህ ወር",
         "lastMonth": "ያለፈው ወር"
       },
-      "remove": "የ{filter} ማጣሪያን አስወግድ"
+      "remove": "የ{filter} ማጣሪያን አስወግድ",
+      "label": "ማጣሪያዎች"
     },
     "export": {
       "export": "ላክ",
@@ -155,14 +157,16 @@
       "errorColumn": "ስህተት",
       "back": "ተመለስ",
       "close": "ዝጋ",
-      "another": "ሌላ ፋይል አስገባ"
+      "another": "ሌላ ፋይል አስገባ",
+      "progress": "ሂደት"
     },
     "search": {
       "submit": "ፈልግ",
       "clear": "ፍለጋን አጽዳ",
       "hint": "ለመፈለግ Enter ይጫኑ ወይም የፍለጋ አዝራሩን ይምረጡ።",
       "tooShort": "ቢያንስ {min} ፊደላት ይጻፉ"
-    }
+    },
+    "pagination": "ገጽ መቀያየሪያ"
   },
   "errors": {
     "title": "የሆነ ችግር ተፈጥሯል",

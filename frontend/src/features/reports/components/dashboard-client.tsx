@@ -269,7 +269,7 @@ const DashboardView = ({ data, color }: { data: DashboardData; color: string }) 
                   stroke={color}
                   strokeWidth={2}
                   activeDot={{ r: 8 }}
-                  name="Amount"
+                  name={t('amount')}
                 />
               </LineChart>
             </ResponsiveContainer>

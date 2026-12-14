@@ -189,7 +189,9 @@
       "fileSubmitted": "File \"{file}\" with {rows} rows has been submitted for review.",
       "uploadFailed": "Upload Failed",
       "removalSubmitted": "Removal Submitted",
-      "removalSubmittedBody": "Removing \"{file}\" and its rows is awaiting approval."
+      "removalSubmittedBody": "Removing \"{file}\" and its rows is awaiting approval.",
+      "configNotFound": "This data type no longer exists. Refresh the page.",
+      "fileRejected": "The file could not be uploaded: use one .xlsx file of at most 10 MB."
     },
     "upload": {
       "onlyXlsx": "Invalid file type. Only .xlsx files are allowed.",

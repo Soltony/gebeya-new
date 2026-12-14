@@ -184,7 +184,19 @@
       "updateTemplate": "አብነቱን አዘምን",
       "pickADate": "ቀን ይምረጡ",
       "sendNow": "አሁን ላክ",
-      "scheduleCampaign": "ዘመቻውን አቅድ"
+      "scheduleCampaign": "ዘመቻውን አቅድ",
+      "placeholderHelp": {
+        "borrowerName": "የተበዳሪው ሙሉ ስም",
+        "borrowerId": "የተበዳሪው መለያ / ስልክ ቁጥር",
+        "loanAmount": "የመጀመሪያው የብድር መጠን",
+        "outstandingAmount": "የአሁኑ ቀሪ ሂሳብ",
+        "dueDate": "የብድሩ የክፍያ ቀን",
+        "productName": "የብድር ምርቱ ስም",
+        "providerName": "የአበዳሪው ተቋም ስም",
+        "daysOverdue": "ከክፍያ ቀኑ በኋላ ያለፉ ቀናት ብዛት",
+        "disbursedDate": "ብድሩ የተለቀቀበት ቀን",
+        "penaltyAmount": "የአሁኑ የቅጣት መጠን"
+      }
     }
   }
 }

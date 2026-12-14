@@ -1,14 +1,15 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
+import { getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
 import { TelegramProvider } from '@/features/telegram/components/telegram-provider';
 import { env } from '@/infrastructure/config/env';
 import './tg.css';
 
-export const metadata: Metadata = {
-  title: { absolute: 'Gebeya' },
-  description: 'Shop from verified merchants in Telegram.',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('telegram.meta');
+  return { title: { absolute: 'Gebeya' }, description: t('description') };
+}
 
 /**
  * Telegram Mini App shell (gebeya/src/app/tg/layout.tsx). Reading the CSP

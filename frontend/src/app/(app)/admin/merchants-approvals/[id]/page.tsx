@@ -18,7 +18,8 @@ export default async function MerchantApprovalDetailPage({
     `/change-requests/merchants/${encodeURIComponent(id)}`,
   );
   if (!change.ok) {
-    return <div className="p-8 text-center text-muted-foreground">Change not found.</div>;
+    const tp = await getTranslations('gebeya.pages');
+    return <div className="p-8 text-center text-muted-foreground">{tp('changeNotFound')}</div>;
   }
   return <MerchantApprovalDetailClient change={change.data} />;
 }

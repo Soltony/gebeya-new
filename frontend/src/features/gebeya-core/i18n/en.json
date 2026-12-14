@@ -381,6 +381,14 @@
       "nplExitedRepaid": "Borrower exited NPL (loan fully repaid).",
       "nplRepaidAutoDebit": "NPL loan fully repaid via CBS auto-debit.",
       "nplManualCleanup": "Manual cleanup from NPL Collection page."
+    },
+    "pages": {
+      "missingApprovalId": "Missing approval id.",
+      "changeNotFound": "Change not found.",
+      "loadingDashboard": "Loading the dashboard…",
+      "noAccessPage": "You do not have access to this page.",
+      "accessDenied": "Access denied",
+      "noPagesAllowed": "You do not have permission to view any pages."
     }
   }
 }

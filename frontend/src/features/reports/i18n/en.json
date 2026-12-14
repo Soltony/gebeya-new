@@ -47,7 +47,8 @@
       "loadingDataFor": "Loading data for {name}...",
       "chartPaid": "Paid",
       "chartActiveUnpaid": "Active (Unpaid)",
-      "chartOverdue": "Overdue"
+      "chartOverdue": "Overdue",
+      "amount": "Amount"
     },
     "dataExportPage": {
       "dataExport": "Data Export",

@@ -58,6 +58,7 @@ import { fieldVariants, useFieldAppearance } from '@/shared/ui/input';
 import { Tooltip } from '@/shared/ui/menu';
 import type { BreadcrumbItem } from '@/shared/lib/breadcrumbs';
 import { usePageBreadcrumbStore } from './page-breadcrumbs';
+import { useTranslations } from 'next-intl';
 
 /**
  * Navigation already resolved on the server: filtered by permissions and
@@ -170,6 +171,7 @@ export function SidebarNav({
   searchLabel?: string;
   noResultsLabel?: string;
 }>) {
+  const tLayout = useTranslations('layout');
   const pathname = usePathname();
   const [query, setQuery] = useState('');
   const appearance = useFieldAppearance();
@@ -195,7 +197,7 @@ export function SidebarNav({
         </div>
       ) : null}
       <nav
-        aria-label="Main"
+        aria-label={tLayout('mainNavigation')}
         className={cn(
           'scrollbar-hover flex-1 overflow-x-hidden overflow-y-auto pb-3',
           collapsed ? 'pt-2' : 'pt-1.5',

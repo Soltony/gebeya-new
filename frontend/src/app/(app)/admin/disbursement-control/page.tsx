@@ -15,7 +15,8 @@ export default async function DisbursementControlPage() {
   await requireUser({ permission: 'settings:read' });
   const user = await staffPageData<AuthenticatedUser>('/access-control/me');
   if (user.role !== 'Super Admin') {
-    return <div>Forbidden</div>;
+    const tp = await getTranslations('gebeya.pages');
+    return <div>{tp('noAccessPage')}</div>;
   }
   const control = await staffPageData<{ enabled: boolean }>('/lending/disbursement-control');
   return <DisbursementControlClient initialEnabled={control.enabled} />;

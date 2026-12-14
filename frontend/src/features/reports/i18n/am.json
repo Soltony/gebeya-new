@@ -47,7 +47,8 @@
       "loadingDataFor": "የ{name} መረጃ በመጫን ላይ...",
       "chartPaid": "የተከፈለ",
       "chartActiveUnpaid": "ንቁ (ያልተከፈለ)",
-      "chartOverdue": "ጊዜው ያለፈ"
+      "chartOverdue": "ጊዜው ያለፈ",
+      "amount": "መጠን"
     },
     "dataExportPage": {
       "dataExport": "መረጃ መላኪያ",

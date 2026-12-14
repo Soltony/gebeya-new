@@ -181,7 +181,15 @@
       "theRepaymentCouldNot": "ክፍያውን መመዝገብ አልተቻለም።",
       "sentForApproval": "ለማጽደቅ ተልኳል",
       "etbRecordedAgainstLoan": "{numericAmount} ብር በብድር {loanId} ላይ ተመዝግቧል። ከመመዝገቡ በፊት አረጋጋጭ ማጽደቅ አለበት።",
-      "unknownProduct": "ያልታወቀ ምርት"
+      "unknownProduct": "ያልታወቀ ምርት",
+      "problems": {
+        "amount": "የክፍያውን መጠን ያስገቡ።",
+        "reference": "የግብይት / ማጣቀሻ ቁጥሩን ያስገቡ።",
+        "futureDate": "የክፍያ ቀኑ ወደፊት ሊሆን አይችልም።",
+        "moreThanDue": "መጠኑ አሁን ከሚከፈለው {amount} ብር ይበልጣል።",
+        "aboveLimit": "መጠኑ ከማጽደቂያ ገደብዎ {amount} ብር በላይ ነው።",
+        "attachment": "ደረሰኙን ወይም የባንክ ስሊፑን ያያይዙ።"
+      }
     },
     "repaymentList": {
       "pendingApproval": "ማጽደቅ በመጠባበቅ ላይ",

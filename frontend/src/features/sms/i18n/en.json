@@ -184,7 +184,19 @@
       "updateTemplate": "Update Template",
       "pickADate": "Pick a date",
       "sendNow": "Send Now",
-      "scheduleCampaign": "Schedule Campaign"
+      "scheduleCampaign": "Schedule Campaign",
+      "placeholderHelp": {
+        "borrowerName": "Borrower's full name",
+        "borrowerId": "Borrower's ID / phone number",
+        "loanAmount": "Original loan amount",
+        "outstandingAmount": "Current outstanding balance",
+        "dueDate": "Loan due date",
+        "productName": "Loan product name",
+        "providerName": "Loan provider name",
+        "daysOverdue": "Number of days past the due date",
+        "disbursedDate": "Date the loan was disbursed",
+        "penaltyAmount": "Current penalty amount"
+      }
     }
   }
 }

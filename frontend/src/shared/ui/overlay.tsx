@@ -5,6 +5,7 @@ import { AlertDialog as AlertPrimitive, Dialog as DialogPrimitive } from 'radix-
 import type { ComponentProps, ReactNode } from 'react';
 import { cn } from '@/shared/lib/cn';
 import { Button } from './button';
+import { useTranslations } from 'next-intl';
 
 /** Dialogs (modals), drawers (side sheets) and confirmation dialogs — Radix-based, focus-trapped. */
 
@@ -112,6 +113,7 @@ function SurfaceChrome({
   bodyClassName,
   children,
 }: Readonly<ChromeProps>) {
+  const tc = useTranslations('common');
   return (
     <>
       <div
@@ -150,7 +152,7 @@ function SurfaceChrome({
         <div className="flex shrink-0 items-center gap-2">
           {headerActions}
           <DialogPrimitive.Close asChild>
-            <Button variant="ghost" size="icon-sm" aria-label="Close">
+            <Button variant="ghost" size="icon-sm" aria-label={tc('close')}>
               <X />
             </Button>
           </DialogPrimitive.Close>

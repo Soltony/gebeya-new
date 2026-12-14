@@ -308,7 +308,7 @@ export function CampaignDetailClient({ campaign: initialCampaign }: CampaignDeta
             {criteria.repaymentStatus && (
               <div>
                 <span className="text-sm text-muted-foreground">{t('repaymentStatus')} </span>
-                <span className="font-medium">{criteria.repaymentStatus}</span>
+                <span className="font-medium">{codeLabel(criteria.repaymentStatus)}</span>
               </div>
             )}
             {Object.keys(criteria).length === 0 && (

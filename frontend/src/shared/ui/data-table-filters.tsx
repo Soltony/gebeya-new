@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, CirclePlus, Search, X } from 'lucide-react';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useState, type ReactNode } from 'react';
 import { cn } from '@/shared/lib/cn';
 import {
@@ -54,9 +54,10 @@ export function DataTableFilters({
   labels,
   onReset,
 }: Readonly<DataTableFiltersProps>) {
+  const tt = useTranslations('table');
   const active = filters.filter((f) => values[f.id]);
   return (
-    <fieldset className="flex min-w-0 flex-wrap items-center gap-2" aria-label="Filters">
+    <fieldset className="flex min-w-0 flex-wrap items-center gap-2" aria-label={tt('filters.label')}>
       {filters.map((def) => (
         <FilterButton
           key={def.id}

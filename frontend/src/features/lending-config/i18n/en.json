@@ -257,7 +257,8 @@
       "taxComponent": {
         "serviceFee": "Service Fee",
         "interest": "Daily Fee (Interest)"
-      }
+      },
+      "fileRejected": "The file could not be uploaded: use one .xlsx file of at most 10 MB."
     },
     "taxPage": {
       "pendingApproval": "Pending Approval",

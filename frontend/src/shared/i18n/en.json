@@ -69,7 +69,8 @@
     "noResults": "No matching pages",
     "breadcrumb": "Breadcrumb",
     "showHiddenPath": "Show hidden path",
-    "switchTo": "Switch to"
+    "switchTo": "Switch to",
+    "mainNavigation": "Main"
   },
   "table": {
     "actions": "Actions",
@@ -110,7 +111,8 @@
         "thisMonth": "This month",
         "lastMonth": "Last month"
       },
-      "remove": "Remove {filter} filter"
+      "remove": "Remove {filter} filter",
+      "label": "Filters"
     },
     "export": {
       "export": "Export",
@@ -155,14 +157,16 @@
       "errorColumn": "error",
       "back": "Back",
       "close": "Close",
-      "another": "Import another file"
+      "another": "Import another file",
+      "progress": "Progress"
     },
     "search": {
       "submit": "Search",
       "clear": "Clear search",
       "hint": "Press Enter or select the search button to search.",
       "tooShort": "Type at least {min} characters"
-    }
+    },
+    "pagination": "Pagination"
   },
   "errors": {
     "title": "Something went wrong",

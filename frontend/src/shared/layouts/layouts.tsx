@@ -13,6 +13,7 @@ import type { TopNavConfig } from '@/infrastructure/config/theme';
 import { AppBreadcrumbs } from './app-breadcrumbs';
 import { SidebarNav, type ResolvedNavSection } from './navigation';
 import { TopNav } from './top-nav';
+import { useTranslations } from 'next-intl';
 
 export interface ShellProps {
   sections: ResolvedNavSection[];
@@ -97,6 +98,7 @@ function MobileNav({
   brandMark: ReactNode;
   footer?: ReactNode;
 }>) {
+  const tc = useTranslations('common');
   const open = useUiStore((s) => s.mobileNavOpen);
   const setOpen = useUiStore((s) => s.setMobileNavOpen);
   const pathname = usePathname();
@@ -115,7 +117,7 @@ function MobileNav({
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="Close"
+              aria-label={tc('close')}
               className="absolute end-2 top-2 z-10"
             >
               <X />

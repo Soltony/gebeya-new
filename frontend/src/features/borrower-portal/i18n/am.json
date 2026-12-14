@@ -519,6 +519,15 @@
       "couldNotOpen": "ገበያን መክፈት አልቻልንም",
       "openFromSuperApp": "እባክዎ ገበያን ከንብ ሱፐር አፕ ይክፈቱ። ደጋግሞ ከተከሰተ የንብ ድጋፍን ያግኙ።",
       "detailsForSupport": "ለድጋፍ የሚሆን ዝርዝር"
+    },
+    "pages": {
+      "providerNotFound": "አበዳሪው አልተገኘም",
+      "providerNotFoundText": "የመረጡት አበዳሪ ተቋም አልተገኘም። ከአሁን በኋላ ላይገኝ ይችላል።",
+      "backToDashboard": "ወደ ዋናው ገጽ ይመለሱ",
+      "loadingApplication": "ማመልከቻዎን በመጫን ላይ…",
+      "preparingChecklist": "የሰነድ መጫኛ ዝርዝርዎን በማዘጋጀት ላይ።",
+      "loadingLoanDetails": "የብድሩን ዝርዝር በመጫን ላይ…",
+      "metaDescription": "ከተረጋገጡ ነጋዴዎች ይግዙ፣ በኋላ ይክፈሉ፤ በንብ ሱፐር አፕ ውስጥ።"
     }
   }
 }

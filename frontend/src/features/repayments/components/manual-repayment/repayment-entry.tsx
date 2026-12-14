@@ -107,20 +107,19 @@ export function RepaymentEntry({
     if (!selected) return [];
     const list: string[] = [];
     if (!Number.isFinite(numericAmount) || numericAmount <= 0)
-      list.push('Enter a repayment amount.');
-    if (!referenceNumber.trim()) list.push('Enter the transaction / reference number.');
-    if (paymentDate > today) list.push('The payment date cannot be in the future.');
+      list.push(t('problems.amount'));
+    if (!referenceNumber.trim()) list.push(t('problems.reference'));
+    if (paymentDate > today) list.push(t('problems.futureDate'));
     if (numericAmount > outstanding + 0.01) {
-      list.push(`The amount is more than the ${money(outstanding)} ETB due now.`);
+      list.push(t('problems.moreThanDue', { amount: money(outstanding) }));
     }
     if (policy.makerApprovalLimit != null && numericAmount > policy.makerApprovalLimit + 0.01) {
-      list.push(
-        `The amount is above your approval limit of ${money(policy.makerApprovalLimit)} ETB.`,
-      );
+      list.push(t('problems.aboveLimit', { amount: money(policy.makerApprovalLimit) }));
     }
-    if (policy.requireAttachment && !attachment) list.push('Attach the receipt or bank slip.');
+    if (policy.requireAttachment && !attachment) list.push(t('problems.attachment'));
     return list;
   }, [
+    t,
     selected,
     numericAmount,
     referenceNumber,

@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { getTranslations } from 'next-intl/server';
 import { ApplyClient } from '@/features/borrower-portal/components/apply-client';
 import { first, type SearchParams } from '@/features/gebeya-core/api/borrower-pages';
 import { borrowerPageData, reviveDates } from '@/features/gebeya-core/api/page-data';
@@ -22,16 +23,15 @@ export default async function ApplyPage({
   );
 
   if (!provider) {
+    const t = await getTranslations('borrowerPortal.pages');
     return (
       <div className="flex flex-col min-h-screen bg-background items-center justify-center">
         <div className="flex flex-col items-center gap-4 text-center">
           <Logo className="h-12 w-12 text-destructive" />
-          <h2 className="text-xl font-semibold">Provider Not Found</h2>
-          <p className="text-muted-foreground max-w-sm">
-            The loan provider you selected could not be found. It may no longer be available.
-          </p>
+          <h2 className="text-xl font-semibold">{t('providerNotFound')}</h2>
+          <p className="text-muted-foreground max-w-sm">{t('providerNotFoundText')}</p>
           <Button asChild>
-            <a href="/loan">Go Back to Dashboard</a>
+            <a href="/loan">{t('backToDashboard')}</a>
           </Button>
         </div>
       </div>

@@ -381,6 +381,14 @@
       "nplExitedRepaid": "ተበዳሪው ከማይመለሱ ብድሮች ወጥቷል (ብድሩ ሙሉ በሙሉ ተከፍሏል)።",
       "nplRepaidAutoDebit": "የማይመለሰው ብድር በCBS ራስ-ሰር ቅነሳ ሙሉ በሙሉ ተከፍሏል።",
       "nplManualCleanup": "ከማይመለሱ ብድሮች ስብሰባ ገጽ በእጅ የተደረገ ማጽዳት።"
+    },
+    "pages": {
+      "missingApprovalId": "የማጽደቂያ መለያ የለም።",
+      "changeNotFound": "ለውጡ አልተገኘም።",
+      "loadingDashboard": "ዳሽቦርዱን በመጫን ላይ…",
+      "noAccessPage": "ይህን ገጽ የማየት ፈቃድ የለዎትም።",
+      "accessDenied": "መዳረሻ ተከልክሏል",
+      "noPagesAllowed": "ማንኛውንም ገጽ ለማየት ፈቃድ የለዎትም።"
     }
   }
 }

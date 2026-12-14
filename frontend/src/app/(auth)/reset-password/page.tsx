@@ -7,7 +7,10 @@ import {
 import { appConfig } from '@/infrastructure/config/app.config';
 
 // The token is in the URL: never send this address to other sites.
-export const metadata: Metadata = { title: 'Choose a new password', referrer: 'no-referrer' };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('auth.reset');
+  return { title: t('title'), referrer: 'no-referrer' };
+}
 
 const TOKEN = /^[A-Za-z0-9_-]{20,128}$/;
 

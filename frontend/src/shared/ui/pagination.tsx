@@ -7,6 +7,7 @@ import { keyed } from '@/shared/lib/keys';
 import type { PaginationMeta } from '@/shared/types';
 import { fieldVariants, useFieldAppearance } from './input';
 import { useUiSettings } from './ui-settings';
+import { useTranslations } from 'next-intl';
 
 /**
  * Server-side pagination controls. The component never slices data: it shows
@@ -80,6 +81,7 @@ export function Pagination({
   siblings,
   className,
 }: Readonly<PaginationProps>) {
+  const tt = useTranslations('table');
   const { pagination: settings } = useUiSettings();
   const appearance = useFieldAppearance();
   const { page, pageSize, totalItems, totalPages } = pagination;
@@ -96,7 +98,7 @@ export function Pagination({
 
   return (
     <nav
-      aria-label="Pagination"
+      aria-label={tt('pagination')}
       className={cn(
         'flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs text-muted-foreground',
         className,

@@ -19,7 +19,8 @@ export default async function ReversalApprovalDetailPage({
   params,
 }: Readonly<{ params: Promise<{ id: string }> }>) {
   const { id } = await params;
-  if (!id) return <div>Missing approval id</div>;
+  const tp = await getTranslations('gebeya.pages');
+  if (!id) return <div>{tp('missingApprovalId')}</div>;
   const [user, change] = await Promise.all([
     staffPageData<AuthenticatedUser>('/access-control/me'),
     staffPageAttempt<PendingChangeWithDetails>(
@@ -27,7 +28,7 @@ export default async function ReversalApprovalDetailPage({
     ),
   ]);
   if (!change.ok) {
-    return <div>{change.status === 404 ? 'Change not found' : change.message}</div>;
+    return <div>{change.status === 404 ? tp('changeNotFound') : change.message}</div>;
   }
   return <ReversalApprovalDetailClient change={change.data} currentUser={user} />;
 }

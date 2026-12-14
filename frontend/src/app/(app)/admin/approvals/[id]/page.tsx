@@ -19,13 +19,14 @@ export default async function ApprovalDetailPage({
   params,
 }: Readonly<{ params: Promise<{ id: string }> }>) {
   const { id } = await params;
-  if (!id) return <div>Missing approval id</div>;
+  const tp = await getTranslations('gebeya.pages');
+  if (!id) return <div>{tp('missingApprovalId')}</div>;
   const [user, change] = await Promise.all([
     staffPageData<AuthenticatedUser>('/access-control/me'),
     staffPageAttempt<PendingChangeWithDetails>(
       `/change-requests/general/${encodeURIComponent(id)}`,
     ),
   ]);
-  if (!change.ok) return <div>Change not found</div>;
+  if (!change.ok) return <div>{tp('changeNotFound')}</div>;
   return <ApprovalsDetailClient change={change.data} currentUser={user} />;
 }

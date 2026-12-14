@@ -1,5 +1,6 @@
 import { Loader2 } from 'lucide-react';
 import { notFound } from 'next/navigation';
+import { getTranslations } from 'next-intl/server';
 import { Suspense } from 'react';
 import { UploadClient } from '@/features/borrower-portal/components/apply-upload-client';
 import { first, type SearchParams } from '@/features/gebeya-core/api/borrower-pages';
@@ -20,14 +21,15 @@ export default async function UploadDocumentsPage({
     ),
   );
 
+  const t = await getTranslations('borrowerPortal.pages');
   return (
     <Suspense
       fallback={
         <div className="flex flex-col min-h-screen bg-background items-center justify-center">
           <div className="flex flex-col items-center gap-4">
             <Loader2 className="h-12 w-12 animate-spin text-primary" />
-            <h2 className="text-xl font-semibold">Loading Application...</h2>
-            <p className="text-muted-foreground">Preparing your document upload checklist.</p>
+            <h2 className="text-xl font-semibold">{t('loadingApplication')}</h2>
+            <p className="text-muted-foreground">{t('preparingChecklist')}</p>
           </div>
         </div>
       }

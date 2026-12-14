@@ -224,6 +224,9 @@
     "ui": {
       "decreaseQuantity": "Decrease quantity",
       "increaseQuantity": "Increase quantity"
+    },
+    "meta": {
+      "description": "Shop from verified merchants in Telegram."
     }
   }
 }

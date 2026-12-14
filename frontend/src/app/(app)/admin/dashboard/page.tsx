@@ -16,7 +16,8 @@ export default async function AdminDashboard() {
   await requireUser({ permission: 'dashboard:read' });
   const data = await staffPageData<DashboardData>('/admin/dashboard');
   if (!data) {
-    return <div>Loading dashboard...</div>;
+    const tp = await getTranslations('gebeya.pages');
+    return <div>{tp('loadingDashboard')}</div>;
   }
   return <DashboardClient dashboardData={data} />;
 }

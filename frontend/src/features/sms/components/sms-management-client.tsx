@@ -1132,7 +1132,7 @@ export function SmsManagementClient({ providers }: SmsManagementClientProps) {
                     variant="outline"
                     size="sm"
                     onClick={() => insertPlaceholder(placeholder.token)}
-                    title={placeholder.description}
+                    title={tr(`placeholderHelp.${placeholder.token.replace(/[{}]/g, '')}`)}
                   >
                     {placeholder.token}
                   </Button>

@@ -519,6 +519,15 @@
       "couldNotOpen": "We couldn’t open Gebeya",
       "openFromSuperApp": "Please open Gebeya from the NIB super app. If it keeps happening, contact NIB support.",
       "detailsForSupport": "Details for support"
+    },
+    "pages": {
+      "providerNotFound": "Provider not found",
+      "providerNotFoundText": "The loan provider you selected could not be found. It may no longer be available.",
+      "backToDashboard": "Go back to the dashboard",
+      "loadingApplication": "Loading your application…",
+      "preparingChecklist": "Preparing your document upload checklist.",
+      "loadingLoanDetails": "Loading the loan details…",
+      "metaDescription": "Shop from verified merchants and pay later, in the NIB super app."
     }
   }
 }

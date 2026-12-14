@@ -300,8 +300,9 @@ function stepCircleClass(i: number, step: number): string {
 }
 
 function ImportProgress({ steps, step }: Readonly<{ steps: readonly string[]; step: number }>) {
+  const tt = useTranslations('table');
   return (
-    <ol className="flex items-center gap-2 text-xs font-semibold" aria-label="Progress">
+    <ol className="flex items-center gap-2 text-xs font-semibold" aria-label={tt('import.progress')}>
       {steps.map((s, i) => (
         <li
           key={s}

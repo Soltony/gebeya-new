@@ -360,7 +360,7 @@ export default function EditItemPage({ params }: { params: Promise<{ id: string 
             ) : (
               <div>
                 <Label>{t('sellingOption')}</Label>
-                <Input value="Direct Payment Only" disabled />
+                <Input value={t('directPaymentOnly')} disabled />
               </div>
             )}
             <div>

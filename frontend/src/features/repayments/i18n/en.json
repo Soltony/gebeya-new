@@ -181,7 +181,15 @@
       "theRepaymentCouldNot": "The repayment could not be recorded.",
       "sentForApproval": "Sent for approval",
       "etbRecordedAgainstLoan": "{numericAmount} ETB recorded against loan {loanId}. A checker must approve it before it posts.",
-      "unknownProduct": "Unknown product"
+      "unknownProduct": "Unknown product",
+      "problems": {
+        "amount": "Enter a repayment amount.",
+        "reference": "Enter the transaction / reference number.",
+        "futureDate": "The payment date cannot be in the future.",
+        "moreThanDue": "The amount is more than the {amount} ETB due now.",
+        "aboveLimit": "The amount is above your approval limit of {amount} ETB.",
+        "attachment": "Attach the receipt or bank slip."
+      }
     },
     "repaymentList": {
       "pendingApproval": "Pending approval",

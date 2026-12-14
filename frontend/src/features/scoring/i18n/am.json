@@ -189,7 +189,9 @@
       "fileSubmitted": "{rows} ረድፎች ያሉት ፋይል \"{file}\" ለግምገማ ቀርቧል።",
       "uploadFailed": "መጫን አልተሳካም",
       "removalSubmitted": "የማስወገድ ጥያቄ ቀርቧል",
-      "removalSubmittedBody": "\"{file}\" እና ረድፎቹን ማስወገድ ማጽደቅ በመጠባበቅ ላይ ነው።"
+      "removalSubmittedBody": "\"{file}\" እና ረድፎቹን ማስወገድ ማጽደቅ በመጠባበቅ ላይ ነው።",
+      "configNotFound": "ይህ የመረጃ ዓይነት ከአሁን በኋላ የለም። ገጹን ያድሱ።",
+      "fileRejected": "ፋይሉን መጫን አልተቻለም፦ ቢበዛ 10 ሜባ የሆነ አንድ .xlsx ፋይል ይጠቀሙ።"
     },
     "upload": {
       "onlyXlsx": "የፋይሉ ዓይነት ልክ አይደለም። የሚፈቀደው .xlsx ፋይል ብቻ ነው።",

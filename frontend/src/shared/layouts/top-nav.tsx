@@ -9,6 +9,7 @@ import type { TopNavConfig } from '@/infrastructure/config/theme';
 import { cn } from '@/shared/lib/cn';
 import { isActive, NavIcon, type ResolvedNavItem, type ResolvedNavSection } from './navigation';
 import { buildTopNav, menuItems, type TopNavMenu } from './top-nav-model';
+import { useTranslations } from 'next-intl';
 
 /**
  * Horizontal top navigation. By default each labelled navigation section is a
@@ -45,12 +46,13 @@ export function TopNav({
   config?: TopNavConfig;
   className?: string;
 }>) {
+  const tLayout = useTranslations('layout');
   const pathname = usePathname();
   const entries = buildTopNav(sections, config);
   const hover = config.openOnHover ? {} : noHover;
 
   return (
-    <Nav.Root aria-label="Main" delayDuration={120} className={cn('relative min-w-0', className)}>
+    <Nav.Root aria-label={tLayout('mainNavigation')} delayDuration={120} className={cn('relative min-w-0', className)}>
       <Nav.List
         className={cn(
           'flex items-center gap-1',

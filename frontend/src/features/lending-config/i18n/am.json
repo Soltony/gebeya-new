@@ -257,7 +257,8 @@
       "taxComponent": {
         "serviceFee": "የአገልግሎት ክፍያ",
         "interest": "የዕለት ክፍያ (ወለድ)"
-      }
+      },
+      "fileRejected": "ፋይሉን መጫን አልተቻለም፦ ቢበዛ 10 ሜባ የሆነ አንድ .xlsx ፋይል ይጠቀሙ።"
     },
     "taxPage": {
       "pendingApproval": "ማጽደቅ በመጠባበቅ ላይ",

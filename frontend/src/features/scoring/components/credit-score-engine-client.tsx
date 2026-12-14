@@ -1350,7 +1350,7 @@ function DataProvisioningTab({
     }
     try {
       const configToDelete = configs.find((c) => c.id === configId);
-      if (!configToDelete) throw new Error('Config not found');
+      if (!configToDelete) throw new Error(t('data.configNotFound'));
 
       await postPendingChange(
         {
@@ -1774,7 +1774,9 @@ function DataProvisioningTab({
                     {(config.columns || []).map((col) => (
                       <Badge key={col.id} variant="outline" className="font-normal">
                         {col.name}
-                        <span className="ml-1 text-xs opacity-60">{col.type}</span>
+                        <span className="ml-1 text-xs opacity-60">
+                          {t(`typeDialog.${col.type === 'string' ? 'text' : col.type}`)}
+                        </span>
                         {col.isIdentifier && (
                           <span className="ml-1 font-semibold">· {t('data.id')}</span>
                         )}

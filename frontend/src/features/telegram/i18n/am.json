@@ -224,6 +224,9 @@
     "ui": {
       "decreaseQuantity": "ብዛት ቀንስ",
       "increaseQuantity": "ብዛት ጨምር"
+    },
+    "meta": {
+      "description": "በቴሌግራም ከተረጋገጡ ነጋዴዎች ይግዙ።"
     }
   }
 }
