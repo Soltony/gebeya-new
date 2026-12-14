@@ -101,6 +101,38 @@ describe('the Orders screen and loyalty points', () => {
     expect(points.orderDelivered).not.toHaveBeenCalled();
   });
 
+  it('refuses to deliver a pay-later order (the customer’s confirmation creates its loan)', async () => {
+    const db = fakeDb({
+      id: 'o1',
+      status: 'ON_DELIVERY',
+      paymentType: 'BNPL',
+      loanApplicationId: 'la1',
+    });
+    const res = await put(db, { id: 'o1', status: 'DELIVERED' });
+    expect(res.status).toBe(400);
+    expect(db.prisma.$transaction).not.toHaveBeenCalled();
+    expect(syncOrderStock).not.toHaveBeenCalled();
+    expect(db.order.status).toBe('ON_DELIVERY');
+  });
+
+  it('still lets the shop confirm and cancel a pay-later order', async () => {
+    const confirmed = fakeDb({
+      id: 'o1',
+      status: 'PENDING_MERCHANT_CONFIRMATION',
+      paymentType: 'BNPL',
+      loanApplicationId: 'la1',
+    });
+    expect((await put(confirmed, { id: 'o1', status: 'ON_DELIVERY' })).status).toBe(200);
+    const cancelled = fakeDb({
+      id: 'o2',
+      status: 'ON_DELIVERY',
+      paymentType: 'BNPL',
+      loanApplicationId: 'la2',
+    });
+    expect((await put(cancelled, { id: 'o2', status: 'CANCELLED' })).status).toBe(200);
+    expect(cancelled.prisma.loanApplication.update).toHaveBeenCalled();
+  });
+
   it('changes orders without points as before', async () => {
     const db = fakeDb({ id: 'o1', status: 'CANCELLED', paymentType: 'DIRECT' });
     expect((await put(db, { id: 'o1', status: 'ON_DELIVERY' })).status).toBe(200);

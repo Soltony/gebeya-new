@@ -4,6 +4,7 @@ import {
   CircleCheck,
   CircleX,
   Clock,
+  Coins,
   ExternalLink,
   Info,
   Landmark,
@@ -36,6 +37,11 @@ import {
   SheetTitle,
 } from '@/shared/shadcn/sheet';
 import { toast } from '@/shared/ui/toaster';
+import {
+  CheckoutExtras,
+  useCheckoutExtras,
+} from '@/features/referral-points/components/checkout/checkout-extras';
+import { webShopEarnApi } from '@/features/referral-points/lib/earn-api';
 import {
   useCancelOrder,
   useOrder,
@@ -207,11 +213,23 @@ function Review({
   const phoneBox = useRef<HTMLDivElement>(null);
 
   const phone = changingPhone ? null : (shopper.data?.phone ?? null);
+  // Loyalty points and a referral code, as at checkout (the shopper's phone verified).
+  const extras = useCheckoutExtras({
+    items: line.request.items,
+    paymentType: 'DIRECT',
+    enabled: !!phone && line.priced,
+    api: webShopEarnApi,
+  });
+  const pointsChosen = extras.usePoints && extras.points > 0;
+  const pointsDiscount = pointsChosen ? (extras.quote?.pointsDiscount ?? 0) : 0;
+  const toPay = pointsChosen && extras.total !== null ? extras.total : line.total;
+  // Points pay for all of it: nothing to pay now or on delivery (confirmed with a code).
+  const paidByPoints = pointsChosen && extras.ready && toPay === 0;
   const methods = item.paymentMethods ?? [];
   const method = methods.find((m) => m.id === methodId) ?? methods[0] ?? null;
-  const payNow = when === 'NOW' && payable && !!method;
+  const payNow = when === 'NOW' && payable && !!method && !paidByPoints;
   const busy = placeOrder.isPending || pay.isPending;
-  const amount = money(line.total);
+  const amount = money(toPay);
   const shop = item.merchant.name;
 
   const focusPhone = () => {
@@ -224,11 +242,14 @@ function Review({
       focusPhone();
       return;
     }
+    // Priced with exactly the points chosen before anything is placed.
+    if (pointsChosen && !extras.ready) return;
     setError(null);
     let placedId: string;
     try {
       const placed = await placeOrder.mutateAsync({
         ...line.request,
+        ...extras.orderFields(),
         ...(payNow ? { payNow: true } : {}),
       });
       placedId = placed.id;
@@ -257,11 +278,13 @@ function Review({
     ? t('buyNow.verifyFirst')
     : placeOrder.isPending
       ? t('buyNow.placing')
-      : !payNow
-        ? t('buyNow.placeOrderAmount', { amount })
-        : method && methods.length > 1
-          ? t('payment.payWithMethod', { amount, method: optionLabel(method) })
-          : t('payment.pay', { amount });
+      : paidByPoints
+        ? t('buyNow.placeOrderPoints')
+        : !payNow
+          ? t('buyNow.placeOrderAmount', { amount })
+          : method && methods.length > 1
+            ? t('payment.payWithMethod', { amount, method: optionLabel(method) })
+            : t('payment.pay', { amount });
 
   return (
     <>
@@ -290,22 +313,30 @@ function Review({
           </div>
         </section>
 
-        <div>
-          <WhenToggle chosen={when} onChoose={setWhen} payable={payable} disabled={busy} />
-          {/* What the choice means, in a line; or why paying now isn't offered. */}
-          <p className="mt-2.5 flex items-start gap-2 text-sm leading-snug text-stone-600">
-            {payable ? null : <Info className="mt-0.5 h-4 w-4 shrink-0 text-stone-400" />}
-            {when === 'NOW'
-              ? t('buyNow.payNowText', { shop })
-              : !payable
-                ? item.requiresMerchantConfirmation
-                  ? t('buyNow.confirmFirstText', { shop })
-                  : `${t('buyNow.payNowOff')} ${t('buyNow.payLaterText')}`
-                : t('buyNow.payLaterText')}
+        {paidByPoints ? (
+          // Nothing to pay, now or on delivery: the delivery is confirmed with a code.
+          <p className="flex items-start gap-2 rounded-2xl bg-emerald-50 p-3 text-sm leading-snug text-emerald-900 ring-1 ring-inset ring-emerald-600/20">
+            <Coins className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+            {t('buyNow.paidByPointsText')}
           </p>
-        </div>
+        ) : (
+          <div>
+            <WhenToggle chosen={when} onChoose={setWhen} payable={payable} disabled={busy} />
+            {/* What the choice means, in a line; or why paying now isn't offered. */}
+            <p className="mt-2.5 flex items-start gap-2 text-sm leading-snug text-stone-600">
+              {payable ? null : <Info className="mt-0.5 h-4 w-4 shrink-0 text-stone-400" />}
+              {when === 'NOW'
+                ? t('buyNow.payNowText', { shop })
+                : !payable
+                  ? item.requiresMerchantConfirmation
+                    ? t('buyNow.confirmFirstText', { shop })
+                    : `${t('buyNow.payNowOff')} ${t('buyNow.payLaterText')}`
+                  : t('buyNow.payLaterText')}
+            </p>
+          </div>
+        )}
 
-        {when === 'NOW' && payable ? (
+        {when === 'NOW' && payable && !paidByPoints ? (
           <MethodList methods={methods} chosen={method} onChoose={setMethodId} disabled={busy} />
         ) : null}
 
@@ -348,6 +379,28 @@ function Review({
           )}
         </div>
 
+        {phone ? (
+          <div className="space-y-2">
+            <CheckoutExtras extras={extras} paymentType="DIRECT" />
+            {pointsDiscount > 0 ? (
+              <dl className="space-y-1 px-1 text-sm">
+                <div className="flex items-baseline justify-between text-emerald-700">
+                  <dt>{t('cart.loyaltyPoints')}</dt>
+                  <dd>
+                    −<Money amount={pointsDiscount} />
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between font-semibold text-stone-900">
+                  <dt>{t('buyNow.toPay')}</dt>
+                  <dd>
+                    <Money amount={toPay} className={cn(!extras.ready && 'opacity-60')} />
+                  </dd>
+                </div>
+              </dl>
+            ) : null}
+          </div>
+        ) : null}
+
         {error || line.problem ? (
           <p
             role="alert"
@@ -362,7 +415,7 @@ function Review({
         <button
           type="button"
           onClick={() => void submit()}
-          disabled={!!phone && (busy || !line.priced)}
+          disabled={!!phone && (busy || !line.priced || (pointsChosen && !extras.ready))}
           aria-disabled={!phone}
           className={cn(
             buttonClass.primary,

@@ -314,7 +314,7 @@ export function adminApplicationsRoute(deps: ScriptDeps) {
           loanApplicationId: application.id,
           loanAmount: application.loanAmount!,
           disbursedDate: disbursementDate.toISOString(),
-          dueDate: addDays(disbursementDate, application.product.duration || 30).toISOString(),
+          dueDate: addDays(disbursementDate, application.product.duration ?? 30).toISOString(),
         };
 
         const newLoan = await handleSmeLoan(loanData);

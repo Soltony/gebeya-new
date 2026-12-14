@@ -6,6 +6,8 @@ import {
 } from '#modules/loans/domain/loan-calculator.js';
 import { addDays } from 'date-fns';
 import { OrderPricingError } from '#modules/marketplace/infrastructure/scripts/order-pricing.script.js';
+import { withDeadlockRetry } from '#core/infrastructure/prisma/deadlock-retry.js';
+import { orderTransaction } from '#modules/marketplace/infrastructure/order-transaction.js';
 import {
   orderPricingScript,
   withPointsDiscount,
@@ -57,6 +59,12 @@ const PLACED_ORDER_INCLUDE = {
 const isUniqueViolation = (error: unknown) =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P2002';
 
+/** What the customer is told when the plan's provider has too little money to finance the order. */
+const PROVIDER_FUNDS_AT_CHECKOUT =
+  'This loan plan can’t finance your order right now. Please choose another plan or pay directly.';
+const PROVIDER_FUNDS_AT_DELIVERY =
+  'We can’t complete this purchase right now because the loan provider can’t fund it. Please try again later or contact support.';
+
 /** /api/bnpl/orders — the borrower’s orders; placing BNPL / direct orders; delivery confirmation and cancellation. */
 export function bnplOrdersRoute(deps: ScriptDeps, extensions: BnplOrdersExtensions = {}) {
   const referrals = extensions.referrals ?? NO_CHECKOUT_REFERRALS;
@@ -83,6 +91,21 @@ export function bnplOrdersRoute(deps: ScriptDeps, extensions: BnplOrdersExtensio
   const { validateBorrowerEligibility } = borrowerValidationScript(deps);
   const { orderUsesPoints, minLoanCents, directPaymentCompleted } = loyaltyPointsScript(deps);
   const pointsDelivery = pointsDeliveryScript(deps, points);
+
+  /**
+   * Whether the provider of this loan product has too little money to lend
+   * this amount (the same rule the loan is created under on delivery).
+   * Null when the product does not exist.
+   */
+  async function providerFundsShort(productId: string, amount: number): Promise<boolean | null> {
+    const product = await prisma.loanProduct.findUnique({
+      where: { id: productId },
+      select: { provider: { select: { initialBalance: true } } },
+    });
+    if (!product) return null;
+    return product.provider.initialBalance < amount;
+  }
+
   async function GET(req: NextRequest) {
     try {
       const { searchParams } = new URL(req.url);
@@ -263,6 +286,28 @@ export function bnplOrdersRoute(deps: ScriptDeps, extensions: BnplOrdersExtensio
         }
       }
 
+      // The loan pays the shop when delivery is confirmed: check its provider
+      // can fund it before anything changes, so the order is never marked
+      // delivered (its stock committed, its points spent) without a loan.
+      if (status === 'DELIVERED' && order.loanApplicationId) {
+        const loanApp = await prisma.loanApplication.findUnique({
+          where: { id: order.loanApplicationId },
+          select: { productId: true, loanAmount: true },
+        });
+        if (loanApp) {
+          const amount = loanApp.loanAmount || order.totalAmount;
+          if (await providerFundsShort(loanApp.productId, amount)) {
+            console.error(
+              `Insufficient provider funds for BNPL delivery of order ${order.id}. Requested: ${amount}`,
+            );
+            return NextResponse.json(
+              { error: PROVIDER_FUNDS_AT_DELIVERY, code: 'PROVIDER_FUNDS' },
+              { status: 409 },
+            );
+          }
+        }
+      }
+
       const updateData: any = { status };
       if (status === 'CANCELLED') {
         updateData.cancelReason = cancelReason || 'Cancelled by borrower';
@@ -333,15 +378,10 @@ export function bnplOrdersRoute(deps: ScriptDeps, extensions: BnplOrdersExtensio
           const provider = product.provider;
           const loanAmount = loanApp.loanAmount || order.totalAmount;
           const disbursedDate = new Date();
-          const durationDays = product.duration || 30;
+          const durationDays = product.duration ?? 30;
           const dueDate = addDays(disbursedDate, durationDays);
 
-          if (provider.initialBalance < loanAmount) {
-            console.error(
-              `Insufficient provider funds for BNPL delivery. Available: ${provider.initialBalance}, Requested: ${loanAmount}`,
-            );
-            return NextResponse.json({ error: 'Insufficient provider funds' }, { status: 400 });
-          }
+          // (The provider's funds were checked before the order was marked delivered.)
 
           // Calculate service fee & tax
           const taxConfigs = await prisma.tax.findMany({ where: { status: 'ACTIVE' } });
@@ -910,6 +950,24 @@ export function bnplOrdersRoute(deps: ScriptDeps, extensions: BnplOrdersExtensio
       const stockProblem = await checkOrderStock(priced.lines);
       if (stockProblem) return NextResponse.json({ error: stockProblem }, { status: 409 });
 
+      // The customer learns now, not when confirming delivery, that the plan's
+      // provider has too little money to finance this order.
+      if (!isDirectPayment) {
+        const short = await providerFundsShort(String(productId), priced.totalAmount);
+        if (short === null) {
+          return NextResponse.json({ error: 'Loan product not found' }, { status: 400 });
+        }
+        if (short) {
+          console.error(
+            `Insufficient provider funds for BNPL order. Product: ${productId}, Requested: ${priced.totalAmount}`,
+          );
+          return NextResponse.json(
+            { error: PROVIDER_FUNDS_AT_CHECKOUT, code: 'PROVIDER_FUNDS', field: 'productId' },
+            { status: 409 },
+          );
+        }
+      }
+
       // A referral code that can't be used is refused before anything is created.
       if (referralInput) {
         try {
@@ -941,8 +999,11 @@ export function bnplOrdersRoute(deps: ScriptDeps, extensions: BnplOrdersExtensio
 
       let placed;
       try {
-        // The order and its stock reservation stand or fall together.
-        placed = await prisma.$transaction(async (tx) => {
+        // The order and its stock reservation stand or fall together (run again
+        // when SQL Server picks it as a deadlock victim). Only the id is read
+        // back here: reading the lines inside the transaction could deadlock
+        // with another order placed at the same moment (see below).
+        placed = await orderTransaction(prisma, async (tx) => {
           const order = await tx.order.create({
             data: {
               borrowerId,
@@ -953,7 +1014,7 @@ export function bnplOrdersRoute(deps: ScriptDeps, extensions: BnplOrdersExtensio
               status: priced.requiresConfirmation ? 'PENDING_MERCHANT_CONFIRMATION' : 'ON_DELIVERY',
               orderItems: { create: toOrderItemsCreate(priced) },
             },
-            include: PLACED_ORDER_INCLUDE,
+            select: { id: true },
           });
           const lowStock = await reserveOrderStock(tx, order.id);
           // The code is checked again and recorded with the order: both or neither.
@@ -1024,7 +1085,16 @@ export function bnplOrdersRoute(deps: ScriptDeps, extensions: BnplOrdersExtensio
       }
       notifyLowStockLater(placed.lowStock);
 
-      return NextResponse.json(placed.order, { status: 201 });
+      // The placed order with its lines, read once it is committed.
+      const order = await withDeadlockRetry(
+        () =>
+          prisma.order.findUniqueOrThrow({
+            where: { id: placed.order.id },
+            include: PLACED_ORDER_INCLUDE,
+          }),
+        false,
+      );
+      return NextResponse.json(order, { status: 201 });
     } catch (error) {
       console.error('Error creating order:', error);
       return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });

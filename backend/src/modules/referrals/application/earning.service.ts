@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { BusinessAudit } from '#modules/gebeya-core/application/business-audit.js';
 import {
   POINTS_LEDGER,
   TRANSACTION_RUNNER,
@@ -60,7 +61,26 @@ export class EarningService {
     @Inject(POINTS_LEDGER) private readonly ledger: PointsLedger,
     @Inject(TRANSACTION_RUNNER) private readonly tx: TransactionRunner,
     private readonly rules: ReferralRulesService,
+    private readonly audit: BusinessAudit,
   ) {}
+
+  /**
+   * Runs the earnings now for a staff member ("Process now"): what the job
+   * does every 5 minutes, also on a server where it is not scheduled
+   * (`referral-points` missing from GEBEYA_JOBS). Safe next to the job, every
+   * step being idempotent. Audited with what it did.
+   */
+  async runNow(actorId: string, now = new Date()): Promise<EarningRunResult> {
+    const result = await this.run(now);
+    await this.audit.log({
+      actorId,
+      action: 'REFERRAL_EARNINGS_RUN',
+      entity: 'ReferralCommission',
+      entityId: null,
+      details: { ...result },
+    });
+    return result;
+  }
 
   async run(now = new Date()): Promise<EarningRunResult> {
     const result: EarningRunResult = {

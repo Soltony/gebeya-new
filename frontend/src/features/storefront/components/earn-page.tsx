@@ -1,10 +1,17 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { EarnContent } from '@/features/referral-points/components/earn/earn-page';
+import {
+  appToasts,
+  EarnContent,
+  type EarnShare,
+} from '@/features/referral-points/components/earn/earn-page';
 import { webShopEarnApi } from '@/features/referral-points/lib/earn-api';
 import { useShopper } from '../hooks/use-storefront';
 import { SignInGate } from './sign-in-gate';
+
+/** A shared code sends friends to this web shop. */
+const WEB_SHARE: EarnShare = { channel: 'web', link: () => `${window.location.origin}/store` };
 
 /**
  * The web shopper's points and referral code (/store/earn): the same wallet
@@ -30,7 +37,8 @@ export function StoreEarnPage() {
         {t('title')}
       </h1>
       <p className="mt-1 text-sm text-stone-600">{t('subtitle')}</p>
-      <EarnContent api={webShopEarnApi} className="mt-6" />
+      {/* The shop's toasts: the NIB app's are not mounted here. */}
+      <EarnContent api={webShopEarnApi} share={WEB_SHARE} notify={appToasts} className="mt-6" />
     </div>
   );
 }

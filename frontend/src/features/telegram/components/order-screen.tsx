@@ -33,6 +33,7 @@ import {
 import { useTelegram } from '@/features/telegram/components/telegram-provider';
 import { useBackButton, useMainButton } from '@/features/telegram/components/use-telegram-buttons';
 import { PointsDelivery } from '@/features/telegram/components/points-delivery';
+import { lineBeforePoints } from '@/features/referral-points/lib/order-lines';
 import { BackBar } from '@/features/telegram/components/back-bar';
 import { statusTone } from '@/features/telegram/components/order-status-badge';
 import {
@@ -448,8 +449,9 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
                     <p className="tg-hint mt-0.5 text-[13px]">{options.join(' · ')}</p>
                   )}
                 </div>
+                {/* Before points: they have their own row, so the rows add up. */}
                 <span className="shrink-0 pt-1 text-[15px] tabular-nums">
-                  {formatEtb(line.lineTotal)}
+                  {formatEtb(lineBeforePoints(line))}
                 </span>
               </div>
             );

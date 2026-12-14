@@ -98,6 +98,54 @@ export interface ReferralOverview {
     /** The rules in force (backends before 2026-11-18 send only `description`). */
     rules?: ReferralRules;
   };
+  /**
+   * Referred orders that qualify (delivered, money confirmed) but the earnings
+   * run has not settled for `unprocessedAfterMinutes`: the job is not running
+   * (or failing). Missing from backends before 2026-11-19; `job` from those
+   * of that day too.
+   */
+  earnings?: {
+    unprocessed: number;
+    unprocessedAfterMinutes: number;
+    more: boolean;
+    job?: EarningsJob;
+  };
+}
+
+/**
+ * The earnings job on the server that answered: `ON` (every 5 minutes),
+ * `OFF` (background jobs switched off there, JOBS_ENABLED=false), `FAILED`
+ * (its last run failed) or `STUCK` (a run more than 15 minutes overdue).
+ */
+export type EarningsJobState = 'ON' | 'OFF' | 'FAILED' | 'STUCK';
+
+export interface EarningsJob {
+  state: EarningsJobState;
+  everyMinutes: number;
+  /** Its last run on that server; null: none since the server started. */
+  lastRunAt: string | null;
+  nextRunAt: string | null;
+  /** FAILED: what went wrong. */
+  error: string | null;
+}
+
+/**
+ * What a referred order not settled yet waits for: delivery, its payment, its
+ * loan's disbursement, or only the earnings run (it already qualifies).
+ */
+export type WaitingFor =
+  'DELIVERY' | 'PAYMENT' | 'DISBURSEMENT' | 'DISBURSEMENT_FAILED' | 'EARNINGS_RUN';
+
+/** What "Process now" (the earnings run) did. */
+export interface EarningsRunResult {
+  scanned: number;
+  earned: number;
+  notEligible: number;
+  cancelled: number;
+  released: number;
+  commissionsCancelled: number;
+  reversed: number;
+  errors: number;
 }
 
 export interface ReferredOrder {
@@ -121,6 +169,15 @@ export interface ReferredOrder {
     availableAt: string | null;
     reason: string | null;
   } | null;
+  /** Not settled yet (ATTRIBUTED): what it waits for. Missing from older backends. */
+  waitingFor?: WaitingFor | null;
+}
+
+/** A page of referred orders, with whether the earnings job runs (newer backends). */
+export interface ReferredOrdersPage {
+  rows: ReferredOrder[];
+  total: number;
+  earningsJob?: EarningsJob;
 }
 
 // ── Points & Rewards ───────────────────────────────────────────────────────

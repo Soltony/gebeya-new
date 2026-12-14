@@ -13,6 +13,7 @@ import { ApiZodBody, zod } from '#core/presentation/pipes/zod-validation.pipe.js
 import { ShopperAccess } from '#modules/authorization/presentation/authorization.decorators.js';
 import { notFound } from '#modules/gebeya-core/application/gebeya-error.js';
 import { Client, type ClientMeta } from '#modules/gebeya-core/presentation/actor.decorator.js';
+import { CustomerEarnService } from '#modules/referrals/application/customer-earn.service.js';
 import {
   STOREFRONT,
   type Storefront,
@@ -50,8 +51,22 @@ const ORDER_NOT_FOUND = 'Order not found.';
 @ApiStandardErrors()
 @Controller({ path: 'storefront', version: '1' })
 export class StorefrontController extends BaseController {
-  constructor(@Inject(STOREFRONT) private readonly shop: Storefront) {
+  constructor(
+    @Inject(STOREFRONT) private readonly shop: Storefront,
+    private readonly earn: CustomerEarnService,
+  ) {
     super();
+  }
+
+  @Get('earn/program')
+  @Public()
+  @ApiOperation({
+    summary:
+      'Whether the referral program accepts codes and points can be spent at checkout (anyone: the shop shows its Earn page only then)',
+  })
+  @ApiEnvelope(200, '{ open, redemptionEnabled }')
+  async earnProgram(): Promise<ApiResult<{ open: boolean; redemptionEnabled: boolean }>> {
+    return this.ok(await this.earn.program());
   }
 
   @Get('catalog')

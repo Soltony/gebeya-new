@@ -201,3 +201,37 @@ describe('OrderScreen paying with YagoutPay', () => {
     expect(screen.queryByText(/payment prompt to/)).toBeNull();
   });
 });
+
+describe('OrderScreen with loyalty points', () => {
+  it('lists the lines before the points, so lines less points make the total', async () => {
+    const paid = payment({ amount: 200 });
+    telegram.api.mockImplementation(() =>
+      Promise.resolve({
+        order: {
+          ...order(paid),
+          totalAmount: 200,
+          loyaltyPoints: { points: 8000, amount: 800 },
+          orderItems: [
+            {
+              id: 'line1',
+              quantity: 1,
+              unitPrice: 1000,
+              // After every discount: 1,000 − 800 ETB of points.
+              lineTotal: 200,
+              item: { id: 'kettle', name: 'Kettle' },
+              variant: null,
+              optionSelections: [],
+              discounts: [{ type: 'LOYALTY_POINTS', amount: 800 }],
+            },
+          ],
+        },
+      }),
+    );
+    renderApp(<OrderScreen orderId="ckorder000000umu9vf" justPlaced={false} />);
+    await screen.findByText('Kettle');
+
+    expect(screen.getByText('1,000.00 ETB')).toBeTruthy();
+    expect(screen.getByText('−800.00 ETB')).toBeTruthy();
+    expect(screen.getAllByText('200.00 ETB').length).toBeGreaterThan(0);
+  });
+});

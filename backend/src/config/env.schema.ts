@@ -264,8 +264,9 @@ const envFields = z.object({
   /**
    * Background jobs of the original worker to run in this backend, comma separated:
    * interest-accrual, penalty-accrual, npl, provider-distribution, cbs-npl-upload,
-   * cbs-npl-retry, nib-push-reconcile, telegram-bot, referral-points (empty = none).
-   * Needs JOBS_ENABLED.
+   * cbs-npl-retry, nib-push-reconcile, telegram-bot (empty = none). Needs
+   * JOBS_ENABLED. The referral and points jobs need no entry: they run wherever
+   * JOBS_ENABLED is on (a `referral-points` entry is accepted and changes nothing).
    */
   GEBEYA_JOBS: csv.default([]),
 

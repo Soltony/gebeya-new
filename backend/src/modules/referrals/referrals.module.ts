@@ -1,17 +1,16 @@
 import { Inject, Logger, Module, type OnModuleInit } from '@nestjs/common';
-import type { AppConfig } from '#config/app-config.js';
-import { APP_CONFIG } from '#config/config.module.js';
 import { JOB_SCHEDULER, type JobScheduler } from '#core/application/ports/job-scheduler.port.js';
 import {
   CHANGE_HANDLERS,
   type ChangeHandlerRegistry,
 } from '#modules/change-requests/application/change-request.ports.js';
 import { CHECKOUT_REFERRALS } from '#modules/marketplace/application/checkout-referrals.port.js';
-import { PointsModule, REFERRAL_POINTS_SERVICE } from '#modules/points/points.module.js';
+import { PointsModule } from '#modules/points/points.module.js';
 import { AffiliateService } from './application/affiliate.service.js';
 import { AttributionService } from './application/attribution.service.js';
 import { CustomerEarnService } from './application/customer-earn.service.js';
 import { EarningService } from './application/earning.service.js';
+import { REFERRAL_EARNINGS_EVERY_MS, REFERRAL_EARNINGS_JOB } from './application/earnings-job.js';
 import { ReferralReportService } from './application/referral-report.service.js';
 import { REFERRAL_REPORTS } from './application/referral-reports.ports.js';
 import { ReferralRulesService } from './application/referral-rules.service.js';
@@ -58,18 +57,21 @@ export class ReferralsModule implements OnModuleInit {
     @Inject(CHANGE_HANDLERS) private readonly handlers: ChangeHandlerRegistry,
     private readonly changes: ReferralsChangeHandler,
     @Inject(JOB_SCHEDULER) private readonly scheduler: JobScheduler,
-    @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly earnings: EarningService,
   ) {}
 
   onModuleInit(): void {
     this.handlers.register(this.changes);
-    if (!this.config.gebeya.jobs.includes(REFERRAL_POINTS_SERVICE)) return;
     // Every 5 minutes: qualifying orders earn pending points, the return
     // window releases them, cancellations take them back. Never blocks an order.
+    // It runs on every backend where background jobs are on (JOBS_ENABLED, the
+    // default), with nothing to set: the scheduler's lock in the key/value
+    // store makes each run happen once across servers, and every step is
+    // idempotent. (Until 2026-11-19 it also needed `referral-points` in
+    // GEBEYA_JOBS, so a server set up without that entry never ran it.)
     this.scheduler.register({
-      name: 'gebeya:referral-earnings',
-      everyMs: 5 * 60_000,
+      name: REFERRAL_EARNINGS_JOB,
+      everyMs: REFERRAL_EARNINGS_EVERY_MS,
       run: async () => {
         const result = await this.earnings.run();
         const changed = Object.entries(result).some(([key, n]) => key !== 'scanned' && n > 0);

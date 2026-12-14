@@ -365,7 +365,8 @@
       "limitUsed": "You have used your available limit. Repay to borrow again.",
       "taxRateOn": "{rate}% on {components}",
       "orderBelowMin": "This order is less than this plan's minimum of {min} ETB.",
-      "orderAboveLimit": "This order is more than you can borrow on this plan."
+      "orderAboveLimit": "This order is more than you can borrow on this plan.",
+      "providerCantFund": "This plan can't finance your order right now. Please choose another lender or pay directly."
     },
     "repaymentDialog": {
       "repayYourLoan": "Repay your loan",

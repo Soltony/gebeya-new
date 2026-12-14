@@ -3,7 +3,12 @@
 import { useTranslations } from 'next-intl';
 import { Loader2, Phone } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { EarnContent } from '@/features/referral-points/components/earn/earn-page';
+import {
+  appToasts,
+  EarnContent,
+  type EarnNotify,
+  type EarnShare,
+} from '@/features/referral-points/components/earn/earn-page';
 import { telegramEarnApi } from '@/features/referral-points/lib/earn-api';
 import { useTelegram } from '@/features/telegram/components/telegram-provider';
 import { TgTabs } from '@/features/telegram/components/tg-tabs';
@@ -16,8 +21,35 @@ import { useBackButton } from '@/features/telegram/components/use-telegram-butto
  */
 export function EarnScreen() {
   const t = useTranslations('telegram.earnScreen');
-  const { api, me, linkPhone } = useTelegram();
+  const { api, me, linkPhone, webApp, haptic } = useTelegram();
   const earnApi = useMemo(() => telegramEarnApi(api), [api]);
+  // The app's toasts (the NIB app's are not mounted here), with Telegram's haptic feedback.
+  const notify = useMemo<EarnNotify>(
+    () => (message) => {
+      haptic(message.error ? 'error' : 'success');
+      appToasts(message);
+    },
+    [haptic],
+  );
+  // A shared code opens Telegram's share sheet, with the link to the shop in Telegram.
+  const share = useMemo<EarnShare>(
+    () => ({
+      channel: 'telegram',
+      link: () => me?.shareLink ?? null,
+      open: (text, link) => {
+        if (!webApp?.openTelegramLink) return false;
+        try {
+          webApp.openTelegramLink(
+            `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`,
+          );
+          return true;
+        } catch {
+          return false;
+        }
+      },
+    }),
+    [me?.shareLink, webApp],
+  );
   const [linking, setLinking] = useState(false);
   useBackButton(null);
 
@@ -51,7 +83,7 @@ export function EarnScreen() {
           </div>
         ) : (
           // The shared Earn content uses light cards, readable in both Telegram themes.
-          <EarnContent api={earnApi} className="text-stone-900" />
+          <EarnContent api={earnApi} share={share} notify={notify} className="text-stone-900" />
         )}
       </div>
       <TgTabs />

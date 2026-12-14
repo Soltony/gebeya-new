@@ -10,17 +10,21 @@ import {
   phoneMismatchText,
   shareContactKeyboard,
   unsupportedPhoneText,
+  type BotEarn,
 } from '#modules/telegram/infrastructure/scripts/messages.script.js';
 import { telegramMessagesScript } from '#modules/telegram/infrastructure/scripts/messages.script.js';
 import { telegramOrdersScript } from '#modules/telegram/infrastructure/scripts/orders.script.js';
 import { maskPhone } from '#modules/telegram/domain/phone.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
-/** Bot update handling (/start, contact sharing, order list). */
-export function telegramBotScript(deps: ScriptDeps) {
+/**
+ * Bot update handling (/start, contact sharing, order list, and with `earn`
+ * the customer's points and referral code).
+ */
+export function telegramBotScript(deps: ScriptDeps, earn?: BotEarn) {
   const { sendMessage } = telegramBotApiScript(deps);
   const { linkTelegramPhone, setBotBlocked, upsertTelegramUser } = telegramIdentityScript(deps);
-  const { helpText, openAppKeyboard, phoneLinkedText, recentOrdersText, welcomeText } =
+  const { earnText, helpText, openAppKeyboard, phoneLinkedText, recentOrdersText, welcomeText } =
     telegramMessagesScript(deps);
   const { listTelegramOrders } = telegramOrdersScript(deps);
   /**
@@ -28,8 +32,12 @@ export function telegramBotScript(deps: ScriptDeps) {
    * worker, so behaviour is identical whichever delivery mode is configured.
    */
 
-  /** /start payloads and Mini App start_params share this format: item_<id> or order_<id>. */
+  /**
+   * /start payloads and Mini App start_params share this format: item_<id>,
+   * order_<id>, or earn (the Earn tab: points and referral code).
+   */
   function startParamToPath(param: string | null | undefined): string {
+    if (param === 'earn') return '/earn';
     const match = /^(item|order)_([A-Za-z0-9-]{1,60})$/.exec(param || '');
     if (!match) return '';
     return match[1] === 'item' ? `/items/${match[2]}` : `/orders/${match[2]}`;
@@ -104,6 +112,33 @@ export function telegramBotScript(deps: ScriptDeps) {
           text: recentOrdersText(orders),
           parse_mode: 'HTML',
           reply_markup: openAppKeyboard('View all orders', '/orders'),
+        });
+        return;
+      }
+      case 'earn':
+      case 'points': {
+        if (!telegramUser.borrowerId) {
+          await sendMessage({
+            chat_id: chatId,
+            text: askForPhoneText,
+            reply_markup: shareContactKeyboard,
+          });
+          return;
+        }
+        let text = 'Your points and referral code are in the Earn tab.';
+        if (earn) {
+          try {
+            text = earnText(await earn.overview(telegramUser.borrowerId));
+          } catch (error) {
+            deps.console.error('[telegram/bot] /earn failed:', error);
+            text = "Your points couldn't be loaded right now. Open the Earn tab to see them.";
+          }
+        }
+        await sendMessage({
+          chat_id: chatId,
+          text,
+          parse_mode: 'HTML',
+          reply_markup: openAppKeyboard('🎁 Open Earn', '/earn'),
         });
         return;
       }

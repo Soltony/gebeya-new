@@ -1,7 +1,9 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
+import { TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
+import { usePermissions } from '@/features/auth/components/permissions-provider';
 import { Button } from '@/shared/shadcn/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/shadcn/card';
 import { Progress } from '@/shared/shadcn/progress';
@@ -20,17 +22,64 @@ import {
 } from '../../hooks/use-referral-admin';
 import { describeRules } from '../../lib/describe';
 import { addisDay, formatCents, formatCount, formatPoints, rateText } from '../../lib/format';
-import type { ReferralStatus } from '../../types';
+import type { EarningsJobState, ReferralOverview, ReferralStatus } from '../../types';
 import type { ReportFilters } from './reports-tab';
 import {
   AffiliateStatusBadge,
   Bullets,
+  EarningsJobNote,
   Figure,
   Loadable,
   PendingApproval,
   PeriodFilter,
   Pill,
+  RunEarningsButton,
 } from './shared';
+
+/** Why they wait, by what the earnings job does on this server. */
+const BANNER_TEXT = {
+  ON: 'bannerTextOn',
+  OFF: 'bannerTextOff',
+  FAILED: 'bannerTextFailed',
+  STUCK: 'bannerTextStuck',
+} as const satisfies Record<EarningsJobState, string>;
+
+/**
+ * Delivered and paid referred orders the earnings run has left alone: says
+ * why (the job is off, failing or hung on this server, or processing them
+ * fails), and processes them now.
+ */
+function UnprocessedWarning({
+  earnings,
+}: Readonly<{ earnings: NonNullable<ReferralOverview['earnings']> }>) {
+  const t = useTranslations('referralPoints.earningsRun');
+  const { can } = usePermissions();
+  const job = earnings.job;
+  return (
+    <div
+      role="alert"
+      className="flex flex-wrap items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-900"
+    >
+      <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="font-semibold">
+          {earnings.more
+            ? t('bannerTitleMore', { count: earnings.unprocessed })
+            : t('bannerTitle', { count: earnings.unprocessed })}
+        </p>
+        <p className="text-sm">
+          {job
+            ? t(BANNER_TEXT[job.state])
+            : t('bannerText', { minutes: earnings.unprocessedAfterMinutes })}
+        </p>
+        {job?.state === 'FAILED' && job.error ? (
+          <p className="break-words font-mono text-xs">{job.error}</p>
+        ) : null}
+      </div>
+      {can('affiliates:update') ? <RunEarningsButton variant="default" /> : null}
+    </div>
+  );
+}
 
 /** The program at a glance: is it on, what it gave, who refers most, what customers hold. */
 export function OverviewTab({
@@ -56,6 +105,7 @@ export function OverviewTab({
       <Loadable query={overview}>
         {data ? (
           <>
+            {data.earnings?.unprocessed ? <UnprocessedWarning earnings={data.earnings} /> : null}
             <Card>
               <CardHeader className="pb-3">
                 <div className="flex flex-wrap items-center gap-2">
@@ -126,6 +176,7 @@ export function OverviewTab({
                       })}
                     </p>
                   )}
+                  {data.earnings?.job ? <EarningsJobNote job={data.earnings.job} /> : null}
                 </div>
               </CardContent>
             </Card>

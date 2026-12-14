@@ -18,7 +18,9 @@ server**: the `DATABASE_URL` of `backend/.env` with `_e2e` added to the
 database name (e.g. `BNPLDB_e2e`). It creates it the first time, applies every
 migration and loads the seed. Your own database is never touched. It turns on
 the development bypasses it needs for that run only (SMS codes returned on
-screen, the mini app and Telegram without their apps).
+screen, the mini app and Telegram without their apps), and switches the
+background jobs off (`JOBS_ENABLED=false`): the test runs them itself, when
+it checks their effect.
 
 What it checks, in order:
 
@@ -26,14 +28,18 @@ What it checks, in order:
    member approves** them (the maker can't approve their own).
 2. A web shop customer gets a **referral code**; their own code is refused.
 3. Another customer orders **with the code**; once the order is paid and
-   delivered, the job gives the affiliate **100 points** (10 per 100 ETB
-   paid), pending for the return window (0 days in the test), then available.
+   delivered, staff Reports show it *ready for the earnings run* and the
+   earnings job's state; the referral and points jobs are registered although
+   `GEBEYA_JOBS` is empty; **Process now** (`POST /referrals/earnings/run`)
+   gives the affiliate **100 points** (10 per 100 ETB paid), pending for the
+   return window (0 days in the test), then the job makes them available.
 4. A **manual adjustment** adds points only after approval.
 5. **Partial redemption**: the quote and the order take 500 points (50 ETB)
    off last; the same request id again returns the same order; cancelling
    gives the points back.
 6. **Two orders at once** on the same points: exactly one goes through, the
-   other is refused (the wallet row lock on SQL Server).
+   other is refused for its points (`CONFLICT`, never a deadlock's
+   `CONCURRENCY_CONFLICT`), within 4.5 seconds.
 7. An order **paid entirely with points** is `POINTS`, can't be paid, and is
    completed with the **SMS delivery code**; the points are spent.
 8. **Discount Settlements** owes the merchant the 1,000 ETB of points.
@@ -41,12 +47,30 @@ What it checks, in order:
    affiliate's own list shows the order without the buyer's phone.
 10. **Telegram**: the buyer's Telegram account sees the same program and
     orders with the code.
-11. **Mini app**: the affiliate sees the same wallet (100 points, 10,000
+11. **Public program status**: `GET /storefront/earn/program` answers
+    anyone that codes and points are on.
+12. **Buy now** (web, `payNow`) with a code and 2,000 points: prepaid, 800 ETB
+    paid now, the code recorded; with points for all of it: `POINTS`, not
+    prepaid, and it can't be paid (skipped when no online payment is set up).
+13. **Telegram points**: a quote with points, an order with part of them
+    (given back on cancelling), an order paid entirely with points completed
+    with the delivery code; reconciliation still finds no difference.
+14. **Mini app**: the affiliate sees the same wallet (100 points, 10,000
     spent) and the quote offers them.
+15. **Orders at the same moment** of different customers on the web shop,
+    Telegram and the mini app all go through; four orders for an item with 2
+    in stock place exactly two; no deadlock (within 4.5 seconds).
 
-Last run: 11 of 11 passed (twice in a row on the same database). The
-migrated database also matches `schema.prisma` exactly (`prisma migrate diff`
-against it is empty).
+Last run (2026-11-19): 15 of 15 passed. The migrated database also matches
+`schema.prisma` exactly (`prisma migrate diff` against it is empty).
+
+The other API test files (`npm run test:e2e:local` without a file) don't all
+pass: `auth-account`, `platform`, `users-roles-approvals`,
+`staff-administration`, `cli` and one test of `app` sign in as the framework's
+demo accounts (`admin`, `useradmin`, …) by user name. This application signs
+staff in by phone number and its seed creates none of those accounts, so those
+tests fail the same way on the code before this work; they need rewriting
+for this application.
 
 ## 2. Walkthrough by hand (development machine)
 
@@ -56,8 +80,7 @@ against it is empty).
 
 ```
 ALLOW_SMS_BYPASS=true            # codes are shown on screen instead of texted
-JOBS_ENABLED=true
-GEBEYA_JOBS=referral-points      # the earning and redemption jobs (every 5 minutes)
+JOBS_ENABLED=true                # the default: runs the earning and redemption jobs (every 5 minutes)
 ALLOW_MINIAPP_BYPASS=true        # the mini app without the super app…
 DEV_BORROWER_ID=251911000001     # …signed in as this customer
 TELEGRAM_DEV_BYPASS_USER_ID=900000001   # /tg without Telegram
@@ -134,12 +157,21 @@ FROM [dbo].[Order] WHERE id = @order;
 UPDATE [dbo].[Order] SET status = 'DELIVERED', updatedAt = SYSUTCDATETIME() WHERE id = @order;
 ```
 
-4. Wait for the job (up to 5 minutes, twice: pending, then available), or run
-   it now from `backend/`:
+4. Wait for the job (up to 5 minutes, twice: pending, then available), or
+   staff **Referrals & points → Reports → Process now**, or from `backend/`:
    `npm run cli -- jobs:run gebeya:referral-earnings --reason "testing"` (twice).
+   Reports says what a referred order still waits for. The Overview's
+   *Referral program* card says whether the earnings job runs on the server
+   (*runs every 5 minutes · last run …*) or why not: off, failing (with the
+   error) or hung (see
+   [07-release.md](07-release.md#referred-orders-that-stay-waiting-2026-11-19)).
 5. Browser 1, **Points & referrals**: **100 points** available (1,000 ETB × 10
    per 100 ETB); *Orders with your code* shows the order as *Earned*, without
    B's phone. Staff **Reports** shows it with the buyer and the points.
+6. Once the program is on, the shop shows **Earn** in the header (larger
+   screens) and as a fifth tab on phones, and *Points & referrals* in the
+   footer, even signed out. **Share** on the Earn page sends *Shop on Gebeya
+   and enter my code … when you place your order.* with the shop's link.
 
 ### 2.5 Spend points
 
@@ -162,6 +194,13 @@ UPDATE [dbo].[Order] SET status = 'DELIVERED', updatedAt = SYSUTCDATETIME() WHER
    settlement: the label moves to *awaiting approval*, *approved*, then 🟢
    *Bank paid you* with the date and the bank's reference.
 6. **Points & rewards → Run reconciliation**: *Everything agrees*.
+7. **Buy now**: on the item, **Buy now** → *Use my points* and *Have a
+   referral code?* are under the phone number. With points, *Loyalty points*
+   and *To pay* show below them, and the button reads *Pay …* or *Place order
+   · …* with what is left. Points that pay for everything hide *Pay now / Pay
+   on delivery*, explain the delivery code, and the button reads *Place order
+   · paid with points*. The order page lists the item at its price before
+   points, then *Loyalty points −…*, then the total.
 
 ### 2.6 Telegram (without Telegram)
 
@@ -177,6 +216,10 @@ WHERE telegramUserId = '900000001';
    referral code?* → A's code → **Order** → the order carries the code (staff
    **Reports**). With points, the order screen shows the points line, and a
    points-only order shows *Text me the delivery code* instead of *Pay*.
+3. Inside Telegram (a real bot only): **Share** on the Earn tab opens
+   Telegram's share sheet with the Mini App's link (needs
+   `TELEGRAM_BOT_USERNAME`); the bot answers `/earn` with the points and the
+   code, and a button to the Earn tab.
 
 ### 2.7 Mini app (without the super app)
 

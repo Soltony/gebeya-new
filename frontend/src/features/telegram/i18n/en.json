@@ -219,7 +219,10 @@
       "weCouldnTLink": "We couldn't link that number yet. Check the bot chat for details, then try again."
     },
     "tgTabs": {
-      "main": "Main"
+      "main": "Main",
+      "shop": "Shop",
+      "myOrders": "My orders",
+      "earn": "Earn"
     },
     "ui": {
       "decreaseQuantity": "Decrease quantity",

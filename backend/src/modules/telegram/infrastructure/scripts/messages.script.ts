@@ -28,6 +28,32 @@ export const phoneMismatchText = 'Please share <b>your own</b> number using the 
 
 export const unsupportedPhoneText = `${BRAND_NAME} currently supports Ethiopian mobile numbers (+251 9… or +251 7…) only.`;
 
+/**
+ * What /earn shows: the customer's points and referral code, as the Earn
+ * screen reads them (CustomerEarnService.overview).
+ */
+export interface EarnOverview {
+  points: {
+    availablePoints: number;
+    pendingPoints: number;
+    reservedPoints: number;
+    availableValueCents: number;
+    rateText: string;
+    redemptionEnabled: boolean;
+    minRedemptionPoints: number;
+  };
+  referral: {
+    open: boolean;
+    affiliate: { code: string; status: string } | null;
+    registration: { eligible: boolean; reasons: string[] } | null;
+  };
+}
+
+/** The customer's points and referral code, for the bot's /earn. */
+export interface BotEarn {
+  overview(customerId: string): Promise<EarnOverview>;
+}
+
 /** Bot message texts and keyboards. */
 export function telegramMessagesScript(deps: ScriptDeps) {
   const { escapeHtml } = telegramBotApiScript(deps);
@@ -60,6 +86,7 @@ export function telegramMessagesScript(deps: ScriptDeps) {
       `<b>${BRAND_NAME} bot</b>\n\n` +
       '/shop — browse products\n' +
       '/orders — your recent orders\n' +
+      '/earn — your points and referral code\n' +
       '/phone — link your phone number\n' +
       '/help — this message' +
       (support ? `\n\n${escapeHtml(support)}` : '')
@@ -165,6 +192,46 @@ export function telegramMessagesScript(deps: ScriptDeps) {
     return `<b>Your recent orders</b>\n\n${rows.join('\n')}`;
   }
 
+  /** /earn: the customer's points and referral code (the Earn tab has the rest). */
+  function earnText({ points, referral }: EarnOverview): string {
+    const count = (n: number) => new Intl.NumberFormat('en-US').format(Math.max(0, n));
+    const lines = [
+      '🎁 <b>Your points and referral code</b>',
+      '',
+      `Points: <b>${count(points.availablePoints)}</b> (worth ${formatEtb(points.availableValueCents / 100)} · ${escapeHtml(points.rateText)})`,
+    ];
+    if (points.pendingPoints > 0 || points.reservedPoints > 0) {
+      lines.push(
+        `Pending: ${count(points.pendingPoints)} · Held for open orders: ${count(points.reservedPoints)}`,
+      );
+    }
+    lines.push(
+      points.redemptionEnabled
+        ? `Use them at checkout for a discount (at least ${count(points.minRedemptionPoints)} points).`
+        : 'Paying with points at checkout will open soon.',
+      '',
+    );
+    const affiliate = referral.affiliate;
+    if (affiliate) {
+      lines.push(`Your referral code: <code>${escapeHtml(affiliate.code)}</code>`);
+      lines.push(
+        affiliate.status === 'ACTIVE'
+          ? 'Friends enter it when they order. Once their order is delivered and paid, you earn points.'
+          : 'Your code is paused, so it can’t be used on orders right now. Points you already have stay yours.',
+      );
+    } else if (referral.open && referral.registration?.eligible) {
+      lines.push(
+        'Get your referral code in the app, share it, and earn points when friends order.',
+      );
+    } else {
+      const reasons = referral.registration?.reasons.length
+        ? referral.registration.reasons
+        : ['Invites are not open right now. Please check again later.'];
+      lines.push(...reasons.map((reason) => `• ${escapeHtml(reason)}`));
+    }
+    return lines.join('\n');
+  }
+
   return {
     miniAppUrl,
     openAppKeyboard,
@@ -174,6 +241,7 @@ export function telegramMessagesScript(deps: ScriptDeps) {
     orderNotificationText,
     paymentNotificationText,
     recentOrdersText,
+    earnText,
   };
 }
 

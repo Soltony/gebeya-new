@@ -116,6 +116,8 @@ interface ProductCardProps {
   actionLabel?: string;
   /** Picking a plan for a purchase: the amount the loan would pay the shop. */
   orderAmount?: number;
+  /** Picking a plan for a purchase: false when the plan's provider has too little money to finance it. */
+  providerCanFund?: boolean;
 }
 
 /** Amounts compared in whole cents, so 8 and 7.999999 count as the same. */
@@ -136,6 +138,7 @@ export function ProductCard({
   checking = false,
   actionLabel,
   orderAmount,
+  providerCanFund = true,
 }: ProductCardProps) {
   const locale = useLocale();
   const t = useTranslations('borrowerPortal.productCard');
@@ -299,7 +302,8 @@ export function ProductCard({
   );
   const belowMin = !!orderAmount && cents(orderAmount) < cents(minLoan);
   const aboveLimit = !!orderAmount && !belowMin && cents(orderAmount) > cents(planMax);
-  const blocked = !isEligible || availableToBorrow <= 0 || belowMin;
+  const fundsShort = !!orderAmount && !providerCanFund;
+  const blocked = !isEligible || availableToBorrow <= 0 || belowMin || fundsShort;
   const reason = checking
     ? null
     : !isEligible
@@ -308,9 +312,11 @@ export function ProductCard({
         ? t('limitUsed')
         : belowMin
           ? t('orderBelowMin', { min: formatCurrency(minLoan) })
-          : aboveLimit
-            ? t('orderAboveLimit')
-            : null;
+          : fundsShort
+            ? t('providerCantFund')
+            : aboveLimit
+              ? t('orderAboveLimit')
+              : null;
   const fees = [
     Number(product.serviceFee?.value) > 0 && {
       label: t('serviceFee'),

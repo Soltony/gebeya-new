@@ -47,6 +47,9 @@ function fakePrisma() {
   };
   const prisma = {
     borrower: { upsert: vi.fn(async () => ({})) },
+    loanProduct: {
+      findUnique: vi.fn(async () => ({ provider: { initialBalance: 1_000_000 } })),
+    },
     loanApplication: {
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
         const app = { id: `la${loanApplications.length + 1}`, ...data };
@@ -61,6 +64,14 @@ function fakePrisma() {
           );
         },
       ),
+    },
+    // The placed order is read back once committed.
+    order: {
+      findUniqueOrThrow: vi.fn(async ({ where }: { where: { id: string } }) => {
+        const order = orders.find((o) => o.id === where.id);
+        if (!order) throw new Error('No Order found');
+        return { ...order };
+      }),
     },
     // A transaction commits only when its work succeeds, as Prisma's does.
     $transaction: vi.fn(async (work: (t: typeof tx) => Promise<unknown>) => {

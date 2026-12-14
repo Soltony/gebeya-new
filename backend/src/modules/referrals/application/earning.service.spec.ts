@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PointsLedgerService } from '#modules/points/application/points-ledger.service.js';
 import { FakePointsStore, FakeTransactionRunner } from '#modules/points/testing/fakes.js';
-import { computeEarning, qualification, rewardPoints } from '../domain/earning.js';
+import { computeEarning, qualification, rewardPoints, waitingFor } from '../domain/earning.js';
 import { referralRulesSchema, type ReferralRulesInput } from './referral-rules.schema.js';
 import {
   FakeCustomerDirectory,
@@ -24,6 +24,7 @@ let store: FakeReferralStore;
 let points: FakePointsStore;
 let attribution: AttributionService;
 let earning: EarningService;
+let auditLog: ReturnType<typeof audit>;
 
 function setUp(
   rules: ReferralRulesInput = { enabled: true, reward: { type: 'FIXED', points: 300 } },
@@ -32,11 +33,13 @@ function setUp(
   points = new FakePointsStore();
   const rulesService = new ReferralRulesService(store, changeRequests(), audit());
   attribution = new AttributionService(store, new FakeCustomerDirectory(), rulesService);
+  auditLog = audit();
   earning = new EarningService(
     store,
     new PointsLedgerService(points),
     new FakeTransactionRunner(points),
     rulesService,
+    auditLog,
   );
   store.withAffiliate({ customerId: ALI, code: 'ALI123' });
   store.withAffiliate({ customerId: BETI, code: 'BETI456', name: 'Beti Alemu' });
@@ -133,6 +136,26 @@ describe('earning rules (pure)', () => {
     expect(qualification({ ...base, status: 'ON_DELIVERY', directPaid: true })).toBe('WAITING');
     expect(qualification({ ...base, status: 'CANCELLED' })).toBe('CANCELLED');
   });
+
+  it('says what an order that has not earned yet waits for', () => {
+    const base = {
+      status: 'DELIVERED',
+      paymentType: 'DIRECT',
+      totalCents: 1000,
+      directPaid: false,
+      bnplDisbursed: false,
+    };
+    expect(waitingFor({ ...base, status: 'ON_DELIVERY' })).toBe('DELIVERY');
+    expect(waitingFor(base)).toBe('PAYMENT');
+    expect(waitingFor({ ...base, paymentType: 'BNPL' })).toBe('DISBURSEMENT');
+    expect(waitingFor({ ...base, paymentType: 'BNPL', disbursementFailed: true })).toBe(
+      'DISBURSEMENT_FAILED',
+    );
+    // Nothing left to wait for: the next earnings run settles it.
+    expect(waitingFor({ ...base, directPaid: true })).toBe('EARNINGS_RUN');
+    expect(waitingFor({ ...base, paymentType: 'BNPL', bnplDisbursed: true })).toBe('EARNINGS_RUN');
+    expect(waitingFor({ ...base, status: 'CANCELLED' })).toBe('EARNINGS_RUN');
+  });
 });
 
 describe('earning from referred orders', () => {
@@ -151,6 +174,20 @@ describe('earning from referred orders', () => {
     expect(wallet(BETI)).toMatchObject({ pendingPoints: 300 });
     // Only the referring affiliate earns: the buyer has no wallet at all.
     expect(wallet(BUYER)).toBeUndefined();
+  });
+
+  it('runs at once for a staff member, and records it in the audit trail', async () => {
+    await order('ORD001', 'ALI123', paid);
+    const result = await earning.runNow('staff-1', T0);
+    expect(result).toMatchObject({ scanned: 1, earned: 1, errors: 0 });
+    expect(store.referrals[0]!.status).toBe('EARNED');
+    expect(auditLog.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorId: 'staff-1',
+        action: 'REFERRAL_EARNINGS_RUN',
+        details: expect.objectContaining({ scanned: 1, earned: 1 }),
+      }),
+    );
   });
 
   it('processes each order once, however often the job runs', async () => {

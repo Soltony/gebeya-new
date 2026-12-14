@@ -27,6 +27,7 @@ import { normalizeCode } from '../domain/codes.js';
 import { describeRules } from '../domain/referral-rules.js';
 import { AffiliateService } from '../application/affiliate.service.js';
 import { AttributionService } from '../application/attribution.service.js';
+import { EarningService } from '../application/earning.service.js';
 import { ReferralReportService } from '../application/referral-report.service.js';
 import { ReferralRulesService } from '../application/referral-rules.service.js';
 import {
@@ -64,17 +65,30 @@ export class ReferralsAdminController extends BaseController {
     private readonly rules: ReferralRulesService,
     private readonly affiliates: AffiliateService,
     private readonly reports: ReferralReportService,
+    private readonly earnings: EarningService,
   ) {
     super();
+  }
+
+  @Post('earnings/run')
+  @HttpCode(200)
+  @RequirePermissions('affiliates:update')
+  @ApiOperation({
+    summary:
+      'Process referred orders now, as the earnings job does every 5 minutes (also where it is not scheduled; audited)',
+  })
+  @ApiEnvelope(200, '{ scanned, earned, notEligible, cancelled, released, reversed, errors, … }')
+  async runEarnings(@Actor() actor: GebeyaActor): R {
+    return this.ok(await this.earnings.runNow(actor.id));
   }
 
   @Get('overview')
   @RequirePermissions('affiliates:read')
   @ApiOperation({
     summary:
-      'The program at a glance (?from=&to= days, Addis Ababa): affiliates, referred orders, points earned, top affiliates, budget',
+      'The program at a glance (?from=&to= days, Addis Ababa): affiliates, referred orders, points earned, top affiliates, budget, and whether the earnings job runs on this server',
   })
-  @ApiEnvelope(200, '{ period, affiliates, referredOrders, points, top, program }')
+  @ApiEnvelope(200, '{ period, affiliates, referredOrders, points, top, earnings, program }')
   async overview(@Query(zod(PeriodQuery)) query: PeriodQueryDto): R {
     return this.ok(await this.reports.overview(periodOf(query)));
   }
@@ -83,9 +97,9 @@ export class ReferralsAdminController extends BaseController {
   @RequirePermissions('affiliates:read')
   @ApiOperation({
     summary:
-      'Referred orders and their points (?affiliateId=&status=&from=&to=&search=&page=&pageSize=)',
+      'Referred orders and their points (?affiliateId=&status=&from=&to=&search=&page=&pageSize=); earningsJob: whether the earnings job runs on this server',
   })
-  @ApiEnvelope(200, '{ rows, total }')
+  @ApiEnvelope(200, '{ rows, total, earningsJob }')
   async referredOrders(@Query(zod(ReferredOrdersQuery)) query: ReferredOrdersQueryDto): R {
     const { from, to, ...rest } = query;
     return this.ok(await this.reports.referredOrders({ ...rest, ...periodOf({ from, to }) }));

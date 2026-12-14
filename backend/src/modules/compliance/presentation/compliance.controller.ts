@@ -352,7 +352,8 @@ export class ComplianceController extends BaseController {
   @ApiOperation({ summary: 'Run a background job now' })
   @ApiEnvelope(200, 'Triggered')
   async trigger(
-    @Param('name', zod(z.string().regex(/^[a-z0-9-]{2,64}$/))) name: string,
+    // Module jobs are namespaced ("gebeya:referral-earnings").
+    @Param('name', zod(z.string().regex(/^[a-z0-9:-]{2,64}$/))) name: string,
   ): Promise<ApiResult<{ result: 'ran' | 'skipped' }>> {
     if (!this.scheduler.list().some((j) => j.name === name)) throw new NotFoundError('Job', name);
     return this.ok({ result: await this.scheduler.trigger(name) });

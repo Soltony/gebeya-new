@@ -442,7 +442,9 @@ const ProductSettingsForm = ({
     }
     setIsSaving(true);
     try {
-      const parsedDuration = parseInt(String(formData.duration)) || 30;
+      // 0 is a valid duration (same-day loan), so only fall back when the input isn't a number.
+      const rawDuration = parseInt(String(formData.duration), 10);
+      const parsedDuration = Number.isNaN(rawDuration) ? 30 : rawDuration;
       const parsedInstallments =
         formData.installments === '' ||
         formData.installments === null ||

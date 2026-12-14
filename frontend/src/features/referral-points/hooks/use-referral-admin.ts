@@ -8,6 +8,7 @@ import type {
   AffiliateSource,
   AffiliateStatus,
   ConfigVersion,
+  EarningsRunResult,
   EntryType,
   LedgerEntry,
   Paged,
@@ -18,6 +19,7 @@ import type {
   ReferralRules,
   ReferralStatus,
   ReferredOrder,
+  ReferredOrdersPage,
   RulesView,
   Wallet,
 } from '../types';
@@ -165,7 +167,7 @@ export function useReferredOrders(query: ReferredOrderQuery, enabled = true) {
     queryKey: referralKeys.orders(query),
     queryFn: async ({ signal }) =>
       (
-        await apiFetch<Paged<ReferredOrder>>('/api/referrals/orders', {
+        await apiFetch<ReferredOrdersPage>('/api/referrals/orders', {
           query: clean(query),
           signal,
         })
@@ -274,5 +276,23 @@ export function useReconcile() {
           timeoutMs: 120_000,
         })
       ).data,
+  });
+}
+
+/**
+ * "Process now": the earnings run at once (what the job does every 5 minutes),
+ * then every figure, list and wallet is read again.
+ */
+export function useRunEarnings() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async () =>
+      (
+        await apiFetch<EarningsRunResult>('/api/referrals/earnings/run', {
+          method: 'POST',
+          timeoutMs: 120_000,
+        })
+      ).data,
+    onSuccess: refresh,
   });
 }

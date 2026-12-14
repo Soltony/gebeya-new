@@ -348,8 +348,15 @@ export function stockScript(deps: ScriptDeps) {
     orderId: string,
     actorId: string | null = null,
   ): Promise<LowStockHit[]> {
+    // The order's lines through the OrderItem.orderId index, which holds each
+    // line's id, then by id. Filtering OrderItem on orderId and stockTracked
+    // lets SQL Server scan the whole table while it is small; inside an order's
+    // placement that scan waits on the lines of another order being placed at
+    // the same moment, which waits on this one: a deadlock.
+    const ids = await db.orderItem.findMany({ where: { orderId }, select: { id: true } });
+    if (ids.length === 0) return [];
     const lines = await db.orderItem.findMany({
-      where: { orderId, stockTracked: true },
+      where: { id: { in: ids.map((line) => line.id) }, stockTracked: true },
       select: {
         id: true,
         itemId: true,

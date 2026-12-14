@@ -13,6 +13,7 @@ import {
   ScriptDepsFactory,
   type ScriptDeps,
 } from '#modules/gebeya-core/infrastructure/script-deps.js';
+import { CustomerEarnService } from '#modules/referrals/application/customer-earn.service.js';
 import {
   ALLOWED_UPDATES,
   TelegramApiError,
@@ -41,6 +42,8 @@ export class TelegramPollingService implements OnApplicationBootstrap, OnModuleD
     private readonly scripts: ScriptDepsFactory,
     @Inject(KEY_VALUE_STORE) private readonly kv: KeyValueStore,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    // The bot's /earn shows the same points and code as the Earn tab.
+    private readonly earn: CustomerEarnService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -77,7 +80,7 @@ export class TelegramPollingService implements OnApplicationBootstrap, OnModuleD
 
   private async loop(deps: ScriptDeps): Promise<void> {
     const { callTelegram } = telegramBotApiScript(deps);
-    const { handleTelegramUpdate } = telegramBotScript(deps);
+    const { handleTelegramUpdate } = telegramBotScript(deps, this.earn);
     const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
     while (this.running && !(await this.holdLock())) await sleep(30_000);

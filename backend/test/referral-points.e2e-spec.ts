@@ -31,7 +31,7 @@ type Db = PrismaService['client'];
 let db: Db;
 let maker: ApiClient;
 let checker: ApiClient;
-let shop: { merchantId: string; itemId: string };
+let shop: { merchantId: string; itemId: string; categoryId: string };
 
 /** 9 digits starting with 9: "0" + it is local, "251" + it is the customer id. */
 const nineDigits = () => `9${String(randomInt(10_000_000, 99_999_999))}`;
@@ -101,6 +101,9 @@ const CART = () => ({ items: [{ itemId: shop.itemId, quantity: 1, optionSelectio
 
 let affiliate: Awaited<ReturnType<typeof shopper>>;
 let buyer: Awaited<ReturnType<typeof shopper>>;
+/** A customer given points by an adjustment, who spends them with "Buy now" and on Telegram. */
+const CUSTOMER = `251${nineDigits()}`;
+let customer: Awaited<ReturnType<typeof shopper>> | undefined;
 let code = '';
 let buyerOrderId = '';
 let minRedemption = 100;
@@ -144,7 +147,7 @@ beforeAll(async () => {
       trackInventory: false,
     },
   });
-  shop = { merchantId: merchant.id, itemId: item.id };
+  shop = { merchantId: merchant.id, itemId: item.id, categoryId: category.id };
   // Self-registration needs a bank account linked to the phone.
   await db.phoneAccount.create({
     data: {
@@ -157,6 +160,17 @@ beforeAll(async () => {
 
 describe('referral program and Points & Rewards, end to end', () => {
   it('applies earning rules and points settings only after a second person approves them', async () => {
+    // Values other than the ones in force, so a change is never "nothing has changed".
+    const rulesInForce = await maker.get<{ rules: { minEligibleAmount?: number | null } | null }>(
+      '/api/v1/referrals/rules',
+    );
+    expect(rulesInForce.status, JSON.stringify(rulesInForce.body)).toBe(200);
+    const minEligibleAmount = rulesInForce.body.data.rules?.minEligibleAmount === 1.25 ? 1.5 : 1.25;
+    const pointsInForce = await maker.get<{
+      config: { settings: { minRedemptionPoints?: number } | null } | null;
+    }>('/api/v1/points/overview');
+    expect(pointsInForce.status, JSON.stringify(pointsInForce.body)).toBe(200);
+
     const rules = await maker.put<{ id: string; summary: string[] }>('/api/v1/referrals/rules', {
       config: {
         enabled: true,
@@ -164,8 +178,7 @@ describe('referral program and Points & Rewards, end to end', () => {
         reward: { type: 'PER_AMOUNT', pointsPer100Etb: 10 },
         minPointsPerOrder: null,
         maxPointsPerOrder: null,
-        // Differs on every run, so the change is never "nothing has changed".
-        minEligibleAmount: 1 + randomInt(0, 90) / 100,
+        minEligibleAmount,
         holdDays: 0,
         monthlyCapPoints: null,
         budgetPoints: null,
@@ -181,7 +194,8 @@ describe('referral program and Points & Rewards, end to end', () => {
     expect(own.status).toBeGreaterThanOrEqual(400); // the maker can't approve their own change
     await approve(rules.body.data.id);
 
-    minRedemption = 100 + randomInt(0, 40);
+    minRedemption =
+      pointsInForce.body.data.config?.settings?.minRedemptionPoints === 100 ? 120 : 100;
     const config = await maker.put<{ id: string }>('/api/v1/points/config', {
       config: {
         ratePoints: 10,
@@ -241,8 +255,50 @@ describe('referral program and Points & Rewards, end to end', () => {
     });
     await db.order.update({ where: { id: buyerOrderId }, data: { status: 'DELIVERED' } });
 
+    // Delivered and paid: staff see it waiting for nothing but the earnings run,
+    // and whether that run comes on this server.
+    const waiting = await maker.get<{
+      rows: Array<{ orderId: string; waitingFor: string }>;
+      earningsJob: { state: string; everyMinutes: number };
+    }>(`/api/v1/referrals/orders?search=${buyerOrderId}`);
+    expect(waiting.status, JSON.stringify(waiting.body)).toBe(200);
+    expect(waiting.body.data.rows).toEqual([
+      expect.objectContaining({ orderId: buyerOrderId, waitingFor: 'EARNINGS_RUN' }),
+    ]);
+    // ON where background jobs run; this runner switches them off (JOBS_ENABLED=false).
+    expect(waiting.body.data.earningsJob).toMatchObject({
+      state: expect.stringMatching(/^(ON|OFF)$/),
+      everyMinutes: 5,
+    });
+    const overview = await maker.get<{
+      earnings: { unprocessed: number; job: { state: string } };
+    }>('/api/v1/referrals/overview');
+    expect(overview.body.data.earnings.unprocessed).toEqual(expect.any(Number));
+    expect(overview.body.data.earnings.job.state).toBe(waiting.body.data.earningsJob.state);
+
+    // The jobs need no setting: registered although GEBEYA_JOBS is empty here.
+    const compliance = await maker.get<{ jobs: Array<{ name: string }> }>(
+      '/api/v1/compliance/overview',
+    );
+    expect(compliance.status, JSON.stringify(compliance.body)).toBe(200);
+    expect(compliance.body.data.jobs.map((j) => j.name)).toEqual(
+      expect.arrayContaining([
+        'gebeya:referral-earnings',
+        'gebeya:points-redemptions',
+        'gebeya:points-reconciliation',
+      ]),
+    );
+
+    // "Process now" (staff, audited) earns it: points pending for the return window (0 days here).
+    const processed = await maker.post<{ earned: number; errors: number }>(
+      '/api/v1/referrals/earnings/run',
+    );
+    expect(processed.status, JSON.stringify(processed.body)).toBe(200);
+    expect(processed.body.data.earned).toBeGreaterThanOrEqual(1);
+    expect(
+      await db.orderReferral.findUniqueOrThrow({ where: { orderId: buyerOrderId } }),
+    ).toMatchObject({ status: 'EARNED' });
     const earning = api.app.get(EarningService);
-    await earning.run(); // qualifies: points pending for the return window (0 days here)
     await earning.run(new Date(Date.now() + 1000)); // the window has passed: available
 
     const commission = await db.referralCommission.findUniqueOrThrow({
@@ -319,11 +375,17 @@ describe('referral program and Points & Rewards, end to end', () => {
         '/api/v1/storefront/orders',
         { ...CART(), redeemPoints: 10_000, requestId: `e2e-${randomUUID()}` },
       );
+    const started = Date.now();
     const replies = await Promise.all([place(), place()]);
+    const elapsed = Date.now() - started;
     const placed = replies.filter((r) => r.status === 201);
     const refused = replies.filter((r) => r.status !== 201);
     expect(placed, JSON.stringify(replies.map((r) => r.body))).toHaveLength(1);
+    // Refused because the points are taken: not as the victim of a deadlock
+    // (CONCURRENCY_CONFLICT), which SQL Server takes seconds to notice.
     expect(refused[0]!.status).toBe(409);
+    expect(refused[0]!.body.error?.code, JSON.stringify(refused[0]!.body)).toBe('CONFLICT');
+    expect(elapsed).toBeLessThan(4_500);
     // 10,000 points = 1,000 ETB: the whole order, so nothing to pay.
     expect(placed[0]!.body.data.paymentType).toBe('POINTS');
     expect(await walletOf(affiliate)).toMatchObject({
@@ -436,7 +498,157 @@ describe('referral program and Points & Rewards, end to end', () => {
       where: { orderId: placed.body.data.order.id },
     });
     expect(referral).toMatchObject({ codeUsed: code, customerId: BUYER });
+    // Not delivered yet: staff see it waiting for the delivery.
+    const report = await maker.get<{ rows: Array<{ waitingFor: string }> }>(
+      `/api/v1/referrals/orders?search=${placed.body.data.order.id}`,
+    );
+    expect(report.body.data.rows).toEqual([expect.objectContaining({ waitingFor: 'DELIVERY' })]);
   });
+
+  it('tells anyone, signed in or not, that the program is running', async () => {
+    const program = await api.call<{ open: boolean; redemptionEnabled: boolean }>(
+      'GET',
+      '/api/v1/storefront/earn/program',
+    );
+    expect(program.status, JSON.stringify(program.body)).toBe(200);
+    expect(program.body.data).toEqual({ open: true, redemptionEnabled: true });
+  });
+
+  it('takes a referral code and points with "Buy now", and the rest is paid at once', async (ctx) => {
+    const item = await api.call<{ paymentMethods: unknown[] }>(
+      'GET',
+      `/api/v1/storefront/catalog/${shop.itemId}`,
+    );
+    // "Buy now" pays online: NIB USSD push or YagoutPay must be configured.
+    if (!item.body.data.paymentMethods?.length) ctx.skip();
+
+    customer = await shopper(CUSTOMER);
+    const adjustment = await maker.post<{ id: string }>('/api/v1/points/adjustments', {
+      phone: local(CUSTOMER),
+      points: 30_000,
+      reason: 'e2e buy now',
+    });
+    expect(adjustment.status, JSON.stringify(adjustment.body)).toBe(201);
+    await approve(adjustment.body.data.id);
+
+    const placed = await customer.post<{ id: string; paymentType: string; prepaid: boolean }>(
+      '/api/v1/storefront/orders',
+      {
+        ...CART(),
+        referralCode: code,
+        redeemPoints: 2_000,
+        requestId: `e2e-${randomUUID()}`,
+        payNow: true,
+      },
+    );
+    expect(placed.status, JSON.stringify(placed.body)).toBe(201);
+    expect(placed.body.data).toMatchObject({ paymentType: 'DIRECT', prepaid: true });
+    const orderId = placed.body.data.id;
+    // 2,000 points = 200 ETB off last: 800 ETB is paid now.
+    expect(await db.order.findUniqueOrThrow({ where: { id: orderId } })).toMatchObject({
+      totalAmount: 800,
+      paymentType: 'DIRECT',
+      prepaid: true,
+    });
+    expect(await db.orderReferral.findUniqueOrThrow({ where: { orderId } })).toMatchObject({
+      codeUsed: code,
+      customerId: CUSTOMER,
+    });
+    expect(await walletOf(customer)).toMatchObject({
+      availablePoints: 28_000,
+      reservedPoints: 2_000,
+    });
+
+    // Paid entirely with points, "Buy now" has nothing to pay: confirmed with the code.
+    const allPoints = await customer.post<{ id: string; paymentType: string; prepaid: boolean }>(
+      '/api/v1/storefront/orders',
+      { ...CART(), redeemPoints: 10_000, requestId: `e2e-${randomUUID()}`, payNow: true },
+    );
+    expect(allPoints.status, JSON.stringify(allPoints.body)).toBe(201);
+    expect(allPoints.body.data).toMatchObject({ paymentType: 'POINTS', prepaid: false });
+    const pay = await customer.post(`/api/v1/storefront/orders/${allPoints.body.data.id}/pay`, {});
+    expect(pay.status).toBeGreaterThanOrEqual(400);
+    expect(await walletOf(customer)).toMatchObject({
+      availablePoints: 18_000,
+      reservedPoints: 12_000,
+    });
+  });
+
+  it.runIf(TG_USER)(
+    'spends points on Telegram: partly (given back on cancelling) and on a whole order',
+    async (ctx) => {
+      if (!customer) return ctx.skip(); // the customer with points (above)
+      const wallet = customer;
+      await db.telegramUser.upsert({
+        where: { telegramUserId: TG_USER! },
+        update: { borrowerId: CUSTOMER, phoneLinkedAt: new Date() },
+        create: { telegramUserId: TG_USER!, borrowerId: CUSTOMER, phoneLinkedAt: new Date() },
+      });
+      const before = await walletOf(wallet);
+
+      const quote = await api.call<{
+        quote: { totalAmount: number; pointsDiscount: number; points: { available: number } };
+      }>('POST', '/api/v1/tg/orders/quote', { body: { ...CART(), redeemPoints: 1_000 } });
+      expect(quote.status, JSON.stringify(quote.body)).toBe(200);
+      expect(quote.body.data.quote).toMatchObject({
+        totalAmount: 900,
+        pointsDiscount: 100,
+        points: { available: before.availablePoints },
+      });
+
+      const partly = await api.call<{ order: { id: string; paymentType: string } }>(
+        'POST',
+        '/api/v1/tg/orders',
+        { body: { ...CART(), redeemPoints: 1_000, requestId: `e2e-${randomUUID()}` } },
+      );
+      expect(partly.status, JSON.stringify(partly.body)).toBe(201);
+      const partlyId = partly.body.data.order.id;
+      expect(await walletOf(wallet)).toMatchObject({
+        availablePoints: before.availablePoints - 1_000,
+        reservedPoints: before.reservedPoints + 1_000,
+      });
+      const cancelled = await api.call('POST', `/api/v1/tg/orders/${partlyId}/cancel`, {
+        body: { reason: 'e2e' },
+      });
+      expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200);
+      expect(await walletOf(wallet)).toMatchObject({
+        availablePoints: before.availablePoints,
+        reservedPoints: before.reservedPoints,
+      });
+
+      const whole = await api.call<{ order: { id: string; paymentType: string } }>(
+        'POST',
+        '/api/v1/tg/orders',
+        { body: { ...CART(), redeemPoints: 10_000, requestId: `e2e-${randomUUID()}` } },
+      );
+      expect(whole.status, JSON.stringify(whole.body)).toBe(201);
+      expect(whole.body.data.order.paymentType).toBe('POINTS');
+      const wholeId = whole.body.data.order.id;
+      const sent = await api.call<{ devCode?: string }>(
+        'POST',
+        `/api/v1/tg/orders/${wholeId}/delivery-code`,
+      );
+      expect(sent.status, JSON.stringify(sent.body)).toBe(200);
+      const confirmed = await api.call<{ order: { status: string; pointsOnly: boolean } }>(
+        'POST',
+        `/api/v1/tg/orders/${wholeId}/confirm-delivery`,
+        { body: { code: sent.body.data.devCode } },
+      );
+      expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(200);
+      expect(confirmed.body.data.order).toMatchObject({ status: 'DELIVERED', pointsOnly: true });
+      expect(await walletOf(wallet)).toMatchObject({
+        availablePoints: before.availablePoints - 10_000,
+        reservedPoints: before.reservedPoints,
+        totalRedeemed: before.totalRedeemed + 10_000,
+      });
+
+      // Every wallet still agrees with its ledger and its orders.
+      const reconciliation = await maker.post<{ ok: boolean }>('/api/v1/points/reconciliation');
+      expect(reconciliation.body.data, JSON.stringify(reconciliation.body.data)).toMatchObject({
+        ok: true,
+      });
+    },
+  );
 
   it.runIf(process.env.E2E_AFFILIATE_PHONE && process.env.ALLOW_MINIAPP_BYPASS === 'true')(
     'gives the affiliate the same wallet in the super-app mini app',
@@ -458,6 +670,95 @@ describe('referral program and Points & Rewards, end to end', () => {
       );
       expect(quote.status, JSON.stringify(quote.body)).toBe(200);
       expect(quote.body.data).toMatchObject({ totalAmount: 1000, points: { available: 100 } });
+    },
+  );
+
+  it.runIf(TG_USER && process.env.ALLOW_MINIAPP_BYPASS === 'true')(
+    'places orders of different customers at the same moment on every channel, without deadlocks',
+    async () => {
+      // Each order's transaction inserts its lines and then reads them back
+      // (stock): on a small OrderItem table SQL Server used to scan it there,
+      // and two orders placed together deadlocked.
+      await db.telegramUser.upsert({
+        where: { telegramUserId: TG_USER! },
+        update: { borrowerId: BUYER, phoneLinkedAt: new Date() },
+        create: { telegramUserId: TG_USER!, borrowerId: BUYER, phoneLinkedAt: new Date() },
+      });
+      const connected = await api.call<{ tokens: { accessToken: string } }>(
+        'POST',
+        '/api/v1/borrower-auth/dev-connect',
+      );
+      expect(connected.status, JSON.stringify(connected.body)).toBe(200);
+      const miniToken = connected.body.data.tokens.accessToken;
+      // New web customers: each phone may place 5 web orders in 10 minutes.
+      const webCustomers = await Promise.all([1, 2, 3].map(() => shopper(`251${nineDigits()}`)));
+
+      const web = (cart: ReturnType<typeof CART>) =>
+        webCustomers.map((c) => c.post<{ id: string }>('/api/v1/storefront/orders', cart));
+      const mini = (cart: ReturnType<typeof CART>) =>
+        api.call<{ id: string }>('POST', '/api/v1/bnpl/orders', {
+          token: miniToken,
+          body: {
+            borrowerId: AFFILIATE,
+            merchantId: shop.merchantId,
+            items: cart.items,
+            paymentType: 'DIRECT',
+          },
+        });
+      const telegram = (cart: ReturnType<typeof CART>) =>
+        api.call<{ order: { id: string } }>('POST', '/api/v1/tg/orders', { body: cart });
+
+      let started = Date.now();
+      const replies = await Promise.all([...web(CART()), telegram(CART()), mini(CART())]);
+      expect(
+        replies.map((r) => r.status),
+        JSON.stringify(replies.map((r) => r.body)),
+      ).toEqual([201, 201, 201, 201, 201]);
+      expect(Date.now() - started).toBeLessThan(4_500);
+
+      // A stock-tracked item with 2 left: four orders at once (web and the mini
+      // app) place exactly two.
+      const location = await db.stockLocation.create({
+        data: { name: 'E2E shop floor', merchantId: shop.merchantId, status: 'ACTIVE' },
+      });
+      const tracked = await db.item.create({
+        data: {
+          merchantId: shop.merchantId,
+          categoryId: shop.categoryId,
+          name: 'E2E tracked kettle',
+          price: 500,
+          sellingOption: 'BOTH',
+          status: 'ACTIVE',
+          requiresMerchantAvailabilityConfirmation: false,
+          trackInventory: true,
+        },
+      });
+      const level = await db.combinationInventoryLevel.create({
+        data: {
+          itemId: tracked.id,
+          locationId: location.id,
+          combinationKey: '',
+          optionValueIds: '[]',
+          quantityOnHand: 2,
+        },
+      });
+      started = Date.now();
+      const trackedCart = { items: [{ itemId: tracked.id, quantity: 1, optionSelections: [] }] };
+      const stocked = await Promise.all([...web(trackedCart), mini(trackedCart)]);
+      const statuses = stocked.map((r) => r.status);
+      expect(
+        statuses.filter((s) => s === 201),
+        JSON.stringify(stocked.map((r) => r.body)),
+      ).toHaveLength(2);
+      // The others are refused for the stock, never as a deadlock's victim.
+      for (const refused of stocked.filter((r) => r.status !== 201)) {
+        expect(refused.status, JSON.stringify(refused.body)).toBe(409);
+        expect(refused.body.error?.code ?? 'CONFLICT').not.toBe('CONCURRENCY_CONFLICT');
+      }
+      expect(Date.now() - started).toBeLessThan(4_500);
+      expect(
+        await db.combinationInventoryLevel.findUniqueOrThrow({ where: { id: level.id } }),
+      ).toMatchObject({ quantityOnHand: 2, reservedQuantity: 2 });
     },
   );
 });

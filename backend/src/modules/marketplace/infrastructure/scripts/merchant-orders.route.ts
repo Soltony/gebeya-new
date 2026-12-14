@@ -307,6 +307,23 @@ export function merchantOrdersRoute(deps: ScriptDeps, extensions: MerchantOrders
         }
       }
 
+      // A pay-later order is delivered by the customer confirming it: that is
+      // what checks the loan provider's funds, creates the loan and pays the
+      // shop. Marked delivered here, the customer would keep the goods with no loan.
+      if (
+        status === 'DELIVERED' &&
+        order.status !== 'DELIVERED' &&
+        (order.paymentType === 'BNPL' || order.loanApplicationId)
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              'The customer confirms delivery of pay-later orders. Their loan is created, and the shop paid, when they do.',
+          },
+          { status: 400 },
+        );
+      }
+
       // Loyalty points on the order: the bank pays the merchant for them once
       // the order is delivered, so delivery needs the order's money first.
       const usesPoints = await orderUsesPoints(id);

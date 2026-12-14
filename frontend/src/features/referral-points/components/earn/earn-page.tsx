@@ -2,6 +2,7 @@
 
 import { useLocale, useTranslations } from 'next-intl';
 import {
+  Check,
   Clock,
   Coins,
   Copy,
@@ -12,9 +13,10 @@ import {
   Share2,
   ShoppingBag,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { cn } from '@/shared/lib/cn';
 import { useToast } from '@/shared/gebeya/hooks/use-toast';
+import { toast as appToast } from '@/shared/ui/toaster';
 import {
   MiniHeader,
   tabHref,
@@ -194,45 +196,104 @@ function PointsCard({ api }: Readonly<{ api: EarnApi }>) {
   );
 }
 
-/** The customer's code: copy and share it. */
-function CodeCard({ affiliate }: Readonly<{ affiliate: NonNullable<MyReferral['affiliate']> }>) {
-  const tr = useTranslations('referralPoints.earnPage');
+/**
+ * How a channel shares the customer's code. The NIB app has no link to share;
+ * the web shop and Telegram send friends to where they shop, Telegram through
+ * its own share sheet.
+ */
+export interface EarnShare {
+  channel: 'web' | 'telegram';
+  /** Where friends shop (read when sharing); null when there is no link. */
+  link: () => string | null;
+  /** The channel's own share sheet; false when it can't open (then the browser's, or a copy). */
+  open?: (text: string, link: string) => boolean;
+}
+
+/** A message confirming what the customer did, or why it didn't work. */
+export interface EarnMessage {
+  title: string;
+  description?: string;
+  error?: boolean;
+}
+
+/**
+ * How a channel shows the Earn page's messages. The NIB app has its own toasts
+ * (the default); the web shop and Telegram pass `appToasts`, the toasts
+ * mounted on their pages.
+ */
+export type EarnNotify = (message: EarnMessage) => void;
+
+/** The application's toasts (mounted on every page). */
+export const appToasts: EarnNotify = ({ title, description, error }) => {
+  if (error) appToast.error(title, { description });
+  else appToast.success(title, { description });
+};
+
+/** The channel's messages, or the NIB app's toasts. */
+function useNotify(notify?: EarnNotify): EarnNotify {
   const { toast } = useToast();
+  return (
+    notify ??
+    (({ title, description, error }) =>
+      toast({ title, description, variant: error ? 'destructive' : undefined }))
+  );
+}
+
+/** How long a button says "Copied" after it worked. */
+const COPIED_MS = 2500;
+
+/** The customer's code: copy and share it. */
+function CodeCard({
+  affiliate,
+  share,
+  notify,
+}: Readonly<{
+  affiliate: NonNullable<MyReferral['affiliate']>;
+  share?: EarnShare;
+  notify?: EarnNotify;
+}>) {
+  const tr = useTranslations('referralPoints.earnPage');
+  const say = useNotify(notify);
   const { code } = affiliate;
   const inactive = affiliate.status !== 'ACTIVE';
+  // The button itself says it worked for a moment, wherever the messages show.
+  const [copied, setCopied] = useState<'code' | 'message' | null>(null);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(null), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
 
   const copyCode = async () => {
-    const ok = await copyText(code);
-    toast(
-      ok
-        ? { title: tr('codeCopied') }
-        : {
-            title: tr('couldNotCopy'),
-            description: tr('yourCodeIs', { code }),
-            variant: 'destructive',
-          },
-    );
+    if (await copyText(code)) {
+      setCopied('code');
+      say({ title: tr('codeCopied') });
+    } else {
+      say({ title: tr('couldNotCopy'), description: tr('yourCodeIs', { code }), error: true });
+    }
   };
   const shareCode = async () => {
-    const text = tr('shareText', { code });
+    const link = share?.link() ?? null;
+    const text = !share
+      ? tr('shareText', { code })
+      : share.channel === 'telegram'
+        ? tr('shareTextTelegram', { code })
+        : tr('shareTextWeb', { code });
+    if (link && share?.open?.(text, link)) return;
     if (typeof navigator.share === 'function') {
       try {
-        await navigator.share({ text });
+        await navigator.share(link ? { text, url: link } : { text });
         return;
       } catch (e) {
         if ((e as DOMException)?.name === 'AbortError') return;
       }
     }
-    const ok = await copyText(text);
-    toast(
-      ok
-        ? { title: tr('messageCopied'), description: tr('pasteItInAny') }
-        : {
-            title: tr('couldNotShare'),
-            description: tr('yourCodeIs', { code }),
-            variant: 'destructive',
-          },
-    );
+    if (await copyText(link ? `${text} ${link}` : text)) {
+      setCopied('message');
+      say({ title: tr('messageCopied'), description: tr('pasteItInAny') });
+    } else {
+      say({ title: tr('couldNotShare'), description: tr('yourCodeIs', { code }), error: true });
+    }
   };
 
   return (
@@ -250,8 +311,21 @@ function CodeCard({ affiliate }: Readonly<{ affiliate: NonNullable<MyReferral['a
         </p>
       ) : null}
       <div className="mt-4 grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => void copyCode()} className={btn.outline}>
-          <Copy className="h-4 w-4" aria-hidden /> {tr('copy')}
+        <button
+          type="button"
+          onClick={() => void copyCode()}
+          className={cn(
+            btn.outline,
+            'transition-colors',
+            copied === 'code' && 'border-emerald-600/40 bg-emerald-50 text-emerald-800',
+          )}
+        >
+          {copied === 'code' ? (
+            <Check className="h-4 w-4" aria-hidden />
+          ) : (
+            <Copy className="h-4 w-4" aria-hidden />
+          )}{' '}
+          {copied === 'code' ? tr('copied') : tr('copy')}
         </button>
         <button
           type="button"
@@ -259,17 +333,30 @@ function CodeCard({ affiliate }: Readonly<{ affiliate: NonNullable<MyReferral['a
           disabled={inactive}
           className={cn(btn.primary, 'px-3')}
         >
-          <Share2 className="h-4 w-4" aria-hidden /> {tr('share')}
+          {copied === 'message' ? (
+            <Check className="h-4 w-4" aria-hidden />
+          ) : (
+            <Share2 className="h-4 w-4" aria-hidden />
+          )}{' '}
+          {copied === 'message' ? tr('copied') : tr('share')}
         </button>
       </div>
+      {/* Read out by screen readers when a copy worked. */}
+      <p role="status" className="sr-only">
+        {copied === 'code' ? tr('codeCopied') : copied === 'message' ? tr('messageCopied') : ''}
+      </p>
     </section>
   );
 }
 
 /** Not an affiliate yet: get a code, or why not yet. */
-function GetCodeCard({ referral, api }: Readonly<{ referral: MyReferral; api: EarnApi }>) {
+function GetCodeCard({
+  referral,
+  api,
+  notify,
+}: Readonly<{ referral: MyReferral; api: EarnApi; notify?: EarnNotify }>) {
   const tr = useTranslations('referralPoints.earnPage');
-  const { toast } = useToast();
+  const say = useNotify(notify);
   const register = useRegisterReferral(api);
   const reasons = referral.registration?.reasons ?? [];
   const eligible = referral.open && !!referral.registration?.eligible;
@@ -287,15 +374,15 @@ function GetCodeCard({ referral, api }: Readonly<{ referral: MyReferral; api: Ea
           onClick={() =>
             register.mutate(undefined, {
               onSuccess: (result) =>
-                toast({
+                say({
                   title: tr('yourCodeIsReady'),
                   description: tr('shareWithYourFriends', { code: result.code }),
                 }),
               onError: (e) =>
-                toast({
+                say({
                   title: tr('couldNotGetYour'),
                   description: errorMessage(e, tr('pleaseTryAgain')),
-                  variant: 'destructive',
+                  error: true,
                 }),
             })
           }
@@ -400,7 +487,12 @@ function History({ api }: Readonly<{ api: EarnApi }>) {
  * The customer's points, their referral code and what it earned: the body of
  * the Earn page on every channel (the mini app, the web shop, Telegram).
  */
-export function EarnContent({ api, className }: Readonly<{ api: EarnApi; className?: string }>) {
+export function EarnContent({
+  api,
+  share,
+  notify,
+  className,
+}: Readonly<{ api: EarnApi; share?: EarnShare; notify?: EarnNotify; className?: string }>) {
   const tr = useTranslations('referralPoints.earnPage');
   const td = useTranslations('referralPoints.describe');
   const referral = useMyReferral(api);
@@ -433,9 +525,9 @@ export function EarnContent({ api, className }: Readonly<{ api: EarnApi; classNa
       ) : (
         <>
           {referral.data.affiliate ? (
-            <CodeCard affiliate={referral.data.affiliate} />
+            <CodeCard affiliate={referral.data.affiliate} share={share} notify={notify} />
           ) : (
-            <GetCodeCard referral={referral.data} api={api} />
+            <GetCodeCard referral={referral.data} api={api} notify={notify} />
           )}
 
           {howItWorks.length ? (

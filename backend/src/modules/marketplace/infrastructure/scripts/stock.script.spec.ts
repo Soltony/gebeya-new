@@ -44,9 +44,10 @@ const fakePrisma: Row = {
     },
   },
   orderItem: {
+    // By order (the line ids), then by id and stockTracked, as reserveOrderStock reads them.
     findMany: async ({ where }: Row) =>
       db.lines
-        .filter((l) => l.orderId === where.orderId && l.stockTracked)
+        .filter((l) => matches(l, where))
         .map((l) => ({
           ...l,
           stockAllocations: db.allocations.filter(
@@ -144,6 +145,34 @@ describe('reserveOrderStock', () => {
     expect(db.movements).toMatchObject([
       { type: 'RESERVE', reservedChange: 3, onHandAfter: 5, reservedAfter: 3, orderId: 'order1' },
     ]);
+  });
+
+  test('finds the order’s lines through their ids, never by filtering OrderItem on stockTracked', async () => {
+    // Filtering on orderId and stockTracked lets SQL Server scan OrderItem,
+    // which deadlocks with another order placed at the same moment.
+    db.levels = [level('b', 'piassa', 5)];
+    db.lines = [line(1), { ...line(1), id: 'other', orderId: 'order2' }];
+    const findMany = vi.spyOn(fakePrisma.orderItem, 'findMany');
+
+    await reserveOrderStock(tx, 'order1');
+
+    const calls = findMany.mock.calls as Array<[Row]>;
+    expect(calls.map(([args]) => args.where)).toEqual([
+      { orderId: 'order1' },
+      { id: { in: ['line1'] }, stockTracked: true },
+    ]);
+    expect(calls[0]![0].select).toEqual({ id: true });
+    expect(db.allocations).toMatchObject([{ orderItemId: 'line1', quantity: 1 }]);
+    findMany.mockRestore();
+  });
+
+  test('reads nothing more for an order with no lines', async () => {
+    const findMany = vi.spyOn(fakePrisma.orderItem, 'findMany');
+
+    await expect(reserveOrderStock(tx, 'empty')).resolves.toEqual([]);
+
+    expect(findMany).toHaveBeenCalledTimes(1);
+    findMany.mockRestore();
   });
 
   test('splits a line no single location can supply', async () => {
