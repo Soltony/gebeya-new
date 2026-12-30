@@ -11,7 +11,7 @@ vi.mock('@/infrastructure/api/backend', async () =>
   (await import('@/testing/bff')).backendModule(),
 );
 
-const { loadYagoutCheckout, yagoutHandoff, yagoutReturn, yagoutWebhook } =
+const { loadYagoutCheckout, loadYagoutHandoff, yagoutReturn, yagoutWebhook } =
   await import('./yagout-checkout.routes');
 
 const REF = 'refabc123xyz';
@@ -38,35 +38,35 @@ async function destination(handler: unknown, ref: string = REF, method = 'GET') 
 
 beforeEach(() => bff.reset());
 
-describe('yagoutHandoff', () => {
+describe('loadYagoutHandoff', () => {
   const show = (changes: Partial<Record<keyof typeof view, unknown>> = {}) =>
     bff.reply(`GET /yagout-checkout/${REF}`, { data: { ...view, ...changes } });
 
-  it('takes the customer to YagoutPay’s page', async () => {
+  it('leads to YagoutPay’s page while the payment can be made there', async () => {
     show();
-    expect(await destination(yagoutHandoff)).toBe(PAGE);
+    expect(await loadYagoutHandoff(REF)).toEqual({ url: PAGE, view });
   });
 
-  it('once there is nothing to pay, goes to the order, or to the result for a Telegram customer', async () => {
+  it('once there is nothing to pay, leads to the order, or to the result for a Telegram customer', async () => {
     show({ state: 'PAID', checkoutUrl: null });
-    expect(await destination(yagoutHandoff)).toBe('/store/orders/o1');
+    expect(await loadYagoutHandoff(REF)).toEqual({ path: '/store/orders/o1' });
     show({ state: 'PAID', checkoutUrl: null, channel: 'TELEGRAM', orderPath: null });
-    expect(await destination(yagoutHandoff)).toBe(`${RESULT}?ref=${REF}`);
+    expect(await loadYagoutHandoff(REF)).toEqual({ path: `${RESULT}?ref=${REF}` });
   });
 
   it.each(['https://evil.example/checkout', 'http://portal.yagoutpay.com/', 'javascript:alert(1)'])(
-    'takes nobody to a page that is not YagoutPay’s: %s',
+    'leads nobody to a page that is not YagoutPay’s: %s',
     async (checkoutUrl) => {
       show({ checkoutUrl });
-      expect(await destination(yagoutHandoff)).toBe('/store/orders/o1');
+      expect(await loadYagoutHandoff(REF)).toEqual({ path: '/store/orders/o1' });
     },
   );
 
-  it('a payment that cannot be found, or a backend that cannot be reached, still ends in a page', async () => {
+  it('a payment that cannot be found, or a backend that cannot be reached, still leads to a page', async () => {
     bff.reply(`GET /yagout-checkout/${REF}`, bff.error(404, 'NOT_FOUND'));
-    expect(await destination(yagoutHandoff)).toBe(RESULT);
+    expect(await loadYagoutHandoff(REF)).toEqual({ path: RESULT });
     bff.reply(`GET /yagout-checkout/${REF}`, bff.error(503, 'UNAVAILABLE'));
-    expect(await destination(yagoutHandoff)).toBe(RESULT);
+    expect(await loadYagoutHandoff(REF)).toEqual({ path: RESULT });
   });
 });
 
@@ -139,8 +139,8 @@ describe('yagoutWebhook', () => {
   });
 });
 
-it('all three declare that there is no session or CSRF token', () => {
-  for (const handler of [yagoutHandoff, yagoutReturn, yagoutWebhook]) {
+it('both routes declare that there is no session or CSRF token', () => {
+  for (const handler of [yagoutReturn, yagoutWebhook]) {
     expect(handler.selfAuthenticated).toBe(true);
   }
 });

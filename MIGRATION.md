@@ -187,16 +187,20 @@ app and the Telegram Mini App. Not in the original application.
   https://portal.yagoutpay.com/docs, since 2026-12-30, migration
   `20261230090000_yagout_checkout_url`). Paying opens a checkout session at
   YagoutPay for the order's amount, and `/pay/yagout/<ref>` takes the customer to
-  its page. Only YagoutPay's answer to our own status call settles a payment. It
-  is asked when the customer comes back, while the order is open on a screen, when
-  its webhook calls, and in the background (job `gebeya:yagout-status`, every
-  minute) for a day after the payment was started. The backend therefore needs
-  outbound HTTPS to `portal.yagoutpay.com`. `backend/.env.example` explains the
-  settings: test keys go with the sandbox address, live keys with the live one. On
-  the sandbox no money moves and every payment succeeds, so customers see
-  "YagoutPay (test)". The webhook, `https://<host>/api/payments/yagout/webhook` with
-  the `payment.*` and `checkout.*` events, is optional: it only makes the answer
-  come sooner.
+  its page. That is a page which sends the browser on, not a redirect: the web
+  server in front of the frontend may put its own host into redirects to other
+  sites (IIS does with ARR's *Reverse rewrite host in response headers*), and
+  customers then landed on `/login`. YagoutPay sends them back to the backend's
+  `PUBLIC_APP_URL`, so that must be the address customers use. Only YagoutPay's
+  answer to our own status call settles a payment. It is asked when the customer
+  comes back, while the order is open on a screen, when its webhook calls, and in
+  the background (job `gebeya:yagout-status`, every minute) for a day after the
+  payment was started. The backend therefore needs outbound HTTPS to
+  `portal.yagoutpay.com`. `backend/.env.example` explains the settings: test keys
+  go with the sandbox address, live keys with the live one. On the sandbox no
+  money moves and every payment succeeds, so customers see "YagoutPay (test)". The
+  webhook, `https://<host>/api/payments/yagout/webhook` with the `payment.*` and
+  `checkout.*` events, is optional: it only makes the answer come sooner.
 - **Fourth kind of session: shopper.** `backend/src/modules/storefront`:
   `/shopper-auth/otp|verify|token/refresh|logout|me` issue KV sessions with only
   the `SHOPPER` role; `@ShopperAccess()` endpoints accept nothing else, and

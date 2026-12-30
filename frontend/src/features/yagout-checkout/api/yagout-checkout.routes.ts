@@ -29,11 +29,15 @@ const PATIENT = { timeoutMs: 30_000, retries: 0 };
 /** An event is a small JSON object; the backend takes no more than this either. */
 const WEBHOOK_MAX_LENGTH = 64 * 1024;
 
-/** 303, so the browser follows with a GET. Not kept: where it leads changes with the payment. */
-function seeOther(location: string): NextResponse {
+/**
+ * To a page of ours. 303, so the browser follows with a GET. Not kept: where it
+ * leads changes with the payment. Never to another site: a web server in front of
+ * this one may put its own host into such a redirect (see app/pay/yagout/[ref]).
+ */
+function seeOther(path: string): NextResponse {
   return new NextResponse(null, {
     status: 303,
-    headers: { location, 'cache-control': 'no-store' },
+    headers: { location: path, 'cache-control': 'no-store' },
   });
 }
 
@@ -54,16 +58,17 @@ export async function loadYagoutCheckout(ref: unknown): Promise<YagoutCheckoutVi
 }
 
 /**
- * /pay/yagout/[ref]: takes the customer to YagoutPay's page. The web shop links
- * here, and the Telegram Mini App opens it in an external browser. Once there is
- * nothing to pay (any more), it goes to the page that says how the payment stands.
+ * Where our link to a payment (/pay/yagout/[ref]) leads: to YagoutPay's page
+ * (`url`), or once there is nothing to pay (any more), to the page of ours that
+ * says how the payment stands (`path`).
  */
-export const yagoutHandoff = selfAuthenticated(async (_req: Request, context: AttemptParams) => {
-  const { ref } = await context.params;
+export async function loadYagoutHandoff(
+  ref: string,
+): Promise<{ url: string; view: YagoutCheckoutView } | { path: string }> {
   const view = await loadYagoutCheckout(ref);
-  if (view?.checkoutUrl && isYagoutUrl(view.checkoutUrl)) return seeOther(view.checkoutUrl);
-  return seeOther(view?.orderPath ?? checkoutResultPath(view ? ref : undefined));
-});
+  if (view?.checkoutUrl && isYagoutUrl(view.checkoutUrl)) return { url: view.checkoutUrl, view };
+  return { path: view?.orderPath ?? checkoutResultPath(view ? ref : undefined) };
+}
 
 /** /api/payments/yagout/return/[ref]: where YagoutPay sends the customer when it is done. */
 export const yagoutReturn = selfAuthenticated(async (_req: Request, context: AttemptParams) => {
