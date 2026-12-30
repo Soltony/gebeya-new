@@ -89,6 +89,8 @@ const envFields = z.object({
   API_DEFAULT_VERSION: z.string().min(1).default('1'),
   TRUST_PROXY: z.string().default('loopback'),
   BODY_LIMIT: z.string().default('1mb'),
+  /** Outgoing HTTPS also accepts the certificates this machine trusts (system-certificates.ts). */
+  NODE_USE_SYSTEM_CA: bool.default(false),
   /** Browser-facing URL of the product (links in e-mails). */
   PUBLIC_APP_URL: z.url().default('http://localhost:3000'),
   /** Sender address of every e-mail (the display name comes from the "mail.fromName" setting). */
@@ -359,20 +361,14 @@ const envFields = z.object({
   /** Seconds a status check may take (default 20). */
   NIB_PUSH_STATUS_TIMEOUT_SECONDS: optionalNumber(z.coerce.number().int().min(5).max(60)),
 
-  // ── Gebeya: YagoutPay wallet push payments ─────────────────────────────────
-  /** Checkout page (UAT: https://uatcheckout.yagoutpay.com/ms-transaction-core-1-0/paymentRedirection/checksumGatewayPage). */
-  YAGOUTPAY_POST_URL: optionalUrl,
-  /** me_id and the base64 AES-256 key YagoutPay issued. */
-  YAGOUTPAY_MERCHANT_ID: optionalText,
-  YAGOUTPAY_ENCRYPTION_KEY: optionalText,
-  /** Default "yagout". */
-  YAGOUTPAY_AGGREGATOR_ID: optionalText,
-  /** Sent as the customer's e-mail: YagoutPay requires one, customers have none on file. All four set = YagoutPay offered. */
-  YAGOUTPAY_CUSTOMER_EMAIL: optionalText,
-  /** mobile_no as 09XXXXXXXX (local, default), 9XXXXXXXX (national) or 2519XXXXXXXX (international). */
-  YAGOUTPAY_PHONE_FORMAT: optionalText.pipe(
-    z.enum(['local', 'national', 'international']).optional(),
-  ),
+  // ── Gebeya: YagoutPay checkout ─────────────────────────────────────────────
+  /** Live https://portal.yagoutpay.com/api/v1; sandbox https://portal.yagoutpay.com/api/sandbox/v1. */
+  YAGOUTPAY_BASE_URL: optionalUrl,
+  /** Publishable (yp_pk_…) and secret (yp_sk_…) key, live or test like the address. All three set = YagoutPay offered. */
+  YAGOUTPAY_CLIENT_ID: optionalText,
+  YAGOUTPAY_CLIENT_SECRET: optionalText,
+  /** Signs YagoutPay's webhooks (whsec_…). Without it they are refused, and payments are found by asking alone. */
+  YAGOUTPAY_WEBHOOK_SECRET: optionalText,
 });
 
 type EnvFields = z.output<typeof envFields>;

@@ -462,8 +462,10 @@ export function pushPaymentsScript(deps: ScriptDeps) {
   // Applying the bank's result
   // ---------------------------------------------------------------------------
 
-  /** RESPONSE: what YagoutPay's page sent back for a checkout (yagout-checkout), settled here too. */
-  type ResultSource = 'CALLBACK' | 'STATUS' | 'MANUAL' | 'RESPONSE';
+  type ResultSource = 'CALLBACK' | 'STATUS' | 'MANUAL';
+
+  /** How a result is applied: see decideTransition. */
+  type ApplyOptions = { manual?: boolean; successIsFinal?: boolean };
 
   /** Ties an FT to this attempt; an FT can settle only one payment. */
   async function recordFt(tx: Prisma.TransactionClient, cbsReference: string, attemptId: string) {
@@ -518,12 +520,12 @@ export function pushPaymentsScript(deps: ScriptDeps) {
   async function applyOnce(
     attemptId: string,
     result: PushResult,
-    manual = false,
+    options: ApplyOptions = {},
   ): Promise<PushTransition | null | 'RACED'> {
     return prisma.$transaction(async (tx) => {
       const attempt = await tx.directPendingPayment.findUnique({ where: { id: attemptId } });
       if (!attempt) return null;
-      const decision = decideTransition(attempt.status, result, attempt.amount, { manual });
+      const decision = decideTransition(attempt.status, result, attempt.amount, options);
       if (!decision) return null;
 
       // Conditional on the status just read, so concurrent callbacks and status
@@ -665,13 +667,14 @@ export function pushPaymentsScript(deps: ScriptDeps) {
     attemptId: string,
     result: PushResult,
     source: ResultSource,
+    options: Pick<ApplyOptions, 'successIsFinal'> = {},
   ): Promise<PushTransition | null> {
     let transition: PushTransition | null = null;
     try {
       // Re-read and retry when a concurrent result changed the status first, so
       // e.g. a success arriving just after a failure still lands (as PROCESSING).
       for (let tries = 0; tries < 3; tries++) {
-        const applied = await applyOnce(attemptId, result);
+        const applied = await applyOnce(attemptId, result, options);
         if (applied === 'RACED') continue;
         transition = applied;
         break;
@@ -707,7 +710,7 @@ export function pushPaymentsScript(deps: ScriptDeps) {
     };
     let transition: PushTransition | null = null;
     for (let tries = 0; tries < 3; tries++) {
-      const applied = await applyOnce(attemptId, result, true);
+      const applied = await applyOnce(attemptId, result, { manual: true });
       if (applied === 'RACED') continue;
       transition = applied;
       break;

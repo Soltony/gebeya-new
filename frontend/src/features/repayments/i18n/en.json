@@ -40,11 +40,11 @@
       "resolveRequestSubmittedFor": "Resolve request submitted for approval.",
       "noAccount": "no account",
       "markPaid": "Mark Paid",
-      "onlyForAPayment": "Only for a payment YagoutPay shows as successful: enter its reference from the YagoutPay portal (pg_ref, e.g. AG_20250509_70404212C3018F132BAF). ",
+      "onlyForAPayment": "Only for a payment YagoutPay shows as successful: enter its reference from the YagoutPay portal, exactly as it is shown there. ",
       "onlyForAPayment2": "Only for a payment the customer was debited for: enter the FT reference from the bank statement. ",
       "yagoutpayReference": "YagoutPay Reference",
       "ftReference": "FT Reference",
-      "eGAg20250509": "e.g. AG_20250509_70404212C3018F132BAF",
+      "eGYagoutpayReference": "As the YagoutPay portal shows it",
       "eGFt252748hg7n": "e.g. FT252748HG7N",
       "submitForApproval": "Submit for Approval"
     },

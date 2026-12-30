@@ -7,8 +7,12 @@ import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps
 
 const FT_PATTERN = /^[A-Z0-9]{6,32}$/;
 
-/** YagoutPay's references, e.g. AG_20250509_70404212C3018F132BAF (pg_ref) or 2058701746715046364 (ag_ref). */
-const YAGOUT_REFERENCE_PATTERN = /^[A-Z0-9][A-Z0-9_-]{5,63}$/;
+/**
+ * YagoutPay's references: its checkout session (2a12ffc8-1d67-46f8-87ba-3b62000e8ac7), or
+ * AG_20250509_70404212C3018F132BAF on payments from before 2026-12. Upper and lower case
+ * differ in them.
+ */
+const YAGOUT_REFERENCE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{5,99}$/;
 
 export function directPendingPaymentsResolveRoute(deps: ScriptDeps) {
   const { prisma, createAuditLog, getUserFromSession } = deps;
@@ -41,8 +45,8 @@ export function directPendingPaymentsResolveRoute(deps: ScriptDeps) {
     const paymentId = body?.directPendingPaymentId
       ? String(body.directPendingPaymentId).trim()
       : null;
-    const ftReference = body?.ftReference ? String(body.ftReference).trim().toUpperCase() : null;
-    if (!paymentId || !ftReference) {
+    const reference = body?.ftReference ? String(body.ftReference).trim() : null;
+    if (!paymentId || !reference) {
       return NextResponse.json(
         { error: 'Missing directPendingPaymentId or ftReference' },
         { status: 400 },
@@ -65,12 +69,14 @@ export function directPendingPaymentsResolveRoute(deps: ScriptDeps) {
       },
     });
     if (!payment) return NextResponse.json({ error: 'Payment not found' }, { status: 404 });
-    if (payment.method === YAGOUT_CHECKOUT_METHOD) {
+    const isYagout = payment.method === YAGOUT_CHECKOUT_METHOD;
+    const ftReference = isYagout ? reference : reference.toUpperCase();
+    if (isYagout) {
       if (!YAGOUT_REFERENCE_PATTERN.test(ftReference)) {
         return NextResponse.json(
           {
             error:
-              'The YagoutPay reference should be 6-64 letters, digits, "_" or "-", e.g. AG_20250509_70404212C3018F132BAF.',
+              'The YagoutPay reference should be 6-100 letters, digits, "_" or "-", as its portal shows it.',
           },
           { status: 400 },
         );

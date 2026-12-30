@@ -27,6 +27,7 @@ describe('envSchema', () => {
     expect(env.SERVICE_CLIENTS.get('bff')).toHaveLength(32);
     expect(env.PAYLOAD_ENCRYPTION_KEYS.get('k1')).toHaveLength(32);
     expect(env.CORS_ORIGINS).toEqual([]);
+    expect(env.NODE_USE_SYSTEM_CA).toBe(false);
   });
 
   it('parses booleans, lists and an empty audit key', () => {
@@ -34,11 +35,13 @@ describe('envSchema', () => {
       ...base,
       LOG_PRETTY: 'yes',
       SMTP_SECURE: '1',
+      NODE_USE_SYSTEM_CA: '1',
       CORS_ORIGINS: 'http://a, http://b,',
       AUDIT_CHAIN_KEY: '',
     });
     expect(env.LOG_PRETTY).toBe(true);
     expect(env.SMTP_SECURE).toBe(true);
+    expect(env.NODE_USE_SYSTEM_CA).toBe(true);
     expect(env.CORS_ORIGINS).toEqual(['http://a', 'http://b']);
     expect(env.AUDIT_CHAIN_KEY).toBeUndefined();
   });

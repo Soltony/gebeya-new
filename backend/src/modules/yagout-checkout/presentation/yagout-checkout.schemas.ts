@@ -1,18 +1,18 @@
 import { z } from 'zod';
 
-/** The reference we gave the attempt: letters and digits, as YagoutPay's order_no. */
+/** The reference we gave the attempt: letters and digits, as YagoutPay's requestId. */
 export const TransactionRefSchema = z.string().regex(/^[A-Za-z0-9]{1,70}$/);
 
-/** Base64 of an encrypted section; far longer than any YagoutPay sends is not one of its answers. */
-const encrypted = z.string().max(8_000).optional();
-
-export const YagoutReturnSchema = z.object({
-  outcome: z.string().max(20),
-  txn_response: encrypted,
-  me_id: z.string().max(40).optional(),
-  pg_details: encrypted,
-  txn_details: encrypted,
-  other_details: encrypted,
-  fraud_details: encrypted,
-});
+export const YagoutReturnSchema = z.object({ ref: TransactionRefSchema });
 export type YagoutReturnBody = z.infer<typeof YagoutReturnSchema>;
+
+/** The BFF refuses anything longer; an event is a small JSON object. */
+const EVENT_MAX_LENGTH = 64 * 1024;
+
+export const YagoutWebhookSchema = z.object({
+  /** The body's exact text, which the signature covers. */
+  rawBody: z.string().max(EVENT_MAX_LENGTH),
+  /** X-YagoutPay-Signature. */
+  signature: z.string().max(200),
+});
+export type YagoutWebhookBody = z.infer<typeof YagoutWebhookSchema>;

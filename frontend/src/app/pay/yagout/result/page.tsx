@@ -10,16 +10,15 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t('resultTitle') };
 }
 
-/** Never echoes the query string: it only picks which recorded payment to show. */
-const REFERENCE = /^[A-Za-z0-9]{1,70}$/;
-
-/** Where YagoutPay's return lands when there is no order page to send the customer to. */
+/**
+ * Where YagoutPay's return lands when there is no order page to send the customer
+ * to. Never echoes the query string: it only picks which recorded payment to show.
+ */
 export default async function YagoutResultPage({
   searchParams,
 }: Readonly<{ searchParams: Promise<Record<string, string | string[] | undefined>> }>) {
   const { ref } = await searchParams;
-  const view =
-    typeof ref === 'string' && REFERENCE.test(ref) ? await loadYagoutCheckout(ref) : null;
+  const view = await loadYagoutCheckout(ref);
   const bot = env().TELEGRAM_BOT_USERNAME;
   return (
     <BlankLayout>

@@ -4,7 +4,7 @@
  *
  *   public    integration callbacks (they authenticate themselves), the
  *             Telegram Mini App (initData on every call), the mini-app sign-in,
- *             YagoutPay's hand-off pages (a customer's browser, with no session)
+ *             the way to YagoutPay's page and back (a browser with no session)
  *   borrower  the mini app (super app users): pages redirect to /loan/connect
  *   either    URLs both a staff screen and the mini app call
  *   shopper   the web shop (/store): open to everyone; the shopper session (a
@@ -79,8 +79,5 @@ export function gebeyaZone(path: string): GebeyaZone | null {
 
 /** The Telegram Mini App is framed by Telegram Web; nothing else may be framed. */
 export const isTelegramMiniApp = (path: string) => under(path, '/tg');
-
-/** The one page that posts a form to another site: the customer's request to YagoutPay. */
-export const isYagoutHandoff = (path: string) => under(path, '/pay/yagout');
 
 export const BORROWER_CONNECT_PATH = '/loan/connect';

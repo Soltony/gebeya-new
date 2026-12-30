@@ -56,7 +56,7 @@ type DirectPaymentRow = {
   id: string;
   transactionId: string;
   method: string;
-  /** YagoutPay attempts from when the wallet was chosen on our page. */
+  /** What a YagoutPay payment was made with, once YagoutPay said so. */
   walletType?: string | null;
   status: string;
   statusDesc: string | null;
@@ -310,7 +310,8 @@ export function DirectPaymentsPanel() {
                         disabled={!!r.pendingApproval || !isResolvableDirectPaymentStatus(r.status)}
                         onClick={() => {
                           setResolving(r);
-                          setFtReference('');
+                          // Once one is recorded, only that one can settle the payment.
+                          setFtReference(r.cbsReference ?? '');
                         }}
                       >
                         {r.pendingApproval ? t('pendingApproval') : t('markPaid')}
@@ -397,7 +398,9 @@ export function DirectPaymentsPanel() {
                   onChange={(e) => setFtReference(e.target.value)}
                   className="col-span-3 font-mono"
                   placeholder={
-                    isYagoutPayment(resolving.method) ? t('eGAg20250509') : t('eGFt252748hg7n')
+                    isYagoutPayment(resolving.method)
+                      ? t('eGYagoutpayReference')
+                      : t('eGFt252748hg7n')
                   }
                 />
               </div>

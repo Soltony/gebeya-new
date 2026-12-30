@@ -72,6 +72,8 @@ export interface AppConfig {
     corsOrigins: string[];
     rateLimit: { ttlSeconds: number; max: number };
     authRateLimit: { ttlSeconds: number; max: number };
+    /** Outgoing HTTPS also accepts the certificates this machine trusts. */
+    trustSystemCertificates: boolean;
   };
   serviceAuth: {
     enabled: boolean;
@@ -233,6 +235,7 @@ export function buildAppConfig(env: Env): AppConfig {
       corsOrigins: env.CORS_ORIGINS,
       rateLimit: { ttlSeconds: env.RATE_LIMIT_TTL_SECONDS, max: env.RATE_LIMIT_MAX },
       authRateLimit: { ttlSeconds: env.AUTH_RATE_LIMIT_TTL_SECONDS, max: env.AUTH_RATE_LIMIT_MAX },
+      trustSystemCertificates: env.NODE_USE_SYSTEM_CA,
     },
     serviceAuth: {
       enabled: env.SERVICE_AUTH_ENABLED,

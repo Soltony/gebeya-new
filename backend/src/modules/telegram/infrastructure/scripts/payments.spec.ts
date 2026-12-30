@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+  fakeYagoutEnv,
+  fakeYagoutPay,
+} from '#modules/yagout-checkout/infrastructure/testing/fake-yagoutpay.js';
 
 // Just enough Prisma for choosing how an order is paid.
 const { db, fakePrisma } = vi.hoisted(() => {
@@ -14,7 +18,9 @@ const { db, fakePrisma } = vi.hoisted(() => {
     directPendingPayment: {
       findMany: async ({ where }: Row) =>
         db.attempts
-          .filter((a) => a.orderId === where.orderId)
+          .filter(
+            (a) => a.orderId === where.orderId && (!where.method || a.method === where.method),
+          )
           .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
           .map((a) => ({ ...a })),
       create: async ({ data }: Row) => {
@@ -22,7 +28,7 @@ const { db, fakePrisma } = vi.hoisted(() => {
         db.attempts.push(row);
         return { ...row };
       },
-      updateMany: async () => ({ count: 0 }),
+      updateMany: async () => ({ count: 1 }),
     },
   };
   return { db, fakePrisma };
@@ -35,17 +41,12 @@ vi.mock('#modules/storefront/infrastructure/scripts/customer-notifications.scrip
 const { fakeScriptDeps } =
   await import('#modules/gebeya-core/infrastructure/testing/fake-script-deps.js');
 const { telegramPaymentsScript } = await import('./payments.script.js');
-const { payTelegramOrder } = telegramPaymentsScript(
+const { payTelegramOrder, refreshTelegramOrderPayment } = telegramPaymentsScript(
   fakeScriptDeps({ prisma: fakePrisma as never }),
 );
 
-const YAGOUT_ENV = {
-  YAGOUTPAY_POST_URL: 'https://uatcheckout.yagoutpay.com/checksumGatewayPage',
-  YAGOUTPAY_MERCHANT_ID: '202505060003',
-  YAGOUTPAY_ENCRYPTION_KEY: 'SjgTPThS1TWrD06ElFjRC3BoIgOXEh/xJ2IC+k+tVVM=',
-  YAGOUTPAY_CUSTOMER_EMAIL: 'payments@example.et',
-  NEXT_PUBLIC_APP_URL: 'https://shop.example.et',
-};
+let yagout: ReturnType<typeof fakeYagoutPay>;
+let yagoutEnv: Record<string, string>;
 const NIB_ENV = ['NIB_PUSH_BASE_URL', 'NIB_PUSH_USERNAME', 'NIB_PUSH_PASSWORD', 'NIB_PUSH_COMPANY'];
 
 const customer = { borrowerId: '251911223344' };
@@ -73,11 +74,15 @@ beforeEach(() => {
     merchant: { name: 'Tony Solomon', accountNumber: '7000101737506' },
   });
   for (const name of NIB_ENV) delete process.env[name];
-  Object.assign(process.env, YAGOUT_ENV);
+  yagout = fakeYagoutPay();
+  vi.stubGlobal('fetch', yagout.fetch);
+  yagoutEnv = fakeYagoutEnv();
+  Object.assign(process.env, yagoutEnv);
 });
 
 afterEach(() => {
-  for (const name of Object.keys(YAGOUT_ENV)) delete process.env[name];
+  for (const name of Object.keys(yagoutEnv)) delete process.env[name];
+  vi.unstubAllGlobals();
 });
 
 describe('payTelegramOrder: choosing how to pay', () => {
@@ -91,6 +96,7 @@ describe('payTelegramOrder: choosing how to pay', () => {
       status: 'AWAITING_PIN',
       amount: 250,
     });
+    expect(yagout.sessions.get(db.attempts[0]!.transactionId)).toMatchObject({ amount: 250 });
   });
 
   test('a method that is not configured is refused', async () => {
@@ -111,20 +117,63 @@ describe('payTelegramOrder: choosing how to pay', () => {
   });
 
   test('nothing configured means paying online is unavailable', async () => {
-    for (const name of Object.keys(YAGOUT_ENV)) delete process.env[name];
-    expect(await refusal(pay('yagout'))).toMatchObject({ status: 503 });
-  });
-
-  test('without the e-mail YagoutPay requires, it is not on offer', async () => {
-    delete process.env.YAGOUTPAY_CUSTOMER_EMAIL;
+    for (const name of Object.keys(yagoutEnv)) delete process.env[name];
     expect(await refusal(pay('yagout'))).toMatchObject({ status: 503 });
   });
 
   test('settings YagoutPay cannot work with mean it is not on offer, and nothing is recorded', async () => {
-    process.env.YAGOUTPAY_POST_URL = 'https://evil.example.test/checksumGatewayPage';
+    process.env.YAGOUTPAY_BASE_URL = 'https://evil.example.test/api/v1';
     expect(await refusal(pay('yagout'))).toMatchObject({ status: 503 });
+    expect(yagout.calls).toHaveLength(0);
     expect(db.attempts).toHaveLength(0);
   });
+
+  test.each([
+    ['customer_phone_required', 400],
+    ['invalid_mobile', 400],
+    ['validation_error', 400],
+  ])(
+    'YagoutPay refusing this customer or order (%s): choose another way',
+    async (error, status) => {
+      yagout.state.refuse = { status, body: { success: false, error, message: 'No.' } };
+      expect(await refusal(pay('yagout'))).toEqual({
+        status: 422,
+        message:
+          "We couldn't start a YagoutPay payment for this order with 2519****3344. Please choose another way to pay.",
+      });
+      expect(db.attempts).toHaveLength(0);
+    },
+  );
+
+  test('an order below what YagoutPay takes: choose another way', async () => {
+    db.orders[0]!.totalAmount = 0.5;
+    expect(await refusal(pay('yagout'))).toMatchObject({ status: 422 });
+    expect(yagout.calls).toHaveLength(0);
+  });
+
+  test.each([
+    ['is down', () => (yagout.state.down = true)],
+    [
+      'fails',
+      () =>
+        (yagout.state.refuse = { status: 500, body: { success: false, error: 'server_error' } }),
+    ],
+    [
+      'does not know our server',
+      () =>
+        (yagout.state.refuse = { status: 403, body: { success: false, error: 'ip_not_allowed' } }),
+    ],
+  ])(
+    'when YagoutPay %s the customer can try again, and nothing is recorded',
+    async (_, breakIt) => {
+      breakIt();
+      expect(await refusal(pay('yagout'))).toEqual({
+        status: 502,
+        message: "We couldn't reach YagoutPay. Please try again in a moment.",
+      });
+      expect(db.attempts).toHaveLength(0);
+    },
+  );
 
   test('while the customer may be paying on YagoutPay’s page, no other payment starts', async () => {
     db.attempts.push({
@@ -167,4 +216,11 @@ describe('payTelegramOrder: choosing how to pay', () => {
     await pay('yagout');
     expect(db.attempts.filter((a) => a.status === 'AWAITING_PIN')).toHaveLength(1);
   });
+});
+
+test('looking at an order asks YagoutPay about its open payment', async () => {
+  await pay('yagout');
+  db.attempts[0]!.statusCheckedAt = new Date(Date.now() - 60_000);
+  expect(await refreshTelegramOrderPayment(customer.borrowerId, 'order1')).toEqual([]);
+  expect(yagout.statusCalls()).toBe(1);
 });

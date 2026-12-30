@@ -40,11 +40,11 @@
       "resolveRequestSubmittedFor": "የማስተካከያ ጥያቄው ለማጽደቅ ቀርቧል።",
       "noAccount": "ሂሳብ የለም",
       "markPaid": "እንደተከፈለ ምልክት አድርግ",
-      "onlyForAPayment": "YagoutPay እንደተሳካ ላሳየው ክፍያ ብቻ፦ ከYagoutPay ፖርታል ያገኙትን ማጣቀሻ ያስገቡ (pg_ref፣ ለምሳሌ AG_20250509_70404212C3018F132BAF)።",
+      "onlyForAPayment": "YagoutPay እንደተሳካ ላሳየው ክፍያ ብቻ፦ ከYagoutPay ፖርታል ያገኙትን ማጣቀሻ ልክ እንደሚታየው ያስገቡ።",
       "onlyForAPayment2": "ከደንበኛው ሂሳብ ለተቀነሰ ክፍያ ብቻ፦ ከባንክ መግለጫው ያገኙትን የFT ማጣቀሻ ያስገቡ።",
       "yagoutpayReference": "የYagoutPay ማጣቀሻ",
       "ftReference": "የFT ማጣቀሻ",
-      "eGAg20250509": "ለምሳሌ AG_20250509_70404212C3018F132BAF",
+      "eGYagoutpayReference": "በYagoutPay ፖርታል ላይ እንደሚታየው",
       "eGFt252748hg7n": "ለምሳሌ FT252748HG7N",
       "submitForApproval": "ለማጽደቅ አቅርብ"
     },

@@ -1,5 +1,10 @@
-import { createCipheriv, createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+  fakeYagoutEnv,
+  fakeYagoutPay,
+  type FakeSession,
+} from '#modules/yagout-checkout/infrastructure/testing/fake-yagoutpay.js';
+import { yagoutSignature } from '#modules/yagout-checkout/infrastructure/webhook-signature.js';
 
 // An in-memory stand-in for the Prisma calls a YagoutPay payment makes, with
 // transactions that roll back on error (as in nib-push's push-payments.spec).
@@ -12,15 +17,22 @@ const { db, fakePrisma, notify } = vi.hoisted(() => {
     logs: [] as Row[],
   };
 
+  const isOperator = (cond: unknown): cond is Row =>
+    Boolean(cond) && Object.getPrototypeOf(cond) === Object.prototype;
+
+  /** As SQL compares: a null column is neither before nor after anything. */
   const matches = (row: Row, where: Row = {}): boolean =>
     Object.entries(where).every(([key, cond]) => {
-      if (cond && typeof cond === 'object' && !(cond instanceof Date)) {
-        if ('in' in cond) return cond.in.includes(row[key]);
-        if ('not' in cond) return row[key] !== cond.not;
-        if ('gte' in cond) return row[key] >= cond.gte;
-        if ('lt' in cond) return row[key] < cond.lt;
-      }
-      return row[key] === cond;
+      if (key === 'OR') return (cond as Row[]).some((option) => matches(row, option));
+      const value = row[key];
+      if (!isOperator(cond)) return value === cond;
+      if ('in' in cond) return cond.in.includes(value);
+      if ('not' in cond) return value !== cond.not;
+      if (value === null || value === undefined) return false;
+      if ('gt' in cond) return value > cond.gt;
+      if ('lt' in cond) return value < cond.lt;
+      if ('lte' in cond) return value <= cond.lte;
+      throw new Error(`The fake does not know ${key}: ${JSON.stringify(cond)}`);
     });
 
   const updateMany =
@@ -35,6 +47,7 @@ const { db, fakePrisma, notify } = vi.hoisted(() => {
     };
 
   const copy = (row: Row | undefined) => (row ? { ...row } : null);
+  const restore = (rows: Row[], before: Row[]) => rows.splice(0, rows.length, ...before);
 
   const fakePrisma: Row = {
     directPendingPayment: {
@@ -43,8 +56,12 @@ const { db, fakePrisma, notify } = vi.hoisted(() => {
         if (!attempt) return null;
         return { ...attempt, order: db.orders.find((o) => o.id === attempt.orderId) };
       },
-      findMany: async ({ where }: Row) =>
-        db.attempts.filter((a) => matches(a, where)).map((a) => ({ ...a })),
+      findMany: async ({ where, orderBy = {}, take }: Row) => {
+        const [[key, direction] = []] = Object.entries(orderBy) as [string, string][];
+        const found = db.attempts.filter((a) => matches(a, where)).map((a) => ({ ...a }) as Row);
+        if (key) found.sort((a, b) => (a[key] - b[key]) * (direction === 'desc' ? -1 : 1));
+        return found.slice(0, take);
+      },
       create: async ({ data }: Row) => {
         const row = { createdAt: new Date(), ...data, id: `id-${data.transactionId}` };
         db.attempts.push(row);
@@ -64,22 +81,22 @@ const { db, fakePrisma, notify } = vi.hoisted(() => {
       findUnique: async ({ where }: Row) => copy(db.orders.find((o) => matches(o, where))),
     },
     paymentTransaction: {
-      upsert: async ({ create }: Row) => {
-        db.logs.push({ ...create });
+      upsert: async ({ where, create, update }: Row) => {
+        const kept = db.logs.find((l) => matches(l, where));
+        if (kept) Object.assign(kept, update);
+        else db.logs.push({ ...create });
       },
     },
     // No stock-tracked lines in these orders: delivery has no stock to commit.
     orderItemStockAllocation: { findMany: async () => [] },
     $transaction: async (run: (tx: Row) => Promise<unknown>) => {
-      const snapshot = JSON.parse(
-        JSON.stringify({ attempts: db.attempts, fts: db.fts, orders: db.orders }),
-      );
+      const before = structuredClone({ attempts: db.attempts, fts: db.fts, orders: db.orders });
       try {
         return await run(fakePrisma);
       } catch (error) {
-        db.attempts.splice(0, db.attempts.length, ...snapshot.attempts);
-        db.fts.splice(0, db.fts.length, ...snapshot.fts);
-        db.orders.splice(0, db.orders.length, ...snapshot.orders);
+        restore(db.attempts, before.attempts);
+        restore(db.fts, before.fts);
+        restore(db.orders, before.orders);
         throw error;
       }
     },
@@ -96,96 +113,85 @@ const { fakeScriptDeps } =
 const deps = fakeScriptDeps({ prisma: fakePrisma as never });
 const { yagoutCheckoutPaymentsScript } = await import('./checkout-payments.script.js');
 const { YagoutCheckoutConfigError } = await import('./config.script.js');
-const { YagoutRequestError } = await import('#modules/yagout-checkout/domain/yagout-request.js');
-const { decryptYagout, encryptYagout } =
-  await import('#modules/yagout-checkout/infrastructure/yagout-crypto.js');
-const { checkoutView, closeStaleCheckouts, handleReturn, startCheckout } =
-  yagoutCheckoutPaymentsScript(deps);
-const { createAuditLog } = deps;
-
-const KEY = 'SjgTPThS1TWrD06ElFjRC3BoIgOXEh/xJ2IC+k+tVVM=';
-const MERCHANT = '202507070002';
-const POST_URL =
-  'https://checkout.yagoutpay.com/ms-transaction-core-1-0/paymentRedirection/checksumGatewayPage';
-const ENV = {
-  YAGOUTPAY_POST_URL: POST_URL,
-  YAGOUTPAY_MERCHANT_ID: MERCHANT,
-  YAGOUTPAY_ENCRYPTION_KEY: KEY,
-  YAGOUTPAY_CUSTOMER_EMAIL: 'payments@example.et',
-  NEXT_PUBLIC_APP_URL: 'https://shop.example.et/',
-};
+const { YagoutApiError, YagoutNetworkError } = await import('./yagout-client.script.js');
+const { YagoutRequestError } = await import('#modules/yagout-checkout/domain/yagout-session.js');
+const {
+  checkOpenCheckouts,
+  checkoutView,
+  closeStaleCheckouts,
+  handleReturn,
+  handleWebhook,
+  refreshOrderCheckouts,
+  startCheckout,
+} = yagoutCheckoutPaymentsScript(deps);
+const { createAuditLog, auditExternalApiRequest, auditExternalApiResponse, auditExternalApiError } =
+  deps;
 
 const REF = 'refabc123xyz';
 const ORDER_ID = 'cmorderumu9vf';
+const CUSTOMER = '251911223344';
+const PAGE = `https://portal.yagoutpay.com/sandbox/checkout/cs_test_${REF}?t=secret`;
+const RESULT_PATH = `/pay/yagout/result?ref=${REF}`;
+const ORDER = { orderId: ORDER_ID, borrowerId: CUSTOMER };
 
-const input = {
-  orderId: ORDER_ID,
-  borrowerId: '251911223344',
-  merchantId: 'm1',
-  amount: 250,
-  customerPhone: '251911223344',
-};
+const input = { ...ORDER, merchantId: 'm1', amount: 250, customerPhone: CUSTOMER };
 
-const GENERIC_PATH = '/pay/yagout/result';
+let yagout: ReturnType<typeof fakeYagoutPay>;
+let env: Record<string, string>;
 
-const attempt = () => db.attempts[0]!;
+const attempt = (id = 'a1') => db.attempts.find((a) => a.id === id)!;
 const order = () => db.orders[0]!;
 const auditActions = () => vi.mocked(createAuditLog).mock.calls.map(([entry]) => entry.action);
+/** Everything the audit trail was given, to look for what must not be in it. */
+const auditTrail = () =>
+  JSON.stringify(
+    [createAuditLog, auditExternalApiRequest, auditExternalApiResponse].map(
+      (audit) => vi.mocked(audit).mock.calls,
+    ),
+  );
 
-/** An attempt waiting for the customer, as startCheckout leaves it. */
-function waitingAttempt(changes: Record<string, unknown> = {}) {
-  db.attempts.push({
+const SECOND = 1_000;
+const HOUR = 3_600 * SECOND;
+const secondsAgo = (seconds: number) => new Date(Date.now() - seconds * SECOND);
+const secondsPass = (seconds: number) => vi.setSystemTime(Date.now() + seconds * SECOND);
+
+/**
+ * An attempt the customer is paying, last asked about a minute ago, and its
+ * session at YagoutPay. Returns the session, for a test to say how it ends.
+ */
+function openAttempt(
+  changes: Record<string, unknown> = {},
+  session: Partial<FakeSession> = {},
+): FakeSession {
+  const row = {
     id: 'a1',
     transactionId: REF,
-    orderId: ORDER_ID,
-    borrowerId: '251911223344',
+    ...ORDER,
     merchantId: 'm1',
     amount: 250,
     status: 'AWAITING_PIN',
     statusDesc: null,
     method: 'YAGOUT_CHECKOUT',
-    customerPhone: '251911223344',
-    createdAt: new Date(),
-    ...changes,
-  });
-}
-
-function txnPlain(changes: Partial<Record<string, string>> = {}): string {
-  const fields = {
-    agId: 'yagout',
-    meId: MERCHANT,
-    orderNo: REF,
-    amount: '250.00',
-    country: 'ETH',
-    currency: 'ETB',
-    date: '2026-10-30',
-    time: '09:56:23',
-    agRef: '2058501746006825776',
-    pgRef: 'AG_20261030_70701b7a0bffdb44a880',
-    status: 'Successful',
-    code: '0',
-    message: 'Successful',
+    customerPhone: CUSTOMER,
+    checkoutUrl: PAGE,
+    statusCheckedAt: secondsAgo(60),
+    createdAt: secondsAgo(60),
     ...changes,
   };
-  return Object.values(fields).join('|');
+  db.attempts.push(row);
+  return yagout.has(row.transactionId as string, session);
 }
 
-/** What YagoutPay's page posts back: me_id in plain text, the rest encrypted. */
-function returned(changes: Partial<Record<string, string>> = {}, outcome = 'success') {
-  return {
-    outcome,
-    me_id: MERCHANT,
-    txn_response: encryptYagout(txnPlain(changes), KEY),
-    pg_details: encryptYagout('67ee846571e740418d688c3f|YAGOUTPAY_MIDDLEWARE|WA|7', KEY),
-    fraud_details: encryptYagout('|NA|', KEY),
-  };
-}
+const pay = (session: FakeSession) =>
+  Object.assign(session, { status: 'completed', paymentMethod: 'TELEBIRR' });
+
+// Every test starts two days after the one before: the client's token and its
+// pauses after a failure outlive a test, but not that.
+let start = Date.parse('2026-12-30T09:00:00Z');
 
 beforeEach(() => {
-  db.attempts.length = 0;
-  db.fts.length = 0;
-  db.orders.length = 0;
-  db.logs.length = 0;
+  vi.useFakeTimers({ toFake: ['Date'], now: (start += 48 * HOUR) });
+  for (const rows of Object.values(db)) rows.length = 0;
   db.orders.push({
     id: ORDER_ID,
     status: 'ON_DELIVERY',
@@ -193,70 +199,102 @@ beforeEach(() => {
     prepaid: false,
     merchant: { name: 'Tony Solomon' },
   });
-  notify.mockClear();
-  vi.mocked(createAuditLog).mockClear();
-  Object.assign(process.env, ENV);
+  vi.clearAllMocks();
+  yagout = fakeYagoutPay();
+  vi.stubGlobal('fetch', yagout.fetch);
+  env = { ...fakeYagoutEnv(), YAGOUTPAY_WEBHOOK_SECRET: 'whsec_test' };
+  Object.assign(process.env, env);
 });
 
 afterEach(() => {
-  for (const name of [...Object.keys(ENV), 'YAGOUTPAY_PHONE_FORMAT']) delete process.env[name];
+  for (const name of Object.keys(env)) delete process.env[name];
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe('startCheckout', () => {
-  test('records the attempt and points to the hand-off page, sending nothing itself', async () => {
-    const fetchSpy = vi.fn();
-    vi.stubGlobal('fetch', fetchSpy);
-
+  test('opens a session at YagoutPay, records the attempt and gives our link to it', async () => {
     const started = await startCheckout(input);
 
-    expect(started.status).toBe('AWAITING_PIN');
     expect(started.transactionRef).toMatch(/^ref[a-z0-9]{9}$/);
-    expect(started.checkoutUrl).toBe(`/pay/yagout/${started.transactionRef}`);
-    expect(attempt()).toMatchObject({
-      transactionId: started.transactionRef,
-      orderId: ORDER_ID,
+    expect(started).toMatchObject({
       status: 'AWAITING_PIN',
-      method: 'YAGOUT_CHECKOUT',
-      amount: 250,
-      customerPhone: '251911223344',
+      checkoutUrl: `/pay/yagout/${started.transactionRef}`,
     });
-    expect(fetchSpy).not.toHaveBeenCalled();
+    const back = `https://shop.example.et/api/payments/yagout/return/${started.transactionRef}`;
+    expect(yagout.calls.at(-1)).toMatchObject({
+      method: 'POST',
+      path: '/checkout/sessions',
+      body: {
+        requestId: started.transactionRef,
+        amount: 250,
+        description: expect.stringMatching(/^Order #\w+$/),
+        customerPhone: '0911223344',
+        successUrl: back,
+        failUrl: back,
+        cancelUrl: back,
+      },
+    });
+    expect(db.attempts).toEqual([
+      expect.objectContaining({
+        transactionId: started.transactionRef,
+        orderId: ORDER_ID,
+        status: 'AWAITING_PIN',
+        method: 'YAGOUT_CHECKOUT',
+        amount: 250,
+        customerPhone: CUSTOMER,
+        checkoutUrl: expect.stringMatching(/^https:\/\/portal\.yagoutpay\.com\//),
+        statusCheckedAt: new Date(),
+      }),
+    ]);
     expect(auditActions()).toEqual(['DIRECT_PAYMENT_PUSH_REQUEST']);
-    vi.unstubAllGlobals();
   });
 
-  test('never audits the phone in full', async () => {
+  test('the audit trail has no full phone number, no page address and no key', async () => {
     await startCheckout(input);
-    // (The actor is the customer's phone by design; the details never hold it in full.)
+
     const [entry] = vi.mocked(createAuditLog).mock.lastCall!;
-    expect(entry.details).toMatchObject({ customerPhone: '2519****3344' });
-    const [, request] = vi.mocked(deps.auditExternalApiRequest).mock.lastCall!;
-    expect(request.body).toMatchObject({ mobileNo: '2519****3344' });
-    expect(JSON.stringify(request)).not.toContain('911223344');
+    expect(entry.details).toMatchObject({ customerPhone: '2519****3344', sandbox: true });
+    const trail = auditTrail();
+    expect(trail).toContain('cs_test_');
+    // (The actor is the customer's phone by design.)
+    expect(trail.replaceAll(`"actorId":"${CUSTOMER}"`, '')).not.toContain('911223344');
+    expect(trail).not.toContain('t=secret');
+    expect(trail).not.toContain('yp_sk_');
+    expect(trail).not.toContain('ypat_');
   });
 
-  test('without its settings nothing is recorded', async () => {
-    delete process.env.YAGOUTPAY_POST_URL;
+  test('without its settings nothing is sent or recorded', async () => {
+    delete process.env.YAGOUTPAY_CLIENT_SECRET;
     await expect(startCheckout(input)).rejects.toThrow(YagoutCheckoutConfigError);
+    expect(yagout.calls).toHaveLength(0);
     expect(db.attempts).toHaveLength(0);
   });
 
-  test('a request that cannot be built records nothing', async () => {
-    await expect(startCheckout({ ...input, customerPhone: 'not a phone' })).rejects.toThrow(
-      YagoutRequestError,
-    );
-    await expect(startCheckout({ ...input, amount: 0 })).rejects.toThrow(YagoutRequestError);
+  test('an amount YagoutPay does not take is not sent', async () => {
+    await expect(startCheckout({ ...input, amount: 0.5 })).rejects.toThrow(YagoutRequestError);
+    expect(yagout.calls).toHaveLength(0);
     expect(db.attempts).toHaveLength(0);
+  });
+
+  test('a refusal or no answer records no attempt, and is audited', async () => {
+    yagout.state.refuse = {
+      status: 400,
+      body: { success: false, error: 'invalid_mobile', message: 'Bad number.' },
+    };
+    await expect(startCheckout(input)).rejects.toThrow(YagoutApiError);
+    yagout.state.down = true;
+    await expect(startCheckout(input)).rejects.toThrow(YagoutNetworkError);
+
+    expect(db.attempts).toHaveLength(0);
+    expect(auditExternalApiError).toHaveBeenCalledTimes(2);
   });
 });
 
 describe('checkoutView', () => {
-  test('an attempt the customer can pay comes with the signed form', async () => {
-    waitingAttempt();
-
-    const view = await checkoutView(REF);
-
-    expect(view).toMatchObject({
+  test('an attempt the customer can pay comes with its page', async () => {
+    openAttempt();
+    expect(await checkoutView(REF)).toEqual({
       state: 'OPEN',
       amount: 250,
       orderRef: expect.stringMatching(/^#/),
@@ -264,42 +302,13 @@ describe('checkoutView', () => {
       channel: 'TELEGRAM',
       orderPath: null,
       message: null,
+      checkoutUrl: PAGE,
     });
-    expect(view?.form?.postUrl).toBe(POST_URL);
-    expect(view?.form?.fields.me_id).toBe(MERCHANT);
-
-    const plain = decryptYagout(view!.form!.fields.merchant_request, KEY);
-    expect(plain.split('~')[0]).toBe(
-      `yagout|${MERCHANT}|${REF}|250.00|ETH|ETB|SALE|` +
-        'https://shop.example.et/api/payments/yagout/return/success|' +
-        'https://shop.example.et/api/payments/yagout/return/failure|WEB',
-    );
-    expect(plain.split('~')[1]).toBe('|||');
-    expect(plain.split('~')[3]).toBe('|payments@example.et|0911223344||Y');
-
-    const digest = createHash('sha256').update(`${MERCHANT}~${REF}~250.00~ETH~ETB`).digest('hex');
-    expect(decryptYagout(view!.form!.fields.hash, KEY)).toBe(digest);
-  });
-
-  test('the same attempt always gives the same form, so reopening the page is safe', async () => {
-    waitingAttempt();
-    const first = await checkoutView(REF);
-    const second = await checkoutView(REF);
-    expect(second?.form).toEqual(first?.form);
-  });
-
-  test('the phone format comes from the settings', async () => {
-    process.env.YAGOUTPAY_PHONE_FORMAT = 'international';
-    waitingAttempt();
-    const view = await checkoutView(REF);
-    expect(decryptYagout(view!.form!.fields.merchant_request, KEY).split('~')[3]).toBe(
-      '|payments@example.et|251911223344||Y',
-    );
   });
 
   test('a web shop order says which order page to go back to', async () => {
     order().channel = 'WEB';
-    waitingAttempt();
+    openAttempt();
     expect(await checkoutView(REF)).toMatchObject({
       channel: 'WEB',
       orderPath: `/store/orders/${ORDER_ID}`,
@@ -307,17 +316,17 @@ describe('checkoutView', () => {
   });
 
   test.each([
-    ['past the in-flight window', { createdAt: new Date(Date.now() - 16 * 60 * 1000) }, {}],
-    ['already settled', { status: 'COMPLETED' }, {}],
+    ['past the time it can be paid in', { createdAt: 16 * 60 }, {}],
+    ['settled', { status: 'COMPLETED' }, {}],
     ['no longer waiting', { status: 'PENDING' }, {}],
     ['the order was delivered another way', {}, { status: 'DELIVERED' }],
     ['the order was cancelled', {}, { status: 'CANCELLED' }],
-  ])('no form to post once %s', async (_, attemptChanges, orderChanges) => {
-    waitingAttempt(attemptChanges);
+  ])('no page to pay on once %s', async (_, { createdAt, ...changes }: any, orderChanges) => {
+    openAttempt({ ...changes, ...(createdAt ? { createdAt: secondsAgo(createdAt) } : {}) });
     Object.assign(order(), orderChanges);
     const view = await checkoutView(REF);
     expect(view).not.toBeNull();
-    expect(view?.form).toBeNull();
+    expect(view?.checkoutUrl).toBeNull();
   });
 
   test.each([
@@ -326,293 +335,459 @@ describe('checkoutView', () => {
     ['PROCESSING', 'REVIEW'],
     ['PENDING', 'OPEN'],
   ])('an attempt that is %s reads as %s', async (status, state) => {
-    waitingAttempt({ status });
+    openAttempt({ status });
     expect((await checkoutView(REF))?.state).toBe(state);
   });
 
   test('only a failure shows its reason', async () => {
-    waitingAttempt({ status: 'FAILED', statusDesc: 'Insufficient balance' });
-    expect((await checkoutView(REF))?.message).toBe('Insufficient balance');
-    attempt().status = 'PENDING';
-    attempt().statusDesc = 'Check the portal';
+    openAttempt({ status: 'FAILED', statusDesc: 'The payment was cancelled.' });
+    expect((await checkoutView(REF))?.message).toBe('The payment was cancelled.');
+    Object.assign(attempt(), { status: 'PENDING', statusDesc: 'Check the portal' });
     expect((await checkoutView(REF))?.message).toBeNull();
   });
 
   test('is null for a reference that is no YagoutPay payment', async () => {
     expect(await checkoutView('refnosuchone')).toBeNull();
-    waitingAttempt({ method: 'USSD_PUSH' });
+    openAttempt({ method: 'USSD_PUSH' });
     expect(await checkoutView(REF)).toBeNull();
+    expect(yagout.calls).toHaveLength(0);
   });
 
-  test('settings that broke since the attempt started mean no form, not an error', async () => {
-    waitingAttempt();
-    process.env.YAGOUTPAY_ENCRYPTION_KEY = 'short';
-    expect((await checkoutView(REF))?.form).toBeNull();
+  test('looking at it finds a payment made meanwhile', async () => {
+    pay(openAttempt());
+    expect(await checkoutView(REF)).toMatchObject({ state: 'PAID', checkoutUrl: null });
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  test('while YagoutPay cannot be reached it shows what is known', async () => {
+    openAttempt();
+    yagout.state.down = true;
+    expect(await checkoutView(REF)).toMatchObject({ state: 'OPEN', checkoutUrl: PAGE });
   });
 });
 
 describe('handleReturn', () => {
-  test('a success settles the payment: order delivered, reference kept, customer told', async () => {
-    waitingAttempt();
+  test('a paid session settles the payment: order delivered, reference kept, customer told', async () => {
+    pay(openAttempt());
 
-    const { path } = await handleReturn(returned());
+    const { path } = await handleReturn(REF);
 
-    expect(attempt()).toMatchObject({ status: 'COMPLETED', statusDesc: 'Successful' });
+    expect(attempt()).toMatchObject({
+      status: 'COMPLETED',
+      statusDesc: "Test payment on YagoutPay's sandbox: no money moved.",
+      walletType: 'TELEBIRR',
+    });
     expect(order().status).toBe('DELIVERED');
-    expect(db.fts).toEqual([
-      { cbsReference: 'AG_20261030_70701b7a0bffdb44a880', directPendingPaymentId: 'a1' },
-    ]);
+    expect(db.fts).toEqual([{ cbsReference: `cs_test_${REF}`, directPendingPaymentId: 'a1' }]);
     expect(notify).toHaveBeenCalledTimes(1);
     expect(notify.mock.calls[0]![0]).toMatchObject({
       to: 'COMPLETED',
       method: 'YAGOUT_CHECKOUT',
-      cbsReference: 'AG_20261030_70701b7a0bffdb44a880',
+      cbsReference: `cs_test_${REF}`,
       orderDelivered: true,
     });
     expect(auditActions()).toContain('DIRECT_PAYMENT_SUCCESS');
-    expect(path).toBe(`/pay/yagout/result?ref=${REF}`);
+    expect(path).toBe(RESULT_PATH);
   });
 
-  test('a real return’s extra field stays out of what people see, and in the log', async () => {
-    waitingAttempt();
-
-    await handleReturn(returned({ message: 'Successful|2.01' }));
-
-    expect(attempt()).toMatchObject({ status: 'COMPLETED', statusDesc: 'Successful' });
-    expect(JSON.parse(db.logs[0]!.payload).sections.txn_response.extra).toEqual(['2.01']);
+  test('an order paid before delivery stays on the way', async () => {
+    order().prepaid = true;
+    pay(openAttempt());
+    await handleReturn(REF);
+    expect(attempt().status).toBe('COMPLETED');
+    expect(order().status).toBe('ON_DELIVERY');
   });
 
   test('a web shop customer goes back to their order', async () => {
     order().channel = 'WEB';
-    waitingAttempt();
-    expect((await handleReturn(returned())).path).toBe(`/store/orders/${ORDER_ID}`);
+    pay(openAttempt());
+    expect((await handleReturn(REF)).path).toBe(`/store/orders/${ORDER_ID}`);
   });
 
-  test('YagoutPay’s fee on top still completes the order, and is logged', async () => {
-    waitingAttempt();
-
-    await handleReturn(returned({ amount: '252.50' }));
-
-    expect(attempt().status).toBe('COMPLETED');
-    expect(order().status).toBe('DELIVERED');
-    expect(JSON.parse(db.logs[0]!.payload)).toMatchObject({ gatewayAmount: '252.50', fee: 2.5 });
-  });
-
-  test('less than the order goes to an operator', async () => {
-    waitingAttempt();
-
-    await handleReturn(returned({ amount: '100.00' }));
-
-    expect(attempt().status).toBe('PROCESSING');
-    expect(attempt().statusDesc).toBe('YagoutPay reported 100.00 paid; 250 was requested.');
+  test('coming back proves nothing: a session that is not paid changes nothing', async () => {
+    const session = openAttempt();
+    for (const status of ['open', 'pending']) {
+      session.status = status;
+      expect((await handleReturn(REF)).path).toBe(RESULT_PATH);
+      secondsPass(2);
+    }
+    expect(yagout.statusCalls()).toBe(2);
+    expect(attempt().status).toBe('AWAITING_PIN');
     expect(order().status).toBe('ON_DELIVERY');
-    expect(auditActions()).toContain('DIRECT_PAYMENT_NEEDS_REVIEW');
+    expect(db.logs).toHaveLength(0);
+    expect(notify).not.toHaveBeenCalled();
   });
 
-  test('a declined payment fails the attempt and leaves the order on delivery', async () => {
-    waitingAttempt();
+  test.each([
+    ['failed', /didn't go through/],
+    ['expired', /wasn't finished in time/],
+    ['cancelled', /was cancelled/],
+  ])('a session that %s fails the attempt and leaves the order to be paid', async (status, why) => {
+    openAttempt({}, { status });
 
-    await handleReturn(
-      returned({ status: 'Failed', code: '1', message: 'Insufficient balance' }, 'failure'),
-    );
+    await handleReturn(REF);
 
-    expect(attempt()).toMatchObject({ status: 'FAILED', statusDesc: 'Insufficient balance' });
+    expect(attempt()).toMatchObject({
+      status: 'FAILED',
+      statusDesc: expect.stringMatching(why),
+    });
     expect(order().status).toBe('ON_DELIVERY');
     expect(db.fts).toHaveLength(0);
     expect(notify.mock.calls[0]![0]).toMatchObject({ to: 'FAILED' });
   });
 
-  test('which URL was called decides nothing: only the decrypted result does', async () => {
-    waitingAttempt();
-    await handleReturn(returned({ status: 'Failed', code: '1', message: 'No' }, 'success'));
-    expect(attempt().status).toBe('FAILED');
+  test('less than the order goes to an operator', async () => {
+    pay(openAttempt({}, { amount: 100 }));
 
-    db.attempts.length = 0;
-    waitingAttempt();
-    await handleReturn(returned({}, 'failure'));
-    expect(attempt().status).toBe('COMPLETED');
-  });
+    await handleReturn(REF);
 
-  test('a result that is not final leaves the payment open for an operator', async () => {
-    waitingAttempt();
-
-    await handleReturn(returned({ status: 'Pending', code: '', message: 'Waiting' }));
-
-    expect(attempt().status).toBe('PENDING');
-    expect(attempt().statusDesc).toMatch(/not a final result.*Check the YagoutPay portal/);
+    expect(attempt()).toMatchObject({
+      status: 'PROCESSING',
+      statusDesc: 'YagoutPay reported 100 paid; 250 was requested.',
+    });
     expect(order().status).toBe('ON_DELIVERY');
-    expect(notify).not.toHaveBeenCalled();
+    expect(auditActions()).toContain('DIRECT_PAYMENT_NEEDS_REVIEW');
   });
 
-  test('the browser posting it twice changes nothing the second time', async () => {
-    waitingAttempt();
-    const post = returned();
+  test('coming back twice changes nothing the second time', async () => {
+    pay(openAttempt());
+    await handleReturn(REF);
+    secondsPass(60);
+    await handleReturn(REF);
 
-    await handleReturn(post);
-    await handleReturn(post);
-
-    expect(attempt().status).toBe('COMPLETED');
+    expect(yagout.statusCalls()).toBe(1);
     expect(db.fts).toHaveLength(1);
     expect(notify).toHaveBeenCalledTimes(1);
   });
 
-  test('a success after a failure goes to an operator, as with the bank', async () => {
-    waitingAttempt({ status: 'FAILED' });
-    await handleReturn(returned());
-    expect(attempt().status).toBe('PROCESSING');
-    expect(order().status).toBe('ON_DELIVERY');
-  });
+  test('keeps YagoutPay’s answer, without what opens the payment or a full number', async () => {
+    pay(
+      openAttempt({}, { checkoutUrl: PAGE, formUrl: PAGE, customerPhone: '0911223344', fee: 2.5 }),
+    );
 
-  test('a late success still settles an attempt closed without a result', async () => {
-    waitingAttempt({ status: 'PENDING' });
-    await handleReturn(returned());
-    expect(attempt().status).toBe('COMPLETED');
-    expect(order().status).toBe('DELIVERED');
-  });
+    await handleReturn(REF);
 
-  test('keeps every section it can read in the payment log', async () => {
-    waitingAttempt();
-    await handleReturn({ ...returned(), other_details: 'not encrypted with our key' });
-    const log = db.logs[0]!;
-    expect(log).toMatchObject({
-      transactionId: REF,
-      txnRef: 'AG_20261030_70701b7a0bffdb44a880',
-      paymentType: 'DIRECT',
-      status: 'PROCESSED',
+    expect(db.logs).toEqual([
+      {
+        transactionId: REF,
+        txnRef: `cs_test_${REF}`,
+        paymentType: 'DIRECT',
+        status: 'PROCESSED',
+        payload: expect.any(String),
+      },
+    ]);
+    expect(JSON.parse(db.logs[0]!.payload)).toEqual({
+      outcome: 'SUCCESS',
+      session: {
+        sessionId: `cs_test_${REF}`,
+        requestId: REF,
+        amount: 250,
+        currency: 'ETB',
+        status: 'completed',
+        paymentMethod: 'TELEBIRR',
+        customerPhone: '0911****3344',
+        fee: 2.5,
+      },
     });
-    const { sections, outcome, returnedTo } = JSON.parse(log.payload);
-    expect(outcome).toBe('SUCCESS');
-    expect(returnedTo).toBe('success');
-    expect(sections.pg_details).toBe('67ee846571e740418d688c3f|YAGOUTPAY_MIDDLEWARE|WA|7');
-    expect(sections.other_details).toBeUndefined();
-    expect(attempt().status).toBe('COMPLETED');
   });
 
   test('a failed notification does not fail the customer’s return', async () => {
-    waitingAttempt();
+    pay(openAttempt());
     notify.mockRejectedValueOnce(new Error('telegram is down'));
-    expect((await handleReturn(returned())).path).toBe(`/pay/yagout/result?ref=${REF}`);
+    expect((await handleReturn(REF)).path).toBe(RESULT_PATH);
     expect(attempt().status).toBe('COMPLETED');
   });
 
-  describe('anyone can post here: nothing counts unless it is ours', () => {
-    const untouched = () => {
-      expect(attempt().status).toBe('AWAITING_PIN');
-      expect(order().status).toBe('ON_DELIVERY');
-      expect(db.logs).toHaveLength(0);
-      expect(notify).not.toHaveBeenCalled();
-    };
+  test('with YagoutPay out of reach the customer still gets their page, and nothing changes', async () => {
+    pay(openAttempt());
+    yagout.state.down = true;
+    expect((await handleReturn(REF)).path).toBe(RESULT_PATH);
+    expect(attempt().status).toBe('AWAITING_PIN');
 
-    test.each([
-      ['no txn_response', { outcome: 'success' }],
-      ['not base64 of anything', { outcome: 'success', txn_response: 'garbage' }],
-      [
-        'encrypted with another key',
-        {
-          outcome: 'success',
-          txn_response: encryptYagout(txnPlain(), Buffer.alloc(32, 7).toString('base64')),
-        },
-      ],
-      ['not a result', { outcome: 'success', txn_response: encryptYagout('hello', KEY) }],
-      ['another merchant’s result', returned({ meId: '202505060003' })],
-      ['another aggregator’s result', returned({ agId: 'other' })],
-    ])('%s: ignored, and sent to the same page as anything unusable', async (_, post) => {
-      waitingAttempt();
-      expect(await handleReturn(post as never)).toEqual({ path: GENERIC_PATH });
-      untouched();
+    // Found as soon as YagoutPay answers again.
+    yagout.state.down = false;
+    secondsPass(30);
+    await handleReturn(REF);
+    expect(attempt().status).toBe('COMPLETED');
+  });
+
+  test('a reference that is no YagoutPay payment gets the general page', async () => {
+    expect(await handleReturn('refnosuchone')).toEqual({ path: '/pay/yagout/result' });
+    openAttempt({ method: 'USSD_PUSH' });
+    expect(await handleReturn(REF)).toEqual({ path: '/pay/yagout/result' });
+    expect(yagout.calls).toHaveLength(0);
+  });
+});
+
+describe('refreshOrderCheckouts', () => {
+  test('returns what changed, for the caller to tell the customer', async () => {
+    pay(openAttempt());
+    expect(await refreshOrderCheckouts(ORDER)).toEqual([
+      expect.objectContaining({ to: 'COMPLETED', orderDelivered: true }),
+    ]);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  test('asks at most every five seconds, however often the page looks', async () => {
+    openAttempt();
+    for (let looks = 0; looks < 10; looks++) {
+      await refreshOrderCheckouts(ORDER);
+      secondsPass(1);
+    }
+    expect(yagout.statusCalls()).toBe(2);
+  });
+
+  test('two pages looking at once ask once', async () => {
+    openAttempt();
+    await Promise.all([refreshOrderCheckouts(ORDER), refreshOrderCheckouts(ORDER)]);
+    expect(yagout.statusCalls()).toBe(1);
+  });
+
+  test('a payment that went through after all completes the order', async () => {
+    pay(openAttempt({ status: 'FAILED', createdAt: secondsAgo(3 * 3600) }));
+    expect(await refreshOrderCheckouts(ORDER)).toEqual([
+      expect.objectContaining({ from: 'FAILED', to: 'COMPLETED', needsRefund: null }),
+    ]);
+    expect(order().status).toBe('DELIVERED');
+  });
+
+  test('…and is flagged for a refund when the customer has paid another way by then', async () => {
+    order().status = 'DELIVERED';
+    db.attempts.push({ id: 'nib', orderId: ORDER_ID, method: 'USSD_PUSH', status: 'COMPLETED' });
+    pay(openAttempt({ status: 'FAILED' }));
+    expect(await refreshOrderCheckouts(ORDER)).toEqual([
+      expect.objectContaining({ to: 'COMPLETED', needsRefund: 'DUPLICATE_PAYMENT' }),
+    ]);
+    expect(auditActions()).toContain('DIRECT_PAYMENT_NEEDS_REFUND');
+  });
+
+  test.each([
+    ['settled', { status: 'COMPLETED' }],
+    ['with an operator', { status: 'PROCESSING' }],
+    ['from before YagoutPay could be asked', { status: 'PENDING', checkoutUrl: null }],
+    ['of NIB', { method: 'USSD_PUSH' }],
+    ['failed too long ago', { status: 'FAILED', createdAt: 7 * 3600 }],
+    ['opened more than a day ago', { status: 'PENDING', createdAt: 25 * 3600 }],
+  ])('a payment %s is not asked about', async (_, { createdAt, ...changes }: any) => {
+    openAttempt({ ...changes, ...(createdAt ? { createdAt: secondsAgo(createdAt) } : {}) });
+    expect(await refreshOrderCheckouts(ORDER)).toEqual([]);
+    expect(yagout.statusCalls()).toBe(0);
+  });
+
+  test('only this customer’s order is looked at', async () => {
+    pay(openAttempt());
+    await refreshOrderCheckouts({ ...ORDER, borrowerId: '251911000000' });
+    await refreshOrderCheckouts({ ...ORDER, orderId: 'another' });
+    expect(yagout.statusCalls()).toBe(0);
+  });
+});
+
+describe('checkOpenCheckouts', () => {
+  const others = (count: number, changes: (n: number) => Record<string, unknown> = () => ({})) =>
+    Array.from({ length: count }, (_, n) =>
+      openAttempt({
+        id: `b${n}`,
+        transactionId: `refbackground${n}`,
+        orderId: `order${n}`,
+        ...changes(n),
+      }),
+    );
+
+  test('finds the payments of customers who never came back, and tells them', async () => {
+    const [first, second] = others(3);
+    pay(first!);
+    second!.status = 'cancelled';
+
+    expect(await checkOpenCheckouts()).toEqual({
+      asked: 3,
+      changed: { COMPLETED: 1, FAILED: 1 },
     });
+    expect(['b0', 'b1', 'b2'].map((id) => attempt(id).status)).toEqual([
+      'COMPLETED',
+      'FAILED',
+      'AWAITING_PIN',
+    ]);
+    expect(notify).toHaveBeenCalledTimes(2);
+  });
 
-    test('a result for no attempt of ours is ignored', async () => {
-      waitingAttempt();
-      expect(await handleReturn(returned({ orderNo: 'refnosuchone' }))).toEqual({
-        path: GENERIC_PATH,
-      });
-      untouched();
+  test('asks less often about payments that are likely over', async () => {
+    const asked = (status: string, minutes: number) => ({
+      status,
+      statusCheckedAt: secondsAgo(minutes * 60),
+      createdAt: secondsAgo(3600),
     });
+    const due: Record<string, unknown>[] = [asked('PENDING', 6), asked('FAILED', 16)];
+    const notDue = [asked('PENDING', 4), asked('FAILED', 14)];
+    others(4, (n) => [...due, ...notDue][n]!);
 
-    test('a result naming an NIB attempt is ignored', async () => {
-      waitingAttempt({ method: 'USSD_PUSH' });
-      expect(await handleReturn(returned())).toEqual({ path: GENERIC_PATH });
-      untouched();
+    expect((await checkOpenCheckouts()).asked).toBe(2);
+    const paths = yagout.calls.map((c) => c.path).filter((path) => path.includes('background'));
+    expect(paths.sort()).toEqual(
+      [0, 1].map((n) => `/checkout/sessions/by-request/refbackground${n}`),
+    );
+  });
+
+  test('leaves alone what YagoutPay cannot be asked about', async () => {
+    others(
+      3,
+      (n) =>
+        [
+          { checkoutUrl: null, status: 'PENDING' },
+          { method: 'USSD_PUSH' },
+          { status: 'PENDING', createdAt: secondsAgo(25 * 3600) },
+        ][n]!,
+    );
+    expect(await checkOpenCheckouts()).toEqual({ asked: 0, changed: {} });
+    expect(yagout.calls).toHaveLength(0);
+  });
+
+  test('stops at the first call without an answer', async () => {
+    others(5);
+    let tries = 0;
+    vi.stubGlobal('fetch', async () => {
+      tries++;
+      throw new TypeError('fetch failed');
     });
+    expect(await checkOpenCheckouts()).toEqual({ asked: 0, changed: {} });
+    expect(tries).toBe(1);
+  });
 
-    test('broken settings ignore the post rather than fail it', async () => {
-      waitingAttempt();
-      delete process.env.YAGOUTPAY_ENCRYPTION_KEY;
-      expect(await handleReturn(returned())).toEqual({ path: GENERIC_PATH });
-      untouched();
-    });
+  test('one payment YagoutPay does not know does not keep the others waiting', async () => {
+    const [unknown, paid] = others(2);
+    yagout.sessions.delete(unknown!.requestId);
+    pay(paid!);
+    expect(await checkOpenCheckouts()).toEqual({ asked: 2, changed: { COMPLETED: 1 } });
+    expect(attempt('b0').status).toBe('AWAITING_PIN');
+  });
 
-    /**
-     * The real attack: the customer's browser carries the ciphertext, and AES-CBC
-     * without a signature lets them rewrite a block with no key. Rewriting
-     * "Failed" into "Successful" garbles the block before it, so it must not pass.
-     */
-    test('a "Failed" rewritten to "Successful" without the key does not pay the order', async () => {
-      waitingAttempt();
-      // A reference of the length that puts "|Failed" at the start of a block, so
-      // only the reference is garbled and every field separator stays in place.
-      const head = txnPlain({ pgRef: '', status: '' }).split('||')[0]!;
-      const length = 32 + ((16 - ((head.length + 1 + 32) % 16)) % 16);
-      const pgRef = `AG_20261030_${'a'.repeat(length - 12)}`;
-      const plain = txnPlain({ pgRef, status: 'Failed', code: '1', message: 'Declined by bank' });
-      const start = plain.indexOf('|Failed');
-      expect(start % 16).toBe(0);
-
-      const iv = Buffer.from('0123456789abcdef', 'utf8');
-      const cipher = createCipheriv('aes-256-cbc', Buffer.from(KEY, 'base64'), iv);
-      const bytes = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
-      const want = Buffer.from('|Successful|0|De', 'utf8');
-      const have = Buffer.from(plain.slice(start, start + 16), 'utf8');
-      for (let i = 0; i < 16; i++) bytes[start - 16 + i]! ^= have[i]! ^ want[i]!;
-      const forged = bytes.toString('base64');
-
-      // The rewrite worked: it now says "Successful" with code 0, behind a garbled reference.
-      const opened = decryptYagout(forged, KEY);
-      expect(opened).toContain('|Successful|0|De');
-      expect(opened).not.toContain(pgRef);
-
-      await handleReturn({ outcome: 'success', txn_response: forged });
-
-      expect(attempt().status).toBe('PROCESSING');
-      expect(order().status).toBe('ON_DELIVERY');
-      expect(db.fts).toHaveLength(0);
-    });
+  test('without its settings it does nothing, and does not fail', async () => {
+    others(1);
+    delete process.env.YAGOUTPAY_CLIENT_ID;
+    expect(await checkOpenCheckouts()).toEqual({ asked: 0, changed: {} });
   });
 });
 
 describe('closeStaleCheckouts', () => {
-  test('closes only YagoutPay attempts still waiting past the in-flight window', async () => {
-    const now = new Date('2026-10-30T10:00:00Z');
-    const ago = (seconds: number) => new Date(now.getTime() - seconds * 1000);
-    db.attempts.push(
-      {
-        id: 'old',
-        method: 'YAGOUT_CHECKOUT',
-        status: 'AWAITING_PIN',
-        orderId: ORDER_ID,
-        createdAt: ago(901),
-      },
-      {
-        id: 'young',
-        method: 'YAGOUT_CHECKOUT',
-        status: 'AWAITING_PIN',
-        orderId: ORDER_ID,
-        createdAt: ago(600),
-      },
-      {
-        id: 'nib',
-        method: 'USSD_PUSH',
-        status: 'AWAITING_PIN',
-        orderId: ORDER_ID,
-        createdAt: ago(901),
-      },
-    );
+  test('stops waiting for YagoutPay attempts past their time, and only those', async () => {
+    const old = secondsAgo(15 * 60 + 1);
+    openAttempt({ id: 'old', createdAt: old });
+    openAttempt({ id: 'young', createdAt: secondsAgo(10 * 60) });
+    openAttempt({ id: 'nib', method: 'USSD_PUSH', createdAt: old });
 
-    expect(await closeStaleCheckouts({ orderId: ORDER_ID }, now)).toBe(1);
+    expect(await closeStaleCheckouts({ orderId: ORDER_ID })).toBe(1);
 
-    const status = Object.fromEntries(db.attempts.map((a) => [a.id, a.status]));
-    expect(status).toEqual({ old: 'PENDING', young: 'AWAITING_PIN', nib: 'AWAITING_PIN' });
-    expect(db.attempts[0]!.statusDesc).toMatch(/may have left its page/);
+    expect(['old', 'young', 'nib'].map((id) => attempt(id).status)).toEqual([
+      'PENDING',
+      'AWAITING_PIN',
+      'AWAITING_PIN',
+    ]);
+    expect(attempt('old').statusDesc).toMatch(/may have left its page/);
+  });
+
+  test('one that is paid later is still found', async () => {
+    const session = openAttempt({ createdAt: secondsAgo(20 * 60) }, { status: 'pending' });
+    await refreshOrderCheckouts(ORDER);
+    expect(attempt().status).toBe('PENDING');
+
+    pay(session);
+    secondsPass(2 * 3600);
+    expect(await checkOpenCheckouts()).toEqual({ asked: 1, changed: { COMPLETED: 1 } });
+    expect(order().status).toBe('DELIVERED');
+  });
+});
+
+describe('handleWebhook', () => {
+  /** A delivery as YagoutPay signs it. */
+  function event(type: string, data: object = { requestId: REF }, secret = 'whsec_test') {
+    const rawBody = JSON.stringify({ id: 'evt_1', type, data });
+    const t = String(Math.floor(Date.now() / 1000));
+    return { rawBody, signature: `t=${t},v1=${yagoutSignature(rawBody, t, secret)}` };
+  }
+
+  test('settles the payment from its status, and tells the customer', async () => {
+    pay(openAttempt());
+    expect(await handleWebhook(event('payment.succeeded'))).toBe('HANDLED');
+    expect(attempt().status).toBe('COMPLETED');
+    expect(order().status).toBe('DELIVERED');
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not wait for the status to be due again', async () => {
+    pay(openAttempt({ statusCheckedAt: new Date() }));
+    expect(await handleWebhook(event('payment.succeeded'))).toBe('HANDLED');
+    expect(attempt().status).toBe('COMPLETED');
+  });
+
+  test('what the event says is not enough: YagoutPay has to confirm it, and sends it again', async () => {
+    openAttempt({}, { status: 'pending' });
+    const said = event('payment.succeeded', { requestId: REF, status: 'completed', amount: 250 });
+    expect(await handleWebhook(said)).toBe('NOT_CONFIRMED');
+    expect(attempt().status).toBe('AWAITING_PIN');
+    expect(order().status).toBe('ON_DELIVERY');
+  });
+
+  test('so does one that comes while the status cannot be asked for', async () => {
+    pay(openAttempt());
+    yagout.state.down = true;
+    expect(await handleWebhook(event('payment.succeeded'))).toBe('NOT_CONFIRMED');
+    yagout.state.down = false;
+    secondsPass(60);
+    expect(await handleWebhook(event('payment.succeeded'))).toBe('HANDLED');
+    expect(attempt().status).toBe('COMPLETED');
+  });
+
+  test('a failure, then the success that YagoutPay may still send', async () => {
+    const session = openAttempt({}, { status: 'failed' });
+    expect(await handleWebhook(event('payment.failed'))).toBe('HANDLED');
+    expect(attempt().status).toBe('FAILED');
+
+    pay(session);
+    secondsPass(3600);
+    expect(await handleWebhook(event('payment.succeeded'))).toBe('HANDLED');
+    expect(attempt().status).toBe('COMPLETED');
+    expect(order().status).toBe('DELIVERED');
+  });
+
+  test('the same event again changes nothing', async () => {
+    pay(openAttempt());
+    await handleWebhook(event('payment.succeeded'));
+    expect(await handleWebhook(event('payment.succeeded'))).toBe('HANDLED');
+    expect(await handleWebhook(event('checkout.completed'))).toBe('HANDLED');
+    expect(yagout.statusCalls()).toBe(1);
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  test('an event without a result yet is taken, and nothing changes', async () => {
+    openAttempt({}, { status: 'pending' });
+    expect(await handleWebhook(event('payment.pending'))).toBe('HANDLED');
+    expect(attempt().status).toBe('AWAITING_PIN');
+  });
+
+  test.each([
+    ['not signed with our secret', () => event('payment.succeeded', undefined, 'whsec_other')],
+    ['with a changed body', () => ({ ...event('payment.succeeded'), rawBody: '{"type":"x"}' })],
+    ['without a signature', () => ({ ...event('payment.succeeded'), signature: '' })],
+  ])('one %s is refused before anything is looked up', async (_, delivery) => {
+    pay(openAttempt());
+    expect(await handleWebhook(delivery())).toBe('BAD_SIGNATURE');
+    expect(yagout.calls).toHaveLength(0);
+    expect(attempt().status).toBe('AWAITING_PIN');
+  });
+
+  test.each([
+    ['a test from YagoutPay’s portal', 'webhook.test', {}],
+    ['a payment that is not ours', 'payment.succeeded', { requestId: 'theirs' }],
+    ['a refund', 'refund.succeeded', { requestId: REF }],
+  ])('%s is taken and left alone', async (_, type, data) => {
+    pay(openAttempt());
+    expect(await handleWebhook(event(type, data))).toBe('IGNORED');
+    expect(yagout.calls).toHaveLength(0);
+  });
+
+  test('without a webhook secret nothing is believed', async () => {
+    pay(openAttempt());
+    delete process.env.YAGOUTPAY_WEBHOOK_SECRET;
+    expect(await handleWebhook(event('payment.succeeded'))).toBe('NOT_SET_UP');
+    expect(attempt().status).toBe('AWAITING_PIN');
   });
 });

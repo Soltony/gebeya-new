@@ -5,21 +5,27 @@ import {
   YAGOUT_PAYMENT_OPTION,
   type PaymentOption,
 } from '#modules/telegram/domain/payment-summary.js';
+import { YAGOUT_SANDBOX_LABEL } from '#modules/yagout-checkout/domain/checkout.js';
 import { yagoutCheckoutConfigScript } from '#modules/yagout-checkout/infrastructure/scripts/config.script.js';
 
 /**
  * The ways customers can pay direct orders online, as configured: the NIB
- * USSD push (NIB_PUSH_*) first, then YagoutPay's own page (YAGOUTPAY_*).
+ * USSD push (NIB_PUSH_*) first, then YagoutPay's own page (YAGOUTPAY_*). Its
+ * sandbox is named as a test: nothing paid there is real.
  */
 export function paymentOptionsScript(deps: ScriptDeps) {
   const { isNibPushEnabled } = nibPushConfigScript(deps);
-  const { isYagoutCheckoutAvailable } = yagoutCheckoutConfigScript(deps);
+  const { yagoutCheckoutMode } = yagoutCheckoutConfigScript(deps);
+
+  function yagoutOption(): PaymentOption | null {
+    const mode = yagoutCheckoutMode();
+    if (mode === 'SANDBOX') return { ...YAGOUT_PAYMENT_OPTION, label: YAGOUT_SANDBOX_LABEL };
+    return mode ? YAGOUT_PAYMENT_OPTION : null;
+  }
 
   function availablePaymentOptions(): PaymentOption[] {
-    return [
-      ...(isNibPushEnabled() ? [NIB_PAYMENT_OPTION] : []),
-      ...(isYagoutCheckoutAvailable() ? [YAGOUT_PAYMENT_OPTION] : []),
-    ];
+    const yagout = yagoutOption();
+    return [...(isNibPushEnabled() ? [NIB_PAYMENT_OPTION] : []), ...(yagout ? [yagout] : [])];
   }
 
   return { availablePaymentOptions };

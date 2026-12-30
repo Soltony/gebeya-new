@@ -30,15 +30,18 @@ import {
 } from '#modules/telegram/domain/payment-summary.js';
 import { maskPhone } from '#modules/telegram/domain/phone.js';
 import { YAGOUT_CHECKOUT_METHOD, YAGOUT_LABEL } from '#modules/yagout-checkout/domain/checkout.js';
-import { YagoutRequestError } from '#modules/yagout-checkout/domain/yagout-request.js';
+import { YagoutRequestError } from '#modules/yagout-checkout/domain/yagout-session.js';
 import { yagoutCheckoutPaymentsScript } from '#modules/yagout-checkout/infrastructure/scripts/checkout-payments.script.js';
 import { YagoutCheckoutConfigError } from '#modules/yagout-checkout/infrastructure/scripts/config.script.js';
-import { YagoutCryptoError } from '#modules/yagout-checkout/infrastructure/yagout-crypto.js';
+import {
+  YagoutApiError,
+  YagoutNetworkError,
+} from '#modules/yagout-checkout/infrastructure/scripts/yagout-client.script.js';
 import type { ScriptDeps } from '#modules/gebeya-core/infrastructure/script-deps.js';
 
 /**
  * Paying for Telegram orders with a NIB USSD push or on YagoutPay's own page
- * (telebirr, M-PESA, ...). As with direct payments in the super app, the
+ * (telebirr, CBE, ...). As with direct payments in the super app, the
  * customer pays when the order arrives (ON_DELIVERY) and the confirmed
  * payment marks the order DELIVERED. The prompt goes to the phone linked to
  * the Telegram account, which Telegram itself verified (web shop orders: the
@@ -52,6 +55,9 @@ const PAYING_WHERE: Record<string, string> = {
   [TELEGRAM_CHANNEL]: 'in Telegram',
   [WEB_CHANNEL]: 'online',
 };
+
+/** YagoutPay's refusals that are about this customer or order: another way of paying may work. */
+const YAGOUT_ORDER_REFUSALS = ['validation_error', 'customer_phone_required', 'invalid_mobile'];
 
 const inFlight = new Set<string>();
 
@@ -68,7 +74,7 @@ export function telegramPaymentsScript(deps: ScriptDeps, channel: string = TELEG
   const MERCHANT_NOT_SET_UP = `This merchant can't take payments ${where} yet. Please arrange payment with the merchant.`;
   const { availablePaymentOptions } = paymentOptionsScript(deps);
   const { refreshPushStatus, startPushPayment } = pushPaymentsScript(deps);
-  const { closeStaleCheckouts, startCheckout } = yagoutCheckoutPaymentsScript(deps);
+  const { refreshOrderCheckouts, startCheckout } = yagoutCheckoutPaymentsScript(deps);
   // Stops a double-tapped Pay button from sending two prompts. Per process, like
   // the rate limiter; the resend window below covers requests that get past it.
 
@@ -147,8 +153,7 @@ export function telegramPaymentsScript(deps: ScriptDeps, channel: string = TELEG
       if (order.status !== 'ON_DELIVERY')
         throw new TelegramOrderError(409, 'This order is already delivered.');
 
-      // Nothing tells us when a customer leaves YagoutPay's page, so while the
-      // page can be open they may still pay there.
+      // Until YagoutPay says the payment is over, they may still pay on its page.
       if (attempts.some((a) => isCheckoutInFlight(a))) {
         throw new TelegramOrderError(
           409,
@@ -236,9 +241,8 @@ export function telegramPaymentsScript(deps: ScriptDeps, channel: string = TELEG
   }
 
   /**
-   * Records an attempt for the customer to pay on YagoutPay's page. The result
-   * comes when YagoutPay brings them back, long after this returns; the order's
-   * payment shows it.
+   * Opens a payment for the customer to make on YagoutPay's page. How it ends is
+   * known long after this returns; the order's payment shows it.
    */
   async function payOnYagout(
     customer: ChannelCustomer,
@@ -255,35 +259,47 @@ export function telegramPaymentsScript(deps: ScriptDeps, channel: string = TELEG
         request,
       });
     } catch (error) {
-      if (error instanceof YagoutCheckoutConfigError || error instanceof YagoutCryptoError) {
+      if (error instanceof YagoutCheckoutConfigError) {
         console.error('[telegram-pay] YagoutPay is misconfigured:', error.message);
         throw new TelegramOrderError(503, UNAVAILABLE);
       }
-      if (error instanceof YagoutRequestError) {
-        console.error('[telegram-pay] could not build the YagoutPay request', {
-          orderId: order.id,
-          error: error.message,
-        });
+      const isOurs =
+        error instanceof YagoutRequestError ||
+        error instanceof YagoutNetworkError ||
+        error instanceof YagoutApiError;
+      if (!isOurs) throw error;
+
+      console.error('[telegram-pay] could not start the YagoutPay payment', {
+        orderId: order.id,
+        error: error.message,
+      });
+      const refused =
+        error instanceof YagoutRequestError ||
+        (error instanceof YagoutApiError && YAGOUT_ORDER_REFUSALS.includes(error.code ?? ''));
+      if (refused) {
         throw new TelegramOrderError(
           422,
           `We couldn't start a ${YAGOUT_LABEL} payment for this order with ${maskPhone(customer.borrowerId)}. Please choose another way to pay.`,
         );
       }
-      throw error;
+      throw new TelegramOrderError(
+        502,
+        `We couldn't reach ${YAGOUT_LABEL}. Please try again in a moment.`,
+      );
     }
   }
 
   /**
-   * Checks the bank for the order's unfinished USSD push attempts (at most once
-   * every 10 seconds each), and closes YagoutPay checkouts whose result was lost.
-   * Called while the Mini App waits for the PIN and before a prompt is resent.
-   * Returns what changed, for notifications.
+   * Asks the bank about the order's unfinished USSD push attempts (at most once
+   * every 10 seconds each), and YagoutPay about its checkouts. Called while the
+   * customer waits for a result and before another payment starts. Returns what
+   * changed, for notifications.
    */
   async function refreshTelegramOrderPayment(
     borrowerId: string,
     orderId: string,
   ): Promise<PushTransition[]> {
-    await closeStaleCheckouts({ orderId, borrowerId });
+    const transitions = await refreshOrderCheckouts({ orderId, borrowerId });
 
     const attempts = await prisma.directPendingPayment.findMany({
       where: {
@@ -298,7 +314,6 @@ export function telegramPaymentsScript(deps: ScriptDeps, channel: string = TELEG
       take: 5,
     });
 
-    const transitions: PushTransition[] = [];
     for (const attempt of attempts) {
       const transition = await refreshPushStatus(attempt);
       if (transition) transitions.push(transition);

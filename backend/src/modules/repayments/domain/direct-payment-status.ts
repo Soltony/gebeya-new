@@ -15,18 +15,18 @@ const STATUS_COPY: Record<string, StatusCopy> = {
   COMPLETED: { label: 'Paid', hint: 'Payment confirmed.' },
 };
 
-/** YagoutPay checkouts: what its page sends back is the only result there is. */
+/** YagoutPay checkouts, settled by what YagoutPay answers when it is asked. */
 const YAGOUT_STATUS_COPY: Record<string, StatusCopy> = {
   PENDING: {
     label: 'Not confirmed',
-    hint: 'No result came back from YagoutPay (the customer may have left its page). Check the YagoutPay portal before marking it paid.',
+    hint: 'YagoutPay has not said how this payment ended (the customer may have left its page). It is asked again for a day. Check the YagoutPay portal before marking it paid.',
   },
   AWAITING_PIN: {
     label: 'At YagoutPay',
     hint: "The customer was sent to YagoutPay's page; no result yet.",
   },
   PROCESSING: { label: 'Needs review', hint: 'YagoutPay reported a result that needs checking.' },
-  FAILED: { label: 'Failed', hint: 'Declined by the customer or rejected by YagoutPay.' },
+  FAILED: { label: 'Failed', hint: 'Declined, cancelled or not finished in time.' },
 };
 
 const GATEWAY_PENDING: StatusCopy = { label: 'Pending', hint: 'Sent to the super-app gateway; no confirmation yet.' };

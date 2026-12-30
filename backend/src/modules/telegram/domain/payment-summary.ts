@@ -52,8 +52,8 @@ export function paymentOptionOf(attempt: { method?: string | null }): PaymentOpt
 }
 
 /**
- * A YagoutPay checkout the customer may still be paying on YagoutPay's page.
- * Only its return tells, so no other payment may start meanwhile.
+ * A YagoutPay checkout the customer may still be paying on YagoutPay's page:
+ * until YagoutPay says how it ended, no other payment may start.
  */
 export function isCheckoutInFlight(
   attempt: { method?: string | null; status: string; createdAt: Date | string },
@@ -101,7 +101,7 @@ export type PaymentAttemptForSummary = {
   ft: { cbsReference: string } | null;
   /** USSD_PUSH (NIB) when not given. */
   method?: string | null;
-  /** Our reference: a YagoutPay checkout's hand-off page goes by it. */
+  /** Our reference: the link to a YagoutPay checkout goes by it. */
   transactionId?: string;
 };
 
@@ -115,7 +115,7 @@ function iso(value: Date | string | null): string | null {
 function openMessage(attempt: PaymentAttemptForSummary, inFlight: boolean): string | null {
   if (attempt.method === YAGOUT_CHECKOUT_METHOD) {
     if (inFlight) return null;
-    // The customer left YagoutPay's page, or what it sent back was not a result.
+    // YagoutPay has not said how it ended, e.g. it could not be reached since.
     return `We didn't get a result for your ${YAGOUT_LABEL} payment. If money left your account, don't pay again — we'll confirm it. Otherwise you can try again.`;
   }
   // PENDING here means the bank never answered the request.

@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import type { RouteHandler } from '#modules/gebeya-core/application/handler-response.js';
 import { ScriptDepsFactory } from '#modules/gebeya-core/infrastructure/script-deps.js';
 import { customerNotificationsScript } from '#modules/storefront/infrastructure/scripts/customer-notifications.script.js';
-import { yagoutCheckoutPaymentsScript } from '#modules/yagout-checkout/infrastructure/scripts/checkout-payments.script.js';
 import type { NibPushHandlers, NibPushReconciler } from '../application/nib-push.ports.js';
 import { nibPushCallbackRoute } from './scripts/nib-push-callback.route.js';
 import { nibPushPublicKeyRoute } from './scripts/nib-push-public-key.route.js';
@@ -21,25 +20,19 @@ export class ScriptNibPushHandlers implements NibPushHandlers {
   }
 }
 
-/**
- * The worker's nib-push-reconcile task (gebeya/src/worker.ts runNibPushReconcileOnce),
- * which also closes YagoutPay checkouts whose result was lost.
- */
+/** The worker's nib-push-reconcile task (gebeya/src/worker.ts runNibPushReconcileOnce). */
 @Injectable()
 export class ScriptNibPushReconciler implements NibPushReconciler {
   private readonly push: ReturnType<typeof pushPaymentsScript>;
-  private readonly checkouts: ReturnType<typeof yagoutCheckoutPaymentsScript>;
   private readonly customers: ReturnType<typeof customerNotificationsScript>;
 
   constructor(scripts: ScriptDepsFactory) {
     const deps = scripts.create('NibPushReconcile');
     this.push = pushPaymentsScript(deps);
-    this.checkouts = yagoutCheckoutPaymentsScript(deps);
     this.customers = customerNotificationsScript(deps);
   }
 
   async reconcileOnce() {
-    await this.checkouts.closeStaleCheckouts();
     const { scanned, transitions } = await this.push.reconcilePushPaymentsOnce();
     for (const transition of transitions) {
       await this.customers.notifyPaymentUpdate(transition);

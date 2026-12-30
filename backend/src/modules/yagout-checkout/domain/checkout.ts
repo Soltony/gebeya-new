@@ -1,7 +1,7 @@
 /**
  * YagoutPay checkout: the customer pays on YagoutPay's own page and picks the
- * wallet there. How customers and operators see these payments. No server
- * dependencies, so the payment summary and the status wording can use it.
+ * wallet or bank there. How customers and operators see these payments. No
+ * server dependencies, so the payment summary and the status wording can use it.
  */
 
 /** DirectPendingPayment.method of a YagoutPay checkout. */
@@ -10,30 +10,51 @@ export const YAGOUT_CHECKOUT_METHOD = 'YAGOUT_CHECKOUT';
 /** How customers and operators see the method. */
 export const YAGOUT_LABEL = 'YagoutPay';
 
+/** The same on YagoutPay's sandbox, where no money moves and every payment succeeds. */
+export const YAGOUT_SANDBOX_LABEL = 'YagoutPay (test)';
+
 /**
- * YagoutPay's page gives the customer 10 minutes to choose how to pay and 2 more
- * to approve it on their phone. An attempt this recent may still be paid, so no
- * other payment is started for the order meanwhile. Past it, an attempt still
- * waiting lost its result: the customer left, or closed the page before
- * YagoutPay brought them back.
+ * YagoutPay ends a session nobody paid after about 10 minutes, and a wallet may
+ * take a little longer to confirm. No other payment is started for the order
+ * while an attempt this recent has no result: it may still be paid. Past it, an
+ * attempt without a result is no longer waited for on the customer's screen
+ * (YagoutPay is still asked about it).
  */
 export const CHECKOUT_IN_FLIGHT_SECONDS = 15 * 60;
 
-/** Attempts from when the wallet was chosen on our page keep their wallet's name. */
-const WALLET_LABELS: Record<string, string> = {
-  telebirr: 'telebirr',
-  mpesa: 'M-PESA',
-  cbebirr: 'CBE Birr',
-  kacha: 'Kacha',
+/**
+ * What the customer paid with, by YagoutPay's code (letters and digits only, so
+ * "CBE-MB" and "cbe_mb" are one). Codes it adds later are shown as it sends them.
+ */
+const PAID_WITH_LABELS: Record<string, string> = {
+  TELEBIRR: 'telebirr',
+  MPESA: 'M-PESA',
+  CBEMB: 'CBE Mobile Banking',
+  CBEBIRR: 'CBE Birr',
+  KACHA: 'Kacha',
+  DASHENSUPERAPP: 'Dashen Super App',
+  MASTERCARD: 'Mastercard',
 };
 
-/** "YagoutPay", or "M-PESA (YagoutPay)" for an attempt that recorded its wallet. */
+/** "YagoutPay", or "telebirr (YagoutPay)" once YagoutPay said what the customer paid with. */
 export function yagoutMethodLabel(walletType: string | null | undefined): string {
   if (!walletType) return YAGOUT_LABEL;
-  return `${WALLET_LABELS[walletType.toLowerCase()] ?? walletType} (${YAGOUT_LABEL})`;
+  const code = walletType.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return `${PAID_WITH_LABELS[code] ?? walletType} (${YAGOUT_LABEL})`;
 }
 
-/** The hand-off page that posts the customer to YagoutPay (on the BFF). */
+/** Whether an address is YagoutPay's: https, on yagoutpay.com or a host under it. */
+export function isYagoutUrl(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  return url.protocol === 'https:' && /(^|\.)yagoutpay\.com$/.test(url.hostname) && !url.username;
+}
+
+/** Our link that takes the customer to YagoutPay's page (on the BFF). */
 export function checkoutPath(transactionRef: string): string {
   return `/pay/yagout/${encodeURIComponent(transactionRef)}`;
 }

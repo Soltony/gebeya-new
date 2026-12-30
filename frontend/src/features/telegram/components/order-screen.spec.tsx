@@ -94,7 +94,7 @@ describe('OrderScreen paying with YagoutPay', () => {
     await renderScreen(payment(), open);
 
     fireEvent.click(screen.getByRole('radio', { name: 'YagoutPay' }));
-    expect(screen.getByText(/you can pay with telebirr, M-PESA, CBE Birr, Kacha/)).toBeTruthy();
+    expect(screen.getByText(/you can pay with telebirr, CBE or another option/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /with YagoutPay/ }));
 
     await waitFor(() => expect(telegram.webApp?.openLink).toHaveBeenCalledTimes(1));
@@ -118,6 +118,27 @@ describe('OrderScreen paying with YagoutPay', () => {
     fireEvent.click(screen.getByRole('button', { name: /with YagoutPay/ }));
 
     await waitFor(() => expect(telegram.confirm).toHaveBeenCalled());
+    expect(telegram.webApp?.openLink).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['YagoutPay', 502, "We couldn't reach YagoutPay. Please try again in a moment."],
+    ['NIB Bank', 504, "We couldn't reach NIB Bank. Please try again in a moment."],
+    ['YagoutPay', 409, 'This order is already paid.'],
+  ])('when %s cannot be started (%i), says why', async (label, status, said) => {
+    await renderScreen(payment());
+    telegram.api.mockRejectedValueOnce(
+      Object.assign(new Error(status === 409 ? said : 'A downstream service returned an error.'), {
+        status,
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('radio', { name: label }));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`with ${label}`) }));
+
+    await waitFor(() =>
+      expect(telegram.alert).toHaveBeenCalledWith(said, "Couldn't start the payment"),
+    );
     expect(telegram.webApp?.openLink).not.toHaveBeenCalled();
   });
 

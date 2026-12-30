@@ -201,7 +201,7 @@ export interface DirectPaymentRow {
   amount: number;
   status: string;
   method: string | null;
-  /** YagoutPay attempts from when the wallet was chosen on our page. */
+  /** What a YagoutPay payment was made with, once YagoutPay said so. */
   walletType?: string;
   cbsReference: string;
   statusDesc: string;

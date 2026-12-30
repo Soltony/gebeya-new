@@ -146,6 +146,20 @@ describe('decideTransition', () => {
     expect(decideTransition('FAILED', result('FAILED'), 250)).toBeNull();
   });
 
+  test('where a success is final, it completes a payment marked failed before', () => {
+    const decide = (outcome: PushResult['outcome'], amount: number | null = null) =>
+      decideTransition('FAILED', result(outcome, { amount }), 250, { successIsFinal: true });
+    expect(decide('SUCCESS')?.to).toBe('COMPLETED');
+    expect(decide('SUCCESS', 250)?.to).toBe('COMPLETED');
+    // Anything unclear about the money still goes to an operator.
+    expect(decide('SUCCESS', 100)?.to).toBe('PROCESSING');
+    expect(decide('PROCESSING')?.to).toBe('PROCESSING');
+    expect(decide('FAILED')).toBeNull();
+    expect(
+      decideTransition('COMPLETED', result('SUCCESS'), 250, { successIsFinal: true }),
+    ).toBeNull();
+  });
+
   test('a payment under review settles on success but is never failed', () => {
     expect(decideTransition('PROCESSING', result('SUCCESS'), 250)?.to).toBe('COMPLETED');
     expect(decideTransition('PROCESSING', result('FAILED'), 250)).toBeNull();

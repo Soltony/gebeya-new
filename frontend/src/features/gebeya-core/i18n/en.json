@@ -127,7 +127,7 @@
       "directPaymentYagout": {
         "PENDING": {
           "label": "Not confirmed",
-          "hint": "No result came back from YagoutPay (the customer may have left its page). Check the YagoutPay portal before marking it paid."
+          "hint": "YagoutPay has not said how this payment ended (the customer may have left its page). It is asked again for a day. Check the YagoutPay portal before marking it paid."
         },
         "AWAITING_PIN": {
           "label": "At YagoutPay",
@@ -139,7 +139,7 @@
         },
         "FAILED": {
           "label": "Failed",
-          "hint": "Declined by the customer or rejected by YagoutPay."
+          "hint": "Declined, cancelled or not finished in time."
         }
       },
       "paymentMethod": {
@@ -380,7 +380,11 @@
     "serverText": {
       "nplExitedRepaid": "Borrower exited NPL (loan fully repaid).",
       "nplRepaidAutoDebit": "NPL loan fully repaid via CBS auto-debit.",
-      "nplManualCleanup": "Manual cleanup from NPL Collection page."
+      "nplManualCleanup": "Manual cleanup from NPL Collection page.",
+      "yagoutFailed": "The payment didn't go through. If money left your account, don't pay again: we'll confirm it.",
+      "yagoutExpired": "The payment wasn't finished in time. If money left your account, don't pay again: we'll confirm it.",
+      "yagoutCancelled": "The payment was cancelled.",
+      "yagoutNoResult": "We didn't get a result for your YagoutPay payment. If money left your account, don't pay again — we'll confirm it. Otherwise you can try again."
     },
     "pages": {
       "missingApprovalId": "Missing approval id.",

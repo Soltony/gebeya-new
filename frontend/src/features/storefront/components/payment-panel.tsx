@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
+import { useServerText } from '@/shared/gebeya/hooks/use-labels';
 import {
   PAYMENT_PROMPT_ANSWERED_SECONDS,
   type PaymentOption,
@@ -87,8 +88,10 @@ export function PaymentPanel({
   const format = useFormatter();
   const money = useMoney();
   const optionLabel = usePaymentOptionLabel();
+  const serverText = useServerText();
   const { payment } = order;
   const amount = money(payment.amount);
+  const message = serverText(payment.message);
   // A YagoutPay payment is confirmed by YagoutPay, not by the bank.
   const yagout = payment.via?.kind === 'YAGOUT_CHECKOUT';
 
@@ -184,7 +187,7 @@ export function PaymentPanel({
           title={yagout ? t('yagoutWaitingTitle') : t('waitingBankTitle')}
         >
           <p>{yagout ? t('yagoutWaitingText', { amount }) : t('waitingBankText', { amount })}</p>
-          {payment.message ? <p className="mt-1">{payment.message}</p> : null}
+          {message ? <p className="mt-1">{message}</p> : null}
           {resend}
         </Panel>
       );
@@ -204,9 +207,7 @@ export function PaymentPanel({
           <p className="mt-1 text-sm text-stone-600">
             {t('checkPhoneText', { amount, phone: payment.phone })}
           </p>
-          {payment.message ? (
-            <p className="mt-2 text-sm text-stone-500">{payment.message}</p>
-          ) : null}
+          {message ? <p className="mt-2 text-sm text-stone-500">{message}</p> : null}
         </div>
         {resend ?? <p className="mt-4 text-center text-xs text-stone-500">{t('resendLater')}</p>}
       </section>
@@ -247,10 +248,10 @@ export function PaymentPanel({
         <Money amount={payment.amount} className="text-base font-bold text-stone-900" />
       </div>
       <p className="mt-2 text-sm leading-relaxed text-stone-600">{text}</p>
-      {payment.message && order.status === 'ON_DELIVERY' ? (
+      {message && order.status === 'ON_DELIVERY' ? (
         <p className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
           {t('lastAttempt', {
-            message: yagout ? `${payment.message} (${payment.via?.label})` : payment.message,
+            message: yagout ? `${message} (${payment.via?.label})` : message,
           })}
         </p>
       ) : null}

@@ -62,9 +62,9 @@ AppCore job scheduler (single instance via a KV lock) when listed in
 `GEBEYA_JOBS`: `interest-accrual`, `penalty-accrual`, `npl`,
 `provider-distribution`, `cbs-npl-upload`, `cbs-npl-retry`,
 `nib-push-reconcile`, `telegram-bot` (long polling, `TELEGRAM_UPDATE_MODE=polling`).
-The referral program's and Points & Rewards' jobs, which the original
-application doesn't have, run without being listed (wherever `JOBS_ENABLED`
-is on).
+The referral program's, Points & Rewards' and YagoutPay's jobs, which the
+original application doesn't have, run without being listed (wherever
+`JOBS_ENABLED` is on).
 
 ## How the screens moved (frontend)
 
@@ -180,10 +180,23 @@ app and the Telegram Mini App. Not in the original application.
   `DIRECT_ONLY` or `BOTH` — BNPL-only items are not listed), one merchant per
   order (a cart with several shops is placed as one order per shop), nothing
   charged up front, paid on delivery by NIB USSD push to the verified phone
-  (or, once `YAGOUTPAY_*` is set, on YagoutPay's own page, from the customer's
-  telebirr, M-PESA, CBE Birr or Kacha wallet:
-  `backend/src/modules/yagout-checkout`).
+  (or, once `YAGOUTPAY_*` is set, on YagoutPay's own page with telebirr, CBE or
+  another option it offers).
   Merchants manage these orders in the same Orders screen ("Website" badge).
+- **YagoutPay** (`backend/src/modules/yagout-checkout`; on its REST API,
+  https://portal.yagoutpay.com/docs, since 2026-12-30, migration
+  `20261230090000_yagout_checkout_url`). Paying opens a checkout session at
+  YagoutPay for the order's amount, and `/pay/yagout/<ref>` takes the customer to
+  its page. Only YagoutPay's answer to our own status call settles a payment. It
+  is asked when the customer comes back, while the order is open on a screen, when
+  its webhook calls, and in the background (job `gebeya:yagout-status`, every
+  minute) for a day after the payment was started. The backend therefore needs
+  outbound HTTPS to `portal.yagoutpay.com`. `backend/.env.example` explains the
+  settings: test keys go with the sandbox address, live keys with the live one. On
+  the sandbox no money moves and every payment succeeds, so customers see
+  "YagoutPay (test)". The webhook, `https://<host>/api/payments/yagout/webhook` with
+  the `payment.*` and `checkout.*` events, is optional: it only makes the answer
+  come sooner.
 - **Fourth kind of session: shopper.** `backend/src/modules/storefront`:
   `/shopper-auth/otp|verify|token/refresh|logout|me` issue KV sessions with only
   the `SHOPPER` role; `@ShopperAccess()` endpoints accept nothing else, and

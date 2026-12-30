@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = '82aebba0fde1e363';
+export const CONTRACT_HASH = '35ac5243e9c41ec8';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -3986,7 +3986,7 @@ export interface ApiOperations {
     paginated: false;
   };
   "GET /yagout-checkout/{ref}": {
-    /** One payment attempt, with the form to post to YagoutPay while open */
+    /** One payment attempt, with YagoutPay’s page for it while it can be paid */
     params: { ref: string };
     query: never;
     body: never;
@@ -3994,17 +3994,22 @@ export interface ApiOperations {
     paginated: false;
   };
   "POST /yagout-checkout/return": {
-    /** YagoutPay’s page returns a customer with the encrypted result */
+    /** The customer is back from YagoutPay: how it ended is asked of YagoutPay */
     params: never;
     query: never;
     body: {
-      fraud_details?: string;
-      me_id?: string;
-      other_details?: string;
-      outcome: string;
-      pg_details?: string;
-      txn_details?: string;
-      txn_response?: string;
+      ref: string;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /yagout-checkout/webhook": {
+    /** YagoutPay’s signed webhook: a payment changed */
+    params: never;
+    query: never;
+    body: {
+      rawBody: string;
+      signature: string;
     };
     data: Record<string, unknown>;
     paginated: false;

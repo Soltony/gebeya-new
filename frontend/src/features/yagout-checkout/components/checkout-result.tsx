@@ -2,6 +2,7 @@ import { CircleAlert, CircleCheck, Clock } from 'lucide-react';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { formatEtb } from '@/shared/gebeya/lib/order-status';
+import { serverTextKey } from '@/shared/gebeya/lib/server-text';
 import { Button } from '@/shared/ui/button';
 import type { YagoutCheckoutView } from '../types';
 
@@ -15,6 +16,8 @@ export async function CheckoutResult({
   telegramUrl,
 }: Readonly<{ view: YagoutCheckoutView | null; telegramUrl: string | null }>) {
   const t = await getTranslations('storefront.yagout');
+  const tServer = await getTranslations('gebeya.serverText');
+  const reason = view?.message ? serverTextKey(view.message) : undefined;
 
   let icon = <Clock className="h-8 w-8 text-sky-600" aria-hidden />;
   let title = t('waitingTitle');
@@ -38,7 +41,9 @@ export async function CheckoutResult({
       <div className="flex justify-center">{icon}</div>
       <h1 className="mt-4 text-xl font-bold">{title}</h1>
       <p className="mt-2 text-sm text-muted-foreground">{text}</p>
-      {view?.message ? <p className="mt-2 text-sm text-red-700">{view.message}</p> : null}
+      {view?.message ? (
+        <p className="mt-2 text-sm text-red-700">{reason ? tServer(reason) : view.message}</p>
+      ) : null}
       {view?.orderPath ? (
         <Button asChild className="mt-6 w-full">
           <Link href={view.orderPath}>{t('backToOrder')}</Link>

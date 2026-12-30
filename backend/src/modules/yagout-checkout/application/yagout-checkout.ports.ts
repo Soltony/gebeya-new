@@ -1,10 +1,4 @@
-/** The signed form the customer's browser posts to YagoutPay's checkout page. */
-export interface YagoutCheckoutForm {
-  postUrl: string;
-  fields: { me_id: string; merchant_request: string; hash: string };
-}
-
-/** What the public hand-off and result pages show about one payment attempt. */
+/** What the public pages show about one payment attempt. */
 export interface YagoutCheckoutView {
   /** OPEN: no result yet. REVIEW: an operator is checking the result. */
   state: 'OPEN' | 'PAID' | 'FAILED' | 'REVIEW';
@@ -15,38 +9,45 @@ export interface YagoutCheckoutView {
   channel: string;
   /** The order page of a web shop order; Telegram customers go back to the chat. */
   orderPath: string | null;
-  /** YagoutPay's reason, when the payment failed. */
+  /** Why the payment failed. */
   message: string | null;
-  /** Present while the customer can still pay this attempt. */
-  form: YagoutCheckoutForm | null;
+  /** YagoutPay's page for this payment, while the customer can still pay there. */
+  checkoutUrl: string | null;
 }
 
-/** The form fields YagoutPay's page posts back, each encrypted but me_id. */
-export interface YagoutReturnFields {
-  /** "success" or "failure", from the URL: a hint, the decrypted result decides. */
-  outcome: string;
-  txn_response?: string;
-  me_id?: string;
-  pg_details?: string;
-  txn_details?: string;
-  other_details?: string;
-  fraud_details?: string;
-}
-
-export interface YagoutClientDetails {
-  ipAddress?: string;
-  userAgent?: string;
+/** A webhook delivery, as it arrived. */
+export interface YagoutWebhookDelivery {
+  /** The body's exact text: the signature covers it. */
+  rawBody: string;
+  /** X-YagoutPay-Signature. */
+  signature: string;
 }
 
 /**
- * The public side of a YagoutPay checkout: the customer's browser has no
- * session on either page (a Telegram customer pays in an external browser), and
- * YagoutPay's return is unauthenticated: it counts only if it decrypts.
+ * HANDLED: the payment stands as YagoutPay says. IGNORED: nothing to do with a
+ * payment of ours. NOT_CONFIRMED: YagoutPay did not confirm it when asked, so it
+ * should tell us again. NOT_SET_UP: no webhook secret is configured.
+ */
+export type YagoutWebhookOutcome =
+  'HANDLED' | 'IGNORED' | 'BAD_SIGNATURE' | 'NOT_CONFIRMED' | 'NOT_SET_UP';
+
+/**
+ * The public side of a YagoutPay checkout. The customer's browser has no session
+ * on these pages (a Telegram customer pays in an external browser), and nothing
+ * it brings back is believed: YagoutPay itself is asked how the payment stands.
  */
 export interface YagoutCheckout {
   /** Null when the reference is no YagoutPay payment attempt. */
   view(transactionRef: string): Promise<YagoutCheckoutView | null>;
-  /** Records a return from YagoutPay; `path` is where to send the customer next. */
-  handleReturn(fields: YagoutReturnFields, client: YagoutClientDetails): Promise<{ path: string }>;
+  /** The customer is back from YagoutPay; `path` is where to send them next. */
+  handleReturn(transactionRef: string): Promise<{ path: string }>;
+  handleWebhook(delivery: YagoutWebhookDelivery): Promise<YagoutWebhookOutcome>;
 }
 export const YAGOUT_CHECKOUT = Symbol('YagoutCheckout');
+
+/** Background check of payments whose customer is no longer waiting on a page. */
+export interface YagoutStatusChecker {
+  /** How many were asked about, and how many of them changed to what. */
+  checkOnce(): Promise<{ asked: number; changed: Record<string, number> }>;
+}
+export const YAGOUT_STATUS_CHECKER = Symbol('YagoutStatusChecker');

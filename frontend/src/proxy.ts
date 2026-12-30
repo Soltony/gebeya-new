@@ -32,7 +32,7 @@ import {
   writeBorrowerCookie,
   type BorrowerOutcome,
 } from '@/features/gebeya-core/api/borrower-proxy';
-import { gebeyaZone, isTelegramMiniApp, isYagoutHandoff } from '@/features/gebeya-core/api/zones';
+import { gebeyaZone, isTelegramMiniApp } from '@/features/gebeya-core/api/zones';
 import {
   resolveShopperSession,
   withShopperCookie,
@@ -79,14 +79,6 @@ const CORRELATION_ID = /^[A-Za-z0-9._:-]{8,64}$/;
 const sessionMaxAge = appConfig.auth.sessionMaxAgeHours * 3600;
 /** Telegram Web frames the Telegram Mini App (/tg). */
 const TELEGRAM_WEB_ORIGINS = ['https://web.telegram.org'];
-/**
- * YagoutPay's checkout, production and UAT: exactly the hosts the backend
- * accepts in YAGOUTPAY_POST_URL (yagout-checkout config.script.ts).
- */
-const YAGOUT_CHECKOUT_ORIGINS = [
-  'https://checkout.yagoutpay.com',
-  'https://uatcheckout.yagoutpay.com',
-];
 const NO_BORROWER: BorrowerOutcome = { data: null, cookie: null, clear: false };
 const NO_SHOPPER: ShopperOutcome = { data: null, cookie: null, clear: false };
 /** Where visitors without a staff session land: the web shop. */
@@ -277,7 +269,6 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
   const isDev = process.env.NODE_ENV !== 'production';
   const csp = buildCsp(nonce, isDev, {
     framedBy: isTelegramMiniApp(pathname) ? TELEGRAM_WEB_ORIGINS : [],
-    formActions: isYagoutHandoff(pathname) ? YAGOUT_CHECKOUT_ORIGINS : [],
   });
   const e = env();
   const zone = gebeyaZone(pathname);

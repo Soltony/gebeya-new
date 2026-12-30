@@ -1592,8 +1592,11 @@ model DirectPendingPayment {
   // GATEWAY (super-app payment token), USSD_PUSH (NIB push to the customer's
   // phone) or YAGOUT_CHECKOUT (the customer pays on YagoutPay's own page).
   method           String           @default("GATEWAY")
-  // YAGOUT_CHECKOUT, only on attempts from when the wallet was chosen on our page.
+  // YAGOUT_CHECKOUT: what the customer paid with, by YagoutPay's code (TELEBIRR, CBE-MB, ...).
   walletType       String?          @db.NVarChar(50)
+  // YAGOUT_CHECKOUT: YagoutPay's page for this payment. Whoever has it can open the
+  // payment, so it is not logged. Null on payments from before its checkout API.
+  checkoutUrl      String?          @db.NVarChar(1000)
   // USSD_PUSH and YAGOUT_CHECKOUT. Phone that received the prompt / went to YagoutPay.
   customerPhone    String?
   // USSD_PUSH only. The attempt's one-time ECDH private key and the secret it
@@ -1604,7 +1607,7 @@ model DirectPendingPayment {
   // Bank's latest reason text, e.g. "Insufficient balance" or "server busy".
   statusDesc       String?          @db.NVarChar(500)
   payerAccount     String?
-  // Last time the bank's status endpoint was asked about this attempt.
+  // Last time the bank (or YagoutPay) was asked how this attempt stands.
   statusCheckedAt  DateTime?
   completedAt      DateTime?
   ft               DirectPaymentFt?

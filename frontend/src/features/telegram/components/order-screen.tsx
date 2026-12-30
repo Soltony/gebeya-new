@@ -45,6 +45,7 @@ import {
   type Tone,
 } from '@/features/telegram/components/ui';
 import type { CustomerOrder } from '@/features/telegram/components/types';
+import { useServerText } from '@/shared/gebeya/hooks/use-labels';
 import {
   PAYMENT_PROMPT_ANSWERED_SECONDS,
   type PaymentOption,
@@ -248,7 +249,10 @@ export function OrderScreen({ orderId, justPlaced }: { orderId: string; justPlac
     } catch (e: any) {
       haptic('error');
       setPaying(false);
-      await alert(e?.message || t('pleaseTryAgain'), t('couldnTStartThe'));
+      // The server's own words for no answer from the bank or YagoutPay are not for customers.
+      const noAnswer = e?.status === 502 || e?.status === 504;
+      const reason = noAnswer ? t('couldnTReach', { method: option.label }) : e?.message;
+      await alert(reason || t('pleaseTryAgain'), t('couldnTStartThe'));
       await load();
     } finally {
       setPaying(false);
@@ -625,6 +629,7 @@ function PaymentCard({
   const locale = useLocale();
   const t = useTranslations('telegram.orderScreen');
   const { payment } = order;
+  const message = useServerText()(payment.message);
   // A YagoutPay payment is confirmed by YagoutPay, not by the bank.
   const yagout = payment.via?.kind === 'YAGOUT_CHECKOUT' ? payment.via.label : null;
   const confirmer = yagout ?? t('theBank');
@@ -717,7 +722,7 @@ function PaymentCard({
           <p className="tg-hint text-[14px] leading-snug">
             {t('ifYouApprovedThe', { amount: formatEtb(payment.amount), confirmer })}
           </p>
-          {payment.message && <p className="tg-hint text-[14px] leading-snug">{payment.message}</p>}
+          {message && <p className="tg-hint text-[14px] leading-snug">{message}</p>}
           {resend}
         </PaymentNote>
       );
@@ -736,7 +741,7 @@ function PaymentCard({
             phone: payment.phone,
           })}
         </p>
-        {payment.message && <p className="tg-hint text-[14px] leading-snug">{payment.message}</p>}
+        {message && <p className="tg-hint text-[14px] leading-snug">{message}</p>}
         {resend ?? <p className="tg-hint text-[12px]">{t('didnTGetIt')}</p>}
       </PaymentNote>
     );
@@ -784,9 +789,9 @@ function PaymentCard({
   return (
     <PaymentNote tone={tone} icon={<Wallet className="h-[18px] w-[18px]" />} title={title}>
       <p className="tg-hint text-[14px] leading-snug">{text}</p>
-      {payment.message && order.status === 'ON_DELIVERY' && (
+      {message && order.status === 'ON_DELIVERY' && (
         <p className="tg-destructive text-[14px] leading-snug">
-          {t('lastAttempt', { value: yagout ? ` (${yagout})` : '', message: payment.message })}
+          {t('lastAttempt', { value: yagout ? ` (${yagout})` : '', message })}
         </p>
       )}
     </PaymentNote>

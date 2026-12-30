@@ -45,14 +45,10 @@ describe('Content-Security-Policy', () => {
   });
 
   it('names the exact extra origins a page needs', () => {
-    const handoff = directives(
-      buildCsp('n0nce', false, {
-        framedBy: ['https://web.telegram.org'],
-        formActions: ['https://checkout.yagoutpay.com'],
-      }),
+    const miniApp = directives(
+      buildCsp('n0nce', false, { framedBy: ['https://web.telegram.org'] }),
     );
-    expect(handoff.get('frame-ancestors')).toEqual(["'self'", 'https://web.telegram.org']);
-    expect(handoff.get('form-action')).toEqual(["'self'", 'https://checkout.yagoutpay.com']);
+    expect(miniApp.get('frame-ancestors')).toEqual(["'self'", 'https://web.telegram.org']);
   });
 
   it('relaxes styles and eval for the development server only', () => {

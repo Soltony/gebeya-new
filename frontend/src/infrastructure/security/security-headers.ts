@@ -13,13 +13,10 @@ const FONT_STYLESHEETS = 'https://fonts.googleapis.com';
 export interface CspOptions {
   /** Origins allowed to frame the page (none by default). */
   framedBy?: string[];
-  /** Other origins the page may post forms to (none by default). */
-  formActions?: string[];
 }
 
 export function buildCsp(nonce: string, isDev: boolean, options: CspOptions = {}): string {
   const framedBy = options.framedBy ?? [];
-  const formActions = options.formActions ?? [];
   const directives: Record<string, string[]> = {
     'default-src': ["'self'"],
     'script-src': [
@@ -42,7 +39,7 @@ export function buildCsp(nonce: string, isDev: boolean, options: CspOptions = {}
     'font-src': ["'self'", 'data:', 'https://fonts.gstatic.com'],
     'connect-src': ["'self'", ...(isDev ? ['ws:', 'wss:'] : [])],
     'frame-ancestors': framedBy.length ? ["'self'", ...framedBy] : ["'none'"],
-    'form-action': ["'self'", ...formActions],
+    'form-action': ["'self'"],
     'base-uri': ["'self'"],
     'object-src': ["'none'"],
     ...(isDev ? {} : { 'upgrade-insecure-requests': [] }),

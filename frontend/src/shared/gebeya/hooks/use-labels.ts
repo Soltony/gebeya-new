@@ -2,6 +2,7 @@
 
 import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useMemo } from 'react';
+import { serverTextKey } from '@/shared/gebeya/lib/server-text';
 import { formatDate, formatRelative, humanizeCode } from '@/shared/lib/format';
 
 /**
@@ -105,18 +106,12 @@ export function useModuleLabel() {
  * Fixed sentences the server stores in English (reasons, notes): translated
  * when known (gebeya.serverText), shown as they are otherwise.
  */
-const SERVER_TEXT: Record<string, string> = {
-  'Borrower exited NPL (loan fully repaid).': 'nplExitedRepaid',
-  'NPL loan fully repaid via CBS auto-debit.': 'nplRepaidAutoDebit',
-  'Manual cleanup from NPL Collection page.': 'nplManualCleanup',
-};
-
 export function useServerText() {
   const t = useTranslations('gebeya.serverText');
   return useCallback(
     (text: string | null | undefined): string => {
       if (!text) return '';
-      const key = SERVER_TEXT[text.trim()];
+      const key = serverTextKey(text);
       return key ? t(key) : text;
     },
     [t],

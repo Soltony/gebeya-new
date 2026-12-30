@@ -99,7 +99,7 @@ export function DirectPaymentsTab(props: ReportTabProps) {
     },
     {
       id: 'ft',
-      // A YagoutPay payment's reference is YagoutPay's (pg_ref), not a bank FT.
+      // A YagoutPay payment's reference is YagoutPay's (its session), not a bank FT.
       header: t('bankRefFtYagoutpay'),
       cell: (r) => r.cbsReference || '—',
       className: 'font-mono text-xs',

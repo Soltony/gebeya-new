@@ -2,6 +2,7 @@ import { Global, Inject, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { buildAppConfig, type AppConfig } from './app-config.js';
 import { validateEnv } from './env.schema.js';
+import { trustSystemCertificates } from './system-certificates.js';
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
 
@@ -35,4 +36,8 @@ export const InjectConfig = (): ParameterDecorator & PropertyDecorator => Inject
   ],
   exports: [APP_CONFIG],
 })
-export class AppConfigModule {}
+export class AppConfigModule {
+  constructor(@InjectConfig() config: AppConfig) {
+    if (config.security.trustSystemCertificates) trustSystemCertificates();
+  }
+}

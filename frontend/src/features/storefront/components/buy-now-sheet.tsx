@@ -20,6 +20,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useServerText } from '@/shared/gebeya/hooks/use-labels';
 import type { PaymentOption } from '@/shared/gebeya/lib/payment-summary';
 import { cn } from '@/shared/lib/cn';
 import {
@@ -52,7 +53,7 @@ import {
 } from '../hooks/use-storefront';
 import { formatPhone, orderRef } from '../lib/format';
 import { useJustPlaced } from '../lib/just-placed';
-import { storeErrorMessage } from '../lib/store-errors';
+import { payErrorMessage, storeErrorMessage } from '../lib/store-errors';
 import { useIsPhone } from '../lib/use-is-phone';
 import type { CartRequest, ItemDetail, StoreOrder } from '../types';
 import {
@@ -267,7 +268,7 @@ function Review({
     onPlaced(placedId);
     try {
       const order = await pay.mutateAsync({ id: placedId, method: method.id });
-      // YagoutPay's page, by way of our hand-off page.
+      // YagoutPay's page, by way of our own link.
       if (order.payment.checkoutUrl) window.location.assign(order.payment.checkoutUrl);
     } catch {
       // The order is placed; the sheet now shows it, with the reason and a retry.
@@ -660,6 +661,7 @@ function PlacedOrder({
   onClose: () => void;
 }>) {
   const t = useTranslations('storefront');
+  const serverText = useServerText();
   const money = useMoney();
   const query = useOrder(orderId, true);
   const order = query.data;
@@ -778,7 +780,9 @@ function PlacedOrder({
             ? t('payment.waitingBankText', { amount })
             : t('payment.checkPhoneText', { amount, phone: payment.phone })}
         </p>
-        {payment.message ? <p className="mt-2 text-sm text-stone-500">{payment.message}</p> : null}
+        {payment.message ? (
+          <p className="mt-2 text-sm text-stone-500">{serverText(payment.message)}</p>
+        ) : null}
         <p className="mt-4 text-xs text-stone-500">{t('buyNow.orderSaved', { ref })}</p>
         {payment.canPay ? (
           <button
@@ -788,7 +792,7 @@ function PlacedOrder({
               if (via)
                 pay.mutate(
                   { id: order.id, method: via.id },
-                  { onError: (e) => toast.error(storeErrorMessage(e, t)) },
+                  { onError: (e) => toast.error(payErrorMessage(e, t, via.id)) },
                 );
             }}
             disabled={pay.isPending}
@@ -807,7 +811,7 @@ function PlacedOrder({
   return (
     <RetryPayment
       order={order}
-      refusal={pay.error ? storeErrorMessage(pay.error, t) : null}
+      refusal={pay.error ? payErrorMessage(pay.error, t, pay.variables?.method) : null}
       methodId={methodId}
       onChoose={setMethodId}
       paying={pay.isPending}
@@ -855,6 +859,7 @@ function RetryPayment({
   onClose: () => void;
 }>) {
   const t = useTranslations('storefront');
+  const serverText = useServerText();
   const money = useMoney();
   const { payment } = order;
   const methods = payment.methods ?? [];
@@ -873,7 +878,7 @@ function RetryPayment({
             {t('buyNow.failedTitle')}
           </p>
           {refusal || payment.message ? (
-            <p className="mt-1 text-sm text-red-800/90">{refusal ?? payment.message}</p>
+            <p className="mt-1 text-sm text-red-800/90">{refusal ?? serverText(payment.message)}</p>
           ) : null}
           <p className="mt-2 text-sm text-red-900/80">
             {t('buyNow.failedText', { ref: orderRef(order.id) })}

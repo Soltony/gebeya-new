@@ -1,4 +1,5 @@
 import { isApiClientError } from '@/shared/errors/api-client-error';
+import { YAGOUT_PAYMENT_OPTION } from '@/shared/gebeya/lib/payment-summary';
 
 type Translate = (key: string, values?: Record<string, string | number>) => string;
 
@@ -46,6 +47,16 @@ export function storeErrorMessage(error: unknown, t: Translate): string {
     default:
       return error.status >= 500 || !error.message ? t('errors.generic') : error.message;
   }
+}
+
+/** storeErrorMessage for starting a payment: names YagoutPay, not the bank, when that is what did not answer. */
+export function payErrorMessage(error: unknown, t: Translate, method: string | undefined): string {
+  const noAnswer =
+    isApiClientError(error) &&
+    (error.code === 'EXTERNAL_SERVICE_ERROR' || error.code === 'EXTERNAL_SERVICE_TIMEOUT');
+  return noAnswer && method === YAGOUT_PAYMENT_OPTION.id
+    ? t('errors.yagout')
+    : storeErrorMessage(error, t);
 }
 
 /** Seconds until another code may be requested, when the server said so. */

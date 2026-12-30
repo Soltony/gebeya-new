@@ -73,12 +73,15 @@ const MONEY_TOLERANCE = 0.01;
  * - a failure on a PROCESSING attempt leaves it for the operator.
  * With `manual` (an FT an operator found on the bank statement and a second
  * user approved), success completes any attempt that is not yet COMPLETED.
+ * With `successIsFinal` (YagoutPay: a payment it gave up on may still turn out to
+ * be made, and what it reports as paid stays paid), success completes an attempt
+ * marked FAILED too.
  */
 export function decideTransition(
   current: string,
   result: PushResult,
   expectedAmount: number,
-  { manual = false }: { manual?: boolean } = {},
+  { manual = false, successIsFinal = false }: { manual?: boolean; successIsFinal?: boolean } = {},
 ): PushDecision {
   const open = current === 'PENDING' || current === 'AWAITING_PIN';
   let decision: PushDecision = null;
@@ -87,9 +90,9 @@ export function decideTransition(
     case 'SUCCESS':
       if (manual) {
         decision = { to: 'COMPLETED', statusDesc: result.statusDesc };
-      } else if (current === 'FAILED') {
+      } else if (current === 'FAILED' && !successIsFinal) {
         decision = { to: 'PROCESSING', statusDesc: 'Bank reported success after the payment was marked failed.' };
-      } else if (open || current === 'PROCESSING') {
+      } else if (open || current === 'PROCESSING' || current === 'FAILED') {
         decision =
           result.amount !== null && Math.abs(result.amount - expectedAmount) > MONEY_TOLERANCE
             ? { to: 'PROCESSING', statusDesc: `Bank reported ${result.amount} paid; ${expectedAmount} was requested.` }

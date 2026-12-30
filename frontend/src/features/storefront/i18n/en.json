@@ -172,7 +172,7 @@
       "failedGroup": "{shop}: {message}",
       "retryFailed": "Try again",
       "failedKept": "Those items are still in your cart.",
-      "yagoutNote": "On YagoutPay’s page you can pay with telebirr, M-PESA, CBE Birr, Kacha or another option it offers.",
+      "yagoutNote": "On YagoutPay’s page you can pay with telebirr, CBE or another option it offers.",
       "pointsTitle": "Points and referral code",
       "pointsOneShop": "Points and referral codes can be used when your order is from one shop."
     },
@@ -308,10 +308,10 @@
       "yagoutRetryTitle": "Start a new YagoutPay payment?",
       "yagoutRetryText": "We didn’t get a result for your last YagoutPay payment. If money left your account, don’t pay again — we’ll confirm it, or you may pay twice.",
       "yagoutRetryConfirm": "Start new payment",
-      "payYagoutText": "You’ll go to YagoutPay’s secure page to pay with telebirr, M-PESA, CBE Birr, Kacha or another option it offers. It may add a small fee, shown on its page. Only pay once you have your items.",
+      "payYagoutText": "You’ll go to YagoutPay’s secure page to pay with telebirr, CBE or another option it offers. It may add a small fee, shown on its page. Only pay once you have your items.",
       "prepaidUnpaidText": "You chose to pay now, but the payment didn’t go through. Pay now, or when your order arrives.",
       "payNowText": "We’ll send a payment prompt to {phone}. Approve it with your NIB PIN.",
-      "payNowYagoutText": "You’ll go to YagoutPay’s secure page to pay with telebirr, M-PESA, CBE Birr, Kacha or another option it offers. It may add a small fee, shown on its page."
+      "payNowYagoutText": "You’ll go to YagoutPay’s secure page to pay with telebirr, CBE or another option it offers. It may add a small fee, shown on its page."
     },
     "footer": {
       "about": "Gebeya is the marketplace of Nib International Bank: shop from verified merchants and pay from your phone when your order arrives.",
@@ -334,16 +334,13 @@
       "rateLimited": "Too many attempts. Please try again later.",
       "waitSeconds": "Please wait {seconds} seconds and try again.",
       "bank": "We couldn’t reach the bank. Please try again in a moment.",
+      "yagout": "We couldn’t reach YagoutPay. Please try again in a moment.",
       "unavailable": "This service is busy right now. Please try again in a moment.",
       "signInAgain": "Please verify your phone again to continue.",
       "retry": "Try again",
       "loadFailed": "We couldn’t load this page."
     },
     "yagout": {
-      "handoffTitle": "Going to YagoutPay",
-      "handoffText": "Taking you to YagoutPay to complete this payment securely.",
-      "handoffStalled": "Not moved on automatically? Use the button below.",
-      "continue": "Continue to YagoutPay",
       "resultTitle": "Payment result",
       "paidTitle": "Payment received",
       "paidText": "We received your payment of {amount} for order {order}.",
@@ -371,7 +368,7 @@
       "phoneText": "We text your order updates to it, and NIB payment prompts go to it.",
       "howToPay": "How do you want to pay?",
       "nibHint": "A prompt on your phone — approve it with your PIN",
-      "yagoutHint": "telebirr, M-PESA, CBE Birr and more",
+      "yagoutHint": "telebirr, CBE and more",
       "verifyFirst": "Verify your phone number to continue",
       "placing": "Placing your order…",
       "confirmFirstText": "Order now: {shop} confirms it's available, and you pay when it arrives.",

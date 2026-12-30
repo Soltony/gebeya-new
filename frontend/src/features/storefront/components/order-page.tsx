@@ -19,7 +19,7 @@ import {
 import { orderRef } from '../lib/format';
 import { useJustPlacedOnce } from '../lib/just-placed';
 import { useSeenOrders } from '../lib/seen-orders';
-import { storeErrorMessage } from '../lib/store-errors';
+import { payErrorMessage, storeErrorMessage } from '../lib/store-errors';
 import type { StoreOrder } from '../types';
 import {
   CancelledBanner,
@@ -134,11 +134,11 @@ function OrderView({ order, placedBy }: Readonly<{ order: StoreOrder; placedBy: 
     if (!option) return;
     pay.mutate(option.id, {
       onSuccess: (updated) => {
-        // YagoutPay's page, by way of our hand-off page; the panel links there too.
+        // YagoutPay's page, by way of our own link; the panel links there too.
         if (updated.payment.checkoutUrl) window.location.assign(updated.payment.checkoutUrl);
         else toast.success(t('payment.promptSent'));
       },
-      onError: (error) => toast.error(storeErrorMessage(error, t)),
+      onError: (error) => toast.error(payErrorMessage(error, t, option.id)),
     });
   };
 

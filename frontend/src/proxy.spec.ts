@@ -373,22 +373,22 @@ describe('proxy — Gebeya zones', () => {
     expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
   });
 
-  it('lets only the YagoutPay hand-off pages post forms to YagoutPay, without a session', async () => {
-    for (const path of ['/pay/yagout/refabc123xyz', '/pay/yagout/result']) {
-      const res = await proxy(request(path));
+  it('lets customers to YagoutPay and back, and its webhook in, without a session or CSRF token', async () => {
+    for (const [method, path] of [
+      ['GET', '/pay/yagout/refabc123xyz'],
+      ['GET', '/pay/yagout/result'],
+      ['GET', '/api/payments/yagout/return/refabc123xyz'],
+      ['POST', '/api/payments/yagout/webhook'],
+    ] as const) {
+      const res = await proxy(request(path, { method }));
       expect(res.status, path).toBe(200);
-      expect(res.headers.get('content-security-policy')).toContain(
-        "form-action 'self' https://checkout.yagoutpay.com https://uatcheckout.yagoutpay.com;",
-      );
-    }
-    for (const path of ['/login', '/store/orders/1', '/tg/orders']) {
-      const res = await proxy(request(path));
-      expect(res.headers.get('content-security-policy'), path).toContain("form-action 'self';");
     }
   });
 
-  it('takes the return from YagoutPay without a session or CSRF token', async () => {
-    const res = await proxy(request('/api/payments/yagout/return/success', { method: 'POST' }));
-    expect(res.status).toBe(200);
+  it('lets no page post a form to another site', async () => {
+    for (const path of ['/login', '/store/orders/1', '/tg/orders', '/pay/yagout/result']) {
+      const res = await proxy(request(path));
+      expect(res.headers.get('content-security-policy'), path).toContain("form-action 'self';");
+    }
   });
 });
