@@ -200,7 +200,9 @@ app and the Telegram Mini App. Not in the original application.
   go with the sandbox address, live keys with the live one. On the sandbox no
   money moves and every payment succeeds, so customers see "YagoutPay (test)". The
   webhook, `https://<host>/api/payments/yagout/webhook` with the `payment.*` and
-  `checkout.*` events, is optional: it only makes the answer come sooner.
+  `checkout.*` events, is optional: it only makes the answer come sooner. The money
+  lands in NIB's own YagoutPay account: NIB pays the merchants through Merchant
+  Payouts (below).
 - **Fourth kind of session: shopper.** `backend/src/modules/storefront`:
   `/shopper-auth/otp|verify|token/refresh|logout|me` issue KV sessions with only
   the `SHOPPER` role; `@ShopperAccess()` endpoints accept nothing else, and
@@ -341,6 +343,63 @@ Not done:
 - **No transfer from Gebeya**: the business team pays from core banking and
   records the reference. Sending the transfer through the CBS API, as affiliate
   payouts do, would need a funding account and its approval.
+
+## Merchant payouts (Marketplace › Merchant Payouts)
+
+Not in the original application. YagoutPay pays customers' money into one account,
+NIB's, while every other direct payment goes straight to the merchant's own. This
+section tracks those payments, what NIB owes each merchant for them and the
+transfers that pay it. It follows Discount Settlements step by step and reuses its
+days, references, Excel writer and screen parts. Manual:
+[docs/merchant-payout-manual.md](docs/merchant-payout-manual.md).
+
+- **What is owed.** Every COMPLETED `DirectPendingPayment` with method
+  `YAGOUT_CHECKOUT` **and a `completedAt`**, which only YagoutPay's own answer or
+  two operators (payment resolve) set. It is **due** once its order is DELIVERED, in
+  full (YagoutPay's fee is NIB's cost). It is the customer's again, not the
+  merchant's, when the order is cancelled or was paid twice: another completed
+  payment that is not YagoutPay's wins, else the earliest YagoutPay one. One SQL
+  source in `prisma-payout.store.ts` decides this for the reports, the preparing and
+  the checks before paying.
+- **Payouts** (`modules/merchant-payouts`, tables `MerchantPayout`,
+  `MerchantPayoutLine`). One transfer to one merchant: every payment due to it that
+  customers made up to a cut-off day (Addis Ababa days), copied into lines with the
+  merchant's account number. PENDING_APPROVAL → APPROVED → PAID, or VOID before the
+  transfer (its lines are freed). Flags of the `merchant-payouts` module: Create
+  prepares, Approve approves (never one's own, Super Admin included), Update records
+  the transfer, Delete voids; a checker may void what waits for approval. Merchant
+  users with Read see their own only; branch staff see their branch's. Audit
+  actions `MERCHANT_PAYOUT_PREPARED|APPROVED|PAID|VOIDED`.
+- **No double payment**, enforced by the database: one live line per payment, and
+  each transfer reference on one payout. A payout holding a payment that is not owed
+  can't be approved or paid until it is voided and prepared again; found after the
+  transfer, the amount shows as *to recover*.
+- **Tests stay apart.** `DirectPendingPayment.sandbox` records whether a payment was
+  made on YagoutPay's sandbox. The page shows the payments of the address the server
+  uses (`YAGOUTPAY_BASE_URL`, read at start-up) and says *Test mode* on the sandbox;
+  a test payment is never payable on the live address. The migration fills the column
+  from the address of YagoutPay's page. Payments from before its checkout API have
+  none: they stay null and count as tests.
+- **Existing code touched**: the permission catalogue, entity map and merchant role
+  template, the menu, the audit categories, and the super app's callback
+  (`payment-callback.route.ts`). That callback now settles only the super app's own
+  payments (method `GATEWAY`). It accepts calls it cannot authenticate, and could
+  otherwise have marked a YagoutPay payment paid that NIB would then pay out.
+- **Migration** `20261231090000_merchant_payouts`: two new tables with their indexes,
+  and the nullable column `DirectPendingPayment.sandbox`.
+
+To go live: `npm run db:setup` in `backend`, rebuild and restart both apps, give
+roles the *Merchant payouts* flags (a maker and a separate checker), and check that
+merchants have account numbers.
+
+Not done:
+
+- **No transfer from Gebeya**, to merchants or back to customers. What goes back to
+  a customer is listed, but nothing records that it was returned.
+- **One payment can't be left out of a payout.** If NIB returns a customer's money
+  after the order was delivered, the merchant is still owed the payment here.
+- **YagoutPay's fee** is not recorded, so the page shows what customers paid, not
+  what reached NIB after the fee.
 
 ## Affiliate program (Loans & repayments › Affiliates, mini app Earn)
 
@@ -616,6 +675,8 @@ backend/src/modules/
              organization    districts, branches         sms            gateway, templates, campaigns
              nib-push        USSD push payments          telegram       bot + Mini App
              yagout-checkout YagoutPay's hosted page    merchant-onboarding  self-registration
+             discount-settlements  what the bank owes merchants for its discounts
+             merchant-payouts      what NIB owes merchants for YagoutPay payments
              reports         reports, admin dashboard
              access-control  users, roles, branch staff  data-fixes     operator data fix
 frontend/src/

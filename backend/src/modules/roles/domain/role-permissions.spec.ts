@@ -81,12 +81,14 @@ describe('roles only a Super Admin may hand out or create', () => {
       'merchants:delete',
       'merchant-dashboard:read',
       'discount-settlements:read',
+      'merchant-payouts:read',
     );
     expect(isMerchantPortalRole(merchant, 'Merchant')).toBe(true);
     expect(isMerchantPortalRole(flags('merchants:read', 'approvals:update'), 'Merchant')).toBe(
       false,
     );
     expect(isMerchantPortalRole(flags('discount-settlements:approve'), 'Merchant')).toBe(false);
+    expect(isMerchantPortalRole(flags('merchant-payouts:update'), 'Merchant')).toBe(false);
     expect(isMerchantPortalRole(merchant, 'Auditor')).toBe(false);
     expect(isMerchantPortalRole({ '*': { '*': true } }, 'Merchant')).toBe(false);
   });

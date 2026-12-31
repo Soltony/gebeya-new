@@ -35,6 +35,11 @@ export type YagoutCheckoutConfig = {
 /** The last problem or warning logged, so each is logged once and not on every order shown. */
 let lastNotice: string | null = null;
 
+/** Whether an address is the sandbox's: …/api/sandbox/v1. */
+function isSandboxUrl(baseUrl: string): boolean {
+  return new URL(baseUrl).pathname.split('/').includes('sandbox');
+}
+
 /** Which YagoutPay a key is for, by its prefix (yp_pk_test_…, yp_sk_live_…); null when it has none. */
 function keyMode(key: string): string | null {
   return /^yp_[ps]k_(test|live)_/.exec(key)?.[1] ?? null;
@@ -48,6 +53,15 @@ export function yagoutCheckoutConfigScript(deps: ScriptDeps) {
     return env[name]?.trim() || null;
   }
 
+  /**
+   * Whether the address set is the sandbox's, with or without good keys: payments
+   * made there stay tests while a key is wrong.
+   */
+  function isSandbox(): boolean {
+    const baseUrl = readEnv('YAGOUTPAY_BASE_URL');
+    return baseUrl !== null && isYagoutUrl(baseUrl) && isSandboxUrl(baseUrl);
+  }
+
   function parseBaseUrl(): { baseUrl: string; sandbox: boolean } {
     const baseUrl = readEnv('YAGOUTPAY_BASE_URL')!.replace(/\/+$/, '');
     if (!isYagoutUrl(baseUrl)) {
@@ -55,7 +69,7 @@ export function yagoutCheckoutConfigScript(deps: ScriptDeps) {
         'YAGOUTPAY_BASE_URL must be an https address on yagoutpay.com.',
       );
     }
-    return { baseUrl, sandbox: new URL(baseUrl).pathname.split('/').includes('sandbox') };
+    return { baseUrl, sandbox: isSandboxUrl(baseUrl) };
   }
 
   /** YagoutPay refuses test keys on its live address and live keys on the sandbox. */
@@ -137,7 +151,7 @@ export function yagoutCheckoutConfigScript(deps: ScriptDeps) {
     return readEnv('YAGOUTPAY_WEBHOOK_SECRET');
   }
 
-  return { getYagoutCheckoutConfig, yagoutCheckoutMode, getYagoutWebhookSecret };
+  return { getYagoutCheckoutConfig, yagoutCheckoutMode, isSandbox, getYagoutWebhookSecret };
 }
 
 export type YagoutCheckoutConfigScript = ReturnType<typeof yagoutCheckoutConfigScript>;

@@ -54,6 +54,7 @@ import { PointsModule } from '#modules/points/points.module.js';
 import { ReferralsModule } from '#modules/referrals/referrals.module.js';
 import { MerchantOnboardingModule } from '#modules/merchant-onboarding/merchant-onboarding.module.js';
 import { DiscountSettlementsModule } from '#modules/discount-settlements/discount-settlements.module.js';
+import { MerchantPayoutsModule } from '#modules/merchant-payouts/merchant-payouts.module.js';
 import { DataFixesModule } from '#modules/data-fixes/data-fixes.module.js';
 import { ReportsModule } from '#modules/reports/reports.module.js';
 import { AccessControlModule } from '#modules/access-control/access-control.module.js';
@@ -128,6 +129,7 @@ import { AccessControlModule } from '#modules/access-control/access-control.modu
     ReferralsModule,
     MerchantOnboardingModule,
     DiscountSettlementsModule,
+    MerchantPayoutsModule,
     DataFixesModule,
     ReportsModule,
     AccessControlModule,

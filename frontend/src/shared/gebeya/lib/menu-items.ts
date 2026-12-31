@@ -181,6 +181,13 @@ export const allMenuItems: MenuItem[] = [
     roles: ['Super Admin', 'Loan Manager', 'Merchant'],
   },
   {
+    // The merchant-payouts flag: what NIB owes merchants for their customers' YagoutPay payments.
+    path: '/admin/merchant-payouts',
+    label: 'Merchant Payouts',
+    icon: HandCoins,
+    roles: ['Super Admin', 'Loan Manager', 'Merchant'],
+  },
+  {
     path: '/admin/merchants-approvals',
     label: 'Merchants Approvals',
     icon: CheckSquare,

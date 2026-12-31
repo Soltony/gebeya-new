@@ -101,6 +101,15 @@ describe('settings that do not fit together turn it off, with one line in the lo
   });
 });
 
+test('payments are tests while the address is the sandbox, whatever the keys', () => {
+  expect(settings(SANDBOX).isSandbox()).toBe(true);
+  expect(settings({ YAGOUTPAY_BASE_URL: SANDBOX.YAGOUTPAY_BASE_URL }).isSandbox()).toBe(true);
+  expect(settings(LIVE).isSandbox()).toBe(false);
+  expect(settings({}).isSandbox()).toBe(false);
+  expect(settings({ YAGOUTPAY_BASE_URL: 'https://example.et/sandbox/v1' }).isSandbox()).toBe(false);
+  expect(settings({ YAGOUTPAY_BASE_URL: 'not an address' }).isSandbox()).toBe(false);
+});
+
 test('the webhook secret is optional', () => {
   expect(settings(LIVE).getYagoutWebhookSecret()).toBeNull();
   expect(settings({ YAGOUTPAY_WEBHOOK_SECRET: ' whsec_1 ' }).getYagoutWebhookSecret()).toBe(

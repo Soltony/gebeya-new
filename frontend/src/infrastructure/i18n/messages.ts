@@ -40,6 +40,7 @@ const catalogue: Record<string, Array<() => Promise<{ default: Messages }>>> = {
     () => import('@/features/borrowers/i18n/en.json'),
     () => import('@/features/referral-points/i18n/en.json'),
     () => import('@/features/discount-settlements/i18n/en.json'),
+    () => import('@/features/merchant-payouts/i18n/en.json'),
     () => import('@/features/sms/i18n/en.json'),
     () => import('@/features/organization/i18n/en.json'),
     // appcore:messages:en (feature generator inserts new catalogues above this line)
@@ -78,6 +79,7 @@ const catalogue: Record<string, Array<() => Promise<{ default: Messages }>>> = {
     () => import('@/features/borrowers/i18n/am.json'),
     () => import('@/features/referral-points/i18n/am.json'),
     () => import('@/features/discount-settlements/i18n/am.json'),
+    () => import('@/features/merchant-payouts/i18n/am.json'),
     () => import('@/features/sms/i18n/am.json'),
     () => import('@/features/organization/i18n/am.json'),
     // appcore:messages:am (feature generator inserts new catalogues above this line)

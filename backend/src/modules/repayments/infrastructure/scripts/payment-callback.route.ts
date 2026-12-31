@@ -135,9 +135,12 @@ export function paymentCallbackRoute(deps: ScriptDeps) {
     const bnplPending = await prisma.pendingPayment.findFirst({
       where: { OR: referenceFilter },
     });
+    // This callback is not proof of who sent it, so it settles the super app's own
+    // payments only. NIB pushes and YagoutPay payments wait for the bank's and
+    // YagoutPay's answers: NIB pays merchants for the latter (merchant payouts).
     const directPending = !bnplPending
       ? await (prisma as any).directPendingPayment.findFirst({
-          where: { OR: referenceFilter },
+          where: { method: 'GATEWAY', OR: referenceFilter },
         })
       : null;
 

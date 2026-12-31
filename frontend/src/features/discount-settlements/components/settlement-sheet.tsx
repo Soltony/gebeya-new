@@ -133,7 +133,7 @@ function Detail({ data }: Readonly<{ data: SettlementDetail }>) {
           {t('bankDiscountsOwedTo')}{' '}
           <span className="font-medium text-foreground">{s.merchantName}</span>{' '}
           {t('forOrdersPlacedCut', {
-            firstOrderAt: formatRange(s.firstOrderAt, s.lastOrderAt),
+            firstOrderAt: formatRange(s.firstOrderAt, s.lastOrderAt, locale),
             cutoffDate: formatDay(s.cutoffDate, locale),
           })}
         </SheetDescription>

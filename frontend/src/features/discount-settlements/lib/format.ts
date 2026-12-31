@@ -76,8 +76,8 @@ export function formatDateTime(value: string | null | undefined, locale = 'en'):
 /** "1 discount", "3 discounts". */
 
 /** "1 Nov 2026 – 2 Nov 2026", or one day when both fall on it. */
-export function formatRange(from: string, to: string): string {
-  const [a, b] = [formatDay(from), formatDay(to)];
+export function formatRange(from: string, to: string, locale = 'en'): string {
+  const [a, b] = [formatDay(from, locale), formatDay(to, locale)];
   return a === b ? a : `${a} – ${b}`;
 }
 

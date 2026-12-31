@@ -1234,6 +1234,7 @@ model Merchant {
   stockLocations        StockLocation[]
   applications          MerchantApplication[]
   discountSettlements   DiscountSettlement[]
+  payouts               MerchantPayout[]
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
 }
@@ -1576,27 +1577,31 @@ model StockMovement {
 // Tracks pending direct payments for orders (not loan repayments). One row per
 // payment attempt: a resent USSD push is a new row with a new transactionId.
 model DirectPendingPayment {
-  id               String           @id @default(cuid())
-  transactionId    String           @unique
+  id               String               @id @default(cuid())
+  transactionId    String               @unique
   orderId          String
-  order            Order            @relation(fields: [orderId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  order            Order                @relation(fields: [orderId], references: [id], onUpdate: NoAction, onDelete: NoAction)
   borrowerId       String
-  borrower         Borrower         @relation(fields: [borrowerId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  borrower         Borrower             @relation(fields: [borrowerId], references: [id], onUpdate: NoAction, onDelete: NoAction)
   merchantId       String
-  merchant         Merchant         @relation(fields: [merchantId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+  merchant         Merchant             @relation(fields: [merchantId], references: [id], onUpdate: NoAction, onDelete: NoAction)
   amount           Float
   // PENDING, COMPLETED, FAILED; USSD_PUSH and YAGOUT_CHECKOUT also use AWAITING_PIN
   // (prompt sent, or customer at YagoutPay) and PROCESSING (a reported result that
   // needs an operator).
-  status           String           @default("PENDING")
+  status           String               @default("PENDING")
   // GATEWAY (super-app payment token), USSD_PUSH (NIB push to the customer's
   // phone) or YAGOUT_CHECKOUT (the customer pays on YagoutPay's own page).
-  method           String           @default("GATEWAY")
+  method           String               @default("GATEWAY")
   // YAGOUT_CHECKOUT: what the customer paid with, by YagoutPay's code (TELEBIRR, CBE-MB, ...).
-  walletType       String?          @db.NVarChar(50)
+  walletType       String?              @db.NVarChar(50)
   // YAGOUT_CHECKOUT: YagoutPay's page for this payment. Whoever has it can open the
   // payment, so it is not logged. Null on payments from before its checkout API.
-  checkoutUrl      String?          @db.NVarChar(1000)
+  checkoutUrl      String?              @db.NVarChar(1000)
+  // YAGOUT_CHECKOUT: made on YagoutPay's sandbox, where no money moves. Null when it
+  // was not recorded (payments from before its checkout API, other methods): merchant
+  // payouts count that as a test, and never pay it.
+  sandbox          Boolean?
   // USSD_PUSH and YAGOUT_CHECKOUT. Phone that received the prompt / went to YagoutPay.
   customerPhone    String?
   // USSD_PUSH only. The attempt's one-time ECDH private key and the secret it
@@ -1605,14 +1610,15 @@ model DirectPendingPayment {
   sharedSecret     String?
   clientPrivateKey String?
   // Bank's latest reason text, e.g. "Insufficient balance" or "server busy".
-  statusDesc       String?          @db.NVarChar(500)
+  statusDesc       String?              @db.NVarChar(500)
   payerAccount     String?
   // Last time the bank (or YagoutPay) was asked how this attempt stands.
   statusCheckedAt  DateTime?
   completedAt      DateTime?
   ft               DirectPaymentFt?
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  payoutLines      MerchantPayoutLine[]
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
 
   @@index([orderId])
   @@index([borrowerId])
@@ -2440,6 +2446,95 @@ model DiscountSettlementLine {
   createdAt           DateTime           @default(now())
 
   @@index([settlementId])
+  @@index([orderId])
+}
+
+// --------------------------------------
+// MERCHANT PAYOUTS
+// --------------------------------------
+
+/// One payment NIB owes, or made, to one merchant for the orders its customers
+/// paid on YagoutPay (modules/merchant-payouts): that money lands in NIB's own
+/// YagoutPay wallet. Prepared, approved by a second person, transferred outside
+/// this application, then recorded with the bank's transfer reference. Never
+/// deleted: a payout voided before it was transferred frees its payments for the
+/// next one.
+///
+/// transferReference is unique when set, test payouts apart (a filtered unique
+/// index the migration creates), so one transfer never counts for two payouts.
+model MerchantPayout {
+  id                   String               @id @default(cuid())
+  /// Shown to staff and merchants, e.g. MP-261231-7F3K9Q.
+  reference            String               @unique
+  merchantId           String
+  merchant             Merchant             @relation(fields: [merchantId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  /// The merchant's name and account number when it was prepared: the account to pay into.
+  merchantName         String               @db.NVarChar(200)
+  accountNumber        String?              @db.NVarChar(100)
+  /// Payments made up to and including this day (Addis Ababa), yyyy-mm-dd.
+  cutoffDate           String               @db.NVarChar(10)
+  /// The oldest and newest payment among its lines.
+  firstPaidAt          DateTime
+  lastPaidAt           DateTime
+  paymentCount         Int
+  /// The sum of its lines, in ETB (cents exact).
+  amount               Float
+  currency             String               @default("ETB")
+  /// Made of sandbox payments, to try the process out: nothing to transfer.
+  sandbox              Boolean
+  /// PENDING_APPROVAL, APPROVED (to be transferred), PAID or VOID.
+  status               String               @default("PENDING_APPROVAL")
+  note                 String?              @db.NVarChar(1000)
+  preparedById         String
+  approvedById         String?
+  approvedAt           DateTime?
+  /// The bank's (FT) reference of the transfer, its value date (yyyy-mm-dd) and
+  /// the account credited, as staff recorded them.
+  transferReference    String?              @db.NVarChar(100)
+  paidOn               String?              @db.NVarChar(10)
+  paidToAccount        String?              @db.NVarChar(100)
+  transferNote         String?              @db.NVarChar(1000)
+  transferRecordedById String?
+  transferRecordedAt   DateTime?
+  voidedById           String?
+  voidedAt             DateTime?
+  voidReason           String?              @db.NVarChar(1000)
+  lines                MerchantPayoutLine[]
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+
+  @@index([merchantId, status])
+  @@index([status, createdAt])
+}
+
+/// One YagoutPay payment a payout covers, copied as it read when the payout was
+/// prepared.
+///
+/// A payment has at most one live line (a filtered unique index on paymentId
+/// WHERE live = 1, created by the migration): it is paid over only once. Voiding
+/// a payout turns its lines off.
+model MerchantPayoutLine {
+  id              String               @id @default(cuid())
+  payoutId        String
+  payout          MerchantPayout       @relation(fields: [payoutId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  paymentId       String
+  payment         DirectPendingPayment @relation(fields: [paymentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  orderId         String
+  /// Our reference for the payment (DirectPendingPayment.transactionId) and YagoutPay's.
+  transactionRef  String
+  yagoutReference String?
+  /// What the customer paid with, by YagoutPay's code (TELEBIRR, CBE-MB, ...).
+  walletType      String?              @db.NVarChar(50)
+  paidAt          DateTime
+  /// The customer's phone (Order.borrowerId).
+  customer        String
+  /// TELEGRAM or WEB.
+  channel         String
+  amount          Float
+  live            Boolean              @default(true)
+  createdAt       DateTime             @default(now())
+
+  @@index([payoutId])
   @@index([orderId])
 }
 

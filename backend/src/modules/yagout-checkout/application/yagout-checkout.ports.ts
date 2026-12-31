@@ -51,3 +51,10 @@ export interface YagoutStatusChecker {
   checkOnce(): Promise<{ asked: number; changed: Record<string, number> }>;
 }
 export const YAGOUT_STATUS_CHECKER = Symbol('YagoutStatusChecker');
+
+/** Which YagoutPay this server is set up for. */
+export interface YagoutMode {
+  /** Its sandbox, where no money moves. False on the live address, and when none is set. */
+  isSandbox(): boolean;
+}
+export const YAGOUT_MODE = Symbol('YagoutMode');

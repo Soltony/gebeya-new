@@ -37,11 +37,17 @@ const PAID_WITH_LABELS: Record<string, string> = {
   MASTERCARD: 'Mastercard',
 };
 
+/** What the customer paid with, e.g. "telebirr"; null while YagoutPay has not said. */
+export function paidWithLabel(walletType: string | null | undefined): string | null {
+  if (!walletType) return null;
+  const code = walletType.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return PAID_WITH_LABELS[code] ?? walletType;
+}
+
 /** "YagoutPay", or "telebirr (YagoutPay)" once YagoutPay said what the customer paid with. */
 export function yagoutMethodLabel(walletType: string | null | undefined): string {
-  if (!walletType) return YAGOUT_LABEL;
-  const code = walletType.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  return `${PAID_WITH_LABELS[code] ?? walletType} (${YAGOUT_LABEL})`;
+  const paidWith = paidWithLabel(walletType);
+  return paidWith ? `${paidWith} (${YAGOUT_LABEL})` : YAGOUT_LABEL;
 }
 
 /** Whether an address is YagoutPay's: https, on yagoutpay.com or a host under it. */

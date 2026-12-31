@@ -128,7 +128,7 @@ export function grantedFlags(stored: StoredPermissions, roleName?: string | null
 /**
  * What a merchant's own staff may hold: the merchant portal (their items,
  * discounts, orders, stock and dashboard) and a view of their discount
- * settlements. A role with nothing beyond this is a "merchant portal role":
+ * settlements and payouts. A role with nothing beyond this is a "merchant portal role":
  * branch staff may give it to the users of their branch's merchants, and
  * merchant self-registration may give it to an approved applicant.
  */
@@ -136,6 +136,7 @@ const MERCHANT_PORTAL_FLAGS: Record<string, readonly string[]> = {
   merchants: ['create', 'read', 'update', 'delete'],
   'merchant-dashboard': ['create', 'read', 'update', 'delete'],
   'discount-settlements': ['read'],
+  'merchant-payouts': ['read'],
 };
 
 export function isMerchantPortalRole(stored: StoredPermissions, roleName?: string | null): boolean {

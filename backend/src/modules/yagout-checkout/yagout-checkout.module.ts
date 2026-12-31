@@ -2,11 +2,13 @@ import { Inject, Logger, Module, type OnModuleInit } from '@nestjs/common';
 import { JOB_SCHEDULER, type JobScheduler } from '#core/application/ports/job-scheduler.port.js';
 import {
   YAGOUT_CHECKOUT,
+  YAGOUT_MODE,
   YAGOUT_STATUS_CHECKER,
   type YagoutStatusChecker,
 } from './application/yagout-checkout.ports.js';
 import {
   ScriptYagoutCheckout,
+  ScriptYagoutMode,
   ScriptYagoutStatusChecker,
 } from './infrastructure/script-yagout-checkout.js';
 import { YagoutCheckoutController } from './presentation/yagout-checkout.controller.js';
@@ -19,7 +21,9 @@ const STATUS_CHECK_EVERY_MS = 60_000;
   providers: [
     { provide: YAGOUT_CHECKOUT, useClass: ScriptYagoutCheckout },
     { provide: YAGOUT_STATUS_CHECKER, useClass: ScriptYagoutStatusChecker },
+    { provide: YAGOUT_MODE, useClass: ScriptYagoutMode },
   ],
+  exports: [YAGOUT_MODE],
 })
 export class YagoutCheckoutModule implements OnModuleInit {
   private readonly logger = new Logger('YagoutStatus');

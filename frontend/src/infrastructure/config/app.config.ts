@@ -349,6 +349,15 @@ export const appConfig = defineAppConfig({
           permissions: ['discount-settlements:read'],
         },
         {
+          // What NIB owes merchants for YagoutPay payments, and the payouts paying it.
+          id: 'gebeya-merchantPayouts',
+          labelKey: 'gebeya.nav.merchantPayouts',
+          descriptionKey: 'gebeya.nav.descriptions.merchantPayouts',
+          href: '/admin/merchant-payouts',
+          icon: 'HandCoins',
+          permissions: ['merchant-payouts:read'],
+        },
+        {
           // Merchant self-registration: the review queue and its form and criteria.
           id: 'gebeya-merchantApplications',
           labelKey: 'gebeya.nav.merchantApplications',

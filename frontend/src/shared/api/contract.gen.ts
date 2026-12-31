@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Hash of the contract this file was generated from. */
-export const CONTRACT_HASH = '35ac5243e9c41ec8';
+export const CONTRACT_HASH = '2fb84f20d6d6b98a';
 
 export interface ApprovalPolicyEntry {
   action: string;
@@ -2133,6 +2133,123 @@ export interface ApiOperations {
   "GET /merchant-onboarding/policy/versions/{version}": {
     /** One published version */
     params: { version: string };
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /merchant-payouts": {
+    /** Payouts, newest first, with counts and sums per status */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /merchant-payouts": {
+    /** Prepare one payout per merchant with everything due up to the cut-off day; each waits for approval */
+    params: never;
+    query: never;
+    body: {
+      cutoffDate: string;
+      merchantIds: string[];
+      note?: string | null;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /merchant-payouts/{id}": {
+    /** One payout with its payments and what can be done */
+    params: { id: string };
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /merchant-payouts/{id}/statement": {
+    /** The payout statement as an Excel workbook */
+    params: { id: string };
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /merchant-payouts/{id}/transfer": {
+    /** Record the transfer the business team made (reference, value date, account): paid */
+    params: { id: string };
+    query: never;
+    body: {
+      note?: string | null;
+      paidOn: string;
+      paidToAccount: string;
+      reference: string;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /merchant-payouts/{id}/void": {
+    /** Void a payout before the money is transferred: its payments are due again */
+    params: { id: string };
+    query: never;
+    body: {
+      reason: string;
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "POST /merchant-payouts/approve": {
+    /** Approve payouts for transfer (never one you prepared); each is approved or refused */
+    params: never;
+    query: never;
+    body: {
+      ids: string[];
+    };
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /merchant-payouts/due": {
+    /** What each merchant is due for payments made up to the cut-off day (?cutoffDate=) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /merchant-payouts/export": {
+    /** The payouts the filters cover as an Excel workbook (?status=APPROVED: the list to pay) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /merchant-payouts/overview": {
+    /** What customers paid on YagoutPay in the period, per state and per merchant (?from=&to=&merchantId=) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /merchant-payouts/overview/export": {
+    /** The overview as an Excel workbook (summary, by merchant) */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /merchant-payouts/payments": {
+    /** The payments customers made on YagoutPay, newest first, with their count and sum */
+    params: never;
+    query: never;
+    body: never;
+    data: Record<string, unknown>;
+    paginated: false;
+  };
+  "GET /merchant-payouts/payments/export": {
+    /** The payments the filters cover, as an Excel workbook */
+    params: never;
     query: never;
     body: never;
     data: Record<string, unknown>;

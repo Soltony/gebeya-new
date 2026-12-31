@@ -230,6 +230,7 @@ export function yagoutCheckoutPaymentsScript(deps: ScriptDeps) {
         method: YAGOUT_CHECKOUT_METHOD,
         customerPhone: input.customerPhone,
         checkoutUrl: created.checkoutUrl,
+        sandbox: config.sandbox,
         // The session is new, so there is nothing to ask about yet.
         statusCheckedAt: new Date(),
       },

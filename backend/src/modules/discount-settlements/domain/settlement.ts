@@ -146,12 +146,15 @@ export const daysBetween = (from: Date, to: Date): number =>
 /** Characters of settlement references: no 0/O or 1/I to misread. */
 const REFERENCE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
-/** DS-YYMMDD-XXXXXX: the Addis Ababa day it was prepared and six random characters. */
-export function settlementReference(at: Date, bytes: Uint8Array): string {
+/**
+ * DS-YYMMDD-XXXXXX: the Addis Ababa day it was prepared and six random
+ * characters. Merchant payouts are numbered the same way, with their own prefix.
+ */
+export function settlementReference(at: Date, bytes: Uint8Array, prefix = 'DS'): string {
   let code = '';
   for (const byte of bytes.slice(0, 6))
     code += REFERENCE_ALPHABET[byte % REFERENCE_ALPHABET.length];
-  return `DS-${addisDay(at).slice(2).replaceAll('-', '')}-${code}`;
+  return `${prefix}-${addisDay(at).slice(2).replaceAll('-', '')}-${code}`;
 }
 
 /** Transfer references as banks print them: letters, digits and - / . (e.g. FT24310ABC12). */

@@ -90,12 +90,18 @@ export function Stat({
   );
 }
 
-/** Orders placed from … to (inclusive days); empty means all time. */
+/** From … to (inclusive days); empty means all time. `label` says of what, orders placed by default. */
 export function PeriodFilter({
   period,
   today,
   onChange,
-}: Readonly<{ period: Period; today: string; onChange: (period: Period) => void }>) {
+  label,
+}: Readonly<{
+  period: Period;
+  today: string;
+  onChange: (period: Period) => void;
+  label?: string;
+}>) {
   const t = useTranslations('discountSettlements.shared');
   const monthStart = `${today.slice(0, 7)}-01`;
   const lastMonth = (() => {
@@ -114,7 +120,7 @@ export function PeriodFilter({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="text-sm text-muted-foreground">{t('ordersPlaced')}</span>
+      <span className="text-sm text-muted-foreground">{label ?? t('ordersPlaced')}</span>
       <Input
         type="date"
         aria-label={t('from')}

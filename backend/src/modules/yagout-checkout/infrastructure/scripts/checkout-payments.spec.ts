@@ -244,6 +244,8 @@ describe('startCheckout', () => {
         amount: 250,
         customerPhone: CUSTOMER,
         checkoutUrl: expect.stringMatching(/^https:\/\/portal\.yagoutpay\.com\//),
+        // No money moves there: NIB must not pay the merchant for it.
+        sandbox: true,
         statusCheckedAt: new Date(),
       }),
     ]);

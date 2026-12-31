@@ -214,7 +214,7 @@ export function PrepareDialog({
                       ))}
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-sm">
-                      {formatRange(m.firstOrderAt, m.lastOrderAt)}
+                      {formatRange(m.firstOrderAt, m.lastOrderAt, locale)}
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-right tabular-nums">
                       {m.orderCount}

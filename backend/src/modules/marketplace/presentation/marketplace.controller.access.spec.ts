@@ -45,6 +45,7 @@ const MODULE_READS = [
   'reports:read',
   'approvals:read',
   'discount-settlements:read',
+  'merchant-payouts:read',
 ];
 
 /** What a merchant's own users hold (roles/domain/role-permissions.ts MERCHANT_PORTAL_FLAGS). */
@@ -52,6 +53,7 @@ const MERCHANT_PORTAL = [
   ...['create', 'read', 'update', 'delete'].map((a) => `merchants:${a}`),
   ...['create', 'read', 'update', 'delete'].map((a) => `merchant-dashboard:${a}`),
   'discount-settlements:read',
+  'merchant-payouts:read',
 ];
 
 const isGet = (method: string) =>

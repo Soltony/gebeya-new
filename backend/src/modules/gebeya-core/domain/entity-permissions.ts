@@ -27,6 +27,7 @@ export const MENU_MODULE_KEYS = [
   'merchant-applications',
   'merchant-registration',
   'discount-settlements',
+  'merchant-payouts',
   'affiliates',
   'points',
   'access-control',
@@ -86,6 +87,7 @@ const ENTITY_TO_MODULE: Record<string, string[]> = {
   merchantapplication: ['merchant-applications'],
   merchantregistrationpolicy: ['merchant-registration'],
   discountsettlement: ['discount-settlements'],
+  merchantpayout: ['merchant-payouts'],
 };
 
 function pascalOrCamelToKebab(name: string): string {

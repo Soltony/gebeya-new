@@ -51,7 +51,7 @@ export interface SettlementQuery {
   pageSize: number;
 }
 
-const periodQuery = (period: Period) => ({
+export const periodQuery = (period: Period) => ({
   from: period.from || undefined,
   to: period.to || undefined,
   merchantId: period.merchantId || undefined,
@@ -70,7 +70,7 @@ const settlementQuery = (query: Omit<SettlementQuery, 'page' | 'pageSize'>) => (
   search: query.search || undefined,
 });
 
-const searchParams = (query: Record<string, string | number | undefined>) =>
+export const searchParams = (query: Record<string, string | number | undefined>) =>
   new URLSearchParams(
     Object.entries(query)
       .filter(([, value]) => value !== undefined && value !== '')

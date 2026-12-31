@@ -34,6 +34,8 @@ export const GEBEYA_MODULES: Record<string, string> = {
   discounts: 'Bank discounts (merchants manage their own under Merchants)',
   'discount-settlements':
     'Bank discount settlements (View = reports; Create = prepare, Update = record payments, Delete = void; merchant users: view their own)',
+  'merchant-payouts':
+    'Merchant payouts for YagoutPay orders (View = reports; Create = prepare, Update = record transfers, Delete = void; merchant users: view their own)',
   'merchants-approvals': 'Merchants approvals',
   'merchant-applications':
     'Merchant applications (self-registration: Update = ask for information, decline, approve)',
@@ -94,6 +96,8 @@ export const PERMISSION_CATALOGUE: Record<string, string> = {
   'repayment-approvals:approve': 'Repayment approvals — Approve',
   // Bank discount settlements: the checker approves for payment (never their own).
   'discount-settlements:approve': 'Bank discount settlements — Approve',
+  // Merchant payouts: the checker approves for transfer (never their own).
+  'merchant-payouts:approve': 'Merchant payouts — Approve',
   // appcore:permissions (feature generator inserts new permissions above this line)
 };
 
